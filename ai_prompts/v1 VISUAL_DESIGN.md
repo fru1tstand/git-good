@@ -1,8 +1,8 @@
-# Git Good — Visual Design & Aesthetic Specification (`VISUAL_DESIGN.md`)
+# Git Good — Visual Design & Aesthetic Specification (`v1 VISUAL_DESIGN.md`)
 
-> **Status:** v1.0 (MVP — Draft)  
-> **Companion to:** [PRD.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD.md) · [INTERACTION_SPEC.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/INTERACTION_SPEC.md)  
-> **Purpose:** Captures look-and-feel, RPG/developer theming, layouts, visual widgets, and celebratory animations—kept cleanly separate from `PRD.md` so backend and data-state planning stay unencumbered by styling details.
+> **Status:** v1.0 (MVP — Final)  
+> **Companion to:** [v1 PRD.md](./v1%20PRD.md) · [v1 INTERACTION_SPEC.md](./v1%20INTERACTION_SPEC.md) · [v1 STRUCTURAL_UI_SPEC.md](./v1%20STRUCTURAL_UI_SPEC.md)  
+> **Purpose:** Captures look-and-feel, RPG/developer theming, layouts, visual widgets, and celebratory animations—kept cleanly separate from `v1 PRD.md` so backend and data-state planning stay unencumbered by styling details.
 
 ---
 
@@ -28,11 +28,11 @@
 * **Sub-Region Target-vs-Actual Overlay Bars:** Shown on drill-down (`7d` / `42d` / `Season` windows)—renders the non-uniform anatomical target bar with actual training distribution overlaid directly on top plus a directional **Trend Arrow** (improving vs. drifting).
 
 ### 2.2 9-Muscle Nonagon Skill Graph
-* An RPG-style **9-sided polygon radar** overlaying your normalized Muscle Capacity / Strength balance across all 9 Major Muscle Groups (styled like a character stat polygon).
+* An RPG-style **9-sided polygon radar** overlaying each muscle's actual 42-day Muscle Capacity share normalized relative to its target share $T_m$ ($N_m = \min((C_m / \sum C) / T_m,\; 2.0)$, styled like a character stat polygon).
 * Surfaced on Today / Whole-Body views, Data Lab Muscles overview, and as a live projected preview inside the **Branch Builder**.
 
 ### 2.3 Exercise Contribution Graph & Recovery Bands
-* Grid of daily workout activity cells colored by Session Systemic Load / XP intensity (styled as a developer contribution graph without third-party brand references).
+* Grid of daily workout activity cells colored by **`daily_systemic_load`** (sum of Session Systemic Load across that day's commit(s)/segment(s), with daily XP metadata surfaced on inspection; styled as a developer contribution graph without third-party brand references).
 * **Deload**, **Injury / Tweak**, and **Vacation** recovery windows render directly on the grid as distinct highlighted or muted visual bands so recovery periods are obvious in hindsight.
 * A direct **Past Quarterly Rewinds** link sits immediately beside the graph.
 
@@ -45,7 +45,8 @@
 * **First Scrolling Content Row:** Compact text pill buttons for **`Branches & Templates`** and **`Exercise Library`** scrolling naturally with the page.
 * **Unified Character Card (Hero Hub Widget):**
   * **Top Corners:** Latest **Bodyweight (`+` quick-log)** in one corner + **Cardio/Engine HP Bar** in the opposite corner.
-  * **Center:** Interactive Body Map *(or Stick Figure)* + RuneScape Skill Badges / Nonagon toggle.
+  * **Center:** Interactive Body Map *(or Stick Figure)* + RuneScape Skill Badges / Nonagon toggle (tapping a muscle opens the Canonical Sub-Region Overlay and returns to Today Hub, with drill-down to Muscle Deep-Dive).
+  * **Pending Lootbox Entry Point:** When any finalized workout segment has an unviewed lootbox reveal (`finalization_status == FINALIZED && lootbox_opened == false`, e.g., after an accidental crash during Debrief or early dismissal), surfaces a prominent **`Pending Lootbox`** trigger on Today Hub to play the Loot Chest reveal (`lootbox_opened` tracks only whether the reveal was viewed).
   * **Bottom Strip:** Overall Athlete Level & XP progress bar.
 * **Data Lab Preview (Below Fold):** Pinned Custom Charts + Exercise Contribution Graph + Past Quarterly Rewinds link.
 

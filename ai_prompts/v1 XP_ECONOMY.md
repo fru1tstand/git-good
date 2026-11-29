@@ -1,7 +1,7 @@
-# Git Good — XP Economy & Capacity Tuning Reference (`XP_ECONOMY.md`)
+# Git Good — XP Economy & Capacity Tuning Reference (`v1 XP_ECONOMY.md`)
 
-> **Status:** v1.0 (MVP — Draft)  
-> **Companion to:** [PRD.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD.md)  
+> **Status:** v1.0 (MVP — Final)  
+> **Companion to:** [v1 PRD.md](./v1%20PRD.md) · [v1 STRUCTURAL_UI_SPEC.md](./v1%20STRUCTURAL_UI_SPEC.md)  
 > **Purpose:** Single source of truth for every tunable numeric constant governing Capacity, XP rewards, multipliers, decay curves, and leveling pace. The implementation MUST mirror this document in a single centralized config file so all values can be audited and tuned via the Pre-Release 2-Year FitNotes Backtest.
 
 ---
@@ -21,6 +21,7 @@
 | Cold-start sufficiency threshold | `< 6` qualifying sessions crediting muscle `m` | Skipped when imported FitNotes history supplies `≥ 6` sessions |
 | Cold-start ramp dampener | Linear blend `n / 6` on Capacity High XP | Prevents noisy early sessions from flooding XP |
 | Layoff re-entry threshold | `≥ 42 days` without a qualifying commit | Resets acute fatigue and activates a 2-week gentle re-entry ramp |
+| Default 9-Muscle Nonagon Target Shares ($T_m$) | Legs `18%`, Back `16%`, Chest `13%`, Shoulders `12%`, Cardio `12%`, Core `8%`, Triceps `8%`, Biceps `8%`, Forearms `5%` | Sums to `100%` (user-editable); Nonagon plots $N_m = \min((C_m / \sum C) / T_m,\; 2.0)$ |
 
 ### Default Exercise Systemic Cost Factors *(Gemini AI-Suggested Relative to Catalog; Editable per Exercise; Version-Triggering)*
 
@@ -62,7 +63,7 @@ Let $r = \text{Session Systemic Load} / \text{Expected Systemic Baseline}$ (keye
 
 ## 3. Level Curves & Pacing Targets
 
-All tracks use infinite leveling (`L ≥ 1`, no max cap). Formula: $\text{XP\_to\_next}(L) = \text{round}(\text{Base} \times L^{\text{Exp}})$. Displayed Level MUST always stay strictly synchronized with total XP (including downward adjustments after `commit --amend` or Delete).
+All tracks use infinite leveling (`L ≥ 1`, no max cap). Formula: $\text{XP\_to\_next}(L) = \text{round}(\text{Base} \times L^{\text{Exp}})$. Workout XP and Ledger entries are computed **once at Segment Finalization** (when Debrief closes intentionally or via Lazy Catch-Up after crash, on Retro Save, or during Batch Import—never at raw workout finish); unfinalized (`PENDING_DEBRIEF`) segments do not count toward Levels, Streak, or Weekly Close until finalized. Displayed Level MUST always stay strictly synchronized with total XP (including downward adjustments after `commit --amend` or hard Delete).
 
 | Track | Formula (`Base`, `Exp`) | Target Pacing (Reference 4×/wk Lifter) |
 | :--- | :--- | :--- |
@@ -92,7 +93,7 @@ All tracks use infinite leveling (`L ≥ 1`, no max cap). Formula: $\text{XP\_to
 | Daily Commit Streak | `20 + 5 × effective_streak` (cap `70 XP`) | Personal rest grace from 42d cadence (`min 1`, `max 3` free rest days); exponential decay `× 0.65`/missed day beyond grace; hard reset on day `8+` consecutive missed days (`day 7` still decays) |
 | Effort-Scaled Session Feedback | Max `32 XP × min(r, 1.0)` (`24 XP` exercise pool weighted by Stimulus share + `4 XP` sentiment + `4 XP` all-completed) | Prevents farming feedback XP by adding dozens of low-effort exercises |
 | Multi-Muscle Session Bonus | `+20 XP` (2nd group) · `+40 XP` max (3rd group) | Each qualifying Primary group must reach `≥ 25%` of its expected Session Muscle Load; capped at 3 groups |
-| Sequential Template Bonus | `+20 XP` | Workout Template completed in sequence within the same active Branch (switching Branches breaks sequence) |
+| Sequential Template Bonus | `+20 XP` | Workout Template completed in sequence within the same active Branch (**committing** a workout from a different Branch breaks the previous Cycle's sequence and switches the active Branch; merely activating a Branch does not) |
 | Branch Completion Bonus | `+40 XP` (base) up to `+150 XP` | Scaled by actual Nonagon/muscle balance achieved across the completed Branch Cycle (all `2–7` Templates `≥ 80%` capacity) |
 | Sequential Branch Bonus | `+50 XP` extra | Entire active Branch Cycle completed strictly in sequence (`sequence_intact = true`) |
 | Non-Zero All-Muscles Bonus | `+35 XP` (weekly) | Awarded at week close (configured week-start day) if all 9 Major Groups maintain Muscle Capacity `≥ 0.15` |
