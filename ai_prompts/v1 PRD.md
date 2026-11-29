@@ -1,0 +1,333 @@
+# Git Good — Product Requirements Document (`PRD.md`)
+
+> **Status:** v1.0 (MVP — Final)  
+> **Platform:** Android (Local Offline-First; Optional Gemini AI & Google Drive Full-Snapshot Backup)  
+> **Companion Specifications:**
+> * Tunable constants & XP rates: [XP_ECONOMY.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/XP_ECONOMY.md)
+> * Visual styling, layouts & animations: [VISUAL_DESIGN.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/VISUAL_DESIGN.md)
+> * Mobile gestures, timings & Bottom Scrim UX: [INTERACTION_SPEC.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/INTERACTION_SPEC.md)
+> * Deferred post-MVP features (COROS / Health Connect / Renpho / Safe Merge): [PRD_v1.1_backlog.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD_v1.1_backlog.md)
+
+---
+
+## 1. Scope, Vision & Domain Glossary
+
+### 1.1 Product Goal
+Git Good is a single-user Android fitness tracker combining fast, low-friction gym logging with personal data analytics and RPG progression. The application MUST operate 100% offline for all core logging, timer, Capacity, prediction, calibration, and XP workflows; online features (Gemini AI, Google Drive backup) MUST degrade gracefully without blocking use.
+
+### 1.2 Explicit Non-Goals (v1.0)
+* External wearable, smart-scale, or health-platform auto-sync (COROS Pace 4, Android Health Connect, Renpho, Strava) and Google Drive Safe Merge — deferred to [PRD_v1.1_backlog.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD_v1.1_backlog.md).
+* Body tape measurements (waist, arms, etc.; if present in FitNotes Body Tracker CSV, MUST be ignored on import).
+* Social features, leaderboards, anti-cheat verification, exercise tutorials, paid coaching, iOS/Web parity, and nutrition/macro tracking.
+* Bodyweight goal lines, saved superset-group rest timers, multi-gym profiles, and automated multi-week mesocycle periodization.
+
+### 1.3 Domain Glossary & Canonical Entities
+All downstream specifications MUST use these canonical entity names and metaphors consistently:
+
+| Term | Definition |
+| :--- | :--- |
+| **Exercise** | A canonical movement definition with an immutable `uuid`, display name, active `Exercise Version`, enabled/hidden flag, and optional Setup Notes. |
+| **Exercise Version** | An immutable snapshot (`v1`, `v2`, …) of an Exercise's version-triggering fields: Major/Sub-Region ratios, Measurement Profile, Family, and Systemic Cost Factor. |
+| **Family** | An analytical grouping of movement variants sharing a movement pattern and Reactive metric (e.g., *Bicep Curl*, *Horizontal Row*). |
+| **Station Preset** | A reusable equipment configuration storing Pulley Ratio, Load Mode (`Total` / `Per-Hand` / `Unilateral`), Base Weight, Increment Step, and Input Unit. |
+| **Set** | An atomic, timestamped execution record belonging to a Draft or Commit, storing raw inputs, Station snapshot, Exercise Version ID, attributes, and completion state. |
+| **Draft** | An uncommitted workout state holding planned/staged and completed Sets. |
+| **Commit** | A finalized workout record (metaphor for a logged workout), freezing Set Stimulus, XP Ledger awards, PR events, and calibration snapshot. Editing a past Commit is an **Amend** (`commit --amend`). |
+| **Workout Template** | A reusable single-session workout plan defining an ordered list of Exercises or Muscle Slots, custom section titles, set counts, Reactive goal ranges, rest overrides, and superset links. |
+| **Branch** | A named, ordered collection of `2–7` **Workout Templates** representing a focused training block or split (just as a `git branch` develops a feature—e.g., *"Focus on Arms"*, *"Maintenance"*), tracked across repeatable Cycles. |
+| **Cycle** | One active traversal of a Branch, tracking each Workout Template's state (`pending`, `complete`, `skipped`) and a `sequence_intact` flag. |
+| **Season** | A calendar quarter (`Q1`: Jan–Mar, `Q2`: Apr–Jun, `Q3`: Jul–Sep, `Q4`: Oct–Dec) governing Seasonal Levels and Quarterly Rewinds. |
+| **Ledger Entry** | An append-only XP transaction row tied to a Commit, Amend, Bodyweight Check-In, Weekly Close, or Achievement. |
+| **Recovery Window** | A dated interval tagged `Deload`, `Injury` (per muscle/exercise), or `Vacation` governing baselines, targets, and streaks. |
+| **Bodyweight Record** | A timestamped bodyweight reading (stored with UTC timestamp, original offset, canonical `local_date`, and raw unit). |
+| **Diff** | The delta between a Commit's performance/Capacity and the user's recent baseline. |
+
+---
+
+## 2. Unified Capacity Model & Domain Math
+
+### 2.1 Capacity Terminology, Formulas & Rules
+To avoid overloading the word "capacity," the system MUST distinguish six metrics (all numeric defaults live in [XP_ECONOMY.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/XP_ECONOMY.md)):
+
+1. **Set Stimulus ($S_{\text{set}}$):** A bounded, monotonic scalar measuring physiological work for one completed working Set across both heavy low-rep and light high-rep efforts.
+   * Let $\rho = \min(A / A_{1,e}, 1.0)$ be relative Anchor intensity on the exercise's decay curve, $R$ be completed Reactive units, and $\text{RIR}$ be effective Reps in Reserve (explicit per-exercise feedback if present; otherwise fallback `2.0 RIR`).
+   * Stimulus MUST satisfy: (a) strictly defined and finite at $R = 1$ and $\rho = 1.0$, (b) strictly increasing with $R$ and $\rho$, (c) decreasing with excess RIR, and (d) normalized so a standard working set ($R = 8, \rho = 0.80, \text{RIR} = 2.0$) equals **`1.0` Stimulus Unit** ($S_{\text{ref}} \approx 1.98$):
+     $$S_{\text{raw}} = \frac{R}{1 + 0.15 R} \cdot \left(0.35 + 0.65\,\rho^{1.5}\right) \cdot \frac{1}{1 + 0.25\,\text{RIR}}, \qquad S_{\text{set}} = \frac{S_{\text{raw}}}{S_{\text{ref}}}$$
+   * For non-weight profiles (isometrics, tempo, conditioning), $\rho$ is derived identically from the profile's Anchor $A / A_{1,e}$ and $R$ is normalized Reactive units (e.g., duration blocks or cycles).
+   * `Warmup` sets produce `S_set = 0`.
+2. **Session Muscle Load ($L_{m,\text{sess}}$):** Sum of $S_{\text{set}} \cdot w_{e,m}$ across all completed working sets in a session for Major Muscle Group $m$, where Primary credit $w_{e,m} = 1.0$ and Secondary credit $w_{e,m} \in [0.25, 0.50]$. Credit weights are **not** normalized across muscles (so compound lifts naturally credit both primary and synergist tissues); Systemic Cost is NEVER multiplied into $L_{m,\text{sess}}$ so compounds are not double-counted.
+3. **Muscle Capacity ($C_m$, 42d) & Acute Muscle Load ($A_m$, 7d):**
+   * Both are **daily EWMAs** updated each local calendar day from daily total $L_m$: $\tau_{\text{cap}} = 42\text{d}$ for $C_m$, $\tau_{\text{acute}} = 7\text{d}$ for $A_m$. Both display as **weekly-equivalent rates** (`daily_EWMA × 7`).
+   * **Freshness:** $C_m - A_m$. Drives Synergist Pre-Fatigue warnings, the Neglect & Fatigue Map, and Tier 1 inter-session readiness adjustments.
+   * **Neglect:** Defined by the Acute:Chronic ratio $A_m / C_m$ falling below configured warning/neglect thresholds (only evaluated once $C_m$ exits Cold Start).
+   * **Active (Non-Zero) Muscle Threshold:** Because an EWMA never literally reaches `0`, a muscle counts as active when $C_m \ge \text{active\_threshold}$ (`0.15` weekly-equivalent units in `XP_ECONOMY.md`).
+4. **Session Muscle Baseline ($B_{t,m}$) & `% of Expected`:**
+   * To prevent light/heavy splits from distorting expectations, session baselines are keyed per **`(Workout Template, muscle)`** as an EWMA of prior qualifying commits for that Template where muscle $m$ received credit `≥ 0.5` (excluding Deload/Injury commits). For Blank Slate, Copy, or AI-generated sessions, fall back to the user's global 42-day per-session mean for muscle $m$.
+   * **% of Expected:** $L_{m,\text{sess}} / B_{t,m}$.
+   * **Capacity High:** Triggered when $L_{m,\text{sess}}$ sets a new maximum over a rolling `90-day` lookback for muscle $m$ by at least a `+5%` margin. Capped at **1 burst per muscle per Commit**.
+5. **Session Systemic Load ($L_{\text{sys,sess}}$) & Systemic Capacity ($C_{\text{sys}}$, 42d):**
+   * $L_{\text{sys,sess}} = \sum_{\text{sets}} S_{\text{set}} \cdot \text{SystemicCost}_e$, where `SystemicCost_e` is a per-exercise attribute (**Gemini AI-assisted relative to existing exercises in the catalog**, user-editable, version-triggering; e.g., squats `~1.9`, curls `~0.55`). `SystemicCost_e` is used **exclusively** for Systemic Load and the Session Workout Capacity XP curve—never for Muscle Load.
+   * **Expected Systemic Baseline ($B_{\text{sys},t}$):** Keyed per **Workout Template** (so an Arms Template is not penalized as a micro-session and a Leg Template is not penalized as overtraining), falling back to global 42-day $C_{\text{sys}}$ for non-Template sessions.
+   * **Single-Pass Capacity XP Scaling ($M_{\text{cap}}$):** Applied **once** across Stimulus-weighted workout Effort XP (never double-scaling individual sets and bonuses) with a gentle micro-session floor (`0.75` for $r < 0.50$, ramping linearly to `1.00` at $r = 0.80$), peak `1.00` across $0.80 \le r \le 1.50$, and a **marginal-only** overtraining taper on excess work above $r > 1.50$ so total session XP remains strictly monotonic (exact constants in `XP_ECONOMY.md`).
+6. **Cold Start, Population Floors & Recovery Modes:**
+   * **Per-Muscle Cold Start:** Active for muscle $m$ while qualifying sessions crediting $m$ (`credit ≥ 0.5`) are `< 6`. Automatically skipped if imported history supplies `≥ 6` sessions. During Cold Start, Capacity High XP is linearly dampened and neglect alerts are suppressed.
+   * **Age/Sex Population Reference Floors:** Optional Age and Sex (with Bodyweight) unlock minimum healthy Muscle Capacity floors (in weekly-equivalent Muscle Capacity units; fallback neutral prior when Age/Sex is omitted). Used **only** as Cold-Start priors and informational balance cues—including structural pattern ratios mapped onto the 9 groups and sub-regions (**Push** = `Chest + Front/Side Delts + Triceps` vs. **Pull** = `Back + Rear Delts + Biceps + Forearms`; **Posterior** = `Hamstrings + Glutes + Lower Back` vs. **Quads**). Imbalance is treated as normal; maintaining all 9 groups above the active threshold earns a weekly bonus.
+   * **Recovery Mode Matrix:**
+
+   | Mode | Updates Baselines ($B_{t,m}$, $C_m$)? | 42d Capacity & Streak Behavior | Template Completion Threshold | Scope |
+   | :--- | :--- | :--- | :--- | :--- |
+   | **Deload** | No (`B_{t,m}` and `C_m` held flat; EWMA paused for `C_m` while `A_m` decays normally so Freshness rises) | Targets auto-scaled (`−40%` sets, `−10%` Anchor); streak stays alive | Lowered to **`≥ 50%`** expected load | Whole body; default `7d` auto-expire |
+   | **Injury / Tweak** | Excluded for flagged muscle(s) only | Flagged muscle(s) excluded from Neglect, Overload prompts & Well-Rounded checks; suggests swaps | Flagged muscle(s) excluded from Template completion check | Per muscle or per exercise; persists until user clears (or optional `14d` check-in prompt) |
+   | **Vacation** | No commits expected | Freezes both `C_m`/`A_m` decay and Streak decay during window (intended trade-off: returning sessions read slightly lower than frozen `C_m`, preventing false Capacity High XP floods); MAY be set retroactively up to `7d` | N/A | Whole body; explicit start/end dates |
+   | **Layoff Re-Entry (`≥ 42d` idle)** | Resets `A_m = 0`; `C_m` re-enters Cold Start dampener | Short Vacation windows do NOT count toward the 42d gap, EXCEPT any Vacation `≥ 42d` triggers Layoff Re-Entry automatically (biological detraining); 14-day gentle re-entry ramp suppresses false Capacity High XP floods | First session per Template sets new baseline | Automatic when qualifying idle gap `≥ 42d` |
+
+### 2.2 Two-Tier Muscle Taxonomy & Sub-Region Balance
+The system defines **9 canonical Major Muscle Groups**, each with static biomechanical default Sub-Region target shares (summing to `1.0`, user-editable; never modified by unobservable ML):
+
+| Major Muscle Group | Sub-Regions & Default Target Share |
+| :--- | :--- |
+| **Chest** | Mid `45%` · Upper `40%` · Lower `15%` |
+| **Back** | Lats `40%` · Upper Back `30%` · Traps `15%` · Lower Back `15%` |
+| **Shoulders** | Side Delt `45%` · Rear Delt `35%` · Front Delt `20%` |
+| **Legs** | Quads `35%` · Hamstrings `25%` · Glutes `25%` · Calves `10%` · Adductors `5%` *(opt. Abductors)* |
+| **Biceps** | Long Head `40%` · Short Head `35%` · Brachialis `25%` |
+| **Triceps** | Long Head `45%` · Lateral Head `35%` · Medial Head `20%` |
+| **Forearms** | Brachioradialis `40%` · Wrist Flexors/Grip `40%` · Wrist Extensors `20%` |
+| **Core** | Upper Abs `40%` · Lower Abs `30%` · Obliques `30%` |
+| **Cardio / Engine** | Intensity Zones derived from relative intensity $\rho$ on the conditioning $A(R)$ curve in v1.0 (`Z2: ρ < 0.65` → `65%`, `Z3–4: 0.65–0.85` → `25%`, `Z5: > 0.85` → `10%`). Weekly stamina fill = `7d Cardio Acute Load / Cardio Weekly Capacity`. *(Upgraded to HR streams in v1.1.)* |
+
+Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, and **`Season`** windows. Visual presentation (Body Map, Stick Figure Mode, Skill Badges, Nonagon Skill Graph, HP Bar) is specified in [VISUAL_DESIGN.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/VISUAL_DESIGN.md).
+
+### 2.3 Exercises, Families, Versioning & Modular Measurement Profiles
+* **Relaxed Family Variant Rule:** Variants within a Family MUST share the same core movement pattern and **Reactive metric**; **Anchor unit classes MAY differ** across variants (e.g., Barbell `lb`, Keiser `PSI`, and Bodyweight variants can coexist in one Family).
+* **Curated Catalog & Discovery:**
+  * Ships with `~200–250` predefined exercises + synonym dictionary; top `5–10` per Major Muscle Group enabled by default.
+  * Supports **Two-Path Discovery**: (1) Muscle + Movement Verb (`press`, `row`, `fly`, `curl`, `extension`, `raise`, `pulldown`, `compound`) and/or Equipment, or (2) Name/Synonym typeahead.
+  * **Gemini AI Assist** auto-injects any already-filled fields + freeform description + reference catalog benchmarks, querying both local catalog (enabled + hidden) and web-grounded Gemini to pre-fill Name, Family, AI-estimated Major/Sub-Region ratios, **relative Systemic Cost Factor** (benchmarked against existing exercises in the catalog), and Measurement Profile before user save.
+  * Quick Search searches enabled exercises with a 1-tap `Show Hidden` chip; Bulk Enable/Disable toggles live in Exercise Library.
+  * Includes **Soft Canonical Name Consolidation** (ignore / rename mine / batch-rename family) AND **Merge Exercises** (combining two duplicate Exercise entities by migrating historical set references cleanly into one canonical Exercise).
+* **Exercise Versioning Rules:**
+  * Editing with `0` commits mutates in place.
+  * Editing **Major/Sub-Region Ratios, Measurement Profile, Family, or Systemic Cost Factor** on an Exercise with `≥ 1` commit creates a new immutable `Exercise Version`. Editing Setup Notes, Station Presets, Rest Timer, display name, or Hide state MUST NOT create a new version.
+  * **Calibration Carry-Over:** Calibration (`s_{e,m}`, `k_e`) carries across minor ratio/Systemic-Cost version bumps, but resets to Tier 2 / Tier 0 cold calibration if the Measurement Profile Anchor unit class or Family changes incompatibly. Structural edits performed mid-workout create the new version for **future/unlogged sets only** without mutating already-logged sets.
+* **Modular Measurement Profiles (`1 Anchor × 1 Reactive + 0..N Pinned/Tracked Metrics`):**
+  * Profiles attach arbitrary modular dimensions (`Load`, `Reps/Throws`, `Duration/TUT`, `Distance`, `Incline`, `Speed`, `Level`, `Tempo`) while designating **1 Anchor ($A$)**, **1 Reactive ($R$)**, and **`0..N` Pinned/Tracked Metrics**.
+  * Each distinct **Pinned Tuple** (e.g., `60s, 15 ft` vs. `60s, 20 ft` on Sandbag Throw) maintains its own curve baseline $A(R)$ so changing a pinned constant never corrupts prior curves.
+  * **Per-Set Notes:** Sets support an optional freeform text note (preserving FitNotes `Comment` imports).
+* **Canonical Effective Load Formula:**
+  $$L_{\text{eff}} = \left(\text{raw\_input} \times \text{pulley\_ratio} + \text{base\_weight}\right) \times M_{\text{mode}} + L_{\text{bw}}$$
+  * `Total`: $M_{\text{mode}} = 1$.
+  * `Per-Hand` (bilateral dumbbells/handles): $M_{\text{mode}} = 2$.
+  * `Unilateral` (single-limb): $M_{\text{mode}} = 1$ (per limb; logging symmetrical `10` records `10L / 10R` = `1` working set without `×2` tonnage multiplication). On asymmetric sets (`10L / 12R`), Stimulus uses mean reps `(L + R) / 2` and PR validation requires `min(L, R)` to meet the record.
+  * Bodyweight exercises (`Bodyweight ± Relative Load`): $L_{\text{bw}} = \text{Bodyweight}_{\text{eff}}(\text{local\_date})$, computed as the **trailing 7-day moving average when `≥ 2` readings exist within the trailing 7 days**, falling back directly to the **most recent single recorded bodyweight** if `> 7 days` have elapsed since the last reading (or only `1` reading exists in the window). `raw_input` stores relative load (`0`, `+added`, `-assisted`).
+* **Generalized PR Rule:** A Personal Record is defined per `(Exercise lineage, Pinned Tuple)` as either a new best **Anchor** at a given integer Reactive count $R$ (or higher $R$ at equal/higher Anchor) or a new best normalized $A_{1,e}$, compared in canonical SI units (`kg`, `m`, `s`) with an epsilon tolerance (`0.25 kg` / `0.5 lb`) so `lb ↔ kg` rounding never manufactures fake PRs. Applies uniformly across weight, PSI, isometric, tempo, and conditioning profiles.
+* **Set Tag & Attribute Effect Matrix:**
+
+| Attribute / Type | Set Stimulus | XP | Calibration | PR Eligible | Failure Inference | Streak Credit |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`Working` (default)** | Full | Full | Yes | Yes | Yes | Yes |
+| **`[W]` Warmup** | `0` | `0` | Excluded | No | Excluded | No |
+| **`[D]` Drop Set** | Full (`0.75×` fatigue weight) | Full | Excluded from top-set $A_1$ | No | Excluded | Yes |
+| **`RP` Rest-Pause / Myo-Rep** | Full | Full | Excluded from top-set $A_1$ | No | Excluded | Yes |
+| **`Finisher` (row-level)** | Full | Full | Excluded (no detraining hit) | No | Excluded | Yes |
+| **`Cut Short` (exercise override)** | Full for logged sets | Full for logged sets | Excluded | Yes (logged sets) | Suppressed | Yes |
+| **Unilateral (`L/R`)** | Mean `(L+R)/2` (`1` working set) | `1` working set | Uses `min(L, R)` | Requires `min(L, R)` | Uses `min(L, R)` | Yes |
+| **`0`-Rep Failed Attempt** | `0` | Triggers Exercise Failure outcome (scaled by exercise stimulus; `0 XP` if sole set) | Upper-bound cap on $A_1$ | No | Always Failure (`[F]`) | No (if sole set) |
+
+### 2.4 Generalized Decay Curve, Calibration & Prediction Engine
+* **Unified Symbol & Parameter Set:**
+  * Every Exercise operates on the universal power-law curve $A(R) = A_{1,e} \cdot R^{-k_e}$ over valid bounds (`R ∈ [1, 25]` for reps; normalized interval blocks for duration).
+  * **Muscle Strength Index ($\text{MSI}_m$):** Defined as the current **Reference Exercise's** normalized $A_1$ for Major Muscle Group $m$ (in canonical load units).
+  * **Canonical Stored Parameters:** Each Exercise stores per-muscle relative scale factor(s) $s_{e,m}$ (for every Primary muscle $m$ credited by $e$, handling multi-primary lifts such as Deadlifts) and movement endurance exponent $k_e$. Exercise capacity $A_{1,e}$ is **derived** as $\text{MSI}_m \cdot s_{e,m}$ (for multi-primary lifts, the limiting primary anchor muscle scales $A_{1,e}$).
+* **Rolling 13-Week Reference Anchor & Continuity Rescaling:**
+  * Selected per Major Muscle Group by **qualifying session count** over a rolling `13-week` window (ties broken by total working sets), with `+2` session **hysteresis** before switching incumbents (manually overridable in Calibration Inspector; Top 3 contenders displayed in Muscle Deep-Dive).
+  * On re-anchor from old reference $r$ to new reference $r'$, rescale all $s'_{e,m} = s_{e,m} / s_{r',m}$ and set $\text{MSI}'_m = \text{MSI}_m \cdot s_{r',m}$ so $\text{MSI}_m$ continuity is preserved exactly.
+* **Cumulative Intra-Session Fatigue & Adaptive Clamping:**
+  * Intra-session fatigue $F(m)$ equals cumulative prior working `Set Stimulus` credited to muscle $m$ in the active session, attenuating predicted output via $\phi(F)$.
+  * After each exercise/commit, EMA updates $s_{e,m}$ and $k_e$ with a wider **`±15%` clamp during the exercise's first 5 sessions** (rapidly correcting bad priors) and **`±5%` thereafter**.
+* **Signal Precedence Table:**
+
+| Signal | Feeds Set Stimulus? | Feeds Calibration? | Feeds Next Targets? | Precedence / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **`0–10` Effort Slider** *(stored per session)* | No | No | Yes (Primary) | Maps `0→3.0 RIR / +0%` to `10→0.0 RIR / +4%`; mid-session changes affect future uncompleted rows only |
+| **Per-Exercise RIR (`Easy 4+` / `Mod ~2` / `Hard 0–1`)** | Yes | Yes (Primary) | Yes | Applied to last working set (earlier sets back-inferred); `Easy` is lower-bound `RIR ≥ 4`; overrides quantitative inference except `0-rep` |
+| **Quantitative Actual vs. Planned** | Yes (fallback if unrated) | Secondary (if unrated) | Yes (Live Layer) | Never overrides explicit user RIR except `0-rep` failure |
+| **5-Tier Overall Workout Sentiment** | **Never** (does not alter Capacity) | Yes (`0.25×` weight) | Yes (light modulator) | Distinguishes peak days (*Happy + Hard*) from fatigued grinds (*Strained + Hard*) |
+
+* **Prediction Engine (Tiers 0–2 + Live Adjustment Layer):**
+  * **Tier 0 — Cold Start:** No compatible history → `"No baseline yet — log Set 1 to calibrate"`.
+  * **Tier 1 — Direct Recent History:** Uses recent logs of exact Exercise + Pinned Tuple, adjusted for goal range, inter-session Freshness ($C_m - A_m$), intra-session fatigue $\phi(F)$, RIR history, and `0–10` Effort Slider.
+  * **Tier 2 — Muscle-Index & Cross-Variant Scaling:** Computes $\text{MSI}_m \cdot s_{e,m} \cdot \phi(F)$ for exercises sharing a **compatible Anchor unit class** (e.g., load-to-load, PSI-to-PSI; blends stale history smoothly). Incompatible unit classes fall back to Tier 0 or Stimulus-scaled estimates.
+  * **Live Adjustment Layer (Overlay):** Evaluates completed `Working` sets (ignoring `Warmup`/`Finisher`) and surfaces 1-tap suggestion chips on upcoming staged rows when output diverges by `≥ 2` reactive units; never silently overwrites staged rows.
+
+---
+
+## 3. Core User Journeys (Behavioral Requirements)
+
+*(Visual layouts, animations, and gesture timings are specified in [VISUAL_DESIGN.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/VISUAL_DESIGN.md) and [INTERACTION_SPEC.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/INTERACTION_SPEC.md).)*
+
+### CUJ 1 & 2: Active Workout Canvas, Workout Templates & Branches
+* **Start Flow:** Launching a workout opens the **Workout Template Picker** displaying **`Next Expected Template`**, **`Best Fit Template`** (highest Freshness / Neglect priority), the **`0–10` Effort Slider**, plus `Plan with AI / Local`, `Copy Commit`, and `Blank Slate`. Having **no active Branch** MUST be valid (allowing standalone Workout Templates, Blank Slate, or AI sessions).
+* **Active Set Actions:** Users MUST be able to: (1) complete a set as-planned via **press-and-hold (`~150–200ms`)** on the achieved-value box (`[6]`), (2) complete with a custom achieved value via **short tap** on `[6]` (auto-flagging `[F]` on shortfall or `0`), (3) un-complete (undo) a set via the exact same **press-and-hold** on the completed box (**no undo snackbar**), (4) edit any metric inline, (5) toggle `[W]`/`[D]`/`[F]`/`Finisher`/`RP` attributes, (6) split/unsplit unilateral `L/R` (press-and-hold on the row's reactive metric + slide), (7) delete a set (with 5s undo snackbar), (8) swap a set/exercise, (9) reorder sections/rows and merge/unmerge Superset Groups, and (10) access every swipe/hold action via a visible `⋮` menu.
+* **Rest Timer:** Global default in Settings + saved per-exercise override. Runs as an Android Foreground Service on a monotonic clock. **Always fires after every completed working set**, including every member of a merged Superset Group (supporting non-alternating sequences such as `A-A-B-B`).
+* **Pause & Exit Rules:** Backgrounding the app MUST NOT pause the workout. Explicitly pausing back to Today keeps both Rest Timer and Elapsed Timer running until any active Rest Timer hits `0:00`, then automatically pauses the Elapsed Timer.
+* **Exercise Bottom Scrim:** Tapping an Exercise Header Text or `+ Add Exercise` opens the unified Exercise Setup & History Scrim containing: per-exercise Rest Timer, Station Badge, Setup Notes, Quick-Add Pills (`Warmup`, `Warmup Ramp`, `Strength`, `Endurance`, `Last Set`), live ghost inputs + `% Overload` delta, same-muscle Projection Graph, tap-to-copy Multi-Day History, Rep-Max PR table, 1RM trend, Calibration Card, and Version History Sidebar.
+* **Draft Isolation:** Mid-session changes mutate today's Draft only; a single **"Update Workout Template"** checkbox on Debrief writes back layout, set counts, supersets, and rest overrides (never weights).
+
+### CUJ 3: Manual Template/Branch Builder & Competing Planners (Local + Gemini)
+* **Manual Builder:**
+  * **Workout Template Schema:** Name and an ordered list of **exact Exercises OR auto-filling Muscle Slots** (neglect-aware auto-fill on load with 1-tap swap), **renameable section headers** (showing custom title above canonical exercise name), target set counts, Reactive goal ranges, rest overrides, superset links, and warmup flags.
+  * **Branch Schema:** Named collection of strictly **`2–7` Workout Templates**, displaying a live **Nonagon Skill Graph** + Sub-Region balance preview with automated balance suggestions, and optional per-muscle Focus overrides.
+* **Competing Planners (Online & Offline):** Single-Workout Planner MUST display a **local deterministic Neglect/Capacity pick side-by-side with Gemini** even when online (and seamlessly offline), honoring `Enabled Only` vs. `Full Catalog + Web`, duration estimates (`Σ(sets × 45s) + Σ(rest) + 2 min/ex`), and follow-up refinement / lock-and-reroll.
+* **AI Branch Architect:** Outputs either a **Branch Skeleton** (muscle pairings + progression across `2–7` Templates) or a **Complete Branch** (Templates + exercises + targets). Gemini auth uses an Android Keystore-encrypted API key (or optional Google Sign-In) and sends **only anonymized structured summaries** (no PII or raw logs).
+
+### CUJ 4: Smart Swap Flow
+* Ranks replacements by Primary Muscle & Sub-Region match with a **`% Overlap`** score, filter chips (`Same Family`, `Same Sub-Region`, equipment), and Tier 1/2 calibrated targets.
+* On the **confirmation screen**, user picks **`This Set Only`** vs. **`Remaining Sets (in this exercise)`** (permanent Workout Template updates occur only on Commit Debrief). Swapping inside a merged superset inherits the group link; completed sets remain untouched.
+
+### CUJ 5: Post-Workout Debrief & Commit Summary
+* Triggered via **`DONE!`** or **`Finish Workout`** (no countdown/time limit).
+* Captures unanswered per-exercise Effort pills, **5-Tier Overall Fatigue Sentiment**, optional commit note, and unified **"Update Workout Template"** checkbox.
+* Displays Workout Diff + **Session Capacity % & Capacity Highs** + Sub-Region Balance shift + XP Loot Chest breakdown + Calibration Diff drawer; triggers queued Google Drive full-snapshot backup.
+
+### CUJ 6: Data Lab, Workout History, Retroactive Logging & FitNotes Import
+*(Exact screen layout between Analytics, History, and Character remains intentionally high-level for UI iteration; required data views are normative below.)*
+* **Overview & Whole-Body:** Pinned Custom Charts, **9-Muscle Nonagon Skill Graph**, Dual-Layer Body Heatmap, and **Exercise Contribution Graph** (showing Recovery Mode bands, clickable day cells, and a **Past Quarterly Rewinds** link).
+* **Muscle Group Deep-Dive:** View-time normalized Hero Combination Chart (`MSI`, Weekly Capacity, Volume, Effort + 1-tap **`"Overlay Bodyweight"`** toggle), Strength-Endurance Decay Curve, Sub-Region Balance Bars (`7d` / `42d` / `Season`), **Top 3 Contending Reference Exercises (rolling 13-week window)**, Exercise Rotation Mix, **Sub-Tabs for Top Exercises + Search** drilling into Per-Exercise Detail/PRs, L/R Asymmetry Card, Workout Density (`Effective Working Tonnage ÷ (elapsed_minutes + 0.75)`), and Calibration Inspector.
+* **Workout History & External Import:** Reverse-chronological Commit Feed (filter chips + Calendar toggle), Commit Detail (`Copy to Today`, **`git commit --amend`**, `Replay Loot Chest`, `Delete`), **`+ Log Past Workout`** (floating local date + synthetic timestamps), and **`Import from External`** (interactive **FitNotes Workout + Body Tracker CSV Import Wizard**, importing Bodyweight only and ignoring other body measurements).
+* **Custom Chart Builder & Insights:** Single/dual-axis plotter (`MSI`, `Capacity`, `Est. 1RM`, `Raw Weight/Reps`, `Volume`, `Bodyweight`, `Sentiment`, `Density`, `XP`) pinnable to Today; Auto-Mined Insights gated by `$N \ge 10$` commits/bucket.
+
+### CUJ 7: Manual Bodyweight Tracking
+* 1-tap manual Bodyweight entry on Today & Character. Uses `Bodyweight_eff` (7-day MA when `≥ 2` readings within 7d; otherwise last single recorded weight) for relative-load exercises and feeds the `"Overlay Bodyweight"` toggle on Muscle Hero Charts.
+
+### CUJ 8: First Launch, Settings & Quarterly Rewind
+* **First Launch:** Drops straight onto Today with zero onboarding gate (`lb`, top `5–10` exercises/muscle enabled).
+* **Settings (`⚙️`):** **Metric / Imperial Units Toggle at root level**, Week-Start Day (default Monday), Global Default Rest Timer, Media-Channel Audio & Vibrate Config, Optional Age & Sex (for Capacity floors), Google Drive Full-Snapshot Auto-Backup / Restore / Open Export (`CSV` & `JSON`), Gemini API Key, and Stick Figure Mode.
+* **Quarterly Rollover:** Hard reset of Seasonal Levels to `1` on Quarter Day 1 + archived **Quarterly Rewind** accessible beside the Exercise Contribution Graph and inside Character.
+
+---
+
+## 4. Gamification Rules *(All Numeric Values in [XP_ECONOMY.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/XP_ECONOMY.md))*
+
+* **Centralized Config Requirement:** Every XP constant, curve exponent, threshold, and multiplier MUST live in one centralized config file mirroring `XP_ECONOMY.md`. The `~70–75%` Effort XP share is a **tuning target on the reference session** (not a hard runtime constraint).
+* **Buckets & Allocation (All Workout Bonuses Effort/Capacity-Scaled):**
+  * **Anti-Farming & Single-Pass Scaling Rule:** Every workout-based bonus MUST scale with actual `Set Stimulus` / Session Capacity (`r`) so adding many low-effort exercises cannot farm flat bonuses, while applying Session Capacity scaling ($M_{\text{cap}}$) in a **single pass** (with marginal-only overtraining tapering above `r = 1.50`) to prevent harsh double-scaling drop-offs at the tails.
+  * **Bucket A (Workout Effort XP):** Credits both **Per-Muscle XP** (Seasonal + Lifetime) and **Overall Athlete XP**. Includes:
+    * *Stimulus-Scaled Working Sets* (`18 XP` / normalized Stimulus Unit across Primary `1.0×` & Secondary `0.25–0.5×`).
+    * *Exercise Outcome Bonus (Success vs. Failure — Stimulus-Scaled):* Evaluated once per completed exercise and scaled by that exercise's normalized stimulus (`S_ex_norm = min(S_ex / 3.0, 1.5)`):
+      * **Exercise Success** *(completed all planned working sets without failing short)*: **`+20 XP × S_ex_norm`**.
+      * **Exercise Failure** *(at least 1 verified failure set `[F]` on that exercise)*: **`+15 XP × S_ex_norm`** on the 1st failed exercise, scaling down to a **`+10 XP × S_ex_norm` floor** on subsequent failed exercises (applies across all exercises, strictly below full Exercise Success).
+    * *Single-Pass Session Capacity Adjustment:* Base Set XP + Exercise Outcome Bonuses pass through the single $M_{\text{cap}}(r)$ curve (marginal-only taper above `r = 1.50`).
+    * *Performance Crits (Un-farmable):* *Progressive Overload / PR Crit* (max `1`/exercise/commit) & *Capacity High Crit* (max `1`/muscle/commit).
+  * **Bucket B (Nominal, Consistency & Balance XP):** Credits **Overall Athlete XP** (Seasonal + Lifetime) ONLY—keeping Muscle Levels pure physical stimulus indicators. Includes:
+    * *Daily Commit Streak* (personal free-rest grace derived from 42d cadence, `min 1` / `max 3` free days; exponential decay `× 0.65`/day past grace; hard reset on day `8+` consecutive missed days; frozen in Vacation/Deload).
+    * *Effort-Scaled Session Feedback Bonus* (capped session budget distributed proportionally by exercise Stimulus share + sentiment + all-completed bonus, scaled by `min(r, 1.0)` so low-effort exercise spam cannot inflate feedback XP).
+    * *Multi-Muscle Session Bonus* (2nd & 3rd Primary groups, each requiring `≥ 25%` expected Session Muscle Load to prevent 1-set gaming; capped at 3).
+    * *Sequential Template Bonus* (in-order within same active Branch; switching Branches breaks sequence), *Branch Completion Bonus* (scaled by **actual balance achieved over the completed Cycle** across all `2–7` Templates), and *Sequential Branch Bonus* (extra bonus when `sequence_intact = true`).
+    * *Non-Zero All-Muscles Bonus* (awarded at week close if all 9 groups maintain `C_m ≥ active_threshold`), *Sub-Region Balance Bonus* (reducing 42d L1 error by `≥ 2%`, max `1×`/muscle/week), *Shake Off the Rust* (Neglect A:C `< 0.25` raised to `≥ 50%` session load, max `1×`/muscle/14d), *High-Density Superset Efficiency* (merged superset + density `≥ +10%` above 42d median), *Smart Improviser* (swapped exercise `≥ 80%` predicted load, max `1×`/commit), *First Commit of the Week* (anchored to Settings week-start day), *Bodyweight Check-In* (flat once/local day, credited immediately outside commits via toast + Character ledger), and *Recurring/One-Off Achievements* (e.g., `"I'm Gonna Be"` every `500 mi`).
+* **Multiplier Stacking:** `Well-Rounded` and `Overload Momentum` sum additively (capped at `1.20×`) and apply **exclusively to Bucket A (Effort XP)**.
+* **Same-Day Commits (Per-Day Aggregation):** Multiple commits on the same `local_date` aggregate for XP, awarding delta-XP on subsequent commits so total day XP matches a single combined session (while two micro-sessions on *separate* days still earn less than one full session). When two distinct Workout Templates are committed on the same `local_date`, **Template Completion (`≥ 80%`) stays evaluated per-commit** against each commit's `(Template, muscle)` baseline, while the **day's Systemic XP baseline** for $M_{\text{cap}}(r)$ is the **sum of each distinct Template's expected systemic baseline** committed that day (or `max` if the exact same Template is logged twice).
+* **Level Curves & Strict XP Sync:** Four distinct infinite tracks defined in `XP_ECONOMY.md`: Seasonal Muscle, Lifetime Muscle, Seasonal Athlete, Lifetime Athlete. **Displayed Levels (both Seasonal and Lifetime) MUST always stay strictly synchronized with total XP**—including dropping downward if a `commit --amend` or Delete reduces total XP below the current level threshold.
+
+---
+
+## 5. System Architecture Contracts, State Machines & Edge Cases
+
+### 5.1 High-Level Spokes & Data Ownership
+* **Today Hub:** Start/Resume trigger, Active Branch summary, Character summary (Body Map / Nonagon / HP Bar / Bodyweight / Athlete XP), Pinned Charts, Contribution Graph.
+* **Active Workout Spoke:** Draft state, Set Stream, Timers, Prediction Engine, Unified Exercise Bottom Scrim.
+* **Data Lab & History Spoke:** View-time normalized charts, Muscle Deep-Dives, Per-Exercise Detail, Commit History, Retroactive Logging, FitNotes Import, Custom Charts, Insights.
+* **Character Sheet Spoke:** Athlete Hero Header, 9-Muscle Skill Grid (entry/return anchor for Canonical Sub-Region Overlay), Bodyweight Log, Achievements, Loot History & Past Quarterly Rewinds.
+* **Branches & Templates / Exercise Library Spokes:** Manual & AI Builders, Catalog visibility, Versioning, Merge & Consolidation, Station Presets.
+* **Settings Spoke:** Root-level Units, Week-Start Day, Rest/Audio, Age/Sex, Full-Snapshot Backup/Restore/Export, Gemini Auth, Stick Figure Mode.
+
+### 5.2 Timezone, Data Classification, Recomputation & Backup Rules
+* **Immutable `local_date` Rule:**
+  * Every Commit and Bodyweight Record stores `timestamp_utc`, `utc_offset_minutes` (or IANA zone ID), and an **immutable `local_date`** derived at creation/commit time.
+  * **All gameplay logic** (streaks, daily/weekly caps, contribution graph cells, Season boundaries, `Bodyweight_eff` alignment) MUST key off `local_date`—never shifting retroactively when the user travels across time zones.
+  * Imported FitNotes sessions (date-only CSV) store floating `local_date` with ordered synthetic intra-day timestamps.
+* **Stored / Derived / Frozen Classification Table:**
+
+| Data Category | Classification | Rule |
+| :--- | :--- | :--- |
+| Raw Sets, Attributes, Notes, Units, Station snapshots, Exercise Versions, Bodyweight Records, `0–10` Slider, Sentiment, Recovery Windows | **Stored (Source of Truth)** | Persisted directly; raw logs editable only via explicit `commit --amend`. |
+| Set Stimulus, Session Muscle Load, Session Systemic Load, Template Completion status, XP Ledger Entries, PR Events, Calibration Snapshot | **Frozen at Commit** | Written atomically on Commit; prevents calibration drift from silently mutating historical XP or baselines. |
+| Muscle Capacity (42d), Acute Load (7d), Freshness, Neglect A:C, MSI, View-Time Normalized Charts, Nonagon, Sub-Region Bars, Insights | **Derived (Recomputable)** | Computed deterministically from Stored/Frozen history; charts apply current best calibration at view time (with raw toggle). |
+| Prediction Telemetry (`predicted_A`, `predicted_R`, `tier`, `actual_A`, `actual_R`, `effort_slider`, `F(m)`, `rir_feedback`) | **Stored (Append-Only Log)** | Written on set completion for offline accuracy evaluation and backtesting. |
+
+* **Retroactive Cascade Policy:**
+  * **Amend / Delete / Log Past Workout:** Recomputes that commit's Stimulus, PRs, XP, and—if the edit flips a Workout Template across its completion threshold (`≥ 80%`, or `≥ 50%` Deload)—recomputes that **Cycle's Template state (`pending` ↔ `complete`) and `sequence_intact` flag**, appending **delta Ledger Entries** (e.g., `−45 XP`, including any affected Sequential or Branch Completion bonuses). Displayed Levels (Seasonal & Lifetime) recalculate immediately from total XP. Later unrelated commits' frozen XP awards are **NOT** retroactively rewritten; derived analytics (42d Capacity, charts, calibration) recompute forward deterministically.
+* **Data Portability & Backup (v1.0):**
+  * Supports **Open Local Export (`JSON` full snapshot + `CSV` flat workout/bodyweight export)**, queued **Google Drive Full-Snapshot Auto-Backup**, and **Full Snapshot Overwrite Restore** (from local JSON or Google Drive). *(UUID-keyed Safe Merge deferred to [PRD_v1.1_backlog.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD_v1.1_backlog.md).)*
+
+### 5.3 Engine I/O Contracts
+
+| Engine | Trigger | Inputs | Outputs |
+| :--- | :--- | :--- | :--- |
+| **Capacity Engine** | On Commit / Amend / Delete / Daily Rollover | Completed working Sets, Exercise Versions, Systemic Cost, Recovery Windows, Prior 42d/7d EWMAs | Frozen Set Stimulus, Session Muscle/Systemic Loads, `% of Expected`, Capacity High flags, updated $C_m$, $A_m$, Freshness, Neglect A:C |
+| **Prediction Engine** | On Load Template / Add Exercise / Edit Metric / Set Complete | Exercise Version, Pinned Tuple, History, $\text{MSI}_m$, $s_{e,m}$, $k_e$, $F(m)$, Freshness, `0–10` Slider, Deload/Injury flags | Tier `0–2` Anchor/Reactive targets, Quick-Add pills, `% Overload`, `∞` flag, Live Adjustment suggestion chips |
+| **Calibration Engine** | On Commit / Amend | Completed working Sets, Implied RIR, Overall Sentiment, $F(m)$, current $s_{e,m}$, $k_e$, 13-week Reference counts | Updated $s_{e,m}$, $k_e$, optional Reference re-anchor & rescale, Calibration Diff summary |
+| **XP & Ledger Engine** | On Commit / Amend / Bodyweight Log / Weekly Close / Achievement | Frozen Loads, Crits, Exercise Success/Failure outcomes, Streak state, Branch Cycle state, Multipliers, `XP_ECONOMY` config | Append-only Ledger Entries, Seasonal & Lifetime Muscle/Athlete XP & Level updates, Loot Chest receipt |
+
+### 5.4 State Machines
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Draft : Load Template / Blank / AI / Copy
+    Draft --> Active : Complete Set 1 (Elapsed timer starts)
+    Draft --> Discarded : Discard Draft
+    Active --> Paused : Pause to Hub (pauses once Rest hits 0)
+    Paused --> Active : Resume from Hub
+    Active --> Debrief : Tap DONE / Finish Workout
+    Active --> Discarded : Discard Workout
+    Draft --> Stale : Inactivity > 18h
+    Active --> Stale : Inactivity > 18h
+    Paused --> Stale : Inactivity > 18h
+    Debrief --> Stale : Inactivity > 18h
+    Stale --> Committed : Commit Past Sets (using original local_date)
+    Stale --> Draft : Carry Forward Unlogged Plan to Today
+    Stale --> Discarded : Discard Stale Draft
+    Debrief --> Committed : Confirm Commit
+    Debrief --> Active : Back / Add More Sets
+    Committed --> [*]
+```
+
+* **Branch Cycle State Machine:**
+  * **Cycle states:** `Open` → `Closed` either automatically when every Workout Template in the Branch (`2–7` Templates) is `complete` or `skipped` (awarding Branch Completion Bonus only if `0` Templates were `skipped`), OR manually via **`Reset Cycle`** (`Open → Closed`, `0` Completion Bonus, triggers spilled-XP animation); closing immediately opens a fresh `Open` Cycle.
+  * **Template states within Cycle:** `pending` → `complete` (when committed from Template with all targeted muscles `≥ 80%` expected load, or `≥ 50%` in Deload; Tier 0 first-ever run sets baseline and marks `complete`) OR `skipped`.
+  * **`sequence_intact` flag:** Starts `true`; becomes `false` if a Template is completed out of list order, skipped, or if a commit is completed on a *different* Branch. An **off-branch Blank/AI/standalone-Template workout** does NOT break `sequence_intact`; a **failed (`<80%`) attempt** leaves the Template `pending` (allowing re-attempt without breaking sequence); **re-attempting an already-complete Template** is always allowed and keeps `sequence_intact` unchanged.
+  * **"Next Expected Template":** First `pending` Workout Template in list order.
+  * **Mid-Cycle Edits:** Adding/removing a Template updates the open Cycle (`new Template = pending`); editing a Template via `"Update Workout Template"` preserves `(Template, muscle)` baselines for retained muscles and initializes Tier 0/global fallback for newly added muscles.
+  * **Targeted Major Muscle Groups:** Derived automatically from the Template's exercises/slots whose primary credit is `1.0`. Unfilled Muscle Slots auto-fill neglect-aware on Draft creation.
+  * **Stale Draft Rule:** A Draft becomes `Stale` after **`18 hours` of inactivity** (not midnight, protecting 23:30–00:45 sessions). Prompts use the draft's actual date (*"Draft from Nov 24"*): **(1) Commit Logged Sets & Copy Remaining Plan to Today** (only when both logged and unlogged sets exist), **(2) Commit Logged Sets Only**, **(3) Carry Forward Plan to Today** (0 logged sets), or **(4) Discard**.
+
+### 5.5 Edge-Case Rules (Normative)
+1. **Bodyweight Missing / Excess Assistance / Backfill:** If no Bodyweight exists on a bodyweight exercise, prompt 1-tap weight entry (falling back to relative-only display until logged). Effective load MUST clamp at a floor of `0` if assistance exceeds bodyweight. Backfilling past bodyweight recomputes derived `Bodyweight_eff` for charts without rewriting frozen past XP.
+2. **Same Template or Two Templates in One Day:** Allowed; follows Per-Day Aggregation on `local_date` (delta-XP on later commits) and updates Branch Cycle progress once per distinct Template.
+3. **Hiding / Deleting Referenced Exercises:** Hiding an Exercise removes it from Quick Search only (never breaking existing Templates or history). Deleting an Exercise with `≥ 1` commit is forbidden (only **Hide** or **Merge** allowed); deleting an unused Exercise referenced by a Template prompts removal or replacement.
+4. **Amend / Log Past Workout in a Closed Season:** Credits Lifetime XP (and updates Lifetime Level) + updates derived charts/baselines; MUST NOT reopen closed Seasonal Levels or mutate archived Quarterly Rewinds (displays `"Historical Season — Lifetime XP updated"`).
+5. **FitNotes Import Deduplication, Warmup Inference & Measurement Filtering:** Deduplicates overlapping FitNotes imports against existing commits via `(local_date, canonical_exercise, raw_weight, reps)` set-bag fingerprinting. Infers leading lighter sets (`< 65%` of session top weight for that exercise) as `[W]` Warmup (editable in the Import Wizard) before computing retroactive Capacity/XP. Non-bodyweight body measurements in FitNotes Body Tracker CSV MUST be ignored.
+6. **2-Year Retroactive Import Behavior:** Replays history silently in batch—populating Lifetime Levels, historical Capacity curves, and **current-quarter Seasonal Level** without firing hundreds of Loot Chest animations or generating retroactive past Rewinds; displays one concise **Import Summary Card**.
+7. **Season Rollover With Active/Paused Draft:** Attributed strictly to `local_date` of `first_set_timestamp`; if `0` sets were logged before rollover, attributes to the new Season.
+8. **Timers Across Reboot / DST / Clock Change:** Foreground Service timers MUST use a monotonic clock (`SystemClock.elapsedRealtime()`) paired with persisted UTC epoch checkpoints on reboot.
+9. **Gemini Failures / Offline Mid-Plan:** Invalid API key, quota exhaustion, or network drop MUST fail gracefully with an inline banner while keeping the **Local Deterministic Planner** and manual forms 100% functional.
+10. **Unit Toggle vs. Unit-Specific Achievements:** All tonnage/distance achievements evaluate in canonical SI units internally and localize display labels (`100k lb` ↔ `45k kg`; `500 mi` ↔ `800 km`) without double-awarding on unit switch.
+11. **Power-Law Boundary Cases:** Clamp curve input $R \in [1, 30]$ (`> 30` triggers cheeky `∞`); $R = 1$ evaluates cleanly to $A(1) = A_1$; isometric durations map into normalized `10s` reactive blocks.
+12. **Sole `0`-Rep Working Set:** Can be committed as a valid log (`≥ 1` set), but produces `0` Stimulus (`0 XP` since Exercise Failure scales with stimulus) and does **NOT** earn Streak credit or Template completion.
+13. **Workout Density Duration Inclusion:** Elapsed workout duration for Density includes an estimated `45s` pre-set credit for Set 1 (`Density = Effective Working Tonnage ÷ (elapsed_minutes + 0.75)`).
+
+### 5.6 Pre-Release Backtest & XP Pacing Acceptance Criteria
+Before v1.0 release, the automated replay harness running **2 years of real FitNotes CSV data** in walk-forward mode (predicting each session from strictly prior data) MUST satisfy:
+* **Import Fidelity:** `100%` of FitNotes workouts & bodyweight entries imported with zero lost comments/sets (and non-bodyweight measurements cleanly ignored) and deterministic dedup on re-import.
+* **Prediction Accuracy:** Median reactive prediction error **`MAE ≤ 2.0 reps`** across steady-state (session `6+`) working sets; new-exercise calibration $s_{e,m}$ converges within `±8%` of steady-state within `≤ 5` sessions.
+* **XP & Capacity Pacing:** Reference 4×/wk lifter achieves **`65%–78%` Bucket A Effort share** on complete sessions, **Seasonal Muscle Lv. `8–12`** per quarter, **Lifetime Muscle Lv. `12–16`** in Year 1, and **0 runaway Capacity High bursts** during the initial 6-session Cold Start window.
+
+---
+
+## 6. MVP Cut Line (MoSCoW)
+
+* **Must Have (v1.0 Core):** Offline local DB with UTC + offset + immutable `local_date`; 9-group Taxonomy + Sub-Region Balance (`7d`/`42d`/`Season`); Curated Catalog (~200–250, Two-Path discovery, Versioning, Merge, Modular `1 Anchor × 1 Reactive + 0..N Pinned` profiles); Headerless Sections & Rows Canvas + Unified Exercise Bottom Scrim + Foreground Monotonic Rest Timer (firing after every working set) + Rest-Timer-Aware Pause; Manual **Workout Template & Branch Builder** (`2–7` Templates/Branch) + Local Deterministic Planner; Unified Capacity Engine + Calibration + **Prediction Engine (Tiers 0–2 + Live Adjustment Layer)**; Workout History + `commit --amend` (with strict XP/Level sync) + Retroactive Logging + FitNotes Workout/Bodyweight CSV Import Wizard; Manual Bodyweight tracking; Centralized `XP_ECONOMY` Config + Loot Chest + Quarterly Rewind; Local Open Export (`JSON`/`CSV`) & Full-Snapshot Overwrite Restore; Pre-Release 2-Year FitNotes Backtest Gate.
+* **Should Have (v1.0):** Gemini AI Suite (Exercise Creator, Competing Online Workout Planner w/ refinement, AI Branch Architect); Nonagon Skill Graph + RuneScape Skill Badges + Stick Figure Mode; Custom Chart Builder + Auto-Mined Insights (`N ≥ 10`); Google Drive Full-Snapshot Auto-Backup; Recurring Achievements.
+* **Could Have (v1.0 Stretch):** Advanced Plate Calculator customizations.
+* **Won't Have in v1.0 (Deferred to [PRD_v1.1_backlog.md](file:///c:/Users/Kodlee/Workspaces/kodlee_indoors/git-good/PRD_v1.1_backlog.md)):** COROS Pace 4 sync, Android Health Connect (`HeartRateRecord`/`WeightRecord`), Renpho smart scale auto-sync, Handedness sport attribution, Google Drive Safe Merge, saved superset-group rest timers, multi-gym profiles, automated mesocycles, bodyweight goal lines, and body tape measurements.
