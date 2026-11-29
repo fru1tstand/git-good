@@ -1,0 +1,67 @@
+# Git Good — Project Ground Rules (`AGENTS.md`)
+
+Git Good is a single-user, offline-first Android fitness tracker (`me.fru1t.gitgood`) built with Kotlin, Jetpack Compose, Dagger/Hilt, Google-recommended MVVM (`UI → Domain → Data`), Room SQLite, and Preferences DataStore.
+
+## Repository Layout
+
+```text
+git-good/
+├── app/                 # Application entry, MainActivity, NavHost assembly, DI @Binds, permissions
+├── build-logic/         # Gradle convention plugins & module-boundary verification task
+├── core/
+│   ├── model/           # Pure JVM: canonical domain types, enums, SI math, tunable config
+│   ├── contracts/       # Pure JVM: Store ports, UseCase/Engine/Gateway interfaces, TransactionRunner, NavRoutes
+│   ├── domain/          # Pure JVM: UseCase implementations, state machines, pure transforms
+│   ├── testing/         # Pure JVM: in-memory fakes, fake clock/dispatchers, synthetic fixture builders
+│   ├── ui-common/       # Shared Compose primitives & test helpers
+│   ├── database/        # Room entities, DAOs, Store implementations, schema exports, catalog seed
+│   └── prefs/           # Preferences DataStore + Keystore-backed Tink AEAD secret storage
+├── engine/              # Pure JVM stateless math engines (capacity, prediction, calibration, xp)
+├── infra/               # Android & external I/O adapters (timer, gemini, portability, fitnotes)
+├── feature/             # Isolated vertical UI feature slices (Compose Screens + HiltViewModels)
+├── docs/                # Product specs, architecture, data model, contracts, and ADR log
+└── training_data/       # Gitignored personal FitNotes backups (PII — never commit or ship)
+```
+
+- **Specs & Decisions:** Treat `docs/` product specs as read-only during implementation unless explicitly asked to revise them. Check the active Architecture Decision Records (`docs/v1 impl DECISIONS.md` or latest ADR log) before making structural or library choices.
+
+## Toolchain & Platform Baseline
+
+- **Android & Gradle:** `minSdk 28`, `compileSdk`/`targetSdk 36`, Gradle `9.4.1`, AGP `9.2.1`, **Java 11** target across ALL Android and pure-JVM modules (even when the Gradle daemon toolchain is JDK 21).
+- **AGP 9 Built-In Kotlin:** Android modules MUST NOT apply `org.jetbrains.kotlin.android`. Pure-JVM modules apply `org.jetbrains.kotlin.jvm` aligned to AGP's bundled KGP version.
+- **Windows Shell:** Invoke Gradle with `.\gradlew.bat`.
+- **Dependency Catalog:** Centralize all library & plugin versions in `gradle/libs.versions.toml` and shared module config in `build-logic/`. During parallel multi-agent work, do NOT edit `settings.gradle.kts` or `gradle/libs.versions.toml` directly—stop and request catalog changes from the orchestrator.
+
+## Architectural Ground Rules
+
+1. **Google-Recommended MVVM (UDF):**
+   - `Screen` (stateless Compose) → `@HiltViewModel` (`UiEvent` in, `StateFlow<UiState>` + `SharedFlow<UiEffect>` out).
+   - ViewModels inject **only** `:core:contracts` interfaces (simple reads/CRUD may call Store ports directly; multi-repo or engine-backed flows call `*UseCase` interfaces).
+   - Never put business math in Composables, ViewModels, `:core:database`, or `:infra:*`.
+2. **Pure-JVM Core, Engines & Domain:**
+   - `:core:model`, `:core:contracts`, `:engine:*`, `:core:domain`, and `:core:testing` MUST have **zero `android.*` imports** (`javax.inject` is allowed). This keeps unit tests fast and lets external JVM tools (e.g., offline engine tuning/simulation) consume them directly.
+3. **Strict Module Boundaries:**
+   - `:feature:*` modules NEVER import sibling `:feature:*` modules, `:core:database`, `:core:prefs`, `:core:domain`, `:engine:*`, or `:infra:*`.
+   - Cross-feature navigation uses typed `@Serializable NavRoute`s and `SavedStateHandle` result keys defined in `:core:contracts` and wired in `:app`.
+   - `:core:database`, `:core:prefs`, and `:infra:*` NEVER import `:engine:*` or `:core:domain`.
+4. **Determinism, SI & Calendar Integrity:**
+   - Always inject `ClockProvider` and `DispatcherProvider` from `:core:contracts`; never hardcode `System.currentTimeMillis()`, `LocalDate.now()`, or `Dispatchers.IO`.
+   - Store and compare physical quantities in canonical SI (`kg`, `m`, `s`); localize only at the UI boundary.
+   - Key gameplay, streaks, and calendar history off immutable `local_date` captured at creation time.
+5. **Code Size & Hygiene:**
+   - Keep Kotlin source files under a `~250–300` line soft cap; split proactively into focused files (`*Contract`, `*ViewModel`, `*Screen`, `*Components`, `*UiMapper`).
+   - Leave no build errors and no new compiler warnings in touched files.
+
+## Privacy, PII & Secrets (Non-Negotiable)
+
+- **`training_data/` is PII:** Gitignored and never shipped in the APK. Agents may inspect files locally to understand formats/edge cases and write optional local-only tests guarded by `assumeTrue(file.exists())`, but **checked-in code and tests MUST use synthetic fixtures only**—never copy real rows, exercise logs, comments, names, or dates into git.
+- **API Keys & Secrets:** Developer keys live in gitignored root `secrets.properties` (template in `secrets.properties.example`), never committed and never embedded in release builds. Runtime user secrets use Android Keystore-backed **Tink AEAD** (never deprecated `EncryptedSharedPreferences`) and are never written to Room, logs, or exported user data files.
+
+## Verification Commands
+
+```powershell
+.\gradlew.bat :checkModuleBoundaries
+.\gradlew.bat :<jvm-module>:test
+.\gradlew.bat :<android-module>:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug
+```
