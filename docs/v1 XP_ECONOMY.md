@@ -2,7 +2,7 @@
 
 > **Status:** v1.0 (MVP — Final)  
 > **Companion to:** [v1 PRD.md](./v1%20PRD.md) · [v1 STRUCTURAL_UI_SPEC.md](./v1%20STRUCTURAL_UI_SPEC.md)  
-> **Purpose:** Single source of truth for every tunable numeric constant governing Capacity, XP rewards, multipliers, decay curves, and leveling pace. The implementation MUST mirror this document in a single centralized config file so all values can be audited and tuned via the Pre-Release 2-Year FitNotes Backtest.
+> **Purpose:** Single source of truth for every tunable numeric constant governing Capacity, XP rewards, multipliers, decay curves, and leveling pace. The implementation MUST mirror this document in a single centralized config file so all values can be audited and tuned externally via the pure-JVM engines.
 
 ---
 
@@ -124,3 +124,25 @@ Multipliers apply **additively within their class, then multiplicatively** onto 
 * **Bucket B (Nominal):** `45 (Streak)` + `32 (Feedback)` + `40 (Multi-Muscle)` + `20 (Seq Template)` + `30 (Sub-Region)` + `25 (Density)` = **`192 XP`**.
 * **Effort Share:** `611 / (611 + 192)` = **`76.1%`** (**`3.18×`** Effort-to-Nominal; lands at **`~71%`** on First Commit of Week or Branch Completion days).
 * **Anti-Farming Audit (12 × 1-set low-effort exercises, `S_set = 0.4` each, `r = 0.25`):** Base `86 XP` + Outcome `32 XP` × `0.75 (M_cap)` = **`89 XP`** Effort; Feedback `32 × 0.25` = **`8 XP`** — completely un-farmable.
+
+---
+
+## 7. Undefined Constants & Formulas Addendum *(Proposed Defaults — Pending Approval Before Phase 1)*
+
+> **Status:** Proposed concrete defaults for all remaining unspecified knobs so parallel coding sub-agents never invent conflicting constants ad-hoc. Must be approved before Phase 1 starts and mirrored in `XpEconomyConfig`.
+
+| # | Knob / Function | Proposed Default Value / Formula | Notes |
+| :--- | :--- | :--- | :--- |
+| 1 | **Intra-session fatigue attenuation $\phi(F)$** | $\phi(F) = \max(0.75,\; 1.0 - 0.025 \cdot F(m))$ | $F(m)$ = cumulative prior working `Set Stimulus` credited to muscle $m$ in active session (`1.00` fresh → `0.90` at `F=4` → floor `0.75` at `F≥10`). |
+| 2 | **Daily EWMA smoothing factor $\alpha(\tau)$** | $\alpha(\tau) = 1 - e^{-1/\tau}$ | Exact continuous-decay form ($\alpha_{42} \approx 0.02353$, $\alpha_7 \approx 0.1331$); update $X_t = (1-\alpha)X_{t-1} + \alpha L_t$. |
+| 3 | **Tier 0 $\rho$ fallback (no $A_{1,e}$)** | $\rho_{\text{fallback}} = 0.80$ | Matches standard set reference $\rho = 0.80$ so an `8-rep @ 2.0 RIR` Tier 0 working set produces `1.00` Stimulus Unit. |
+| 4 | **Per-exercise RIR back-inference** | $\text{RIR}_i = \min(5.0,\; \text{RIR}_n + 0.5 \cdot (n - i))$ | Rated set $n$ maps `Easy=4.5`, `Mod=2.0`, `Hard=0.5`; earlier working sets $i < n$ step up `+0.5 RIR`/set (clamped `5.0`); any `[F]` set overrides to `0.0 RIR`. |
+| 5 | **Age/Sex Population Reference Floors** | Neutral weekly floor: `3.0` (Large: Legs, Back, Chest, Shoulders, Cardio) · `1.5` (Small: Core, Triceps, Biceps, Forearms). Age factor: `1.00` (`<35`), linear `−0.008/yr` to age `75` (floor `0.68`). Sex factor: `1.00` (`Male`/`Unspecified`), `0.85` (`Female`). | Used strictly as Cold-Start priors and informational balance cues. |
+| 6 | **Branch Completion balance scaling** | $\text{XP} = \text{round}(40 + 110 \cdot B_{\text{cycle}})$ where $B_{\text{cycle}} = \max(0,\; 1 - \frac{1}{2}\sum_{m} |P_m - T_m|)$ | $P_m$ = actual cycle stimulus share, $T_m$ = target share (excluding Injury-flagged muscles); smoothly spans `+40 XP` to `+150 XP`. |
+| 7 | **Exact `effective_streak` under decay** | Stored as `Double` (`effective_streak_raw`): `+1.0` per qualifying commit day; `×0.65` per missed non-frozen day past free-rest grace (`1..3d`); hard reset `= 0.0` on `8` consecutive missed days. | Streak XP uses `min(70, round(20 + 5 * effective_streak_raw))`; UI displays `floor(effective_streak_raw)` (min `1` when `>0`). |
+| 8 | **Layoff 14-day gentle re-entry ramp** | Days $d \in [1, 14]$ from first return commit: Capacity High XP dampened by $d/14$; Tier 1 Anchor target scaled by $0.85 + 0.15 \cdot (d - 1)/13$. | Linear recovery from `−15%` Anchor on Day 1 to `0%` on Day 14 while suppressing false Capacity High floods. |
+| 9 | **Quick-Add Pill rep/load schemes** | `Warmup`: `1×8 @ 50%` (`[W]`). `Warmup Ramp`: `50%×8, 65%×5, 80%×3` (`[W]`, or 2 sets `55%×8, 75%×4` if Anchor `<40 kg`). `Strength`: `1×5 @ A(5)`. `Endurance`: `1×15 @ A(15)`. `Last Set`: exact clone of prior working set. | Percentages apply to predicted Set 1 working Anchor (rounded to station `increment_step`). |
+| 10 | **Concrete v1 Achievement catalog (`+25 XP`, SI)** | **One-Off:** `First Commit` (`1`), `First PR` (`1`), `First Branch Cycle` (`1`), `Well-Rounded Debut` (1st all-9 weekly close), `Superset Strategist` (1st Density bonus), `First Bodyweight Log` (`1`). **Recurring:** `"I'm Gonna Be"` (every `804,672 m` = `500 mi`/`800 km`), `Heavy Hauler` (every `45,359 kg` = `100k lb`/`45k kg` quarterly tonnage), `Century Club` (every `100` commits), `PR Hunter` (every `25` PRs), `Cycle Master` (every `5` cycles). | All thresholds evaluated in canonical SI; display labels localize on unit toggle without double-awarding. |
+| 11 | **Sub-Region Balance hysteresis** | Requires $\text{L1}_{\text{after}} \le \text{L1}_{\text{before}} - 0.02$ AND $\text{L1}_{\text{after}} < \text{L1}_{\text{watermark}}$ (watermark resets only after `≥7d` and `≥+0.05` upward drift). | Prevents oscillating between sub-regions week-to-week to farm `+30 XP`. |
+| 12 | **Crit caps under same-day aggregation** | Capped **per `local_date` (per day)**: max `1` PR Crit per exercise per day, max `1` Capacity High Crit per muscle per day. | Preserves Per-Day Aggregation invariance so splitting a workout into two same-day segments never doubles Crits. |
+| 13 | **Per-muscle Bucket A XP allocation** | Working-set Base XP credits each muscle $m$ by $w_{e,m}$. Exercise Outcome Bonus & PR Crit split across exercise $e$'s credited muscles by normalized share $w_{e,m} / \sum_j w_{e,j}$. Capacity High Crit credits `100%` to triggering muscle $m$. `M_cap(r)` and Multipliers (`≤1.20×`) scale each muscle's eligible Bucket A XP identically; Overall Athlete Bucket A XP = exact sum of all 9 muscles' Bucket A XP. | Conserves total XP across single- and multi-muscle exercises with zero Athlete/Muscle ledger drift. |

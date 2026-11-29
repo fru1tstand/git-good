@@ -1,1 +1,42 @@
+# Personal training data (PII — never commit or ship)
 training_data/
+
+# Local developer secrets & machine-specific config
+secrets.properties
+local.properties
+
+# Gradle & build outputs
+.gradle/
+build/
+*/build/
+*/*/build/
+build-logic/.gradle/
+build-logic/build/
+.kotlin/
+
+# Android Studio / IntelliJ local state
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/dictionaries
+.idea/libraries
+.idea/caches/
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys & local binaries
+*.jks
+*.keystore
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# OS junk
+.DS_Store
+Thumbs.db

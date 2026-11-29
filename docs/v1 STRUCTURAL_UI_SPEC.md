@@ -18,7 +18,7 @@ The application is an offline-first, single-user Android client organized around
   3. **Data Lab & History Spoke** *(Analytics overview, muscle/exercise deep-dives, commit feed, retroactive logging, FitNotes import, recovery windows)*
   4. **Character Sheet Spoke** *(Athlete progression, 9-muscle skill grid, bodyweight log, achievements, XP ledger, quarterly rewinds)*
   5. **Exercise Library Spoke** *(Catalog, visibility, versioning, merge/consolidation, station presets)*
-  6. **Settings Spoke** *(Units, week start, rest/audio, optional Age/Sex, backup/restore/export, Gemini credentials, Stick Figure Mode boolean)*
+  6. **Settings Spoke** *(Units, week start, rest/audio, optional Age/Sex, unified full-data file export/import, Gemini API key, Stick Figure Mode boolean)*
 * **Full-Screen Focus Flow:**
   * **Active Workout Spoke** *(Headerless focus flow; intercepts system back navigation)*
 
@@ -33,7 +33,7 @@ Every view reads from or subscribes to the following shared local state domains:
     1. **Finalize `PENDING_DEBRIEF` Segments First:** Any segment left `PENDING_DEBRIEF` after an accidental close/crash finalizes atomically using whatever Debrief inputs were persisted (fallbacks for unanswered fields), setting `finalization_status = FINALIZED` and leaving `lootbox_opened = false` (without popping up the Loot Chest on launch, so Today Hub surfaces `Pending Lootbox`), **strictly before** any daily/weekly/quarterly rollover for that segment's `local_date`. Unfinalized segments do NOT count toward Levels, Streak, Weekly Close, or Today Hub totals until finalized.
     2. **Missed Days, Weeks & Quarters (when `current_local_date > last_catchup_local_date`):** (a) applies active Recovery Windows (`Vacation` freezes decay, `Deload` holds `C_m` flat & decays `A_m`, auto-expires ended `Deload` windows, flags `14d` persistent `Injury` check-ins), (b) rolls daily 42d `C_m` / 7d `A_m` EWMAs, Streak decay/reset, and `Layoff Re-Entry` (`>= 42d` idle), (c) executes **Weekly Close** (`WEEKLY_CLOSE` `Non-Zero All-Muscles Bonus` ledger entry) on each crossed Week-Start Day boundary, and (d) executes **Quarterly Rollover** (generates immutable Rewind snapshot, hard-resets Seasonal Levels to Lv. 1, sets `unviewed_rewind_season_id`) on each crossed quarter boundary.
 * **Active Recovery Windows:** Active `Deload`, `Injury` (per muscle/exercise), `Vacation`, and derived `Layoff Re-Entry` (`idle_days >= 42`).
-* **Connectivity & Sync Queue:** `is_online` (boolean), `gemini_auth_configured` (boolean), `gdrive_backup_status` (`IDLE | QUEUED | UPLOADING | CONFLICT_PAUSED | FAILED`), `last_backup_at_utc`.
+* **Connectivity & Portability Status:** `is_online` (boolean), `gemini_auth_configured` (boolean), `last_export_at_utc` (nullable).
 
 ---
 
@@ -453,12 +453,11 @@ Every view reads from or subscribes to the following shared local state domains:
      4. **Calibration Engine:** Updates `s_{e,m}`, `k_e` (excluding working sets with `R > 30` from power-law curve fitting; `±15%` / `±5%` clamp), checks 13-week Reference Anchor re-anchor & continuity rescaling, freezes `calibration_diff_snapshot`.
      5. **XP & Ledger Engine (Per-Day Aggregation):** Aggregates the day's total Stimulus & Systemic Load across all finalized segments/commits sharing `local_date` (day's Systemic XP baseline = **sum** of each distinct Template's expected baseline finalized that day, or `max` if the exact same Template ran twice), computes **delta-XP** (`day_total_xp_after - day_total_xp_before`), appends `LedgerEntry` rows tied to this segment, and updates Seasonal & Lifetime Muscle & Athlete Levels.
      6. **Update Template Write-Back:** If `update_template_requested == true`, writes back layout, custom section titles, set counts, supersets, and rest overrides (never weights) to `WorkoutTemplate` (preserving retained `(Template, muscle)` baselines).
-     7. **Freeze & Enqueue Backup:** Sets `segment.finalization_status = FINALIZED` and enqueues a **Google Drive Full-Snapshot Backup** job.
+     7. **Freeze:** Sets `segment.finalization_status = FINALIZED`.
    * **Step D — Read (Finalized Commit Summary, Loot Chest Reveal & Calibration Diff Drawer — When `finalization_status == FINALIZED`):**
      * Frozen Commit & target `CommitSegment` summary: Workout Diff vs. recent baseline (per exercise & per muscle), Session Capacity `% of Expected` per targeted muscle, Systemic Capacity ratio `r`, Capacity High flags, Template Completion & Branch Cycle progress update, Sub-Region Balance shift (before vs. after), Same-Day Appended Segment badge (if `segment_index > 1`).
      * Itemized **XP Loot Chest** (for this segment's XP / delta-XP): Bucket A line items (Base Stimulus XP, Exercise Success/Failure bonuses, `M_cap` scaling, Well-Rounded & Overload Momentum multipliers, PR & Capacity High Crits), Bucket B line items, Same-Day Delta-XP note (if applicable), and Level-Up events (Seasonal & Lifetime Muscle + Athlete tracks).
      * **Calibration Diff Drawer Data:** Per-exercise `s_{e,m}` and `k_e` before/after values, clamp applied, and any Reference Exercise re-anchor events (`old_ref → new_ref`).
-     * Queued Google Drive backup status indicator.
      * **Write (Loot Chest Reveal Viewed):** Completing/viewing the Loot Chest reveal sets `segment.lootbox_opened = true` (removing it from Today Hub's `Pending Lootbox` list). No XP or workout mutations happen here; post-finalization edits go strictly through `git commit --amend` (**View 22**).
 3. **Interactive Elements**
    * **Debrief Input Phase Controls *(shown ONLY when `finalization_status == PENDING_DEBRIEF`)*:**
@@ -477,10 +476,10 @@ Every view reads from or subscribes to the following shared local state domains:
 4. **UI States**
    * **Loading:** Brief processing state while executing Step C atomic finalization on intentional Debrief close.
    * **Empty:** If user performed a sole `0`-rep working set (Edge Case 12), finalized summary displays valid Commit receipt with `0` Stimulus, `0 XP`, no Streak credit, and no Template completion.
-   * **Error:** If queued Google Drive backup fails offline, displays non-blocking queued/offline status (Finalization succeeded 100% offline). If Step C finalization fails unexpectedly, `finalization_status` stays `PENDING_DEBRIEF` with all raw sets and entered Debrief inputs safely persisted for retry or Lazy Catch-Up recovery.
+   * **Error:** If Step C finalization fails unexpectedly, `finalization_status` stays `PENDING_DEBRIEF` with all raw sets and entered Debrief inputs safely persisted for retry or Lazy Catch-Up recovery.
    * **Success:** Displays complete frozen Commit/Segment receipt, Loot Chest breakdown, and Calibration Diff drawer; remains permanently re-accessible read-only from Workout History (**View 22**).
 5. **Sync / Latency Behavior**
-   * Raw workout persistence completes atomically before View 12 mounts (crash-safe). Every optional Debrief answer persists immediately to local DB as entered. Finalization runs **once** atomically on intentional Debrief close (or via Lazy Catch-Up after crash), followed by async Google Drive backup.
+   * Raw workout persistence completes atomically before View 12 mounts (crash-safe). Every optional Debrief answer persists immediately to local DB as entered. Finalization runs **once** atomically on intentional Debrief close (or via Lazy Catch-Up after crash). Fully offline.
 
 ---
 
@@ -804,8 +803,8 @@ Every view reads from or subscribes to the following shared local state domains:
        3. If the edit flips a segment's Template Completion across its threshold (`>= 80%` or `>= 50%` Deload) on a commit dated `>= active_cycle.started_local_date`, recomputes that **Cycle's Template state (`pending ↔ complete`) and `sequence_intact` flag** (and any affected Sequential / Branch Completion bonuses).
        4. Appends **delta `LedgerEntry` rows** (e.g., `-45 XP` or `+15 XP`); does NOT rewrite unrelated later commits' frozen XP.
        5. Recalculates Displayed Levels immediately (including **downward** level drops). If `is_closed_season == true`, updates **Lifetime XP & Lifetime Level ONLY** (never reopens closed Seasonal Levels or mutates archived Quarterly Rewinds) and surfaces `"Historical Season — Lifetime XP updated"`.
-       6. Recomputes derived analytics (42d Capacity, charts, calibration) forward deterministically from `commit.local_date` and enqueues Google Drive backup.
-     * **`Delete Commit`:** **Hard deletes** the `Commit` and all child `CommitSegment` / `CommitSection` / `CommitExercise` / `CommitSet` records, appends reversing delta `LedgerEntry` rows (preserving append-only ledger integrity and strict XP/Level sync including downward drops; respects Closed Season rule), recalculates Cycle Template state & `sequence_intact` (if `local_date >= active_cycle.started_local_date`), recomputes derived analytics forward, and enqueues Google Drive backup.
+       6. Recomputes derived analytics (42d Capacity, charts, calibration) forward deterministically from `commit.local_date`.
+     * **`Delete Commit`:** **Hard deletes** the `Commit` and all child `CommitSegment` / `CommitSection` / `CommitExercise` / `CommitSet` records, appends reversing delta `LedgerEntry` rows (preserving append-only ledger integrity and strict XP/Level sync including downward drops; respects Closed Season rule), recalculates Cycle Template state & `sequence_intact` (if `local_date >= active_cycle.started_local_date`), and recomputes derived analytics forward.
 3. **Interactive Elements**
    * **Read Mode Actions:**
      * **`View Debrief / Replay Loot Chest`** → opens **View 12 (Post-Workout Debrief & Loot Chest)** in finalized read-only mode for XP (displays frozen Workout Diff, Capacity %, Sub-Region shift, Calibration Diff, Loot Chest replay with per-segment switcher if multi-segment, and an **`Amend Commit`** entry point; if `has_pending_lootbox == true`, viewing the reveal marks `lootbox_opened = true`).
@@ -822,7 +821,7 @@ Every view reads from or subscribes to the following shared local state domains:
      * `Copy to Today` while another Draft is active → conflict dialog (`Resume Existing Draft` vs. `Discard Existing & Copy`).
    * **Success:** Clear display of frozen Commit metrics and Ledger history; on Closed Season Amend, explicitly displays `"Historical Season — Lifetime XP updated"` notice.
 5. **Sync / Latency Behavior**
-   * Fetched once on open; Amend/Delete executes atomically on local DB followed by background forward-recomputation of derived analytics cache; enqueues async Google Drive backup. Fully offline.
+   * Fetched once on open; Amend/Delete executes atomically on local DB followed by background forward-recomputation of derived analytics cache. Fully offline.
 
 ---
 
@@ -853,7 +852,7 @@ Every view reads from or subscribes to the following shared local state domains:
    * **Error:** Blocks future `local_date` selection; inline validation for invalid set metrics.
    * **Success:** Confirms commit creation and displays Closed Season notice when applicable.
 5. **Sync / Latency Behavior**
-   * Purely local; atomic write + deterministic forward recomputation; enqueues Google Drive backup. Does NOT interfere with any currently active/paused live Draft for today.
+   * Purely local; atomic write + deterministic forward recomputation. Does NOT interfere with any currently active/paused live Draft for today.
 
 ---
 
@@ -884,14 +883,14 @@ Every view reads from or subscribes to the following shared local state domains:
    * **Step 1:** Format selector (`Pick .fitnotes Backup File` OR `Pick FitNotes Workout CSV` / `Pick FitNotes Body Tracker CSV`), `Next`.
    * **Step 2:** Per-exercise Mapping Dropdown / Search (**View 10**), `+ Create New Exercise` (**View 29**), Consolidation quick-actions, `Back`, `Next`.
    * **Step 3:** Expandable duplicate summary, Warmup inference review list with toggle checkboxes (`Include as Warmup [W]`), `Back`, **`Start Import`**.
-   * **Step 4:** Progress indicator (`Parsing` → `Deduplicating` → `Replaying X / N Commits` → `Finalizing Analytics`) with `Cancel` (rolls back transaction safely), followed by **Import Summary Card** with **`Done`** → navigates to **View 21 (Workout History)**.
+   * **Step 4:** Progress indicator (`Parsing` → `Deduplicating` → `Replaying X / N Commits` → `Rebuilding Cache`) with `Cancel` (rolls back transaction safely), followed by **Import Summary Card** with **`Done`** → navigates to **View 21 (Workout History)**.
 4. **UI States**
    * **Loading:** File/SQLite inspection progress in Step 1; deterministic step/percentage progress during Step 4 batch replay (may process 2+ years / 500+ commits).
    * **Empty:** Step 1 disables `Next` until a valid `.fitnotes` backup or at least one valid CSV file is selected. If 100% of rows are duplicates, Step 3 displays `"All rows already imported"` and disables `Start Import`.
    * **Error:** Corrupted/unreadable SQLite file, missing required FitNotes tables (`training_log`/`exercise`), or malformed CSV headers/rows show explicit diagnostic details without mutating local DB. Failed transaction rolls back cleanly.
    * **Success:** Concise single **Import Summary Card** confirming zero lost comments/sets and exact counts.
 5. **Sync / Latency Behavior**
-   * All parsing (SQLite read-only inspection or CSV streaming) and batch replay run on an offline background worker with live progress updates to the Wizard UI; atomic DB commit ensures all-or-nothing integrity; enqueues a single Google Drive snapshot backup upon completion.
+   * All parsing (SQLite read-only inspection or CSV streaming) and batch replay run on an offline background worker with live progress updates to the Wizard UI; atomic DB commit ensures all-or-nothing integrity.
 
 ---
 
@@ -921,7 +920,7 @@ Every view reads from or subscribes to the following shared local state domains:
    * **Error:** Blocks Vacation `start_local_date` older than `7 days` ago; blocks `end_local_date < start_local_date`; blocks Injury with zero muscles/exercises selected.
    * **Success:** Lists active windows with clear scope and rule summaries; updates Today Hub & Active Workout immediately.
 5. **Sync / Latency Behavior**
-   * Deload auto-expiration, Injury `14d` check-in flags, and `Layoff Re-Entry` (`>= 42d` idle) detection are evaluated deterministically during the **Lazy Catch-Up Pass on app open** (§0.2). Manual edits perform an atomic local DB write + background recomputation of derived EWMAs/Contribution Graph bands; enqueues Google Drive backup. Fully offline.
+   * Deload auto-expiration, Injury `14d` check-in flags, and `Layoff Re-Entry` (`>= 42d` idle) detection are evaluated deterministically during the **Lazy Catch-Up Pass on app open** (§0.2). Manual edits perform an atomic local DB write + background recomputation of derived EWMAs/Contribution Graph bands. Fully offline.
 
 ---
 
@@ -1017,7 +1016,7 @@ Every view reads from or subscribes to the following shared local state domains:
      * Attempt to merge exercises with incompatible Reactive metrics (e.g., `Reps` vs. `Duration`) → **hard-blocked** (Confirm Merge disabled with explicit error message). Differing Anchor unit classes with compatible Reactive metrics remain allowed with an explicit calibration-reset warning.
    * **Success:** Organized catalog with instant bulk toggles and safe migration workflows.
 5. **Sync / Latency Behavior**
-   * Bulk Enable/Disable applies optimistically and persists in a single local transaction. `Merge Exercises` runs atomically on a local background worker followed by derived-analytics refresh and queued Google Drive backup. Fully offline.
+   * Bulk Enable/Disable applies optimistically and persists in a single local transaction. `Merge Exercises` runs atomically on a local background coroutine followed by derived-analytics refresh. Fully offline.
 
 ---
 
@@ -1057,13 +1056,13 @@ Every view reads from or subscribes to the following shared local state domains:
    * **Success:** Pre-filled reviewable fields from Gemini or cleanly persisted Exercise/Version.
 5. **Sync / Latency Behavior**
    * Gemini Assist is an optional async unary network request (`20s` timeout) paired with instant local catalog duplicate lookup.
-   * Form validation and Save are synchronous/atomic local DB writes; enqueues Google Drive backup.
+   * Form validation and Save are synchronous/atomic local DB writes.
 
 ---
 
 ## Group G: Settings & Data Portability Spoke
 
-### View 30: Settings Screen (including Backup, Restore & Gemini Auth Modals)
+### View 30: Settings Screen (including Data File Export/Import & Gemini API Key Modals)
 1. **Purpose & Entry Points**
    * **CUJs Served:** CUJ 8, Section 5.2 (Data Portability & Backup), INTERACTION_SPEC Section 5.
    * **Entry Points:** Settings (`⚙️`) icon from **View 1 (Today Hub)** or deep links from Gemini error banners (**View 16, 17, 29**).
@@ -1074,34 +1073,33 @@ Every view reads from or subscribes to the following shared local state domains:
      * **Timers & Alerts:** `default_rest_seconds`, `vibrate_enabled` (boolean), `vibrate_pattern` (enum), `vibrate_intensity` (scalar/enum), `chime_sound` (enum/asset), `chime_volume` (`0–100%`, Media audio channel).
      * **Athlete Profile (Optional):** `age` (nullable integer), `sex` (nullable enum). Used strictly for optional Population Reference Floors during Cold Start and informational balance cues.
      * **Display Preference:** `stick_figure_mode` (boolean).
-   * **Read & Write (Gemini AI Auth):**
-     * `auth_mode` (`API_KEY` | `GOOGLE_SIGN_IN` | `NONE`), `api_key_configured` (boolean — actual key stored encrypted in Android Keystore, never rendered in plaintext after save), `google_account_email` (nullable).
-   * **Read & Write (Backup, Restore & Export):**
-     * `gdrive_auto_backup_enabled` (boolean), `gdrive_account_email` (nullable), `last_backup_at_utc` (nullable), `last_synced_remote_revision_id` (nullable), `backup_queue_status` (`IDLE | QUEUED | UPLOADING | CONFLICT_PAUSED | FAILED`), `last_backup_error` (nullable).
-     * Available Google Drive snapshot metadata (`snapshot_timestamp_utc`, `commit_count`, `schema_version`) when initiating Restore.
+   * **Read & Write (Gemini AI Auth — API Key Only):**
+     * `api_key_configured` (boolean — actual key stored encrypted via Tink AEAD backed by Android Keystore, never rendered in plaintext after save and never included in exports).
+   * **Read & Write (Unified Data File Export & Import/Restore):**
+     * `last_export_at_utc` (nullable).
+     * Inspected data file metadata (`exported_at_utc`, `commit_count`, `schema_version`, `migration_required` boolean) when initiating Import / Restore.
 3. **Interactive Elements**
    * **Root-Level Unit System Toggle (`Imperial (lb / mi)` ↔ `Metric (kg / km)`):** Immediate local update across all views.
    * **Week-Start Day Picker:** Dropdown/modal selector.
    * **Global Default Rest Timer Picker** + **Audio & Haptic Controls** (Vibrate toggle, Pattern, Intensity, Chime Sound, Chime Volume slider, **`Test Alert`** button).
    * **Optional Age & Sex Inputs** + `Clear` button (with explanatory note on Cold-Start floors).
    * **Stick Figure Mode Toggle.**
-   * **Gemini AI Auth Modal:** Enter/Update API Key (with `Test Connection` validation), OR `Sign in with Google`, `Remove Credentials`, and privacy disclosure (`"Only anonymized structured summaries are sent"`).
-   * **Google Drive Auto-Backup Controls:** Connect/Disconnect Google Account, Auto-Backup toggle, **`Backup Now`** button, plus conflict-resolution actions (`Overwrite Drive` | `Restore from Drive`) when `backup_queue_status == CONFLICT_PAUSED`.
-   * **`Restore Full Snapshot` Action (from Google Drive or Local JSON):** Opens destructive **Overwrite Confirmation Modal** displaying target snapshot timestamp/commit count and explicit warning that **all current local data will be overwritten** (Safe Merge is deferred to v1.1) → requires explicit confirm → replaces local DB, stops any active Draft/Timer, rebuilds derived caches, and restarts at **View 1**.
-   * **Local Open Export Actions:** `Export Full Snapshot (JSON)` and `Export Flat Data (CSV — Workouts & Bodyweight)` (opens system file save/share picker).
+   * **Gemini API Key Modal:** Enter/Update API Key (with `Test Connection` validation), `Remove API Key`, and privacy disclosure (`"Only anonymized structured summaries are sent"`).
+   * **`Export All Data` Action:** Opens Android's system file picker (Storage Access Framework — supporting local storage, Google Drive, etc.) and writes a single **versioned full-data JSON file** (`schemaVersion`, strictly excluding API credentials), updating `last_export_at_utc`.
+   * **`Import / Restore Data File` Action:** Opens Android's system file picker (SAF) to select a versioned full-data JSON file → validates JSON, integrity, and `schemaVersion` (rejecting unsupported newer versions; noting forward migration for older versions) → opens destructive **Overwrite Confirmation Modal** displaying file timestamp, commit count, and explicit warning that **all current local data will be overwritten** (Safe Merge is deferred to v1.1) → requires explicit confirm → stops any active Draft/Timer, replaces local DB, rebuilds derived caches, and restarts at **View 1**.
    * **`Import FitNotes Backup (.fitnotes / CSV)` Shortcut:** Opens **View 24 (FitNotes Import Wizard)**.
 4. **UI States**
-   * **Loading:** Progress state for `Test Connection` (Gemini), `Backup Now`, `Export JSON/CSV`, and blocking progress state during atomic `Restore Full Snapshot`.
-   * **Empty:** Unconfigured Gemini shows `"Not configured — Local Planner remains active"`; unconnected Google Drive shows `"Local offline only"`.
+   * **Loading:** Progress state for `Test Connection` (Gemini), `Export All Data`, file inspection, and blocking progress state during atomic `Import / Restore Data File`.
+   * **Empty:** Unconfigured Gemini shows `"Not configured — Local Planner remains active"`; zero prior exports shows `"Never exported"`.
    * **Error:**
      * Invalid Gemini key / network failure → inline validation error; does not corrupt existing config.
-     * Incompatible schema version or corrupted JSON on Restore → aborts safely before modifying local DB and reports exact error.
-     * Google Drive upload failure → displays non-blocking failed state with `Retry` (commits remain safe locally).
-   * **Success:** Immediate preference persistence; backup timestamp and export file confirmation displayed clearly.
+     * Corrupted JSON, integrity failure, or unsupported newer `schemaVersion` on Restore → aborts safely before modifying local DB and reports exact error.
+     * File picker cancelled or I/O write error → non-blocking notice without mutating local state.
+   * **Success:** Immediate preference persistence; export confirmation timestamp and restore completion feedback displayed clearly.
 5. **Sync / Latency Behavior**
    * All local preferences persist synchronously/immediately and notify active subscribers.
-   * Google Drive backup/list/restore and Gemini key validation are explicit async network operations that degrade gracefully when offline.
-   * Local JSON/CSV export and Restore execute on background local I/O workers.
+   * Gemini key validation is an explicit async network operation that degrades gracefully when offline.
+   * Unified JSON Export and Import/Restore execute on background local I/O coroutines via Android Storage Access Framework (SAF).
 
 ---
 
@@ -1121,8 +1119,8 @@ All backend, state-management, and contract decisions below are **approved and f
 4. **FitNotes 2-Year Batch Replay Execution & Cancellation Semantics (`.fitnotes` SQLite & CSV)**
    * Run the dual-format replay (native `.fitnotes` SQLite backup or CSV exports) inside a single atomic local DB transaction on a background worker, streaming discrete stage/count progress (`Parsing` → `Deduplicating` → `Replaying X / N Commits` → `Rebuilding Cache`) to **View 24** (finalizing each imported segment immediately with `finalization_status = FINALIZED` and `lootbox_opened = true`). Cancelling or crashing mid-import rolls back the transaction cleanly so zero partial state persists.
 
-5. **Google Drive Auto-Backup Coalescing, Retry & Foreign-Snapshot Conflict Policy**
-   * Coalesce rapid mutations into a single pending background upload job with exponential backoff upon connectivity restoration. Track `last_synced_remote_revision_id`; if a remote snapshot has a different newer revision before upload, pause auto-overwrite (`CONFLICT_PAUSED`) and surface a non-blocking warning in **View 30 (Settings)** letting the user choose `Overwrite Drive` or `Restore from Drive`.
+5. **Unified Versioned Full-Data File Export & Import Policy (SAF)**
+   * Replace automatic Google Drive sync and separate CSV export with a single **versioned full-data JSON file** (`schemaVersion`, strictly excluding API keys) saved/opened via Android Storage Access Framework (SAF, which natively supports local storage, Drive, etc.). Import/Restore validates schema and integrity completely before modifying Room, rejects unsupported newer `schemaVersion`s, migrates older `schemaVersion`s forward, stops any active Draft/Timer, overwrites local DB atomically, and rebuilds the derived cache.
 
 6. **Overlapping Recovery Window Precedence**
    * Apply strict per-muscle precedence: `Layoff Re-Entry` > `Vacation` (freezes whole-body EWMAs & streaks) > `Injury` (excludes flagged muscle/exercise from baselines, Neglect, Overload, Well-Rounded, and Template completion) > `Deload` (scales remaining uninjured muscles `-40%` sets / `-10%` Anchor and lowers completion threshold to `>= 50%`).

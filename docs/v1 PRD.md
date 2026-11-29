@@ -1,7 +1,7 @@
 # Git Good — Product Requirements Document (`v1 PRD.md`)
 
 > **Status:** v1.0 (MVP — Final)  
-> **Platform:** Android (Local Offline-First; Optional Gemini AI & Google Drive Full-Snapshot Backup)  
+> **Platform:** Android (Local Offline-First; Optional Gemini AI & Unified Versioned Full-Data File Export/Import)  
 > **Companion Specifications:**
 > * Structural UI, data & state contracts: [v1 STRUCTURAL_UI_SPEC.md](./v1%20STRUCTURAL_UI_SPEC.md)
 > * Tunable constants & XP rates: [v1 XP_ECONOMY.md](./v1%20XP_ECONOMY.md)
@@ -14,10 +14,10 @@
 ## 1. Scope, Vision & Domain Glossary
 
 ### 1.1 Product Goal
-Git Good is a single-user Android fitness tracker combining fast, low-friction gym logging with personal data analytics and RPG progression. The application MUST operate 100% offline for all core logging, timer, Capacity, prediction, calibration, and XP workflows; online features (Gemini AI, Google Drive backup) MUST degrade gracefully without blocking use.
+Git Good is a single-user Android fitness tracker combining fast, low-friction gym logging with personal data analytics and RPG progression. The application MUST operate 100% offline for all core logging, timer, Capacity, prediction, calibration, and XP workflows; optional online features (Gemini AI) MUST degrade gracefully without blocking use.
 
 ### 1.2 Explicit Non-Goals (v1.0)
-* External wearable, smart-scale, or health-platform auto-sync (COROS Pace 4, Android Health Connect, Renpho, Strava) and Google Drive Safe Merge — deferred to [v1.1 PRD.md](./v1.1%20PRD.md).
+* External wearable, smart-scale, or health-platform auto-sync (COROS Pace 4, Android Health Connect, Renpho, Strava), automatic Google Drive cloud sync, and Safe Merge — deferred to [v1.1 PRD.md](./v1.1%20PRD.md).
 * Body tape measurements (waist, arms, etc.; if present in FitNotes `.fitnotes` backups or Body Tracker CSVs, MUST be ignored on import).
 * Social features, leaderboards, anti-cheat verification, exercise tutorials, paid coaching, iOS/Web parity, and nutrition/macro tracking.
 * Bodyweight goal lines, saved superset-group rest timers, multi-gym profiles, and automated multi-week mesocycle periodization.
@@ -186,7 +186,7 @@ Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, 
   * **Workout Template Schema:** Name and an ordered list of **exact Exercises OR auto-filling Muscle Slots** (neglect-aware auto-fill on load with 1-tap swap), **renameable section headers** (showing custom title above canonical exercise name), target set counts, Reactive goal ranges, rest overrides, superset links, and warmup flags.
   * **Branch Schema:** Named collection of strictly **`2–7` Workout Templates**, displaying a live **Nonagon Skill Graph** + Sub-Region balance preview with automated balance suggestions, and optional per-muscle Focus overrides.
 * **Competing Planners (Online & Offline):** Single-Workout Planner MUST display a **local deterministic Neglect/Capacity pick side-by-side with Gemini** even when online (and seamlessly offline), honoring `Enabled Only` vs. `Full Catalog + Web`, duration estimates (`Σ(sets × 45s) + Σ(rest) + 2 min/ex`), and follow-up refinement / lock-and-reroll.
-* **AI Branch Architect:** Outputs either a **Branch Skeleton** (muscle pairings + progression across `2–7` Templates) or a **Complete Branch** (Templates + exercises + targets). Gemini auth uses an Android Keystore-encrypted API key (or optional Google Sign-In) and sends **only anonymized structured summaries** (no PII or raw logs).
+* **AI Branch Architect:** Outputs either a **Branch Skeleton** (muscle pairings + progression across `2–7` Templates) or a **Complete Branch** (Templates + exercises + targets). Gemini auth uses a user-entered API key stored encrypted via Tink AEAD backed by Android Keystore (API-key-only in v1.0) and sends **only anonymized structured summaries** (no PII or raw logs).
 
 ### CUJ 4: Smart Swap Flow
 * Ranks replacements by Primary Muscle & Sub-Region match with a **`% Overlap`** score, filter chips (`Same Family`, `Same Sub-Region`, equipment), and Tier 1/2 calibrated targets.
@@ -195,7 +195,7 @@ Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, 
 ### CUJ 5: Post-Workout Debrief & Commit Summary
 * **Immediate Raw Commit on Finish (`PENDING_DEBRIEF`):** Tapping **`DONE!`** or **`Finish Workout`** immediately and durably saves the raw workout (Commit / `CommitSegment` / `CommitSection` / `CommitExercise` / `CommitSet` — appending a new `CommitSegment` onto today's existing `Commit` when on the same `local_date` and timezone), stops timers, clears the Draft, marks `finalization_status = PENDING_DEBRIEF` and `lootbox_opened = false`, and opens the **Post-Workout Debrief** (no countdown/time limit). **No XP ledger entries, Set Stimulus, Session Loads, Calibration updates, or Template Completion writes occur yet.**
 * **Debrief Optional Inputs (Durable Per-Answer Persistence):** Captures optional unanswered per-exercise Effort/RIR pills, **5-Tier Overall Fatigue Sentiment**, optional commit note, and unified **"Update Workout Template"** checkbox. Each answer is **persisted immediately to the segment as it is entered** so nothing is lost on a crash.
-* **Single Atomic Finalization on Debrief Close:** Closing the Debrief—whether **intentionally** (user finishes/closes Debrief) or **accidentally** (app crash / process death, handled by the Lazy Catch-Up Pass on next app open)—runs **finalization once and atomically**: computes and freezes Set Stimulus, PR events, Session Loads / `% of Expected` / Capacity Highs, Template Completion + Branch Cycle state, Calibration + Calibration Diff, XP & Ledger (including per-day aggregation delta-XP for appended segments), Level updates, and `"Update Workout Template"` write-back (if checked), using fallbacks (e.g., `2.0 RIR`) for any unanswered inputs, sets `finalization_status = FINALIZED`, and queues Google Drive full-snapshot backup.
+* **Single Atomic Finalization on Debrief Close:** Closing the Debrief—whether **intentionally** (user finishes/closes Debrief) or **accidentally** (app crash / process death, handled by the Lazy Catch-Up Pass on next app open)—runs **finalization once and atomically**: computes and freezes Set Stimulus (using pre-finalization calibration), PR events, Session Loads / `% of Expected` / Capacity Highs, Template Completion + Branch Cycle state, Calibration + Calibration Diff, XP & Ledger (including per-day aggregation delta-XP for appended segments), Level updates, and `"Update Workout Template"` write-back (if checked), using fallbacks (e.g., `2.0 RIR`) for any unanswered inputs, and sets `finalization_status = FINALIZED`.
   * On **intentional close**, finalization runs and immediately presents the **Loot Chest** & finalized Commit Summary (viewing the reveal sets `lootbox_opened = true`).
   * On **accidental close (crash)**, the next app open's Lazy Catch-Up Pass finalizes the `PENDING_DEBRIEF` segment (without popping up the Loot Chest automatically), leaving `lootbox_opened = false` so Today Hub surfaces it as a **`Pending Lootbox`**. `lootbox_opened` tracks **only** whether the reveal animation was viewed—it never gates inputs or XP.
   * Unfinalized (`PENDING_DEBRIEF`) segments do **NOT** count toward Levels, Streak, Weekly Close, or Today Hub totals until finalized; starting a new workout while a segment is still `PENDING_DEBRIEF` finalizes that pending segment first.
@@ -213,7 +213,7 @@ Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, 
 
 ### CUJ 8: First Launch, Settings & Quarterly Rewind
 * **First Launch:** Drops straight onto Today with zero onboarding gate (`lb`, top `5–10` exercises/muscle enabled).
-* **Settings (`⚙️`):** **Metric / Imperial Units Toggle at root level**, Week-Start Day (default Monday), Global Default Rest Timer, Media-Channel Audio & Vibrate Config, Optional Age & Sex (for Capacity floors), Google Drive Full-Snapshot Auto-Backup / Restore / Open Export (`CSV` & `JSON`), Gemini API Key, and Stick Figure Mode.
+* **Settings (`⚙️`):** **Metric / Imperial Units Toggle at root level**, Week-Start Day (default Monday), Global Default Rest Timer, Media-Channel Audio & Vibrate Config, Optional Age & Sex (for Capacity floors), Unified Versioned Full-Data File Export & Import (Overwrite Restore via Android system file picker), Gemini API Key, and Stick Figure Mode.
 * **Quarterly Rollover:** Hard reset of Seasonal Levels to `1` on Quarter Day 1 + archived **Quarterly Rewind** accessible beside the Exercise Contribution Graph and inside Character.
 
 ---
@@ -253,7 +253,7 @@ Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, 
 * **Data Lab & History Spoke:** View-time normalized charts, Muscle Deep-Dives, Per-Exercise Detail, Commit History (with re-accessible Debriefs / Loot Chests), Retroactive Logging, FitNotes Import (`.fitnotes` & CSV), Custom Charts, Insights.
 * **Character Sheet Spoke:** Athlete Hero Header, 9-Muscle Skill Grid (opens Canonical Sub-Region Overlay and returns to Character Sheet), Bodyweight Log, Achievements, Loot History & Past Quarterly Rewinds.
 * **Branches & Templates / Exercise Library Spokes:** Manual & AI Builders, Catalog visibility, Versioning, Merge & Consolidation, Station Presets.
-* **Settings Spoke:** Root-level Units, Week-Start Day, Rest/Audio, Age/Sex, Full-Snapshot Backup/Restore/Export, Gemini Auth, Stick Figure Mode.
+* **Settings Spoke:** Root-level Units, Week-Start Day, Rest/Audio, Age/Sex, Unified Versioned Full-Data File Export/Import (Overwrite Restore), Gemini API Key, Stick Figure Mode.
 
 ### 5.2 Timezone, Data Classification, Recomputation & Backup Rules
 * **Immutable `local_date` Rule:**
@@ -276,7 +276,7 @@ Sub-Region Target-vs-Actual comparisons MUST support **`7-day`**, **`42-day`**, 
 * **Retroactive Cascade Policy:**
   * **Amend / Hard Delete / Log Past Workout:** Applies to finalized Commits (`git commit --amend` is the sole edit path after finalization). Recomputes that commit's Stimulus, PRs, XP, and—if the edit flips a Workout Template across its completion threshold (`≥ 80%`, or `≥ 50%` Deload) on a commit dated `≥ active_cycle.started_local_date`—recomputes that **Cycle's Template state (`pending` ↔ `complete`) and `sequence_intact` flag**, appending **delta Ledger Entries** (e.g., `−45 XP`, including any affected Sequential or Branch Completion bonuses). Deleting a Commit performs a **hard delete** of the Commit and its child segments/sections/exercises/sets while retaining reversing append-only delta Ledger Entries. Displayed Levels (Seasonal & Lifetime) recalculate immediately from total XP. Later unrelated commits' frozen XP awards are **NOT** retroactively rewritten; derived analytics (42d Capacity, charts, calibration) recompute forward deterministically.
 * **Data Portability & Backup (v1.0):**
-  * Supports **Open Local Export (`JSON` full snapshot + `CSV` flat workout/bodyweight export)**, queued **Google Drive Full-Snapshot Auto-Backup**, and **Full Snapshot Overwrite Restore** (from local JSON or Google Drive). *(UUID-keyed Safe Merge deferred to [v1.1 PRD.md](./v1.1%20PRD.md).)*
+  * Supports **Export All Data** (one **versioned full-data JSON file** carrying `schemaVersion`, strictly excluding API credentials, saved to any user-selected destination via Android's Storage Access Framework system file picker—natively supporting local storage, Google Drive, etc.) and **Import / Restore Data File** (overwrite-only restore that fully validates schema & integrity before touching Room, rejects unsupported newer `schemaVersion`s, migrates older `schemaVersion`s forward, stops any active Draft/Timer, replaces DB, and rebuilds the derived cache). *(Automatic cloud sync & UUID-keyed Safe Merge deferred to [v1.1 PRD.md](./v1.1%20PRD.md).)*
 
 ### 5.3 Engine I/O Contracts
 
@@ -333,17 +333,15 @@ stateDiagram-v2
 12. **Sole `0`-Rep Working Set:** Can be committed as a valid log (`≥ 1` set), but produces `0` Stimulus (`0 XP` since Exercise Failure scales with stimulus) and does **NOT** earn Streak credit or Template completion.
 13. **Workout Density Duration Inclusion:** Elapsed workout duration for Density includes an estimated `45s` pre-set credit for Set 1 (`Density = Effective Working Tonnage ÷ (elapsed_minutes + 0.75)`).
 
-### 5.6 Pre-Release Backtest & XP Pacing Acceptance Criteria
-Before v1.0 release, the automated replay harness running **2 years of real FitNotes data** (supporting both native `.fitnotes` SQLite backups such as `training_data/henry.fitnotes` and FitNotes CSV exports) in walk-forward mode (predicting each session from strictly prior data) MUST satisfy:
-* **Import Fidelity:** `100%` of FitNotes workouts & bodyweight entries imported with zero lost comments/sets (and non-bodyweight measurements cleanly ignored) and deterministic dedup on re-import.
-* **Prediction Accuracy:** Median reactive prediction error **`MAE ≤ 2.0 reps`** across steady-state (session `6+`) working sets; new-exercise calibration $s_{e,m}$ converges within `±8%` of steady-state within `≤ 5` sessions.
-* **XP & Capacity Pacing:** Reference 4×/wk lifter achieves **`65%–78%` Bucket A Effort share** on complete sessions, **Seasonal Muscle Lv. `8–12`** per quarter, **Lifetime Muscle Lv. `12–16`** in Year 1, and **0 runaway Capacity High bursts** during the initial 6-session Cold Start window.
+### 5.6 Engine Portability & External Tuning Note
+* All core domain models, contracts, pure math engines (`Capacity`, `Prediction`, `Calibration`, `XP`), and use cases MUST remain pure Kotlin/JVM libraries with zero Android SDK dependencies so an external JVM tuning/backtesting app can consume them directly.
+* In-repo automated tests verify FitNotes import fidelity, deduplication, and domain invariants using **synthetic** fixtures only (real `.fitnotes` backups in `training_data/` remain gitignored PII and are never copied into the repository).
 
 ---
 
 ## 6. MVP Cut Line (MoSCoW)
 
-* **Must Have (v1.0 Core):** Offline local DB with UTC + offset + immutable `local_date` + Lazy Catch-Up Pass on App Open; 9-group Taxonomy + Target-Share Normalized Nonagon + Sub-Region Balance (`7d`/`42d`/`Season`); Curated Catalog (~200–250, Two-Path discovery, Versioning, Merge with incompatible-Reactive block, Modular `1 Anchor × 1 Reactive + 0..N Pinned` profiles); Headerless Sections & Rows Canvas + Unified Exercise Bottom Scrim + Foreground Monotonic Rest Timer (firing after every working set, never Warmups) + Rest-Timer-Aware Pause + Immediate Commit on Finish & Same-Day Same-Timezone Segment Append; Manual **Workout Template & Branch Builder** (`2–7` Templates/Branch) + Local Deterministic Planner; Unified Capacity Engine + Calibration + **Prediction Engine (Tiers 0–2 + Live Adjustment Layer)**; Workout History + Re-Accessible Debriefs + `commit --amend` / hard Delete (with strict XP/Level sync) + Retroactive Logging + FitNotes Dual-Format (`.fitnotes` SQLite Backup & CSV) Import Wizard; Manual Bodyweight tracking; Centralized `XP_ECONOMY` Config + Loot Chest (with Pending Lootbox recovery) + Quarterly Rewind; Local Open Export (`JSON`/`CSV`) & Full-Snapshot Overwrite Restore; Pre-Release 2-Year FitNotes Backtest Gate.
-* **Should Have (v1.0):** Gemini AI Suite (Exercise Creator, Competing Online Workout Planner w/ refinement, AI Branch Architect); Nonagon Skill Graph + RuneScape Skill Badges + Stick Figure Mode; Custom Chart Builder + Auto-Mined Insights (`N ≥ 10`); Google Drive Full-Snapshot Auto-Backup; Recurring Achievements.
+* **Must Have (v1.0 Core):** Offline local DB with UTC + offset + immutable `local_date` + Lazy Catch-Up Pass on App Open; 9-group Taxonomy + Target-Share Normalized Nonagon + Sub-Region Balance (`7d`/`42d`/`Season`); Curated Catalog (~200–250, Two-Path discovery, Versioning, Merge with incompatible-Reactive block, Modular `1 Anchor × 1 Reactive + 0..N Pinned` profiles); Headerless Sections & Rows Canvas + Unified Exercise Bottom Scrim + Foreground Monotonic Rest Timer (firing after every working set, never Warmups) + Rest-Timer-Aware Pause + Immediate Commit on Finish & Same-Day Same-Timezone Segment Append; Manual **Workout Template & Branch Builder** (`2–7` Templates/Branch) + Local Deterministic Planner; Unified Capacity Engine + Calibration + **Prediction Engine (Tiers 0–2 + Live Adjustment Layer)**; Workout History + Re-Accessible Debriefs + `commit --amend` / hard Delete (with strict XP/Level sync) + Retroactive Logging + FitNotes Dual-Format (`.fitnotes` SQLite Backup & CSV) Import Wizard; Manual Bodyweight tracking; Centralized `XP_ECONOMY` Config + Loot Chest (with Pending Lootbox recovery) + Quarterly Rewind; Unified Versioned Full-Data File Export & Import/Overwrite Restore via Android SAF file picker.
+* **Should Have (v1.0):** Gemini AI Suite (API-key-only: Exercise Creator, Competing Online Workout Planner w/ refinement, AI Branch Architect); Nonagon Skill Graph + RuneScape Skill Badges + Stick Figure Mode; Custom Chart Builder + Auto-Mined Insights (`N ≥ 10`); Recurring Achievements.
 * **Could Have (v1.0 Stretch):** Advanced Plate Calculator customizations.
-* **Won't Have in v1.0 (Deferred to [v1.1 PRD.md](./v1.1%20PRD.md)):** COROS Pace 4 sync, Android Health Connect (`HeartRateRecord`/`WeightRecord`), Renpho smart scale auto-sync, Handedness sport attribution, Google Drive Safe Merge, saved superset-group rest timers, multi-gym profiles, automated mesocycles, bodyweight goal lines, and body tape measurements.
+* **Won't Have in v1.0 (Deferred to [v1.1 PRD.md](./v1.1%20PRD.md)):** COROS Pace 4 sync, Android Health Connect (`HeartRateRecord`/`WeightRecord`), Renpho smart scale auto-sync, Handedness sport attribution, automatic Google Drive cloud sync & Safe Merge, separate flat CSV export, Gemini OAuth/Google Sign-In, saved superset-group rest timers, multi-gym profiles, automated mesocycles, bodyweight goal lines, and body tape measurements.
