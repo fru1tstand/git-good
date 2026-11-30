@@ -95,6 +95,9 @@ dependencies {
   implementation(project(":engine:xp"))
 
   implementation(project(":infra:timer"))
+  implementation(project(":infra:gemini"))
+  implementation(project(":infra:portability"))
+  implementation(project(":infra:fitnotes"))
 
   implementation(project(":feature:today"))
   implementation(project(":feature:workout"))
@@ -105,9 +108,6 @@ dependencies {
   implementation(project(":feature:character"))
   implementation(project(":feature:library"))
   implementation(project(":feature:settings"))
-
-  // Retained for Wave 2 / P2-T1d & unattached infra fakes until P5-T1a swaps to testImplementation
-  implementation(project(":core:testing"))
 
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
@@ -135,10 +135,12 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+  testImplementation(project(":core:testing"))
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.junit)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.room.runtime)
   testImplementation(libs.androidx.room.ktx)
   testImplementation(libs.androidx.datastore.preferences)

@@ -1,16 +1,29 @@
 package me.fru1t.gitgood.integration
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.room.Room
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.RegistryConfiguration
+import com.google.crypto.tink.aead.AeadConfig
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Named
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.character.BodyweightStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
@@ -23,6 +36,8 @@ import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
+import me.fru1t.gitgood.core.contracts.settings.CredentialStore
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.database.dao.CalibrationCacheDao
 import me.fru1t.gitgood.core.database.dao.CatalogDao
@@ -43,13 +58,17 @@ import me.fru1t.gitgood.core.database.store.history.RecoveryStoreImpl
 import me.fru1t.gitgood.core.database.store.planning.BranchTemplateStoreImpl
 import me.fru1t.gitgood.core.database.store.planning.DraftStoreImpl
 import me.fru1t.gitgood.core.database.store.planning.ExerciseStoreImpl
+import me.fru1t.gitgood.core.prefs.CredentialStoreImpl
+import me.fru1t.gitgood.core.prefs.PreferencesStoreImpl
+import me.fru1t.gitgood.core.prefs.di.PrefsModule
+import me.fru1t.gitgood.core.prefs.di.PrefsQualifiers
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.di.ClockAndDispatchersModule
 
 @Module
 @TestInstallIn(
   components = [SingletonComponent::class],
-  replaces = [DatabaseModule::class, ClockAndDispatchersModule::class],
+  replaces = [DatabaseModule::class, ClockAndDispatchersModule::class, PrefsModule::class],
 )
 abstract class InMemoryCoreLoopTestModule {
 
@@ -64,9 +83,13 @@ abstract class InMemoryCoreLoopTestModule {
   @Binds @Singleton abstract fun bindCalibrationStore(impl: CalibrationStoreImpl): CalibrationStore
   @Binds @Singleton abstract fun bindDerivedCacheStore(impl: DerivedCacheStoreImpl): DerivedCacheStore
   @Binds @Singleton abstract fun bindAnalyticsChartStore(impl: AnalyticsChartStoreImpl): AnalyticsChartStore
+  @Binds @Singleton abstract fun bindPreferencesStore(impl: PreferencesStoreImpl): PreferencesStore
+  @Binds @Singleton abstract fun bindCredentialStore(impl: CredentialStoreImpl): CredentialStore
   @Binds @Singleton abstract fun bindClockProvider(impl: FakeClockProvider): ClockProvider
 
   companion object {
+    private val dataStoreSeq = AtomicInteger(1)
+
     @Provides
     @Singleton
     fun provideInMemoryDatabase(@ApplicationContext context: Context): GitGoodDatabase =
@@ -80,6 +103,36 @@ abstract class InMemoryCoreLoopTestModule {
     @Provides fun provideCommitDao(db: GitGoodDatabase): CommitDao = db.commitDao()
     @Provides fun provideProgressionRecoveryDao(db: GitGoodDatabase): ProgressionRecoveryDao = db.progressionRecoveryDao()
     @Provides fun provideCalibrationCacheDao(db: GitGoodDatabase): CalibrationCacheDao = db.calibrationCacheDao()
+
+    @Provides
+    @Singleton
+    @Named(PrefsQualifiers.USER_PREFERENCES_DATA_STORE)
+    fun provideTestUserPreferencesDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
+      val id = dataStoreSeq.getAndIncrement()
+      return PreferenceDataStoreFactory.create(
+        scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
+        produceFile = { File(context.cacheDir, "test_user_prefs_$id.preferences_pb") },
+      )
+    }
+
+    @Provides
+    @Singleton
+    @Named(PrefsQualifiers.CREDENTIALS_DATA_STORE)
+    fun provideTestCredentialsDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
+      val id = dataStoreSeq.getAndIncrement()
+      return PreferenceDataStoreFactory.create(
+        scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
+        produceFile = { File(context.cacheDir, "test_creds_$id.preferences_pb") },
+      )
+    }
+
+    @Provides
+    @Singleton
+    fun provideInMemoryTinkAead(): Aead {
+      AeadConfig.register()
+      val keysetHandle = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM"))
+      return keysetHandle.getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    }
 
     @Provides
     @Singleton

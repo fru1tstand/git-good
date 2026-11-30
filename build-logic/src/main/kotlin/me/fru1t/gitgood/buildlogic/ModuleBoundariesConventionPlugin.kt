@@ -209,7 +209,7 @@ abstract class CheckModuleBoundariesTask : DefaultTask() {
     }
 
     modulePath == ":app" ->
-      allModules to allModules
+      (allModules - ":core:testing") to allModules
 
     else -> null
   }
