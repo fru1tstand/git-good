@@ -1,0 +1,119 @@
+package me.fru1t.gitgood.feature.library.editor
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
+import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ExerciseEditorScreenTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun editorScreen_displaysMidWorkoutVersionImpactGeminiOfflineAndHiddenDuplicates() {
+    val events = mutableListOf<ExerciseEditorUiEvent>()
+    val (hiddenEx, hiddenVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_dup",
+      canonicalName = "Synthetic Hidden Cable Press",
+      isHidden = true,
+    )
+    val content = ExerciseEditorContent(
+      exerciseId = "ex_1",
+      isMidWorkout = true,
+      totalCommitsCount = 3,
+      canonicalName = "Synthetic Cable Press",
+      geminiError = "Offline — Gemini AI unavailable. Manual entry remains ready.",
+      localDuplicates = listOf(
+        ExerciseListItem(
+          exercise = hiddenEx,
+          activeVersion = hiddenVer,
+          familyName = "Press",
+        ),
+      ),
+      versionImpact = VersionImpactInfo(
+        nextVersionNum = 2,
+        createsNewVersion = true,
+        calibrationResets = false,
+        isMidWorkout = true,
+        summaryText = "Creates Exercise Version v2 (applies to future/unlogged sets only). Calibration carries over from v1.",
+      ),
+      versionHistory = listOf(
+        VersionHistoryRowUi(
+          id = "ver_1",
+          versionNum = 1,
+          commitsCount = 3,
+          familyName = "Press",
+          profileSummary = "LOAD × REPS",
+          systemicCostFactor = 1.0,
+          musclesSummary = "CHEST (1.00)",
+          createdAtUtc = 1L,
+        ),
+      ),
+      isVersionHistoryExpanded = true,
+    )
+
+    composeRule.setContent {
+      ExerciseEditorScreenContent(
+        state = ExerciseEditorUiState(UiLoadState.Success(content)),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.onNodeWithTag("editor_mid_workout_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_version_impact_banner")
+      .assertIsDisplayed()
+      .assertTextContains("Creates Exercise Version v2", substring = true)
+
+    composeRule.onNodeWithTag("editor_gemini_error_banner").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_gemini_retry_button").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseEditorUiEvent.RetryGeminiClicked))
+
+    composeRule.onNodeWithTag("editor_duplicate_name_ex_dup")
+      .performScrollTo()
+      .assertTextContains("[Hidden]", substring = true)
+    composeRule.onNodeWithTag("editor_duplicate_use_ex_dup").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseEditorUiEvent.UseDuplicateClicked("ex_dup", isHidden = true)))
+
+    composeRule.onNodeWithTag("editor_version_history_list").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun editorScreen_displaysValidationErrorsInline() {
+    val content = ExerciseEditorContent(
+      muscleWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
+      validationErrors = EditorValidationErrors(
+        nameError = "Exercise name is required.",
+        subRegionErrors = mapOf(MajorMuscleGroup.CHEST to "Sub-region shares for CHEST sum to 50% (must be 100%)."),
+        profileError = "Anchor and Reactive dimensions cannot be identical.",
+        systemicCostError = "Systemic cost factor must be > 0.",
+      ),
+    )
+
+    composeRule.setContent {
+      ExerciseEditorScreenContent(
+        state = ExerciseEditorUiState(UiLoadState.Success(content)),
+        onEvent = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("editor_name_error").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_subregion_error_CHEST").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_profile_error").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_systemic_cost_error").performScrollTo().assertIsDisplayed()
+  }
+}

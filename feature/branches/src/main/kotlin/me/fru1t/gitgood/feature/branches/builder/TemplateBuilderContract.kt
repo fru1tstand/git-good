@@ -1,0 +1,132 @@
+package me.fru1t.gitgood.feature.branches.builder
+
+import androidx.compose.runtime.Immutable
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.ui.UiLoadState
+
+@Immutable
+data class TemplateBuilderUiState(
+  val templateId: String? = null,
+  val isEditMode: Boolean = false,
+  val loadState: UiLoadState<TemplateBuilderContent> = UiLoadState.Loading,
+  val restPickerItemLocalId: String? = null,
+  val restPickerInitialSeconds: Int = 120,
+  val showDiscardConfirmation: Boolean = false,
+  val isSubmitting: Boolean = false,
+  val actionError: String? = null,
+)
+
+@Immutable
+data class TemplateBuilderContent(
+  val name: String,
+  val nameError: String?,
+  val items: List<TemplateBuilderItemUi>,
+  val targetedMuscles: List<MajorMuscleGroup>,
+  val estimatedDurationMinutes: Int,
+  val hasUnsavedChanges: Boolean,
+  val validationErrorSummary: String?,
+  val isSaveEnabled: Boolean,
+)
+
+@Immutable
+data class TemplateBuilderItemUi(
+  val localId: String,
+  val persistedId: String?,
+  val itemType: TemplateItemType,
+  val exerciseId: String?,
+  val title: String,
+  val subtitle: String,
+  val isHiddenExercise: Boolean,
+  val slotMajorMuscle: MajorMuscleGroup?,
+  val slotSubRegion: MuscleSubRegion?,
+  val slotMovementVerb: MovementVerb?,
+  val customSectionTitle: String,
+  val targetSetCount: Int,
+  val setCountError: String?,
+  val reactiveGoalMinText: String,
+  val reactiveGoalMaxText: String,
+  val reactiveRangeError: String?,
+  val warmupSetCount: Int,
+  val plannedSetRows: List<PlannedSetRowPreviewUi>,
+  val restSecondsOverride: Int?,
+  val effectiveRestSeconds: Int,
+  val supersetGroupId: String?,
+  val canPairWithNext: Boolean,
+  val isGroupedInSuperset: Boolean,
+)
+
+@Immutable
+data class PlannedSetRowPreviewUi(
+  val rowIndex: Int,
+  val label: String,
+  val isWarmup: Boolean,
+  val goalLabel: String,
+)
+
+sealed interface TemplateBuilderUiEvent {
+  data object RetryLoad : TemplateBuilderUiEvent
+  data object DismissActionError : TemplateBuilderUiEvent
+  data class NameChanged(val name: String) : TemplateBuilderUiEvent
+  data object AddExerciseOrSlotClicked : TemplateBuilderUiEvent
+  data class ExercisePicked(val exerciseId: String) : TemplateBuilderUiEvent
+  data class MuscleSlotPicked(val slot: SelectedMuscleSlotResult) : TemplateBuilderUiEvent
+  data class ItemCustomTitleChanged(
+    val localId: String,
+    val title: String,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemSetCountChanged(
+    val localId: String,
+    val delta: Int,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemWarmupCountChanged(
+    val localId: String,
+    val delta: Int,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemSetWarmupToggled(
+    val localId: String,
+    val rowIndex: Int,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemReactiveMinChanged(
+    val localId: String,
+    val text: String,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemReactiveMaxChanged(
+    val localId: String,
+    val text: String,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemRestPickerOpened(val localId: String) : TemplateBuilderUiEvent
+  data class ItemRestOverrideConfirmed(val seconds: Int) : TemplateBuilderUiEvent
+  data class ItemRestOverrideCleared(val localId: String) : TemplateBuilderUiEvent
+  data object ItemRestPickerDismissed : TemplateBuilderUiEvent
+  data class ItemToggleSupersetWithNext(val localId: String) : TemplateBuilderUiEvent
+  data class ItemUngroupSuperset(val localId: String) : TemplateBuilderUiEvent
+  data class ItemMoveUp(val localId: String) : TemplateBuilderUiEvent
+  data class ItemMoveDown(val localId: String) : TemplateBuilderUiEvent
+  data class ItemRemoved(val localId: String) : TemplateBuilderUiEvent
+  data class MuscleSlotMuscleChanged(
+    val localId: String,
+    val muscle: MajorMuscleGroup,
+  ) : TemplateBuilderUiEvent
+
+  data object SaveClicked : TemplateBuilderUiEvent
+  data object BackClicked : TemplateBuilderUiEvent
+  data object ConfirmDiscard : TemplateBuilderUiEvent
+  data object DismissDiscard : TemplateBuilderUiEvent
+}
+
+sealed interface TemplateBuilderUiEffect {
+  data class Navigate(val route: NavRoute) : TemplateBuilderUiEffect
+  data class TemplateSaved(val templateId: String) : TemplateBuilderUiEffect
+  data object NavigateBack : TemplateBuilderUiEffect
+}

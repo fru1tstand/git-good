@@ -1,0 +1,144 @@
+package me.fru1t.gitgood.feature.branches.builder
+
+import kotlinx.serialization.json.Json
+import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.TemplateItemType
+
+/** Pure immutable list/item mutation helpers for [TemplateBuilderViewModel]. */
+internal object TemplateBuilderItemMutator {
+
+  fun decodeMuscleSlot(rawJson: String): SelectedMuscleSlotResult? = runCatching {
+    Json.decodeFromString(SelectedMuscleSlotResult.serializer(), rawJson)
+  }.getOrNull()
+
+  fun newExerciseItem(localId: String, exerciseId: String): EditableTemplateItem =
+    EditableTemplateItem(
+      localId = localId,
+      itemType = TemplateItemType.EXACT_EXERCISE,
+      exerciseId = exerciseId,
+    )
+
+  fun newMuscleSlotItem(localId: String, slot: SelectedMuscleSlotResult): EditableTemplateItem =
+    EditableTemplateItem(
+      localId = localId,
+      itemType = TemplateItemType.MUSCLE_SLOT,
+      slotMajorMuscle = slot.majorMuscle,
+      slotSubRegion = slot.subRegion,
+      slotMovementVerb = slot.movementVerb,
+    )
+
+  fun updateSlotMuscle(
+    item: EditableTemplateItem,
+    muscle: MajorMuscleGroup,
+  ): EditableTemplateItem {
+    val nextSub = item.slotSubRegion?.takeIf { it.parentGroup == muscle }
+    return item.copy(slotMajorMuscle = muscle, slotSubRegion = nextSub)
+  }
+
+  fun adjustSetCount(
+    item: EditableTemplateItem,
+    delta: Int,
+  ): EditableTemplateItem {
+    val nextCount = (item.targetSetCount + delta).coerceAtLeast(1)
+    val totalRows = nextCount + item.warmupSetCount
+    val nextFlags = List(totalRows) { idx ->
+      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
+    }
+    return item.copy(targetSetCount = nextCount, warmupFlags = nextFlags)
+  }
+
+  fun adjustWarmupCount(
+    item: EditableTemplateItem,
+    delta: Int,
+  ): EditableTemplateItem {
+    val nextWarmups = (item.warmupSetCount + delta).coerceAtLeast(0)
+    val totalRows = item.targetSetCount + nextWarmups
+    val nextFlags = List(totalRows) { idx -> idx < nextWarmups }
+    return item.copy(warmupSetCount = nextWarmups, warmupFlags = nextFlags)
+  }
+
+  fun toggleWarmupFlag(
+    item: EditableTemplateItem,
+    rowIndex: Int,
+  ): EditableTemplateItem {
+    val totalRows = item.targetSetCount + item.warmupSetCount
+    val flags = MutableList(totalRows) { idx ->
+      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
+    }
+    if (rowIndex in flags.indices) {
+      flags[rowIndex] = !flags[rowIndex]
+    }
+    return item.copy(warmupSetCount = flags.count { it }, warmupFlags = flags)
+  }
+
+  fun moveItem(
+    items: List<EditableTemplateItem>,
+    localId: String,
+    offset: Int,
+  ): List<EditableTemplateItem> {
+    val idx = items.indexOfFirst { it.localId == localId }
+    if (idx < 0) return items
+    val targetIdx = idx + offset
+    if (targetIdx !in items.indices) return items
+    val mutable = items.toMutableList()
+    val item = mutable.removeAt(idx)
+    mutable.add(targetIdx, item)
+    return mutable
+  }
+
+  fun removeItem(
+    items: List<EditableTemplateItem>,
+    localId: String,
+  ): List<EditableTemplateItem> {
+    val removedGroup = items.firstOrNull { it.localId == localId }?.supersetGroupId
+    return normalizeSupersetGroups(
+      items = items.filterNot { it.localId == localId },
+      affectedGroupId = removedGroup,
+    )
+  }
+
+  fun toggleSupersetWithNext(
+    items: List<EditableTemplateItem>,
+    localId: String,
+    allocateGroupId: () -> String,
+  ): List<EditableTemplateItem> {
+    val idx = items.indexOfFirst { it.localId == localId }
+    if (idx < 0 || idx >= items.lastIndex) return items
+    val current = items[idx]
+    val next = items[idx + 1]
+    val mutable = items.toMutableList()
+    return if (current.supersetGroupId != null && current.supersetGroupId == next.supersetGroupId) {
+      val groupId = current.supersetGroupId
+      mutable[idx] = current.copy(supersetGroupId = null)
+      normalizeSupersetGroups(mutable, groupId)
+    } else {
+      val groupId = current.supersetGroupId ?: next.supersetGroupId ?: allocateGroupId()
+      mutable[idx] = current.copy(supersetGroupId = groupId)
+      mutable[idx + 1] = next.copy(supersetGroupId = groupId)
+      mutable
+    }
+  }
+
+  fun ungroupSuperset(
+    items: List<EditableTemplateItem>,
+    localId: String,
+  ): List<EditableTemplateItem> {
+    val groupId = items.firstOrNull { it.localId == localId }?.supersetGroupId ?: return items
+    val updated = items.map {
+      if (it.localId == localId) it.copy(supersetGroupId = null) else it
+    }
+    return normalizeSupersetGroups(updated, groupId)
+  }
+
+  private fun normalizeSupersetGroups(
+    items: List<EditableTemplateItem>,
+    affectedGroupId: String?,
+  ): List<EditableTemplateItem> {
+    if (affectedGroupId == null) return items
+    if (items.count { it.supersetGroupId == affectedGroupId } >= 2) return items
+    return items.map {
+      if (it.supersetGroupId == affectedGroupId) it.copy(supersetGroupId = null) else it
+    }
+  }
+}
