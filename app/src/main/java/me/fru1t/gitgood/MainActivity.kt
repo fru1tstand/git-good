@@ -3,8 +3,12 @@ package me.fru1t.gitgood
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -23,6 +27,7 @@ class MainActivity : ComponentActivity() {
   @Inject lateinit var dispatchers: DispatcherProvider
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
     lifecycleScope.launch {
@@ -35,8 +40,12 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       MaterialTheme {
-        Surface {
-          AppNavHost()
+        Surface(modifier = Modifier.fillMaxSize()) {
+          AppNavHost(
+            modifier = Modifier
+              .fillMaxSize()
+              .safeDrawingPadding(),
+          )
         }
       }
     }
