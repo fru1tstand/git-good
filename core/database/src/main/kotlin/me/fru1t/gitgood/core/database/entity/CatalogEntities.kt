@@ -1,0 +1,161 @@
+package me.fru1t.gitgood.core.database.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.ReactiveDimension
+
+@Entity(tableName = "station_presets")
+data class StationPresetEntity(
+  @PrimaryKey
+  @ColumnInfo(name = "id")
+  val id: String,
+  @ColumnInfo(name = "name")
+  val name: String,
+  @ColumnInfo(name = "pulley_ratio")
+  val pulleyRatio: Double,
+  @ColumnInfo(name = "load_mode")
+  val loadMode: LoadMode,
+  @ColumnInfo(name = "base_weight")
+  val baseWeight: Double,
+  @ColumnInfo(name = "increment_step")
+  val incrementStep: Double,
+  @ColumnInfo(name = "input_unit")
+  val inputUnit: InputUnit,
+)
+
+@Entity(
+  tableName = "exercise_families",
+  indices = [Index(value = ["name"])],
+)
+data class ExerciseFamilyEntity(
+  @PrimaryKey
+  @ColumnInfo(name = "id")
+  val id: String,
+  @ColumnInfo(name = "name")
+  val name: String,
+  @ColumnInfo(name = "reactive_dimension")
+  val reactiveDimension: ReactiveDimension,
+)
+
+@Entity(
+  tableName = "exercises",
+  foreignKeys = [
+    ForeignKey(
+      entity = StationPresetEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["default_station_preset_id"],
+      onDelete = ForeignKey.SET_NULL,
+    ),
+  ],
+  indices = [
+    Index(value = ["active_version_id"]),
+    Index(value = ["default_station_preset_id"]),
+    Index(value = ["canonical_name"]),
+    Index(value = ["movement_verb"]),
+    Index(value = ["equipment_type"]),
+    Index(value = ["is_hidden"]),
+  ],
+)
+data class ExerciseEntity(
+  @PrimaryKey
+  @ColumnInfo(name = "uuid")
+  val uuid: String,
+  @ColumnInfo(name = "canonical_name")
+  val canonicalName: String,
+  @ColumnInfo(name = "synonyms_json")
+  val synonyms: List<String>,
+  /** Plain indexed reference to avoid circular SQLite FK failure with [ExerciseVersionEntity]. */
+  @ColumnInfo(name = "active_version_id")
+  val activeVersionId: String,
+  @ColumnInfo(name = "movement_verb")
+  val movementVerb: MovementVerb,
+  @ColumnInfo(name = "equipment_type")
+  val equipmentType: EquipmentType,
+  @ColumnInfo(name = "is_hidden")
+  val isHidden: Boolean,
+  @ColumnInfo(name = "setup_notes")
+  val setupNotes: String?,
+  @ColumnInfo(name = "default_rest_seconds")
+  val defaultRestSeconds: Int?,
+  @ColumnInfo(name = "default_station_preset_id")
+  val defaultStationPresetId: String?,
+  @ColumnInfo(name = "is_bodyweight_relative")
+  val isBodyweightRelative: Boolean,
+  @ColumnInfo(name = "created_at_utc")
+  val createdAtUtc: Long,
+)
+
+@Entity(
+  tableName = "exercise_versions",
+  foreignKeys = [
+    ForeignKey(
+      entity = ExerciseEntity::class,
+      parentColumns = ["uuid"],
+      childColumns = ["exercise_id"],
+      onDelete = ForeignKey.CASCADE,
+    ),
+    ForeignKey(
+      entity = ExerciseFamilyEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["family_id"],
+      onDelete = ForeignKey.RESTRICT,
+    ),
+  ],
+  indices = [
+    Index(value = ["exercise_id"]),
+    Index(value = ["family_id"]),
+    Index(value = ["exercise_id", "version_num"], unique = true),
+  ],
+)
+data class ExerciseVersionEntity(
+  @PrimaryKey
+  @ColumnInfo(name = "id")
+  val id: String,
+  @ColumnInfo(name = "exercise_id")
+  val exerciseId: String,
+  @ColumnInfo(name = "version_num")
+  val versionNum: Int,
+  @ColumnInfo(name = "major_subregion_ratios_json")
+  val majorSubregionRatios: MajorSubregionRatios,
+  @ColumnInfo(name = "measurement_profile_json")
+  val measurementProfile: MeasurementProfile,
+  @ColumnInfo(name = "family_id")
+  val familyId: String,
+  @ColumnInfo(name = "systemic_cost_factor")
+  val systemicCostFactor: Double,
+  @ColumnInfo(name = "created_at_utc")
+  val createdAtUtc: Long,
+)
+
+@Entity(
+  tableName = "soft_consolidation_dismissals",
+  foreignKeys = [
+    ForeignKey(
+      entity = ExerciseEntity::class,
+      parentColumns = ["uuid"],
+      childColumns = ["exercise_id"],
+      onDelete = ForeignKey.CASCADE,
+    ),
+  ],
+  indices = [Index(value = ["exercise_id"])],
+)
+data class SoftConsolidationDismissalEntity(
+  @PrimaryKey
+  @ColumnInfo(name = "id")
+  val id: String,
+  @ColumnInfo(name = "exercise_id")
+  val exerciseId: String,
+  @ColumnInfo(name = "suggested_canonical_name")
+  val suggestedCanonicalName: String,
+  @ColumnInfo(name = "dismissed_at_utc")
+  val dismissedAtUtc: Long,
+)
