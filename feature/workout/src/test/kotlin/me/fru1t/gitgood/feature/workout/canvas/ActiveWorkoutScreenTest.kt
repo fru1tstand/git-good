@@ -1,0 +1,288 @@
+package me.fru1t.gitgood.feature.workout.canvas
+
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcher
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import java.time.LocalDate
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
+import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
+import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitSystem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ActiveWorkoutScreenTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  private fun buildUiState(
+    completedCount: Int = 1,
+    plannedCount: Int = 1,
+    tier0NoBaseline: Boolean = false,
+    infinityPlanned: Boolean = false,
+    missingBw: Boolean = false,
+    withChip: Boolean = false,
+  ): ActiveWorkoutUiState {
+    val station = StationSnapshot()
+    val completedSets = (1..completedCount).map { idx ->
+      ActiveDraftSetItem(
+        setId = "set_c$idx",
+        draftExerciseId = "dex_1",
+        exerciseId = "ex_1",
+        exerciseCanonicalName = "Pull-Up",
+        exerciseVersionId = "ex_1_v1",
+        sequenceIndex = idx - 1,
+        isCompleted = true,
+        plannedAnchor = 100.0,
+        plannedReactive = 8,
+        actualAnchor = 100.0,
+        actualReactive = 8,
+        stationSnapshot = station,
+        effectiveLoadPreviewSi = 45.36,
+        isPrFlagged = idx == 1,
+      )
+    }
+    val plannedSets = (1..plannedCount).map { idx ->
+      ActiveDraftSetItem(
+        setId = "set_p$idx",
+        draftExerciseId = "dex_1",
+        exerciseId = "ex_1",
+        exerciseCanonicalName = "Pull-Up",
+        exerciseVersionId = "ex_1_v1",
+        sequenceIndex = completedCount + idx - 1,
+        isCompleted = false,
+        plannedAnchor = if (tier0NoBaseline) null else 100.0,
+        plannedReactive = if (infinityPlanned) 35 else 8,
+        stationSnapshot = station,
+        effectiveLoadPreviewSi = 0.0,
+        predictionTier = if (tier0NoBaseline) 0 else 2,
+        liveAdjustmentChip = if (withChip && idx == 1) {
+          LiveAdjustmentChip("set_p$idx", 95.0, 8, "Deload fatigue")
+        } else {
+          null
+        },
+      )
+    }
+    val allSets = completedSets + plannedSets
+    val ex = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_1",
+      exerciseId = "ex_1",
+      exerciseVersionId = "ex_1_v1",
+      canonicalName = "Pull-Up",
+      restSecondsEffective = 120,
+      stationSnapshot = station,
+      measurementProfile = MeasurementProfile(
+        AnchorDimension.LOAD,
+        AnchorUnitClass.MASS_KG,
+        ReactiveDimension.REPS,
+      ),
+      isBodyweightRelative = missingBw,
+      sets = allSets,
+    )
+    val total = allSets.size
+    val draft = ActiveDraftState(
+      draftId = "draft_1",
+      state = DraftState.ACTIVE,
+      originType = OriginType.TEMPLATE,
+      originLocalDate = LocalDate.of(2026, 1, 15),
+      effortSlider = 5,
+      completedSetRowsCount = completedCount,
+      totalSetRowsCount = total,
+      totalCompletedExercises = if (total >= 1 && completedCount == total) 1 else 0,
+      totalCompletedReps = completedCount * 8,
+      sections = listOf(
+        ActiveDraftSectionItem(
+          sectionId = "sec_1",
+          sortOrder = 0,
+          isSupersetGroup = false,
+          exercises = listOf(ex),
+          completedSets = completedSets,
+          plannedSets = plannedSets,
+        ),
+      ),
+      synergistPreFatigueWarnings = listOf(
+        SynergistPreFatigueWarning(MajorMuscleGroup.BACK, -0.7, 0.92, "BACK pre-fatigued"),
+      ),
+      showDoneButton = total >= 1 && completedCount == total,
+      missingBodyweightForRelativeExercise = missingBw,
+    )
+    return ActiveWorkoutUiMapper.map(
+      draft = draft,
+      timer = TimerSnapshot(elapsedWorkoutMs = 65_000L, restRemainingMs = 45_000L),
+      unitSystem = UnitSystem.IMPERIAL,
+      flags = CanvasInteractionFlags(),
+    )
+  }
+
+  @Test
+  fun rendersTier0InfinityMissingBwWarningsAndDoneReversibility() {
+    var uiState by mutableStateOf(
+      buildUiState(
+        completedCount = 1,
+        plannedCount = 1,
+        tier0NoBaseline = true,
+        infinityPlanned = true,
+        missingBw = true,
+        withChip = true,
+      ),
+    )
+    val events = mutableListOf<ActiveWorkoutUiEvent>()
+
+    composeRule.setContent {
+      ActiveWorkoutContent(state = uiState, onEvent = { events += it })
+    }
+
+    composeRule.onNodeWithTag("state_success").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_missing_bw_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_synergist_warnings").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_set_set_p1"))
+    composeRule.onNodeWithTag("workout_set_set_p1_tier0_hint").assertIsDisplayed()
+    composeRule.onNodeWithText("∞ reps", substring = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_set_set_p1_live_chip_apply").performClick()
+    assertTrue(events.contains(ActiveWorkoutUiEvent.ApplyLiveAdjustmentChip("set_p1")))
+
+    // DONE! hidden while planned set remains
+    composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()
+
+    // All sets completed -> DONE! appears
+    uiState = buildUiState(completedCount = 2, plannedCount = 0)
+    composeRule.onNodeWithTag("workout_footer_done_button").assertIsDisplayed().assertIsEnabled()
+
+    // Uncomplete -> DONE! disappears immediately
+    uiState = buildUiState(completedCount = 1, plannedCount = 1)
+    composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()
+  }
+
+  @Test
+  fun overflowMenuParityExposesAllSevenActionsAndRowGesturesDispatchEvents() {
+    val state = buildUiState(completedCount = 0, plannedCount = 1)
+    val events = mutableListOf<ActiveWorkoutUiEvent>()
+
+    composeRule.setContent {
+      ActiveWorkoutContent(state = state, onEvent = { events += it })
+    }
+
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_set_set_p1"))
+
+    // Short tap on right-edge box -> Custom Achieved Entry; Long-press -> Complete As-Planned
+    composeRule.onNodeWithTag("workout_set_set_p1_complete_box").performClick()
+    assertTrue(events.contains(ActiveWorkoutUiEvent.OpenCustomAchievedEntry("set_p1")))
+
+    composeRule.onNodeWithTag("workout_set_set_p1_complete_box").performTouchInput { longClick() }
+    assertTrue(events.contains(ActiveWorkoutUiEvent.CompleteSetAsPlanned("set_p1")))
+
+    // Mandatory ⋮ overflow menu parity for all 7 actions
+    val expectedActionEvents = listOf(
+      "complete_toggle" to ActiveWorkoutUiEvent.CompleteSetAsPlanned("set_p1"),
+      "edit_metrics" to ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_p1"),
+      "attributes" to ActiveWorkoutUiEvent.OpenAttributesPopover("set_p1"),
+      "note" to ActiveWorkoutUiEvent.OpenNoteEditor("set_p1"),
+      "split_lr" to ActiveWorkoutUiEvent.ToggleUnilateralSplit("set_p1"),
+      "swap" to ActiveWorkoutUiEvent.SwapSetClicked("set_p1"),
+      "delete" to ActiveWorkoutUiEvent.DeleteSet("set_p1"),
+    )
+    expectedActionEvents.forEach { (actionId, expectedEvent) ->
+      events.clear()
+      composeRule.onNodeWithTag("workout_set_set_p1_overflow_trigger").performClick()
+      composeRule.onNodeWithTag("workout_set_set_p1_overflow_$actionId").performClick()
+      assertEquals(expectedEvent, events.last())
+    }
+  }
+
+  @Test
+  fun systemBackInterceptedForPauseDialogAndBlankSlateDisablesFinish() {
+    var uiState by mutableStateOf(buildUiState(completedCount = 1, plannedCount = 0))
+    val events = mutableListOf<ActiveWorkoutUiEvent>()
+    var backDispatcher: OnBackPressedDispatcher? = null
+
+    composeRule.setContent {
+      backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+      ActiveWorkoutContent(state = uiState, onEvent = { events += it })
+    }
+
+    composeRule.runOnIdle { backDispatcher?.onBackPressed() }
+    assertTrue(events.contains(ActiveWorkoutUiEvent.SystemBackPressed))
+
+    // Render Pause Confirmation Dialog
+    uiState = uiState.copy(footerState = uiState.footerState.copy(isPauseDialogVisible = true))
+    composeRule.onNodeWithTag("workout_back_pause_dialog").assertIsDisplayed()
+    composeRule.onNodeWithText("Pause & return to Hub?").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_confirm").performClick()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_dismiss").performClick()
+
+    // Render Blank Slate Draft -> Finish disabled
+    uiState = ActiveWorkoutUiMapper.map(
+      draft = buildUiState(completedCount = 0, plannedCount = 0).let {
+        ActiveDraftState(
+          draftId = "d_blank",
+          state = DraftState.DRAFT,
+          originType = OriginType.BLANK,
+          originLocalDate = LocalDate.of(2026, 1, 15),
+          effortSlider = 5,
+          completedSetRowsCount = 0,
+          totalSetRowsCount = 0,
+          totalCompletedExercises = 0,
+          totalCompletedReps = 0,
+          sections = emptyList(),
+        )
+      },
+      timer = TimerSnapshot(),
+      unitSystem = UnitSystem.IMPERIAL,
+      flags = CanvasInteractionFlags(),
+    )
+    composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_add_exercise_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_escape_pause_back").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_escape_finish").assertIsNotEnabled()
+    composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()
+  }
+
+  @Test
+  fun quickRirSelectorDispatchesWithoutMutatingAttributes() {
+    val state = buildUiState(completedCount = 1, plannedCount = 0)
+    val events = mutableListOf<ActiveWorkoutUiEvent>()
+
+    composeRule.setContent {
+      ActiveWorkoutContent(state = state, onEvent = { events += it })
+    }
+
+    composeRule.onNodeWithTag("workout_rir_dex_1_moderate").performClick()
+    assertEquals(ActiveWorkoutUiEvent.SetExerciseRir("dex_1", RirFeedback.MODERATE), events.last())
+  }
+}

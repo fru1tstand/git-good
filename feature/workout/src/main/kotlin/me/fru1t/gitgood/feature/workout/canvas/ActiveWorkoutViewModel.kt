@@ -1,0 +1,200 @@
+package me.fru1t.gitgood.feature.workout.canvas
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
+import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
+import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
+import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
+import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
+import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
+
+/** ViewModel coordinating View 5 (Canvas), View 6 (Footer/Drawer/Back Dialog), and View 7 (Entry/Attributes/Note). */
+@HiltViewModel
+class ActiveWorkoutViewModel @Inject constructor(
+  private val observeActiveDraftUseCase: ObserveActiveDraftUseCase,
+  completeSetUseCase: CompleteSetUseCase,
+  private val mutateDraftUseCase: MutateDraftUseCase,
+  finishWorkoutUseCase: FinishWorkoutUseCase,
+  private val timerServiceController: TimerServiceController,
+  private val preferencesStore: PreferencesStore,
+  private val dispatchers: DispatcherProvider,
+) : ViewModel() {
+
+  private val flagsFlow = MutableStateFlow(CanvasInteractionFlags())
+  private val _uiState = MutableStateFlow(ActiveWorkoutUiState(loadState = UiLoadState.Loading))
+  val uiState: StateFlow<ActiveWorkoutUiState> = _uiState.asStateFlow()
+
+  private val _effects = MutableSharedFlow<ActiveWorkoutUiEffect>(extraBufferCapacity = 16)
+  val effects: SharedFlow<ActiveWorkoutUiEffect> = _effects.asSharedFlow()
+
+  private var latestDraft: ActiveDraftState? = null
+  private var observeJob: Job? = null
+  private var pendingScrimSectionId: String? = null
+  private var hasRequestedNotificationPermission: Boolean = false
+
+  private val commands = ActiveWorkoutCommandHandler(
+    scope = viewModelScope,
+    completeSetUseCase = completeSetUseCase,
+    mutateDraftUseCase = mutateDraftUseCase,
+    finishWorkoutUseCase = finishWorkoutUseCase,
+    timerServiceController = timerServiceController,
+    preferencesStore = preferencesStore,
+    dispatchers = dispatchers,
+    flagsFlow = flagsFlow,
+    effects = _effects,
+    latestDraft = { latestDraft },
+    onNotificationPermissionNeeded = ::requestNotificationPermissionOnce,
+    onPendingScrimSection = { sectionId -> pendingScrimSectionId = sectionId },
+  )
+
+  init {
+    startObserving()
+  }
+
+  private fun startObserving() {
+    observeJob?.cancel()
+    _uiState.update { it.copy(loadState = UiLoadState.Loading) }
+    observeJob = viewModelScope.launch(dispatchers.main) {
+      combine(
+        observeActiveDraftUseCase.observe(),
+        timerServiceController.timerState,
+        preferencesStore.observePreferences(),
+        flagsFlow,
+      ) { draft, timer, prefs, flags ->
+        latestDraft = draft
+        if (draft?.state == DraftState.ACTIVE) requestNotificationPermissionOnce()
+        val scrimSection = pendingScrimSectionId
+        if (draft != null && scrimSection != null) {
+          draft.sections.firstOrNull { it.sectionId == scrimSection }
+            ?.exercises?.firstOrNull()?.draftExerciseId
+            ?.let { exId ->
+              pendingScrimSectionId = null
+              _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(exId))
+            }
+        }
+        ActiveWorkoutUiMapper.map(draft, timer, prefs.unitSystem, flags)
+      }.catch { err ->
+        _uiState.update {
+          it.copy(
+            loadState = UiLoadState.Error(
+              message = err.message ?: "Unable to load active workout.",
+              retryLabel = "Retry",
+            ),
+          )
+        }
+      }.collect { mapped -> _uiState.value = mapped }
+    }
+  }
+
+  fun onEvent(event: ActiveWorkoutUiEvent) {
+    when (event) {
+      ActiveWorkoutUiEvent.RetryObserve -> startObserving()
+      ActiveWorkoutUiEvent.SystemBackPressed ->
+        flagsFlow.update { it.copy(isPauseDialogVisible = true, isDrawerOpen = false) }
+      is ActiveWorkoutUiEvent.NotificationPermissionResult -> Unit
+
+      is ActiveWorkoutUiEvent.CompleteSetAsPlanned -> commands.completeAsPlanned(event.setId)
+      is ActiveWorkoutUiEvent.UncompleteSet -> commands.uncompleteSet(event.setId)
+      is ActiveWorkoutUiEvent.OpenCustomAchievedEntry -> openMetricEditor(event.setId, customCompletion = true, focusAnchor = false)
+      is ActiveWorkoutUiEvent.OpenInlineMetricEditor -> openMetricEditor(event.setId, customCompletion = false, focusAnchor = event.focusAnchor)
+      is ActiveWorkoutUiEvent.OpenAttributesPopover -> flagsFlow.update { it.copy(overlayTarget = OverlayTarget.AttributesPopover(event.setId)) }
+      is ActiveWorkoutUiEvent.OpenNoteEditor -> flagsFlow.update { it.copy(overlayTarget = OverlayTarget.NoteEditor(event.setId)) }
+      is ActiveWorkoutUiEvent.ToggleUnilateralSplit -> toggleUnilateralSplit(event.setId)
+      is ActiveWorkoutUiEvent.DeleteSet -> commands.deleteSet(event.setId)
+      ActiveWorkoutUiEvent.UndoDeleteSet -> commands.undoDeleteSet()
+      ActiveWorkoutUiEvent.DismissUndoDelete -> commands.clearPendingUndo()
+      is ActiveWorkoutUiEvent.SwapSetClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.SmartSwap(event.setId)))
+      is ActiveWorkoutUiEvent.ApplyLiveAdjustmentChip -> commands.runMutation { mutateDraftUseCase.applyLiveAdjustmentChip(event.setId) }
+      is ActiveWorkoutUiEvent.DismissLiveAdjustmentChip -> commands.runMutation { mutateDraftUseCase.dismissLiveAdjustmentChip(event.setId) }
+
+      is ActiveWorkoutUiEvent.ExerciseHeaderClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(event.draftExerciseId))
+      is ActiveWorkoutUiEvent.SetExerciseRir -> commands.runMutation { mutateDraftUseCase.setExerciseRir(event.draftExerciseId, event.rir) }
+      is ActiveWorkoutUiEvent.ToggleSectionReorderMode -> flagsFlow.update { it.copy(isReorderSectionsMode = event.enabled) }
+      is ActiveWorkoutUiEvent.MoveSection -> moveSection(event.sectionId, event.delta)
+      is ActiveWorkoutUiEvent.MoveSetRow -> moveSetRow(event.sectionId, event.setId, event.delta)
+      is ActiveWorkoutUiEvent.StartMergeSuperset -> flagsFlow.update { it.copy(supersetMergeSourceSectionId = event.sourceSectionId) }
+      is ActiveWorkoutUiEvent.ConfirmMergeSuperset -> confirmMergeSuperset(event.targetSectionId)
+      ActiveWorkoutUiEvent.CancelMergeSuperset -> flagsFlow.update { it.copy(supersetMergeSourceSectionId = null) }
+      is ActiveWorkoutUiEvent.ExtractFromSuperset -> commands.runMutation { mutateDraftUseCase.extractFromSuperset(event.sectionId, event.draftExerciseId) }
+
+      ActiveWorkoutUiEvent.AddExerciseClicked ->
+        _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.ExerciseSelector(ExerciseSelectorMode.ACTIVE_WORKOUT)))
+      is ActiveWorkoutUiEvent.OnExerciseSelected -> commands.handleExerciseSelected(event.exerciseId)
+      ActiveWorkoutUiEvent.LogBodyweightClicked ->
+        _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.QuickBodyweightModal(callerContext = BodyweightCallerContext.ACTIVE_WORKOUT)))
+      ActiveWorkoutUiEvent.FinishWorkoutClicked -> commands.finishWorkout()
+      ActiveWorkoutUiEvent.PauseAndGoBackClicked -> commands.pauseAndExit()
+      ActiveWorkoutUiEvent.ReturnToHubWhenMissing -> _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.TodayHub))
+      ActiveWorkoutUiEvent.JumpToCurrentSetClicked -> {
+        val nextId = (_uiState.value.loadState as? UiLoadState.Success)?.data?.nextUncompletedSetId
+        if (nextId != null) _effects.tryEmit(ActiveWorkoutUiEffect.ScrollToSet(nextId))
+      }
+      ActiveWorkoutUiEvent.DismissStatusMessage -> flagsFlow.update { it.copy(statusMessage = null) }
+
+      is ActiveWorkoutUiEvent.Footer -> commands.handleFooterEvent(event.event)
+      is ActiveWorkoutUiEvent.Entry -> commands.handleEntryEvent(event.event)
+    }
+  }
+
+  private fun openMetricEditor(setId: String, customCompletion: Boolean, focusAnchor: Boolean) {
+    val field = if (focusAnchor) MetricTargetField.ANCHOR else MetricTargetField.REACTIVE
+    flagsFlow.update { it.copy(overlayTarget = OverlayTarget.MetricEditor(setId, customCompletion, field)) }
+  }
+
+  private fun toggleUnilateralSplit(setId: String) {
+    val split = ActiveWorkoutMutationHelpers.buildUnilateralTogglePatch(latestDraft, setId) ?: return
+    commands.runMutation { mutateDraftUseCase.splitUnilateral(setId, split) }
+  }
+
+  private fun moveSection(sectionId: String, delta: Int) {
+    val ordered = ActiveWorkoutMutationHelpers.reorderSectionIds(
+      sections = latestDraft?.sections ?: return,
+      sectionId = sectionId,
+      delta = delta,
+    ) ?: return
+    commands.runMutation { mutateDraftUseCase.reorderSections(ordered) }
+  }
+
+  private fun moveSetRow(sectionId: String, setId: String, delta: Int) {
+    val section = latestDraft?.sections?.firstOrNull { it.sectionId == sectionId } ?: return
+    val ordered = ActiveWorkoutMutationHelpers.reorderRowIdsInSection(section, setId, delta) ?: return
+    commands.runMutation { mutateDraftUseCase.reorderRowsInSection(sectionId, ordered) }
+  }
+
+  private fun confirmMergeSuperset(targetSectionId: String) {
+    val sourceId = flagsFlow.value.supersetMergeSourceSectionId ?: return
+    flagsFlow.update { it.copy(supersetMergeSourceSectionId = null) }
+    if (sourceId != targetSectionId) {
+      commands.runMutation { mutateDraftUseCase.mergeSuperset(sourceId, targetSectionId) }
+    }
+  }
+
+  private fun requestNotificationPermissionOnce() {
+    if (!hasRequestedNotificationPermission) {
+      hasRequestedNotificationPermission = true
+      _effects.tryEmit(ActiveWorkoutUiEffect.RequestNotificationPermission)
+    }
+  }
+}

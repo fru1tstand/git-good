@@ -1,0 +1,165 @@
+package me.fru1t.gitgood.feature.today.hub
+
+import androidx.compose.runtime.Immutable
+import java.time.LocalDate
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.RecoveryWindowType
+import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.ui.UiLoadState
+
+@Immutable
+data class TodayHubUiState(
+  val loadState: UiLoadState<TodayHubContent> = UiLoadState.Loading,
+  val emptyContent: TodayHubContent? = null,
+  val catchUpErrorMessage: String? = null,
+  val actionErrorMessage: String? = null,
+)
+
+@Immutable
+data class TodayHubContent(
+  val primaryAction: PrimaryWorkoutActionUi,
+  val pendingLootbox: PendingLootboxBannerUi? = null,
+  val quarterlyRolloverSeasonId: SeasonId? = null,
+  val activeBranch: ActiveBranchCardUi? = null,
+  val layoffReentryActive: Boolean = false,
+  val activeRecoveryWindows: List<RecoveryBannerItemUi> = emptyList(),
+  val pendingInjuryCheckin: InjuryCheckinBannerUi? = null,
+  val characterSummary: CharacterSummaryCardUi,
+  val bodyweightCard: BodyweightCardUi,
+  val pinnedCharts: List<PinnedChartCardUi> = emptyList(),
+  val contributionDays: List<ContributionDayUi> = emptyList(),
+  val hasArchivedRewinds: Boolean = false,
+  val isFirstLaunchEmpty: Boolean = false,
+)
+
+@Immutable
+data class PrimaryWorkoutActionUi(
+  val derivedState: DerivedDraftState,
+  val draftId: String? = null,
+  val buttonLabel: String,
+  val statusSubtitle: String? = null,
+  val timerReadout: String? = null,
+)
+
+@Immutable
+data class PendingLootboxBannerUi(
+  val count: Int,
+  val commitId: String,
+  val segmentId: String,
+  val label: String,
+)
+
+@Immutable
+data class BranchTemplateChipUi(
+  val templateId: String,
+  val name: String,
+  val status: CycleTemplateStatus,
+)
+
+@Immutable
+data class ActiveBranchCardUi(
+  val branchId: String,
+  val name: String,
+  val cycleId: String,
+  val sequenceIntact: Boolean,
+  val completedCount: Int,
+  val totalCount: Int,
+  val templates: List<BranchTemplateChipUi>,
+  val nextExpectedTemplateId: String? = null,
+  val nextExpectedTemplateName: String? = null,
+)
+
+@Immutable
+data class RecoveryBannerItemUi(
+  val windowId: String,
+  val type: RecoveryWindowType,
+  val summary: String,
+)
+
+@Immutable
+data class InjuryCheckinBannerUi(
+  val windowId: String,
+  val summary: String,
+)
+
+@Immutable
+data class MuscleNodeUi(
+  val muscleId: MajorMuscleGroup,
+  val label: String,
+  val nonagonScoreLabel: String,
+  val freshnessLabel: String,
+  val neglectState: NeglectState,
+  val isColdStart: Boolean,
+)
+
+@Immutable
+data class CharacterSummaryCardUi(
+  val seasonalLevel: Int,
+  val seasonalXp: Int,
+  val seasonalXpToNext: Int,
+  val lifetimeLevel: Int,
+  val streakLabel: String,
+  val freeRestLabel: String,
+  val cardioStaminaLabel: String,
+  val stickFigureMode: Boolean,
+  val muscles: List<MuscleNodeUi>,
+)
+
+@Immutable
+data class BodyweightCardUi(
+  val formattedBwEff: String?,
+  val sourceLabel: String?,
+  val todayCheckinLogged: Boolean,
+)
+
+@Immutable
+data class PinnedChartCardUi(
+  val chartId: String,
+  val title: String,
+  val metricLabel: String,
+  val timeframeLabel: String,
+  val latestValueLabel: String,
+  val pointCount: Int,
+)
+
+@Immutable
+data class ContributionDayUi(
+  val localDate: LocalDate,
+  val commitCount: Int,
+  val xpAwarded: Int,
+  val recoveryModes: List<EffectiveRecoveryMode>,
+)
+
+sealed interface TodayHubUiEvent {
+  data object OnForeground : TodayHubUiEvent
+  data object RetryObserve : TodayHubUiEvent
+  data object RetryCatchUp : TodayHubUiEvent
+  data object DismissActionError : TodayHubUiEvent
+  data object PrimaryWorkoutActionClicked : TodayHubUiEvent
+  data object PendingLootboxClicked : TodayHubUiEvent
+  data object QuarterlyRolloverClicked : TodayHubUiEvent
+  data class DismissQuarterlyRollover(val seasonId: SeasonId) : TodayHubUiEvent
+  data object ActiveBranchCardClicked : TodayHubUiEvent
+  data class NextExpectedQuickLaunchClicked(val templateId: String) : TodayHubUiEvent
+  data object ManageRecoveryClicked : TodayHubUiEvent
+  data class InjuryCheckinClicked(val windowId: String) : TodayHubUiEvent
+  data object CharacterHeaderClicked : TodayHubUiEvent
+  data class MuscleNodeClicked(val muscleId: MajorMuscleGroup) : TodayHubUiEvent
+  data object BodyweightCardClicked : TodayHubUiEvent
+  data class PinnedChartClicked(val chartId: String) : TodayHubUiEvent
+  data class PinnedChartUnpinClicked(val chartId: String) : TodayHubUiEvent
+  data class PinnedChartMoveUpClicked(val chartId: String) : TodayHubUiEvent
+  data class PinnedChartMoveDownClicked(val chartId: String) : TodayHubUiEvent
+  data class ContributionDayClicked(val day: ContributionDayUi) : TodayHubUiEvent
+  data object PastQuarterlyRewindsClicked : TodayHubUiEvent
+  data class SpokeClicked(val route: NavRoute) : TodayHubUiEvent
+}
+
+sealed interface TodayHubUiEffect {
+  data class Navigate(val route: NavRoute) : TodayHubUiEffect
+}

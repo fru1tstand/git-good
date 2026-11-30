@@ -1,0 +1,250 @@
+package me.fru1t.gitgood.feature.workout.scrim
+
+import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
+import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
+import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
+import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
+import me.fru1t.gitgood.core.contracts.workout.QuickAddPill
+import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
+import me.fru1t.gitgood.core.contracts.workout.ScrimCalibrationCard
+import me.fru1t.gitgood.core.contracts.workout.ScrimHistoryDay
+import me.fru1t.gitgood.core.contracts.workout.ScrimHistorySetItem
+import me.fru1t.gitgood.core.contracts.workout.ScrimProjectionPoint
+import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
+import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
+import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
+import me.fru1t.gitgood.core.testing.store.FakeExerciseStore
+import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
+import me.fru1t.gitgood.core.testing.usecase.FakeCompleteSetUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeObserveExerciseScrimUseCase
+import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExerciseScrimViewModelTest {
+
+  private fun sampleContext(
+    draftExerciseId: String = "dex_1",
+    isBodyweightRelative: Boolean = false,
+    bwEffKg: Double? = 80.0,
+    setupNotes: String? = "Keep elbows tucked",
+  ): ExerciseScrimContext {
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(isBodyweightRelative = isBodyweightRelative)
+    val station = SyntheticFixtures.stationSnapshot()
+    return ExerciseScrimContext(
+      draftExerciseId = draftExerciseId,
+      exerciseId = ex.uuid,
+      canonicalName = ex.canonicalName,
+      setupNotes = setupNotes,
+      draftRestSeconds = 90,
+      activeVersion = ver,
+      stationSnapshot = station,
+      isBodyweightRelative = isBodyweightRelative,
+      bwEffKg = bwEffKg,
+      todaySets = listOf(
+        ActiveDraftSetItem(
+          setId = "set_1",
+          draftExerciseId = draftExerciseId,
+          exerciseId = ex.uuid,
+          exerciseCanonicalName = ex.canonicalName,
+          exerciseVersionId = ver.id,
+          sequenceIndex = 0,
+          isCompleted = false,
+          plannedAnchor = 135.0,
+          plannedReactive = 8,
+          stationSnapshot = station,
+          effectiveLoadPreviewSi = 61.2,
+        ),
+      ),
+      quickAddPills = listOf(
+        QuickAddPill(QuickAddPillType.WARMUP_SINGLE, "Warmup", emptyList(), enabled = true),
+        QuickAddPill(QuickAddPillType.STRENGTH, "Strength", emptyList(), enabled = true),
+        QuickAddPill(QuickAddPillType.LAST_SET, "Last Set", emptyList(), enabled = false),
+      ),
+      availablePinnedTuples = listOf("", "tempo_s=3"),
+      selectedPinnedTupleKey = "",
+      projectionCurvePoints = listOf(ScrimProjectionPoint(1, 185.0), ScrimProjectionPoint(8, 145.0)),
+      multiDayHistory = listOf(
+        ScrimHistoryDay(
+          commitId = "commit_hist_1",
+          localDate = LocalDate.of(2026, 1, 10),
+          sets = listOf(
+            ScrimHistorySetItem(
+              rawAnchor = 140.0,
+              rawReactive = 6,
+              effectiveLoadSi = 63.5,
+              attributes = SetAttributes(),
+              stationSnapshot = station,
+            ),
+          ),
+        ),
+      ),
+      prTable = emptyList(),
+      est1RmTrend = emptyList(),
+      volumeTrend = emptyList(),
+      calibrationCard = ScrimCalibrationCard(predictionTier = 2, sessionCount = 5),
+      versionHistory = emptyList(),
+    )
+  }
+
+  @Test
+  fun ghostOverload_debounces250msOnVirtualTimeAndDisplaysInfinityWhenSuggestedRgt30() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scrimUseCase = FakeObserveExerciseScrimUseCase(
+      initialContext = sampleContext(),
+      ghostPreviewResponse = GhostOverloadPreview(
+        ghostAnchor = 135.0,
+        ghostReactive = 30,
+        isReactiveInfinity = true,
+        overloadDeltaPct = 4.25,
+        intraSessionFatigue = 0.96,
+        predictionTier = 2,
+      ),
+    )
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = scrimUseCase,
+      mutateDraftUseCase = FakeMutateDraftUseCase(),
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    assertEquals(0, scrimUseCase.recordedGhostCalls.size)
+
+    vm.onEvent(ExerciseScrimUiEvent.ManualAnchorChanged("135"))
+    advanceTimeBy(150)
+    runCurrent()
+    assertEquals(0, scrimUseCase.recordedGhostCalls.size)
+
+    // Rapid second edit resets the 250ms debounce window
+    vm.onEvent(ExerciseScrimUiEvent.ManualReactiveChanged("35"))
+    advanceTimeBy(249)
+    runCurrent()
+    assertEquals(0, scrimUseCase.recordedGhostCalls.size)
+
+    advanceTimeBy(1)
+    runCurrent()
+    assertEquals(1, scrimUseCase.recordedGhostCalls.size)
+    assertEquals(135.0, scrimUseCase.recordedGhostCalls.single().second.candidateAnchor)
+    assertEquals(35, scrimUseCase.recordedGhostCalls.single().second.candidateReactive)
+
+    val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(content.ghostPreview.isReactiveInfinity)
+    assertTrue(content.ghostPreview.suggestedTargetLabel.contains("∞"))
+    assertEquals("+4.3%", content.ghostPreview.overloadDeltaLabel)
+  }
+
+  @Test
+  fun headerControls_draftRestOverrideAndSetupNotesAndNavigationEffects() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val exStore = FakeExerciseStore(
+      initialExercises = listOf(ex),
+      initialVersions = listOf(ver),
+      initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+    )
+    val mutateDraft = FakeMutateDraftUseCase()
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(sampleContext(setupNotes = "Old notes")),
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = exStore,
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      vm.onEvent(ExerciseScrimUiEvent.ConfirmDraftRestOverride(75))
+      advanceUntilIdle()
+      assertTrue(mutateDraft.recordedCalls.contains("setDraftRestOverride(dex_1, 75)"))
+      assertEquals(ExerciseScrimUiEffect.ShowToast("Draft rest timer set to 75s"), awaitItem())
+      // Canonical Exercise rest remained 120 (was NOT mutated to 75)
+      assertEquals(120, exStore.getExerciseWithVersions(ex.uuid)?.exercise?.defaultRestSeconds)
+
+      vm.onEvent(ExerciseScrimUiEvent.SetupNotesChanged("Retract scapula"))
+      vm.onEvent(ExerciseScrimUiEvent.SaveSetupNotes)
+      advanceUntilIdle()
+      val updatedDetail = exStore.getExerciseWithVersions(ex.uuid)!!
+      assertEquals("Retract scapula", updatedDetail.exercise.setupNotes)
+      assertEquals(1, updatedDetail.versions.size) // non-version-triggering
+
+      vm.onEvent(ExerciseScrimUiEvent.OpenStationSheet)
+      assertEquals(ExerciseScrimUiEffect.OpenStationPresetSheet(StationSheetMode.DRAFT_APPLY, "dex_1"), awaitItem())
+
+      vm.onEvent(ExerciseScrimUiEvent.OpenEditExercise)
+      assertEquals(ExerciseScrimUiEffect.OpenExerciseEditor(ex.uuid, isMidWorkout = true), awaitItem())
+
+      vm.onEvent(ExerciseScrimUiEvent.OpenQuickBodyweight)
+      assertEquals(ExerciseScrimUiEffect.OpenBodyweightModal(BodyweightCallerContext.ACTIVE_WORKOUT), awaitItem())
+    }
+  }
+
+  @Test
+  fun historyCopyAndSetDeleteUndoAndValidationGuardrails() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val scrimUseCase = FakeObserveExerciseScrimUseCase(sampleContext())
+    val mutateDraft = FakeMutateDraftUseCase()
+    val completeSet = FakeCompleteSetUseCase()
+    val timer = FakeTimerServiceController()
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = scrimUseCase,
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = completeSet,
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = timer,
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    // Invalid manual negative anchor disables Add Set
+    vm.onEvent(ExerciseScrimUiEvent.ManualAnchorChanged("-10"))
+    vm.onEvent(ExerciseScrimUiEvent.ManualReactiveChanged("8"))
+    val invalidContent = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertFalse(invalidContent.isAddSetEnabled)
+
+    // Tap-to-copy historical set
+    vm.onEvent(ExerciseScrimUiEvent.CopyHistorySet("commit_hist_1", 0))
+    advanceUntilIdle()
+    assertTrue(mutateDraft.recordedCalls.any { it.contains("CopyFromHistory") && it.contains("rawAnchor=140.0") })
+
+    // Complete set starts rest timer; delete + undo restores
+    vm.onEvent(ExerciseScrimUiEvent.ToggleSetComplete("set_1"))
+    advanceUntilIdle()
+    assertEquals(listOf("set_1"), completeSet.recordedAsPlanned)
+    assertEquals(120_000L, timer.timerState.value.restDurationMs)
+
+    vm.onEvent(ExerciseScrimUiEvent.DeleteSet("set_1"))
+    advanceUntilIdle()
+    val afterDelete = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals("undo_2", afterDelete.pendingUndoToken?.id)
+
+    vm.onEvent(ExerciseScrimUiEvent.UndoDeleteSet)
+    advanceUntilIdle()
+    assertTrue(mutateDraft.recordedCalls.contains("restoreDeletedSet(undo_2)"))
+  }
+}

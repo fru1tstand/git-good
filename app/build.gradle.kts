@@ -85,6 +85,16 @@ dependencies {
   implementation(project(":core:model"))
   implementation(project(":core:contracts"))
   implementation(project(":core:ui-common"))
+  implementation(project(":core:database"))
+  implementation(project(":core:prefs"))
+  implementation(project(":core:domain"))
+
+  implementation(project(":engine:capacity"))
+  implementation(project(":engine:prediction"))
+  implementation(project(":engine:calibration"))
+  implementation(project(":engine:xp"))
+
+  implementation(project(":infra:timer"))
 
   implementation(project(":feature:today"))
   implementation(project(":feature:workout"))
@@ -96,7 +106,7 @@ dependencies {
   implementation(project(":feature:library"))
   implementation(project(":feature:settings"))
 
-  // Temporary Walking Skeleton binding (swapped out in P3-M1 / P5-T1a to testImplementation)
+  // Retained for Wave 2 / P2-T1d & unattached infra fakes until P5-T1a swaps to testImplementation
   implementation(project(":core:testing"))
 
   val composeBom = platform(libs.androidx.compose.bom)
@@ -129,6 +139,10 @@ dependencies {
   testImplementation(libs.robolectric)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.junit)
+  testImplementation(libs.androidx.room.runtime)
+  testImplementation(libs.androidx.room.ktx)
+  testImplementation(libs.androidx.datastore.preferences)
+  testImplementation(libs.google.tink.android)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.turbine)
   testImplementation(libs.hilt.android.testing)

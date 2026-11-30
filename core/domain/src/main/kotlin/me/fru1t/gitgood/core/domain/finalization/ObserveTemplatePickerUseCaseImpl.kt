@@ -1,0 +1,198 @@
+package me.fru1t.gitgood.core.domain.finalization
+
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import me.fru1t.gitgood.core.contracts.branches.BranchCycleWithStates
+import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
+import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
+import me.fru1t.gitgood.core.contracts.common.ClockProvider
+import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
+import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
+import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.library.CatalogFilter
+import me.fru1t.gitgood.core.contracts.library.ExerciseStore
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.contracts.workout.ObserveTemplatePickerUseCase
+import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
+import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
+import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.TemplateItemType
+
+/**
+ * Computes `nextExpectedTemplate` and Freshness/Neglect-ranked `bestFitTemplate` (respecting
+ * active Injury exclusions) for Workout Template Picker (`View 3`).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ObserveTemplatePickerUseCaseImpl @Inject constructor(
+  private val branchTemplateStore: BranchTemplateStore,
+  private val exerciseStore: ExerciseStore,
+  private val recoveryStore: RecoveryStore,
+  private val derivedCacheStore: DerivedCacheStore,
+  private val commitStore: CommitStore,
+  private val preferencesStore: PreferencesStore,
+  private val clockProvider: ClockProvider,
+  private val dispatchers: DispatcherProvider,
+) : ObserveTemplatePickerUseCase {
+
+  override fun observe(): Flow<TemplatePickerState> {
+    val activeCycleFlow: Flow<BranchCycleWithStates?> = preferencesStore.observePreferences()
+      .flatMapLatest { prefs ->
+        val activeId = prefs.activeBranchId
+        if (activeId == null) flowOf(null) else branchTemplateStore.observeOpenCycle(activeId)
+      }
+
+    val coreFlow = combine(
+      branchTemplateStore.observeBranches(),
+      branchTemplateStore.observeStandaloneTemplates(),
+      preferencesStore.observePreferences(),
+      activeCycleFlow,
+      recoveryStore.observeAllWindows(),
+    ) { branches, standalone, prefs, openCycle, windows ->
+      CoreInputs(branches, standalone, prefs, openCycle, windows)
+    }
+
+    return combine(
+      coreFlow,
+      exerciseStore.observeCatalog(CatalogFilter(showHidden = true)),
+    ) { inputs, catalog ->
+      val today = clockProvider.currentLocalDate()
+      val recovery = FinalizationEvaluators.resolveActiveRecovery(today, inputs.windows)
+      val snapshots = derivedCacheStore.getLatestSnapshots()
+      val freshnessByMuscle = snapshots.associate { it.muscleId to it.freshness }
+      val neglectByMuscle = snapshots.associate { it.muscleId to it.neglectRatio }
+      val hasAnyCommits = commitStore.getCommitsPage(limit = 1).items.isNotEmpty()
+
+      val exercisesById = catalog.associate { item ->
+        item.exercise.uuid to ExerciseWithActiveVersion(
+          exercise = item.exercise,
+          activeVersion = item.activeVersion,
+          family = ExerciseFamily(
+            id = item.activeVersion.familyId,
+            name = item.familyName,
+            reactiveDimension = ReactiveDimension.REPS,
+          ),
+        )
+      }
+
+      val activeBranch = inputs.prefs.activeBranchId?.let { id ->
+        inputs.branches.firstOrNull { it.branch.id == id }
+      }
+      val statusByTemplateId = inputs.openCycle?.templateStates?.associate {
+        it.templateId to it.status
+      }.orEmpty()
+
+      val branchItems = activeBranch?.templates?.map { tpl ->
+        toPickerItem(
+          tpl = tpl,
+          cycleStatus = statusByTemplateId[tpl.template.id] ?: CycleTemplateStatus.PENDING,
+          exercisesById = exercisesById,
+          defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+        )
+      }.orEmpty()
+
+      val branchTemplateIds = branchItems.mapTo(HashSet()) { it.templateId }
+      val otherTemplates = (inputs.standalone +
+        inputs.branches.filter { it.branch.id != activeBranch?.branch?.id }.flatMap { it.templates })
+        .distinctBy { it.template.id }
+        .filterNot { it.template.id in branchTemplateIds }
+      val standaloneItems = otherTemplates.map { tpl ->
+        toPickerItem(
+          tpl = tpl,
+          cycleStatus = null,
+          exercisesById = exercisesById,
+          defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+        )
+      }
+
+      val nextExpected = branchItems.firstOrNull { it.cycleStatus == CycleTemplateStatus.PENDING }
+      val allItems = branchItems + standaloneItems
+      val bestFit = pickBestFitTemplate(
+        candidates = allItems,
+        freshnessByMuscle = freshnessByMuscle,
+        neglectByMuscle = neglectByMuscle,
+        injuredMuscles = recovery.injuredMuscles,
+      )
+
+      TemplatePickerState(
+        activeBranchId = activeBranch?.branch?.id,
+        nextExpectedTemplate = nextExpected,
+        bestFitTemplate = bestFit,
+        branchTemplates = branchItems,
+        standaloneTemplates = standaloneItems,
+        activeDeload = recovery.isDeloadActive,
+        injuredMuscleIds = recovery.injuredMuscles,
+        defaultEffortSlider = DEFAULT_EFFORT_SLIDER,
+        hasAnyCommitsForCopy = hasAnyCommits,
+      )
+    }.flowOn(dispatchers.default)
+  }
+
+  private fun toPickerItem(
+    tpl: WorkoutTemplateWithItems,
+    cycleStatus: CycleTemplateStatus?,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+    defaultRestSeconds: Int,
+  ): TemplatePickerItem = TemplatePickerItem(
+    templateId = tpl.template.id,
+    name = tpl.template.name,
+    targetedMuscleIds = BranchBalanceCalculator.deriveTargetedMuscles(tpl.items, exercisesById),
+    exerciseCount = tpl.items.size,
+    hasMuscleSlots = tpl.items.any { it.itemType == TemplateItemType.MUSCLE_SLOT },
+    estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
+      items = tpl.items,
+      exercisesById = exercisesById,
+      defaultRestSeconds = defaultRestSeconds,
+    ),
+    cycleStatus = cycleStatus,
+  )
+
+  private fun pickBestFitTemplate(
+    candidates: List<TemplatePickerItem>,
+    freshnessByMuscle: Map<MajorMuscleGroup, Double>,
+    neglectByMuscle: Map<MajorMuscleGroup, Double>,
+    injuredMuscles: Set<MajorMuscleGroup>,
+  ): TemplatePickerItem? {
+    if (candidates.isEmpty()) return null
+    val nonInjured = candidates.filter { item ->
+      item.targetedMuscleIds.none { it in injuredMuscles }
+    }
+    if (nonInjured.isEmpty()) return null
+
+    return nonInjured.maxWithOrNull(
+      compareBy<TemplatePickerItem> { item ->
+        if (item.targetedMuscleIds.isEmpty()) {
+          0.0
+        } else {
+          item.targetedMuscleIds.sumOf { muscle ->
+            val neglect = (neglectByMuscle[muscle] ?: 1.0).coerceIn(0.0, 2.0)
+            val freshness = freshnessByMuscle[muscle] ?: 0.0
+            (1.0 - neglect) * 2.0 + freshness
+          } / item.targetedMuscleIds.size
+        }
+      }.thenByDescending { it.cycleStatus == CycleTemplateStatus.PENDING }
+        .thenBy { it.name },
+    )
+  }
+
+  private data class CoreInputs(
+    val branches: List<me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates>,
+    val standalone: List<WorkoutTemplateWithItems>,
+    val prefs: me.fru1t.gitgood.core.model.UserPreferences,
+    val openCycle: BranchCycleWithStates?,
+    val windows: List<me.fru1t.gitgood.core.model.RecoveryWindow>,
+  )
+
+  companion object {
+    private const val DEFAULT_EFFORT_SLIDER = 5
+  }
+}

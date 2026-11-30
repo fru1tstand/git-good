@@ -1,0 +1,126 @@
+package me.fru1t.gitgood.feature.today.stale
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class StaleDraftScreenTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun enforcesExactVisibilityRulesAcrossAllThreeCountCombinations() {
+    var uiState by mutableStateOf(
+      StaleDraftUiState(
+        loadState = UiLoadState.Success(
+          StaleDraftContent(
+            draftId = "d_1",
+            originLocalDateLabel = "Draft from Jan 12, 2026",
+            templateName = "Upper A",
+            loggedSetsCount = 2,
+            unloggedSetsCount = 3,
+            showCommitAndCopyRemaining = true,
+            showCommitLoggedOnly = true,
+            showCarryForwardPlan = false,
+          ),
+        ),
+      ),
+    )
+
+    composeRule.setContent {
+      StaleDraftModalContent(
+        state = uiState,
+        onEvent = {},
+      )
+    }
+
+    // logged > 0 && unlogged > 0
+    composeRule.onNodeWithTag("stale_action_commit_and_copy").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_commit_only").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_carry_forward").assertDoesNotExist()
+    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+
+    // logged > 0 && unlogged == 0
+    uiState = StaleDraftUiState(
+      loadState = UiLoadState.Success(
+        StaleDraftContent(
+          draftId = "d_1",
+          originLocalDateLabel = "Draft from Jan 12, 2026",
+          templateName = "Upper A",
+          loggedSetsCount = 3,
+          unloggedSetsCount = 0,
+          showCommitAndCopyRemaining = false,
+          showCommitLoggedOnly = true,
+          showCarryForwardPlan = false,
+        ),
+      ),
+    )
+    composeRule.onNodeWithTag("stale_action_commit_and_copy").assertDoesNotExist()
+    composeRule.onNodeWithTag("stale_action_commit_only").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_carry_forward").assertDoesNotExist()
+    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+
+    // logged == 0 && unlogged > 0
+    uiState = StaleDraftUiState(
+      loadState = UiLoadState.Success(
+        StaleDraftContent(
+          draftId = "d_1",
+          originLocalDateLabel = "Draft from Jan 12, 2026",
+          templateName = "Upper A",
+          loggedSetsCount = 0,
+          unloggedSetsCount = 4,
+          showCommitAndCopyRemaining = false,
+          showCommitLoggedOnly = false,
+          showCarryForwardPlan = true,
+        ),
+      ),
+    )
+    composeRule.onNodeWithTag("stale_action_commit_and_copy").assertDoesNotExist()
+    composeRule.onNodeWithTag("stale_action_commit_only").assertDoesNotExist()
+    composeRule.onNodeWithTag("stale_action_carry_forward").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+  }
+
+  @Test
+  fun discardConfirmationDialog_rendersAndConfirms() {
+    val events = mutableListOf<StaleDraftUiEvent>()
+    composeRule.setContent {
+      StaleDraftModalContent(
+        state = StaleDraftUiState(
+          loadState = UiLoadState.Success(
+            StaleDraftContent(
+              draftId = "d_1",
+              originLocalDateLabel = "Draft from Jan 12, 2026",
+              templateName = null,
+              loggedSetsCount = 0,
+              unloggedSetsCount = 2,
+              showCommitAndCopyRemaining = false,
+              showCommitLoggedOnly = false,
+              showCarryForwardPlan = true,
+              showDiscardConfirmation = true,
+            ),
+          ),
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.onNodeWithTag("stale_discard_dialog").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_discard_dialog_confirm").performClick()
+    assertTrue(events.contains(StaleDraftUiEvent.ConfirmDiscardClicked))
+  }
+}

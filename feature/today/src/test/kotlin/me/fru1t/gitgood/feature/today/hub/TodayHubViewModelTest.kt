@@ -1,0 +1,165 @@
+package me.fru1t.gitgood.feature.today.hub
+
+import app.cash.turbine.test
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import me.fru1t.gitgood.core.contracts.common.AppError
+import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.datalab.CatchUpSummary
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.DraftSummary
+import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
+import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
+import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
+import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
+import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
+import me.fru1t.gitgood.core.testing.store.FakeCommitStore
+import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
+import me.fru1t.gitgood.core.testing.usecase.FakeObserveCharacterUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
+import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodayHubViewModelTest {
+
+  private fun createViewModel(
+    catchUp: FakeRunLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
+    observeTodayHub: ObserveTodayHubUseCase = FakeObserveTodayHubUseCase(),
+    timer: FakeTimerServiceController = FakeTimerServiceController(),
+    dispatcherProvider: FakeDispatcherProvider = FakeDispatcherProvider(StandardTestDispatcher()),
+  ): TodayHubViewModel = TodayHubViewModel(
+    runLazyCatchUpUseCase = catchUp,
+    observeTodayHubUseCase = observeTodayHub,
+    observeDataLabUseCase = FakeObserveDataLabUseCase(),
+    observeCharacterUseCase = FakeObserveCharacterUseCase(),
+    preferencesStore = FakePreferencesStore(),
+    commitStore = FakeCommitStore(),
+    timerServiceController = timer,
+    dispatchers = dispatcherProvider,
+  )
+
+  @Test
+  fun launchAndForeground_triggerLazyCatchUpAndEmitEmptyWhenFirstLaunch() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val catchUp = FakeRunLazyCatchUpUseCase()
+    val vm = createViewModel(
+      catchUp = catchUp,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    assertTrue(vm.uiState.value.loadState is UiLoadState.Loading)
+    advanceUntilIdle()
+
+    assertEquals(1, catchUp.callCount)
+    assertTrue(vm.uiState.value.loadState is UiLoadState.Empty)
+
+    vm.onEvent(TodayHubUiEvent.OnForeground)
+    advanceUntilIdle()
+    assertEquals(2, catchUp.callCount)
+  }
+
+  @Test
+  fun observeError_surfacesErrorAndRetries() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var shouldThrow = true
+    val flakyHub = object : ObserveTodayHubUseCase {
+      override fun observe(): Flow<TodayHubSnapshot> = flow {
+        if (shouldThrow) throw IllegalStateException("DB read failed")
+        emit(FakeObserveTodayHubUseCase.defaultSnapshot())
+      }
+    }
+    val vm = createViewModel(
+      observeTodayHub = flakyHub,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    assertTrue(vm.uiState.value.loadState is UiLoadState.Error)
+
+    shouldThrow = false
+    vm.onEvent(TodayHubUiEvent.RetryObserve)
+    advanceUntilIdle()
+    assertTrue(vm.uiState.value.loadState is UiLoadState.Empty)
+  }
+
+  @Test
+  fun catchUpError_populatesBannerWithoutBlockingHub() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val catchUp = FakeRunLazyCatchUpUseCase(
+      nextResult = AppResult.Err(AppError.StorageCorrupt("Catchup failed")),
+    )
+    val vm = createViewModel(
+      catchUp = catchUp,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    assertEquals("Catchup failed", vm.uiState.value.catchUpErrorMessage)
+    assertTrue(vm.uiState.value.loadState is UiLoadState.Empty)
+
+    catchUp.nextResult = AppResult.Ok(CatchUpSummary())
+    vm.onEvent(TodayHubUiEvent.RetryCatchUp)
+    advanceUntilIdle()
+    assertEquals(null, vm.uiState.value.catchUpErrorMessage)
+  }
+
+  @Test
+  fun primaryAction_routesByDerivedDraftStateAndResumesPausedTimer() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val hub = FakeObserveTodayHubUseCase()
+    val timer = FakeTimerServiceController()
+    val vm = createViewModel(
+      observeTodayHub = hub,
+      timer = timer,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      vm.onEvent(TodayHubUiEvent.PrimaryWorkoutActionClicked)
+      assertEquals(TodayHubUiEffect.Navigate(NavRoute.TemplatePicker()), awaitItem())
+
+      hub.snapshotFlow.value = hub.snapshotFlow.value.copy(
+        draftSummary = DraftSummary(
+          draftId = "d_paused",
+          derivedState = DerivedDraftState.PAUSED,
+          templateName = "Upper A",
+          originLocalDate = SyntheticFixtures.DEFAULT_DATE,
+          completedSets = 2,
+          totalSets = 6,
+        ),
+      )
+      advanceUntilIdle()
+      vm.onEvent(TodayHubUiEvent.PrimaryWorkoutActionClicked)
+      assertEquals(TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout), awaitItem())
+      assertTrue(timer.recordedCommands.contains("resumeFromHub()"))
+
+      hub.snapshotFlow.value = hub.snapshotFlow.value.copy(
+        draftSummary = DraftSummary(
+          draftId = "d_stale",
+          derivedState = DerivedDraftState.STALE,
+          templateName = "Lower A",
+          originLocalDate = SyntheticFixtures.DEFAULT_DATE.minusDays(2),
+          completedSets = 1,
+          totalSets = 4,
+        ),
+      )
+      advanceUntilIdle()
+      vm.onEvent(TodayHubUiEvent.PrimaryWorkoutActionClicked)
+      assertEquals(
+        TodayHubUiEffect.Navigate(NavRoute.StaleDraftModal("d_stale")),
+        awaitItem(),
+      )
+    }
+  }
+}

@@ -1,0 +1,135 @@
+package me.fru1t.gitgood.feature.workout.scrim
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
+import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
+import me.fru1t.gitgood.core.ui.DurationPickerDialog
+import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.UiLoadState
+
+@Composable
+fun ExerciseScrimRoute(
+  draftExerciseId: String,
+  onDismiss: () -> Unit,
+  onOpenStationPresetSheet: (StationSheetMode, String) -> Unit,
+  onOpenExerciseEditor: (exerciseId: String, isMidWorkout: Boolean) -> Unit,
+  onOpenBodyweightModal: (BodyweightCallerContext) -> Unit,
+  onOpenSmartSwap: (draftSetId: String) -> Unit,
+  onShowToast: (String) -> Unit,
+  modifier: Modifier = Modifier,
+  viewModel: ExerciseScrimViewModel = hiltViewModel(),
+) {
+  val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+  LaunchedEffect(draftExerciseId) {
+    viewModel.onEvent(ExerciseScrimUiEvent.LoadExercise(draftExerciseId))
+  }
+
+  LaunchedEffect(viewModel) {
+    viewModel.effects.collect { effect ->
+      when (effect) {
+        ExerciseScrimUiEffect.Dismissed -> onDismiss()
+        is ExerciseScrimUiEffect.OpenStationPresetSheet ->
+          onOpenStationPresetSheet(effect.mode, effect.draftExerciseId)
+
+        is ExerciseScrimUiEffect.OpenExerciseEditor ->
+          onOpenExerciseEditor(effect.exerciseId, effect.isMidWorkout)
+
+        is ExerciseScrimUiEffect.OpenBodyweightModal -> onOpenBodyweightModal(effect.callerContext)
+        is ExerciseScrimUiEffect.OpenSmartSwap -> onOpenSmartSwap(effect.draftSetId)
+        is ExerciseScrimUiEffect.ShowToast -> onShowToast(effect.message)
+      }
+    }
+  }
+
+  ExerciseScrimScreenContent(
+    state = state,
+    onEvent = viewModel::onEvent,
+    modifier = modifier,
+  )
+}
+
+@Composable
+fun ExerciseScrimScreenContent(
+  state: ExerciseScrimUiState,
+  onEvent: (ExerciseScrimUiEvent) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val title = (state.loadState as? UiLoadState.Success)?.data?.title ?: "Exercise Details"
+
+  ModalScrimScaffold(
+    title = title,
+    dismissLabel = "Done",
+    onDismiss = { onEvent(ExerciseScrimUiEvent.DismissScrimClicked) },
+    modifier = modifier.testTag("exercise_scrim_root"),
+  ) {
+    StateHost(
+      state = state.loadState,
+      onRetry = { onEvent(ExerciseScrimUiEvent.RetryLoad) },
+    ) { content ->
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        content.bannerMessage?.let { msg ->
+          OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_banner")) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(msg, modifier = Modifier.weight(1f))
+              if (content.pendingUndoToken != null) {
+                TextButton(
+                  onClick = { onEvent(ExerciseScrimUiEvent.UndoDeleteSet) },
+                  modifier = Modifier.testTag("scrim_undo_delete_button"),
+                ) { Text("Undo") }
+              }
+              TextButton(
+                onClick = { onEvent(ExerciseScrimUiEvent.ClearBanner) },
+                modifier = Modifier.testTag("scrim_banner_dismiss"),
+              ) { Text("Dismiss") }
+            }
+          }
+        }
+
+        ScrimHeaderControlsSection(content = content, onEvent = onEvent)
+        HorizontalDivider()
+        ScrimSetBuilderSection(content = content, onEvent = onEvent)
+        HorizontalDivider()
+        ScrimLowerContextSection(content = content, onEvent = onEvent)
+      }
+
+      if (content.showRestPicker) {
+        DurationPickerDialog(
+          initialSeconds = content.draftRestSeconds,
+          title = "Draft Rest Override",
+          onConfirm = { onEvent(ExerciseScrimUiEvent.ConfirmDraftRestOverride(it)) },
+          onDismiss = { onEvent(ExerciseScrimUiEvent.DismissRestPicker) },
+          tagPrefix = "scrim_rest_dialog",
+        )
+      }
+      content.editingSetMetrics?.let { ScrimSetEditDialog(it, onEvent) }
+      content.editingSetNote?.let { ScrimSetNoteDialog(it, onEvent) }
+      content.editingSetSplit?.let { ScrimSetSplitDialog(it, onEvent) }
+    }
+  }
+}

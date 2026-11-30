@@ -1,0 +1,234 @@
+package me.fru1t.gitgood.core.domain.workout
+
+import java.time.LocalDate
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.math.max
+import kotlin.math.roundToInt
+import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
+import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
+import me.fru1t.gitgood.core.contracts.history.CommitAggregate
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.workout.CatalogExerciseInput
+import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
+import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
+import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
+import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
+import me.fru1t.gitgood.core.model.Draft
+import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.XpEconomyConfig
+import me.fru1t.gitgood.engine.prediction.LocalWorkoutPlanner
+import me.fru1t.gitgood.engine.prediction.PredictionMath
+
+internal data class DraftPlanningContext(
+  val catalogById: Map<String, ExerciseWithActiveVersion>,
+  val catalogInputs: List<CatalogExerciseInput>,
+  val presetsById: Map<String, StationPreset>,
+  val unitSystem: UnitSystem,
+  val deloadActive: Boolean,
+  val injuries: ActiveInjuryContext,
+  val freshness: Map<MajorMuscleGroup, Double>,
+  val calib: CalibrationSnapshot,
+  val commits: List<CommitAggregate>,
+  val bwEffKg: Double?,
+)
+
+/** Builds [DraftAggregate] trees from templates and workout proposals with Deload/slot resolution. */
+class StartDraftTemplateBuilder @Inject constructor(
+  private val predictionEngine: PredictionEngine,
+) {
+
+  internal fun buildFromTemplate(
+    template: WorkoutTemplateWithItems,
+    branchId: String?,
+    ctx: DraftPlanningContext,
+    effort: Int,
+    today: LocalDate,
+    nowUtc: Long,
+  ): DraftAggregate {
+    val draftId = "draft_${UUID.randomUUID()}"
+    val sectionBuilders = mutableListOf<SectionAccumulator>()
+    val supersetIndices = LinkedHashMap<String, Int>()
+    val selectedExerciseIds = LinkedHashSet<String>()
+    val cumulativeStimulus = LinkedHashMap<MajorMuscleGroup, Double>()
+
+    for (item in template.items.sortedBy { it.sortOrder }) {
+      val resolved = when (item.itemType) {
+        TemplateItemType.EXACT_EXERCISE -> item.exerciseId?.let { ctx.catalogById[it] }
+        TemplateItemType.MUSCLE_SLOT -> {
+          val major = item.slotMajorMuscleId ?: MajorMuscleGroup.CHEST
+          LocalWorkoutPlanner.resolveMuscleSlot(
+            slotMajorMuscleId = major,
+            slotSubRegionId = item.slotSubRegionId,
+            slotMovementVerb = item.slotMovementVerb,
+            catalog = ctx.catalogInputs,
+            injuredMuscles = ctx.injuries.injuredMuscles,
+            injuredExercises = ctx.injuries.injuredExercises,
+            alreadySelectedExerciseIds = selectedExerciseIds,
+          )?.let { ctx.catalogById[it.exercise.uuid] }
+        }
+      } ?: continue
+
+      selectedExerciseIds.add(resolved.exercise.uuid)
+      val station = WorkoutAnalyticsHelpers.resolveStationSnapshot(
+        exercise = resolved.exercise,
+        activeVersion = resolved.activeVersion,
+        presetsById = ctx.presetsById,
+        unitSystem = ctx.unitSystem,
+      )
+      val workingSetCount = if (ctx.deloadActive) {
+        max(1, (item.targetSetCount.coerceAtLeast(1) * (1.0 - XpEconomyConfig.Default.deloadSetReductionFraction)).roundToInt())
+      } else {
+        item.targetSetCount.coerceAtLeast(1)
+      }
+      val warmupCount = item.warmupSetCount.coerceAtLeast(0)
+      val priorStimulus = resolved.activeVersion.majorSubregionRatios.primaryMuscles()
+        .maxOfOrNull { cumulativeStimulus[it] ?: 0.0 } ?: 0.0
+      val target = DraftSectionBuilderSupport.predictForExercise(
+        predictionEngine = predictionEngine,
+        resolved = resolved,
+        ctx = ctx,
+        intraFatigue = PredictionMath.computeIntraSessionFatigue(priorStimulus),
+        effort = effort,
+        minR = item.reactiveGoalMin,
+        maxR = item.reactiveGoalMax,
+        station = station,
+      )
+
+      for ((muscle, weight) in resolved.activeVersion.majorSubregionRatios.majorWeights) {
+        cumulativeStimulus[muscle] = (cumulativeStimulus[muscle] ?: 0.0) + workingSetCount * weight
+      }
+
+      val secIdx = item.supersetGroupId?.let { groupId ->
+        supersetIndices.getOrPut(groupId) {
+          sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+          sectionBuilders.lastIndex
+        }
+      } ?: run {
+        sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+        sectionBuilders.lastIndex
+      }
+
+      val acc = sectionBuilders[secIdx]
+      val exId = "dex_${UUID.randomUUID()}"
+      acc.exercises.add(
+        DraftExerciseAggregate(
+          exercise = DraftExercise(
+            id = exId,
+            sectionId = acc.sectionId,
+            exerciseId = resolved.exercise.uuid,
+            exerciseVersionId = resolved.activeVersion.id,
+            sortOrder = acc.exercises.size,
+            customSectionTitle = item.customSectionTitle,
+            restSecondsOverride = item.restSecondsOverride,
+            stationSnapshot = station,
+            autoFilledFromMuscleSlotId = if (item.itemType == TemplateItemType.MUSCLE_SLOT) item.id else null,
+          ),
+          sets = DraftSectionBuilderSupport.buildPlannedSets(
+            exId, resolved.activeVersion.id, station, workingSetCount, warmupCount, target,
+          ),
+        ),
+      )
+    }
+
+    return DraftAggregate(
+      draft = Draft(
+        id = draftId,
+        state = DraftState.DRAFT,
+        originType = OriginType.TEMPLATE,
+        originLocalDate = today,
+        workoutTemplateId = template.template.id,
+        branchId = branchId,
+        effortSlider = effort,
+        startedAtUtc = nowUtc,
+        lastActivityAtUtc = nowUtc,
+      ),
+      sections = DraftSectionBuilderSupport.finalizeSections(draftId, sectionBuilders),
+    )
+  }
+
+  internal fun buildFromPlan(
+    proposal: WorkoutPlanProposal,
+    originType: OriginType,
+    ctx: DraftPlanningContext,
+    effort: Int,
+    today: LocalDate,
+    nowUtc: Long,
+  ): DraftAggregate {
+    val draftId = "draft_${UUID.randomUUID()}"
+    val sectionBuilders = mutableListOf<SectionAccumulator>()
+    val supersetIndices = LinkedHashMap<Int, Int>()
+
+    for (item in proposal.exercises) {
+      val resolved = ctx.catalogById[item.exerciseId] ?: continue
+      val station = WorkoutAnalyticsHelpers.resolveStationSnapshot(
+        exercise = resolved.exercise,
+        activeVersion = resolved.activeVersion,
+        presetsById = ctx.presetsById,
+        unitSystem = ctx.unitSystem,
+      )
+      val target = DraftSectionBuilderSupport.predictForExercise(
+        predictionEngine = predictionEngine,
+        resolved = resolved,
+        ctx = ctx,
+        intraFatigue = 1.0,
+        effort = effort,
+        minR = item.reactiveGoalMin,
+        maxR = item.reactiveGoalMax,
+        station = station,
+      )
+      val secIdx = item.supersetGroupIndex?.let { gIdx ->
+        supersetIndices.getOrPut(gIdx) {
+          sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+          sectionBuilders.lastIndex
+        }
+      } ?: run {
+        sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+        sectionBuilders.lastIndex
+      }
+
+      val acc = sectionBuilders[secIdx]
+      val exId = "dex_${UUID.randomUUID()}"
+      acc.exercises.add(
+        DraftExerciseAggregate(
+          exercise = DraftExercise(
+            id = exId,
+            sectionId = acc.sectionId,
+            exerciseId = resolved.exercise.uuid,
+            exerciseVersionId = resolved.activeVersion.id,
+            sortOrder = acc.exercises.size,
+            restSecondsOverride = item.restSeconds,
+            stationSnapshot = station,
+          ),
+          sets = DraftSectionBuilderSupport.buildPlannedSets(
+            draftExerciseId = exId,
+            exerciseVersionId = resolved.activeVersion.id,
+            station = station,
+            workingCount = item.targetSetCount.coerceAtLeast(1),
+            warmupCount = item.warmupSetCount.coerceAtLeast(0),
+            target = target,
+          ),
+        ),
+      )
+    }
+
+    return DraftAggregate(
+      draft = Draft(
+        id = draftId,
+        state = DraftState.DRAFT,
+        originType = originType,
+        originLocalDate = today,
+        effortSlider = effort,
+        startedAtUtc = nowUtc,
+        lastActivityAtUtc = nowUtc,
+      ),
+      sections = DraftSectionBuilderSupport.finalizeSections(draftId, sectionBuilders),
+    )
+  }
+}

@@ -1,0 +1,96 @@
+package me.fru1t.gitgood.feature.workout.selector
+
+import androidx.compose.runtime.Immutable
+import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.ui.UiLoadState
+
+@Immutable
+data class ExerciseSelectorUiState(
+  val mode: ExerciseSelectorMode = ExerciseSelectorMode.ACTIVE_WORKOUT,
+  val searchQuery: String = "",
+  val selectedMuscle: MajorMuscleGroup? = null,
+  val selectedVerb: MovementVerb? = null,
+  val selectedEquipment: EquipmentType? = null,
+  val showHidden: Boolean = false,
+  val hiddenMatchCount: Int = 0,
+  val showMuscleSlotOption: Boolean = false,
+  val isMuscleSlotPanelExpanded: Boolean = false,
+  val slotMajorMuscle: MajorMuscleGroup = MajorMuscleGroup.CHEST,
+  val slotSubRegion: MuscleSubRegion? = null,
+  val slotMovementVerb: MovementVerb? = null,
+  val isSubmitting: Boolean = false,
+  val actionError: String? = null,
+  val loadState: UiLoadState<ExerciseSelectorCatalogContent> = UiLoadState.Loading,
+) {
+  val hasActiveFilters: Boolean
+    get() = searchQuery.isNotBlank() ||
+      selectedMuscle != null ||
+      selectedVerb != null ||
+      selectedEquipment != null
+}
+
+@Immutable
+data class ExerciseSelectorCatalogContent(
+  val items: List<ExerciseSelectorRowUi>,
+  val hiddenMatchCount: Int = 0,
+)
+
+@Immutable
+data class ExerciseSelectorRowUi(
+  val exerciseId: String,
+  val canonicalName: String,
+  val familyName: String,
+  val primaryMusclesLabel: String,
+  val movementVerbLabel: String,
+  val equipmentLabel: String,
+  val isHidden: Boolean,
+  val hasActiveInjury: Boolean,
+  val totalCommitsCount: Int,
+)
+
+sealed interface ExerciseSelectorUiEvent {
+  data object RetryLoad : ExerciseSelectorUiEvent
+  data object CloseClicked : ExerciseSelectorUiEvent
+  data object DismissActionError : ExerciseSelectorUiEvent
+  data class SearchQueryChanged(val query: String) : ExerciseSelectorUiEvent
+  data class MuscleFilterToggled(val muscle: MajorMuscleGroup) : ExerciseSelectorUiEvent
+  data class MovementVerbFilterToggled(val verb: MovementVerb) : ExerciseSelectorUiEvent
+  data class EquipmentFilterToggled(val equipment: EquipmentType) : ExerciseSelectorUiEvent
+  data object ShowHiddenToggled : ExerciseSelectorUiEvent
+  data object ClearFiltersClicked : ExerciseSelectorUiEvent
+  data class ExerciseClicked(val exerciseId: String) : ExerciseSelectorUiEvent
+  data class ToggleHiddenClicked(
+    val exerciseId: String,
+    val currentlyHidden: Boolean,
+  ) : ExerciseSelectorUiEvent
+
+  data class EditExerciseClicked(val exerciseId: String) : ExerciseSelectorUiEvent
+  data object AddNewExerciseClicked : ExerciseSelectorUiEvent
+  data object ToggleMuscleSlotPanel : ExerciseSelectorUiEvent
+  data class SlotMajorMuscleSelected(val muscle: MajorMuscleGroup) : ExerciseSelectorUiEvent
+  data class SlotSubRegionSelected(val subRegion: MuscleSubRegion?) : ExerciseSelectorUiEvent
+  data class SlotMovementVerbSelected(val verb: MovementVerb?) : ExerciseSelectorUiEvent
+  data object ConfirmMuscleSlotClicked : ExerciseSelectorUiEvent
+}
+
+sealed interface ExerciseSelectorUiEffect {
+  data class AddedToActiveWorkout(
+    val exerciseId: String,
+    val draftExerciseId: String,
+  ) : ExerciseSelectorUiEffect
+
+  data class ReturnSelectedExerciseId(val exerciseId: String) : ExerciseSelectorUiEffect
+  data class ReturnMuscleSlot(
+    val result: SelectedMuscleSlotResult,
+    val serializedJson: String,
+  ) : ExerciseSelectorUiEffect
+
+  data class Navigate(val route: NavRoute) : ExerciseSelectorUiEffect
+  data object NavigateBack : ExerciseSelectorUiEffect
+}

@@ -1,0 +1,106 @@
+package me.fru1t.gitgood.feature.workout.canvas
+
+import androidx.compose.runtime.Immutable
+import me.fru1t.gitgood.core.contracts.common.UndoToken
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
+import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
+import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
+import me.fru1t.gitgood.feature.workout.footer.FooterUiState
+
+/** View-ready success content for View 5 (Active Workout Canvas). */
+@Immutable
+data class ActiveWorkoutSuccessContent(
+  val draftId: String,
+  val draftState: DraftState,
+  val copiedFromTemplateName: String?,
+  val sections: List<ActiveDraftSectionItem>,
+  val synergistPreFatigueWarnings: List<SynergistPreFatigueWarning>,
+  val missingBodyweightForRelativeExercise: Boolean,
+  val nextUncompletedSetId: String?,
+  val completedSetRowsCount: Int,
+  val totalSetRowsCount: Int,
+  val showDoneButton: Boolean,
+)
+
+/** Top-level immutable UI state for View 5 + hosted View 6 & View 7 overlays. */
+@Immutable
+data class ActiveWorkoutUiState(
+  val loadState: UiLoadState<ActiveWorkoutSuccessContent> = UiLoadState.Loading,
+  val isBlankSlateDraft: Boolean = false,
+  val footerState: FooterUiState = FooterUiState(),
+  val entryOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
+  val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  val isReorderSectionsMode: Boolean = false,
+  val supersetMergeSourceSectionId: String? = null,
+  val pendingUndoToken: UndoToken? = null,
+  val statusMessage: String? = null,
+)
+
+/** All user actions and lifecycle signals handled by [ActiveWorkoutViewModel]. */
+sealed interface ActiveWorkoutUiEvent {
+  data object RetryObserve : ActiveWorkoutUiEvent
+  data object SystemBackPressed : ActiveWorkoutUiEvent
+  data class NotificationPermissionResult(val granted: Boolean) : ActiveWorkoutUiEvent
+
+  // Set row interactions & mandatory overflow actions
+  data class CompleteSetAsPlanned(val setId: String) : ActiveWorkoutUiEvent
+  data class UncompleteSet(val setId: String) : ActiveWorkoutUiEvent
+  data class OpenCustomAchievedEntry(val setId: String) : ActiveWorkoutUiEvent
+  data class OpenInlineMetricEditor(
+    val setId: String,
+    val focusAnchor: Boolean = true,
+  ) : ActiveWorkoutUiEvent
+  data class OpenAttributesPopover(val setId: String) : ActiveWorkoutUiEvent
+  data class OpenNoteEditor(val setId: String) : ActiveWorkoutUiEvent
+  data class ToggleUnilateralSplit(val setId: String) : ActiveWorkoutUiEvent
+  data class DeleteSet(val setId: String) : ActiveWorkoutUiEvent
+  data object UndoDeleteSet : ActiveWorkoutUiEvent
+  data object DismissUndoDelete : ActiveWorkoutUiEvent
+  data class SwapSetClicked(val setId: String) : ActiveWorkoutUiEvent
+  data class ApplyLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
+  data class DismissLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
+
+  // Section, superset, RIR, and row reorder actions
+  data class ExerciseHeaderClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent
+  data class SetExerciseRir(val draftExerciseId: String, val rir: RirFeedback?) : ActiveWorkoutUiEvent
+  data class ToggleSectionReorderMode(val enabled: Boolean) : ActiveWorkoutUiEvent
+  data class MoveSection(val sectionId: String, val delta: Int) : ActiveWorkoutUiEvent
+  data class MoveSetRow(val sectionId: String, val setId: String, val delta: Int) : ActiveWorkoutUiEvent
+  data class StartMergeSuperset(val sourceSectionId: String) : ActiveWorkoutUiEvent
+  data class ConfirmMergeSuperset(val targetSectionId: String) : ActiveWorkoutUiEvent
+  data object CancelMergeSuperset : ActiveWorkoutUiEvent
+  data class ExtractFromSuperset(
+    val sectionId: String,
+    val draftExerciseId: String,
+  ) : ActiveWorkoutUiEvent
+
+  // Canvas chrome & escape actions
+  data object AddExerciseClicked : ActiveWorkoutUiEvent
+  data class OnExerciseSelected(val exerciseId: String) : ActiveWorkoutUiEvent
+  data object LogBodyweightClicked : ActiveWorkoutUiEvent
+  data object FinishWorkoutClicked : ActiveWorkoutUiEvent
+  data object PauseAndGoBackClicked : ActiveWorkoutUiEvent
+  data object ReturnToHubWhenMissing : ActiveWorkoutUiEvent
+  data object JumpToCurrentSetClicked : ActiveWorkoutUiEvent
+  data object DismissStatusMessage : ActiveWorkoutUiEvent
+
+  // Delegated View 6 & View 7 sub-events
+  data class Footer(val event: FooterUiEvent) : ActiveWorkoutUiEvent
+  data class Entry(val event: SetEntryUiEvent) : ActiveWorkoutUiEvent
+}
+
+/** One-shot navigation, scrim, scroll, snackbar, and permission effects emitted by [ActiveWorkoutViewModel]. */
+sealed interface ActiveWorkoutUiEffect {
+  data class NavigateTo(val route: NavRoute) : ActiveWorkoutUiEffect
+  data class OpenExerciseScrim(val draftExerciseId: String) : ActiveWorkoutUiEffect
+  data class ShowUndoDeleteSnackbar(val setId: String, val message: String) : ActiveWorkoutUiEffect
+  data class ScrollToSet(val setId: String) : ActiveWorkoutUiEffect
+  data object RequestNotificationPermission : ActiveWorkoutUiEffect
+}

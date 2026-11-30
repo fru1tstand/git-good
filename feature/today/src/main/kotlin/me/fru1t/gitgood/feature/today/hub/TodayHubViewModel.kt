@@ -1,0 +1,295 @@
+package me.fru1t.gitgood.feature.today.hub
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.contracts.character.ObserveCharacterUseCase
+import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.datalab.ObserveDataLabUseCase
+import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
+import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
+import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
+import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.ui.UiLoadState
+
+@HiltViewModel
+class TodayHubViewModel @Inject constructor(
+  private val runLazyCatchUpUseCase: RunLazyCatchUpUseCase,
+  private val observeTodayHubUseCase: ObserveTodayHubUseCase,
+  private val observeDataLabUseCase: ObserveDataLabUseCase,
+  private val observeCharacterUseCase: ObserveCharacterUseCase,
+  private val preferencesStore: PreferencesStore,
+  private val commitStore: CommitStore,
+  private val timerServiceController: TimerServiceController,
+  private val dispatchers: DispatcherProvider,
+) : ViewModel() {
+
+  private val _uiState = MutableStateFlow(TodayHubUiState())
+  val uiState: StateFlow<TodayHubUiState> = _uiState.asStateFlow()
+
+  private val _effects = MutableSharedFlow<TodayHubUiEffect>(extraBufferCapacity = 16)
+  val effects: SharedFlow<TodayHubUiEffect> = _effects.asSharedFlow()
+
+  private var observeJob: Job? = null
+
+  init {
+    triggerLazyCatchUp()
+    startObservingHub()
+  }
+
+  fun onEvent(event: TodayHubUiEvent) {
+    when (event) {
+      TodayHubUiEvent.OnForeground,
+      TodayHubUiEvent.RetryCatchUp,
+      -> triggerLazyCatchUp()
+
+      TodayHubUiEvent.RetryObserve -> startObservingHub()
+
+      TodayHubUiEvent.DismissActionError -> {
+        _uiState.update { it.copy(actionErrorMessage = null) }
+      }
+
+      TodayHubUiEvent.PrimaryWorkoutActionClicked -> handlePrimaryWorkoutAction()
+
+      TodayHubUiEvent.PendingLootboxClicked -> {
+        val banner = currentContent()?.pendingLootbox ?: return
+        emitNavigate(
+          NavRoute.Debrief(
+            commitId = banner.commitId,
+            segmentId = banner.segmentId,
+            mode = DebriefLaunchMode.PENDING_LOOTBOX,
+          ),
+        )
+      }
+
+      TodayHubUiEvent.QuarterlyRolloverClicked -> {
+        val seasonId = currentContent()?.quarterlyRolloverSeasonId ?: return
+        emitNavigate(NavRoute.QuarterlyRewind(seasonId = seasonId.value))
+      }
+
+      is TodayHubUiEvent.DismissQuarterlyRollover -> dismissQuarterlyRollover(event.seasonId)
+
+      TodayHubUiEvent.ActiveBranchCardClicked -> emitNavigate(NavRoute.BranchesHub)
+
+      is TodayHubUiEvent.NextExpectedQuickLaunchClicked -> {
+        emitNavigate(NavRoute.TemplatePicker(preselectedTemplateId = event.templateId))
+      }
+
+      TodayHubUiEvent.ManageRecoveryClicked -> {
+        emitNavigate(NavRoute.RecoveryWindowManager())
+      }
+
+      is TodayHubUiEvent.InjuryCheckinClicked -> {
+        emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
+      }
+
+      TodayHubUiEvent.CharacterHeaderClicked -> emitNavigate(NavRoute.CharacterSheet)
+
+      is TodayHubUiEvent.MuscleNodeClicked -> {
+        emitNavigate(
+          NavRoute.SubRegionOverlay(
+            muscleId = event.muscleId,
+            callerView = SubRegionCallerView.TODAY_HUB,
+          ),
+        )
+      }
+
+      TodayHubUiEvent.BodyweightCardClicked -> {
+        emitNavigate(
+          NavRoute.QuickBodyweightModal(
+            editRecordId = null,
+            callerContext = BodyweightCallerContext.TODAY_HUB,
+          ),
+        )
+      }
+
+      is TodayHubUiEvent.PinnedChartClicked -> {
+        emitNavigate(NavRoute.CustomChartBuilder(chartId = event.chartId))
+      }
+
+      is TodayHubUiEvent.PinnedChartUnpinClicked -> unpinChart(event.chartId)
+
+      is TodayHubUiEvent.PinnedChartMoveUpClicked -> reorderChart(event.chartId, delta = -1)
+
+      is TodayHubUiEvent.PinnedChartMoveDownClicked -> reorderChart(event.chartId, delta = 1)
+
+      is TodayHubUiEvent.ContributionDayClicked -> handleContributionDayClick(event.day)
+
+      TodayHubUiEvent.PastQuarterlyRewindsClicked -> {
+        emitNavigate(NavRoute.QuarterlyRewind())
+      }
+
+      is TodayHubUiEvent.SpokeClicked -> emitNavigate(event.route)
+    }
+  }
+
+  private fun triggerLazyCatchUp() {
+    viewModelScope.launch(dispatchers.io) {
+      when (val result = runLazyCatchUpUseCase.runIfNeeded()) {
+        is AppResult.Ok -> {
+          _uiState.update { it.copy(catchUpErrorMessage = null) }
+        }
+
+        is AppResult.Err -> {
+          _uiState.update {
+            it.copy(catchUpErrorMessage = TodayHubUiMapper.formatAppError(result.error))
+          }
+        }
+      }
+    }
+  }
+
+  private fun startObservingHub() {
+    observeJob?.cancel()
+    _uiState.update { it.copy(loadState = UiLoadState.Loading) }
+    observeJob = viewModelScope.launch(dispatchers.main) {
+      combine(
+        observeTodayHubUseCase.observe(),
+        preferencesStore.observePreferences(),
+        timerServiceController.timerState,
+      ) { snapshot, prefs, timer ->
+        val content = TodayHubUiMapper.map(snapshot, prefs.unitSystem, timer)
+        content to TodayHubUiMapper.isFirstLaunchEmpty(snapshot)
+      }
+        .flowOn(dispatchers.default)
+        .catch { error ->
+          _uiState.update {
+            it.copy(
+              loadState = UiLoadState.Error(
+                message = error.message ?: "Unable to load Today Hub data.",
+                retryLabel = "Retry",
+              ),
+            )
+          }
+        }
+        .collect { (content, isEmpty) ->
+          _uiState.update { current ->
+            if (isEmpty) {
+              current.copy(
+                loadState = UiLoadState.Empty(
+                  message = "No commits yet — ready for your first workout.",
+                  actionLabel = "Start Workout",
+                ),
+                emptyContent = content,
+              )
+            } else {
+              current.copy(
+                loadState = UiLoadState.Success(content),
+                emptyContent = null,
+              )
+            }
+          }
+        }
+    }
+  }
+
+  private fun handlePrimaryWorkoutAction() {
+    val action = currentContent()?.primaryAction ?: run {
+      emitNavigate(NavRoute.TemplatePicker())
+      return
+    }
+    when (action.derivedState) {
+      DerivedDraftState.IDLE -> emitNavigate(NavRoute.TemplatePicker())
+      DerivedDraftState.DRAFT,
+      DerivedDraftState.ACTIVE,
+      -> emitNavigate(NavRoute.ActiveWorkout)
+
+      DerivedDraftState.PAUSED -> {
+        timerServiceController.resumeFromHub()
+        emitNavigate(NavRoute.ActiveWorkout)
+      }
+
+      DerivedDraftState.STALE -> {
+        val draftId = action.draftId ?: return
+        emitNavigate(NavRoute.StaleDraftModal(draftId = draftId))
+      }
+    }
+  }
+
+  private fun dismissQuarterlyRollover(seasonId: SeasonId) {
+    viewModelScope.launch(dispatchers.io) {
+      observeCharacterUseCase.markRewindViewed(seasonId)
+    }
+  }
+
+  private fun unpinChart(chartId: String) {
+    viewModelScope.launch(dispatchers.io) {
+      when (val result = observeDataLabUseCase.setChartPinned(chartId, pinned = false)) {
+        is AppResult.Ok -> Unit
+        is AppResult.Err -> {
+          _uiState.update {
+            it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error))
+          }
+        }
+      }
+    }
+  }
+
+  private fun reorderChart(chartId: String, delta: Int) {
+    val charts = currentContent()?.pinnedCharts ?: return
+    val currentIndex = charts.indexOfFirst { it.chartId == chartId }
+    if (currentIndex < 0) return
+    val targetIndex = currentIndex + delta
+    if (targetIndex !in charts.indices) return
+    val mutable = charts.map { it.chartId }.toMutableList()
+    val moved = mutable.removeAt(currentIndex)
+    mutable.add(targetIndex, moved)
+    viewModelScope.launch(dispatchers.io) {
+      when (val result = observeDataLabUseCase.reorderPinnedCharts(mutable)) {
+        is AppResult.Ok -> Unit
+        is AppResult.Err -> {
+          _uiState.update {
+            it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error))
+          }
+        }
+      }
+    }
+  }
+
+  private fun handleContributionDayClick(day: ContributionDayUi) {
+    if (day.commitCount == 1) {
+      viewModelScope.launch(dispatchers.io) {
+        val commits = commitStore.getCommitsByDate(day.localDate)
+        val route = if (commits.size == 1) {
+          NavRoute.CommitDetail(commitId = commits.first().commit.id)
+        } else {
+          NavRoute.WorkoutHistory(filterLocalDate = day.localDate.toString())
+        }
+        emitNavigate(route)
+      }
+    } else {
+      emitNavigate(NavRoute.WorkoutHistory(filterLocalDate = day.localDate.toString()))
+    }
+  }
+
+  private fun currentContent(): TodayHubContent? = when (val state = _uiState.value.loadState) {
+    is UiLoadState.Success -> state.data
+    is UiLoadState.Empty -> _uiState.value.emptyContent
+    else -> null
+  }
+
+  private fun emitNavigate(route: NavRoute) {
+    _effects.tryEmit(TodayHubUiEffect.Navigate(route))
+  }
+}
