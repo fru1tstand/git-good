@@ -1,0 +1,146 @@
+package me.fru1t.gitgood.core.contracts.workout
+
+import kotlinx.serialization.Serializable
+import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.common.UndoToken
+import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.MetricDimension
+import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.StationSnapshot
+
+/** Individual toggleable flags inside [SetAttributes]. */
+@Serializable
+enum class SetAttribute {
+  WARMUP,
+  DROP_SET,
+  FAILURE,
+  FINISHER,
+  REST_PAUSE,
+}
+
+/** Request payload for appending planned sets to an active [DraftExercise]. */
+@Serializable
+sealed interface AddSetsRequest {
+  @Serializable
+  data class QuickAdd(
+    val pillType: QuickAddPillType,
+  ) : AddSetsRequest
+
+  @Serializable
+  data class Manual(
+    val anchor: Double?,
+    val reactive: Int?,
+    val count: Int = 1,
+    val pinnedValues: Map<MetricDimension, Double> = emptyMap(),
+    val attributes: SetAttributes = SetAttributes(),
+  ) : AddSetsRequest
+
+  @Serializable
+  data class CopyFromHistory(
+    val commitSets: List<CommitSet>,
+  ) : AddSetsRequest
+}
+
+/** Partial metric update applied to an existing [DraftSet]. */
+@Serializable
+data class MetricPatch(
+  val plannedAnchor: Double? = null,
+  val plannedReactive: Int? = null,
+  val actualAnchor: Double? = null,
+  val actualReactive: Int? = null,
+  val actualReactiveLeft: Int? = null,
+  val actualReactiveRight: Int? = null,
+  val pinnedValues: Map<MetricDimension, Double>? = null,
+  val markCompletedIfUncompleted: Boolean = false,
+)
+
+/** Asymmetric unilateral `L / R` split configuration for a [DraftSet]. */
+@Serializable
+data class UnilateralSplitPatch(
+  val enabled: Boolean,
+  val leftReactive: Int? = null,
+  val rightReactive: Int? = null,
+)
+
+/**
+ * Handles all structural, metric, attribute, ordering, superset, and configuration mutations
+ * against the active workout [Draft].
+ */
+interface MutateDraftUseCase {
+  suspend fun addExerciseSection(exerciseId: String): AppResult<String>
+
+  suspend fun addPlannedSets(
+    draftExerciseId: String,
+    request: AddSetsRequest,
+  ): AppResult<List<String>>
+
+  suspend fun editSetMetrics(
+    setId: String,
+    patch: MetricPatch,
+  ): AppResult<Unit>
+
+  suspend fun toggleSetAttribute(
+    setId: String,
+    attribute: SetAttribute,
+  ): AppResult<Unit>
+
+  suspend fun setSetNote(
+    setId: String,
+    note: String?,
+  ): AppResult<Unit>
+
+  suspend fun splitUnilateral(
+    setId: String,
+    split: UnilateralSplitPatch,
+  ): AppResult<Unit>
+
+  suspend fun deleteSetWithUndo(setId: String): AppResult<UndoToken>
+
+  suspend fun restoreDeletedSet(token: UndoToken): AppResult<Unit>
+
+  suspend fun reorderSections(orderedSectionIds: List<String>): AppResult<Unit>
+
+  suspend fun reorderRowsInSection(
+    sectionId: String,
+    orderedSetIds: List<String>,
+  ): AppResult<Unit>
+
+  suspend fun mergeSuperset(
+    sourceSectionId: String,
+    targetSectionId: String,
+  ): AppResult<Unit>
+
+  suspend fun extractFromSuperset(
+    sectionId: String,
+    draftExerciseId: String,
+  ): AppResult<Unit>
+
+  suspend fun applyLiveAdjustmentChip(setId: String): AppResult<Unit>
+
+  suspend fun dismissLiveAdjustmentChip(setId: String): AppResult<Unit>
+
+  suspend fun setEffortSlider(value0to10: Int): AppResult<Unit>
+
+  suspend fun setExerciseRir(
+    draftExerciseId: String,
+    rir: RirFeedback?,
+  ): AppResult<Unit>
+
+  suspend fun setExerciseCutShort(
+    draftExerciseId: String,
+    cutShort: Boolean,
+  ): AppResult<Unit>
+
+  suspend fun setDraftRestOverride(
+    draftExerciseId: String,
+    restSeconds: Int?,
+  ): AppResult<Unit>
+
+  suspend fun applyStationToDraft(
+    draftExerciseId: String,
+    stationSnapshot: StationSnapshot,
+  ): AppResult<Unit>
+
+  suspend fun discardDraft(): AppResult<Unit>
+}

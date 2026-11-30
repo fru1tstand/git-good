@@ -1,0 +1,162 @@
+package me.fru1t.gitgood.core.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class UiCommonPrimitivesTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun stateHost_rendersAllFourBranchesAndInvokesRetry() {
+    var uiState by mutableStateOf<UiLoadState<String>>(UiLoadState.Loading)
+    var retryClicks = 0
+    var emptyActionClicks = 0
+
+    composeRule.setContent {
+      StateHost(
+        state = uiState,
+        onRetry = { retryClicks++ },
+        onEmptyAction = { emptyActionClicks++ },
+      ) { data ->
+        Text(text = data)
+      }
+    }
+
+    composeRule.onNodeWithTag("state_loading").assertIsDisplayed()
+
+    uiState = UiLoadState.Empty(message = "Nothing logged", actionLabel = "Create")
+    composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("state_empty_action").performClick()
+    assertEquals(1, emptyActionClicks)
+
+    uiState = UiLoadState.Error(message = "Load failed", retryLabel = "Try Again")
+    composeRule.onNodeWithTag("state_error").assertIsDisplayed()
+    composeRule.onNodeWithTag("state_error_retry").performClick()
+    assertEquals(1, retryClicks)
+
+    uiState = UiLoadState.Success("Workout ready")
+    composeRule.onNodeWithTag("state_success").assertIsDisplayed()
+    composeRule.onNodeWithText("Workout ready").assertIsDisplayed()
+  }
+
+  @Test
+  fun rowOverflowFallbackMenu_opensOnClickAndInvokesAction() {
+    val clickedIds = mutableListOf<String>()
+    val actions = listOf(
+      OverflowMenuAction(id = "swap", label = "Swap Exercise"),
+      OverflowMenuAction(id = "delete", label = "Delete Set", isDestructive = true),
+      OverflowMenuAction(id = "disabled", label = "Locked", enabled = false),
+    )
+
+    composeRule.setContent {
+      RowOverflowFallbackMenu(
+        actions = actions,
+        onActionClick = { clickedIds += it.id },
+        tagPrefix = "set_row_1",
+      )
+    }
+
+    composeRule.onNodeWithTag("set_row_1_overflow_trigger").assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("set_row_1_overflow_swap").assertIsDisplayed().performClick()
+    assertEquals(listOf("swap"), clickedIds)
+
+    composeRule.onNodeWithTag("set_row_1_overflow_trigger").performClick()
+    composeRule.onNodeWithTag("set_row_1_overflow_delete").performClick()
+    assertEquals(listOf("swap", "delete"), clickedIds)
+  }
+
+  @Test
+  fun modalScrimScaffold_dismissButtonAndBackdropTriggerOnDismiss() {
+    var dismissCount = 0
+    composeRule.setContent {
+      ModalScrimScaffold(
+        title = "Exercise Scrim",
+        onDismiss = { dismissCount++ },
+      ) {
+        Text(text = "Scrim Body")
+      }
+    }
+
+    composeRule.onNodeWithTag("scrim_sheet").assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_body").assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    assertEquals(1, dismissCount)
+
+    composeRule.onNodeWithTag("scrim_backdrop").performClick()
+    assertEquals(2, dismissCount)
+  }
+
+  @Test
+  fun confirmationDialog_invokesConfirmAndDismiss() {
+    var confirmed = 0
+    var dismissed = 0
+    composeRule.setContent {
+      ConfirmationDialog(
+        title = "Delete Commit?",
+        body = "This reverses XP.",
+        confirmLabel = "Delete",
+        isDestructive = true,
+        onConfirm = { confirmed++ },
+        onDismiss = { dismissed++ },
+      )
+    }
+
+    composeRule.onNodeWithTag("confirm_dialog_title").assertTextContains("Delete Commit?")
+    composeRule.onNodeWithTag("confirm_dialog_body").assertTextContains("This reverses XP.")
+    composeRule.onNodeWithTag("confirm_dialog_confirm").performClick()
+    composeRule.onNodeWithTag("confirm_dialog_dismiss").performClick()
+
+    assertEquals(1, confirmed)
+    assertEquals(1, dismissed)
+  }
+
+  @Test
+  fun durationPickerDialog_presetsSteppersAndDirectInputWork() {
+    val saved = mutableListOf<Int>()
+    composeRule.setContent {
+      DurationPickerDialog(
+        initialSeconds = 90,
+        onConfirm = { saved += it },
+        onDismiss = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("01:30")
+    composeRule.onNodeWithTag("duration_dialog_preset_180").performClick()
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("03:00")
+
+    composeRule.onNodeWithTag("duration_dialog_step_minus").performClick()
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("02:45")
+
+    composeRule.onNodeWithTag("duration_dialog_input").performTextReplacement("75")
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("01:15")
+    composeRule.onNodeWithTag("duration_dialog_confirm").performClick()
+
+    composeRule.onNodeWithTag("duration_dialog_input").performTextReplacement("9999")
+    composeRule.onNodeWithTag("duration_dialog_error").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("duration_dialog_confirm").assertIsNotEnabled()
+
+    assertEquals(listOf(75), saved)
+  }
+}
