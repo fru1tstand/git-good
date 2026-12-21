@@ -1,7 +1,8 @@
 param(
   [string]$Path = '.',
   [int]$MaxLines = 300,
-  [switch]$StrictLineCap
+  [switch]$StrictLineCap,
+  [switch]$StrictDocs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,6 +72,73 @@ try {
   } else {
     $protectedMatches | ForEach-Object { Write-Output "FAIL: $_" }
     $hasHardFailure = $true
+  }
+
+  # 4. Deterministic Doc & Prototype Index Freshness Audit
+  Write-Output ''
+  Write-Output '=== Doc & Prototype Index Freshness Audit ==='
+  $docWarnings = @()
+
+  $mapPath = 'docs\CODEBASE_MAP.md'
+  $navRoutePath = 'core\contracts\src\main\kotlin\me\fru1t\gitgood\core\contracts\nav\NavRoute.kt'
+  if ((Test-Path $mapPath) -and (Test-Path $navRoutePath)) {
+    $mapText = Get-Content -Path $mapPath -Raw -Encoding UTF8
+
+    # 4a. Every NavRoute appears in CODEBASE_MAP.md
+    $routeMatches = Select-String -Path $navRoutePath -Pattern 'data (object|class)\s+(\w+)'
+    foreach ($m in $routeMatches) {
+      $routeName = $m.Matches[0].Groups[2].Value
+      if ($mapText -notmatch "\b$([regex]::Escape($routeName))\b") {
+        $docWarnings += "CODEBASE_MAP.md missing NavRoute '$routeName' (run maintain-codebase-map)."
+      }
+    }
+
+    # 4b. Every *Screen.kt under feature/*/src/main appears in CODEBASE_MAP.md
+    $screens = Get-ChildItem -Path 'feature' -Recurse -File -Filter '*Screen.kt' -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -match '\\src\\main\\' -and $_.FullName -notmatch '\\(build|\.gradle)\\' }
+    foreach ($s in $screens) {
+      if ($mapText -notmatch "\b$([regex]::Escape($s.Name))\b") {
+        $docWarnings += "CODEBASE_MAP.md missing Screen '$($s.Name)' (run maintain-codebase-map)."
+      }
+    }
+
+    # 4c. Concrete backtick file paths in CODEBASE_MAP.md exist on disk
+    $pathMatches = [regex]::Matches($mapText, '`((?:app|core|engine|infra|feature|tools|docs|design-prototype|\.agents)/[^`\s]+?\.(?:kt|json|md|mjs|ps1))`')
+    foreach ($pm in $pathMatches) {
+      $ref = $pm.Groups[1].Value
+      if ($ref -match '[\*\{\}]' -or $ref -match '\.\.\.') { continue }
+      if (-not (Test-Path $ref)) {
+        $docWarnings += "CODEBASE_MAP.md broken file reference: '$ref'."
+      }
+    }
+  }
+
+  # 4d. design-prototype/INDEX.md freshness vs index.html
+  if (Test-Path 'design-prototype\index.html') {
+    if (-not (Test-Path 'design-prototype\INDEX.md')) {
+      $docWarnings += 'design-prototype/INDEX.md missing (run node tools/scripts/generate-prototype-index.mjs).'
+    } else {
+      $htmlTime = (Get-Item 'design-prototype\index.html').LastWriteTimeUtc
+      $idxTime = (Get-Item 'design-prototype\INDEX.md').LastWriteTimeUtc
+      if ($idxTime -lt $htmlTime) {
+        $docWarnings += 'design-prototype/INDEX.md is older than index.html (run node tools/scripts/generate-prototype-index.mjs).'
+      }
+    }
+  }
+
+  # 4e. Keep always-on AGENTS.md lean (<= 130 lines)
+  if (Test-Path 'AGENTS.md') {
+    $agentsLines = (Get-Content -Path 'AGENTS.md').Count
+    if ($agentsLines -gt 130) {
+      $docWarnings += "AGENTS.md is $agentsLines lines (> 130 cap); push verbose runbooks into .agents/skills/."
+    }
+  }
+
+  if ($docWarnings.Count -eq 0) {
+    Write-Output 'PASS: CODEBASE_MAP.md routes/screens/links, design-prototype/INDEX.md, and AGENTS.md size are fresh.'
+  } else {
+    $docWarnings | ForEach-Object { Write-Output "WARN: $_" }
+    if ($StrictDocs) { $hasHardFailure = $true }
   }
 
   if ($hasHardFailure) { exit 1 }
