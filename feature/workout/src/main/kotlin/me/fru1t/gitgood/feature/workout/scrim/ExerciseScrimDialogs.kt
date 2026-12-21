@@ -17,14 +17,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun ScrimSetEditDialog(
   dialog: ScrimSetEditDialogState,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   AlertDialog(
     onDismissRequest = { onEvent(ExerciseScrimUiEvent.DismissEditSetMetrics) },
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("scrim_edit_set_dialog"),
     title = { Text("Edit Set Metrics") },
     text = {
@@ -70,8 +75,12 @@ internal fun ScrimSetNoteDialog(
   dialog: ScrimSetNoteDialogState,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   AlertDialog(
     onDismissRequest = { onEvent(ExerciseScrimUiEvent.DismissSetNoteDialog) },
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("scrim_set_note_dialog"),
     title = { Text("Set Note") },
     text = {
@@ -102,8 +111,12 @@ internal fun ScrimSetSplitDialog(
   dialog: ScrimSetSplitDialogState,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   AlertDialog(
     onDismissRequest = { onEvent(ExerciseScrimUiEvent.DismissSetSplitDialog) },
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("scrim_set_split_dialog"),
     title = { Text("Unilateral L / R Split") },
     text = {

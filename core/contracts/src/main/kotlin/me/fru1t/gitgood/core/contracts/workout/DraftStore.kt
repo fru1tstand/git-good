@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 
@@ -26,6 +27,7 @@ data class DraftSectionAggregate(
 data class DraftAggregate(
   val draft: Draft,
   val sections: List<DraftSectionAggregate>,
+  val muscleSlots: List<DraftMuscleSlot> = emptyList(),
 )
 
 /** Pure persistence port for the active workout draft tree (zero business math). */

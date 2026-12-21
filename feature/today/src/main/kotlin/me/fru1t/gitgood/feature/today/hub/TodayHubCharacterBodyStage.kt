@@ -1,0 +1,255 @@
+package me.fru1t.gitgood.feature.today.hub
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+
+private val RIGHT_FLANK_MUSCLES = listOf(
+  MajorMuscleGroup.BACK,
+  MajorMuscleGroup.LEGS,
+  MajorMuscleGroup.CORE,
+)
+
+// Interactive Iron Man Body Stage: badges slide away, character dances left/right or shrinks!
+@Composable
+internal fun CharacterBodyStage(
+  hudMode: HudFocusMode,
+  activeMuscle: MajorMuscleGroup,
+  isLeftSide: Boolean,
+  stickFigureMode: Boolean,
+  musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
+  onOpenSkill: (MajorMuscleGroup) -> Unit,
+  onResetOverview: () -> Unit,
+  onMuscleClick: (MajorMuscleGroup) -> Unit,
+) {
+  val isSkillOpen = hudMode == HudFocusMode.SKILL
+  val isNonagonOpen = hudMode == HudFocusMode.NONAGON
+
+  val stageHeight by animateDpAsState(
+    targetValue = when (hudMode) {
+      HudFocusMode.NONAGON -> 156.dp
+      HudFocusMode.SKILL -> 226.dp
+      HudFocusMode.OVERVIEW -> 212.dp
+    },
+    animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+    label = "hud_stage_height",
+  )
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(stageHeight)
+      .clipToBounds(),
+  ) {
+    val density = LocalDensity.current
+    val stageWidthPx = with(density) { maxWidth.toPx() }
+    val slideOutPx = with(density) { 36.dp.toPx() }
+    val statsSlidePx = with(density) { 44.dp.toPx() }
+    val badgeColWidth = (maxWidth * 0.31f).coerceIn(92.dp, 114.dp)
+
+    val badgesAlpha by animateFloatAsState(
+      targetValue = when (hudMode) {
+        HudFocusMode.SKILL -> 0f
+        HudFocusMode.NONAGON -> 0.68f
+        HudFocusMode.OVERVIEW -> 1f
+      },
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_badges_alpha",
+    )
+    val badgesScale by animateFloatAsState(
+      targetValue = when (hudMode) {
+        HudFocusMode.SKILL -> 0.90f
+        HudFocusMode.NONAGON -> 0.72f
+        HudFocusMode.OVERVIEW -> 1f
+      },
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_badges_scale",
+    )
+    val leftBadgesTx by animateFloatAsState(
+      targetValue = if (isSkillOpen) -slideOutPx else 0f,
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_left_tx",
+    )
+    val rightBadgesTx by animateFloatAsState(
+      targetValue = if (isSkillOpen) slideOutPx else 0f,
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_right_tx",
+    )
+
+    val bodyTx by animateFloatAsState(
+      targetValue = when {
+        isSkillOpen -> if (isLeftSide) stageWidthPx * 0.34f else -stageWidthPx * 0.34f
+        else -> 0f
+      },
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_body_tx",
+    )
+    val bodyScale by animateFloatAsState(
+      targetValue = when (hudMode) {
+        HudFocusMode.NONAGON -> 0.74f
+        HudFocusMode.SKILL -> 0.92f
+        HudFocusMode.OVERVIEW -> 1f
+      },
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_body_scale",
+    )
+    val bodyAlpha by animateFloatAsState(
+      targetValue = if (isNonagonOpen) 0.85f else 1f,
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_body_alpha",
+    )
+    val connectorsAlpha by animateFloatAsState(
+      targetValue = if (hudMode == HudFocusMode.OVERVIEW) 1f else 0f,
+      animationSpec = tween(320, easing = HUD_EASE),
+      label = "hud_connectors_alpha",
+    )
+    val statsAlpha by animateFloatAsState(
+      targetValue = if (isSkillOpen) 1f else 0f,
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_stats_alpha",
+    )
+    val statsTx by animateFloatAsState(
+      targetValue = when {
+        isSkillOpen -> 0f
+        isLeftSide -> -statsSlidePx
+        else -> statsSlidePx
+      },
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_stats_tx",
+    )
+    val statsScale by animateFloatAsState(
+      targetValue = if (isSkillOpen) 1f else 0.92f,
+      animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
+      label = "hud_stats_scale",
+    )
+
+    // Center Body + Dashed Reticle Connector Lines
+    Box(
+      modifier = Modifier
+        .align(Alignment.Center)
+        .graphicsLayer {
+          translationX = bodyTx
+          scaleX = bodyScale
+          scaleY = bodyScale
+          alpha = bodyAlpha
+        }
+        .clickable(
+          enabled = hudMode != HudFocusMode.OVERVIEW,
+          indication = null,
+          interactionSource = remember { MutableInteractionSource() },
+          onClick = onResetOverview,
+        ),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (connectorsAlpha > 0.02f) {
+        HudConnectorLines(
+          musclesById = musclesById,
+          modifier = Modifier
+            .width(128.dp)
+            .height(190.dp)
+            .graphicsLayer { alpha = connectorsAlpha },
+        )
+      }
+
+      TodayHubBodySilhouette(
+        muscles = musclesById,
+        stickFigureMode = stickFigureMode,
+        selectedMuscle = if (isSkillOpen) activeMuscle else null,
+      )
+    }
+
+    // Left Skill Badges Column (lay out at full 212.dp height so scale(0.72) fits cleanly inside 156.dp without clipping)
+    Column(
+      modifier = Modifier
+        .align(Alignment.CenterStart)
+        .width(badgeColWidth)
+        .requiredHeight(212.dp)
+        .graphicsLayer {
+          translationX = leftBadgesTx
+          scaleX = badgesScale
+          scaleY = badgesScale
+          alpha = badgesAlpha
+          transformOrigin = TransformOrigin(0f, 0.5f)
+        },
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      LEFT_FLANK_MUSCLES.forEach { group ->
+        FlankSkillBadge(
+          group = group,
+          node = musclesById[group],
+          isSelected = isSkillOpen && activeMuscle == group,
+          enabled = !isSkillOpen,
+          onClick = { onOpenSkill(group) },
+        )
+      }
+    }
+
+    // Right Skill Badges Column (lay out at full 212.dp height so scale(0.72) fits cleanly inside 156.dp without clipping)
+    Column(
+      modifier = Modifier
+        .align(Alignment.CenterEnd)
+        .width(badgeColWidth)
+        .requiredHeight(212.dp)
+        .graphicsLayer {
+          translationX = rightBadgesTx
+          scaleX = badgesScale
+          scaleY = badgesScale
+          alpha = badgesAlpha
+          transformOrigin = TransformOrigin(1f, 0.5f)
+        },
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      RIGHT_FLANK_MUSCLES.forEach { group ->
+        FlankSkillBadge(
+          group = group,
+          node = musclesById[group],
+          isSelected = isSkillOpen && activeMuscle == group,
+          enabled = !isSkillOpen,
+          onClick = { onOpenSkill(group) },
+        )
+      }
+    }
+
+    // Holographic Inline Stats Panel sliding beside shifted body
+    if (isSkillOpen || statsAlpha > 0.02f) {
+      InlineSkillStatsHudPanel(
+        group = activeMuscle,
+        node = musclesById[activeMuscle],
+        onDeepDiveClick = { onMuscleClick(activeMuscle) },
+        onBackClick = onResetOverview,
+        modifier = Modifier
+          .align(if (isLeftSide) Alignment.CenterStart else Alignment.CenterEnd)
+          .fillMaxWidth(0.66f)
+          .fillMaxHeight()
+          .graphicsLayer {
+            translationX = statsTx
+            scaleX = statsScale
+            scaleY = statsScale
+            alpha = statsAlpha
+          },
+      )
+    }
+  }
+}

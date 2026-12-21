@@ -14,6 +14,22 @@ enum class DraftState {
   PAUSED,
 }
 
+/** Controls whether newly added/auto-scaled exercises default to 3 working sets or scale with effort. */
+@Serializable
+enum class DraftSetCountMode {
+  FIXED_3,
+  AUTO,
+}
+
+/** Unresolved muscle placeholder staged inside an active [Draft] until picked or auto-filled. */
+@Serializable
+data class DraftMuscleSlot(
+  val id: String,
+  val majorMuscleId: MajorMuscleGroup,
+  val targetWorkingSets: Int = 3,
+  val sortOrder: Int = 0,
+)
+
 /** Lazily derived workout draft state surfaced to the Today Hub and Active Workout UI. */
 @Serializable
 enum class DerivedDraftState {
@@ -92,6 +108,7 @@ data class Draft(
   val lastActivityAtUtc: Long,
   val firstSetTimestampUtc: Long? = null,
   val elapsedMs: Long = 0L,
+  val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
 )
 
 /** Ordered exercise group (single exercise or merged superset) inside a [Draft]. */
@@ -117,6 +134,7 @@ data class DraftExercise(
   val isCutShort: Boolean = false,
   val rirFeedback: RirFeedback? = null,
   val autoFilledFromMuscleSlotId: String? = null,
+  val isSetCountManuallyEdited: Boolean = false,
 )
 
 /** Planned or completed set row inside a [DraftExercise]. */
@@ -143,4 +161,10 @@ data class DraftSet(
   val wasSwapped: Boolean = false,
   val predictionTier: Int = 0,
   val note: String? = null,
+  val isAnchorPinned: Boolean = false,
+  val isReactivePinned: Boolean = false,
+  val basePlannedAnchor: Double? = null,
+  val basePlannedReactive: Int? = null,
+  val plannedReactiveLeft: Int? = null,
+  val plannedReactiveRight: Int? = null,
 )

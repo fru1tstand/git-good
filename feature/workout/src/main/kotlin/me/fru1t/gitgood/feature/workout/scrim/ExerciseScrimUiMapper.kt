@@ -283,6 +283,7 @@ internal object ExerciseScrimUiMapper {
           reactive = r,
           anchorLabel = UnitFormatters.formatInputValue(a, item.stationSnapshot.inputUnit),
           isCompleted = item.isCompleted,
+          rawAnchorValue = a,
         )
       }
     }

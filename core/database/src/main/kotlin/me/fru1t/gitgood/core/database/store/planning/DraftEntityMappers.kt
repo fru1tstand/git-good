@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.database.entity.DraftSectionEntity
 import me.fru1t.gitgood.core.database.entity.DraftSetEntity
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 
@@ -25,9 +26,12 @@ internal fun DraftEntity.toDomain(): Draft = Draft(
   lastActivityAtUtc = lastActivityAtUtc,
   firstSetTimestampUtc = firstSetTimestampUtc,
   elapsedMs = elapsedMs,
+  setCountMode = setCountMode,
 )
 
-internal fun Draft.toEntity(): DraftEntity = DraftEntity(
+internal fun Draft.toEntity(
+  muscleSlots: List<DraftMuscleSlot> = emptyList(),
+): DraftEntity = DraftEntity(
   id = id,
   state = state,
   originType = originType,
@@ -40,6 +44,8 @@ internal fun Draft.toEntity(): DraftEntity = DraftEntity(
   lastActivityAtUtc = lastActivityAtUtc,
   firstSetTimestampUtc = firstSetTimestampUtc,
   elapsedMs = elapsedMs,
+  setCountMode = setCountMode,
+  muscleSlots = muscleSlots,
 )
 
 internal fun DraftSectionEntity.toDomain(): DraftSection = DraftSection(
@@ -69,6 +75,7 @@ internal fun DraftExerciseEntity.toDomain(): DraftExercise = DraftExercise(
   isCutShort = isCutShort,
   rirFeedback = rirFeedback,
   autoFilledFromMuscleSlotId = autoFilledFromMuscleSlotId,
+  isSetCountManuallyEdited = isSetCountManuallyEdited,
 )
 
 internal fun DraftExercise.toEntity(sectionIdOverride: String = sectionId): DraftExerciseEntity =
@@ -84,6 +91,7 @@ internal fun DraftExercise.toEntity(sectionIdOverride: String = sectionId): Draf
     isCutShort = isCutShort,
     rirFeedback = rirFeedback,
     autoFilledFromMuscleSlotId = autoFilledFromMuscleSlotId,
+    isSetCountManuallyEdited = isSetCountManuallyEdited,
   )
 
 internal fun DraftSetEntity.toDomain(): DraftSet = DraftSet(
@@ -108,6 +116,12 @@ internal fun DraftSetEntity.toDomain(): DraftSet = DraftSet(
   wasSwapped = wasSwapped,
   predictionTier = predictionTier,
   note = note,
+  isAnchorPinned = isAnchorPinned,
+  isReactivePinned = isReactivePinned,
+  basePlannedAnchor = basePlannedAnchor,
+  basePlannedReactive = basePlannedReactive,
+  plannedReactiveLeft = plannedReactiveLeft,
+  plannedReactiveRight = plannedReactiveRight,
 )
 
 internal fun DraftSet.toEntity(draftExerciseIdOverride: String = draftExerciseId): DraftSetEntity =
@@ -133,6 +147,12 @@ internal fun DraftSet.toEntity(draftExerciseIdOverride: String = draftExerciseId
     wasSwapped = wasSwapped,
     predictionTier = predictionTier,
     note = note,
+    isAnchorPinned = isAnchorPinned,
+    isReactivePinned = isReactivePinned,
+    basePlannedAnchor = basePlannedAnchor,
+    basePlannedReactive = basePlannedReactive,
+    plannedReactiveLeft = plannedReactiveLeft,
+    plannedReactiveRight = plannedReactiveRight,
   )
 
 internal fun assembleDraftAggregate(
@@ -167,5 +187,6 @@ internal fun assembleDraftAggregate(
   return DraftAggregate(
     draft = draft.toDomain(),
     sections = sectionAggregates,
+    muscleSlots = draft.muscleSlots.sortedBy { it.sortOrder },
   )
 }

@@ -120,6 +120,7 @@ class ExportDataFileUseCaseImpl @Inject constructor(
       draftSections = draftAgg?.sections.orEmpty().map { it.section },
       draftExercises = draftAgg?.sections.orEmpty().flatMap { s -> s.exercises.map { it.exercise } },
       draftSets = draftAgg?.sections.orEmpty().flatMap { s -> s.exercises.flatMap { it.sets } },
+      draftMuscleSlots = draftAgg?.muscleSlots.orEmpty(),
       commits = allCommits.map { it.commit },
       commitSegments = allSegments.map { it.segment },
       commitSections = allSections.map { it.section },

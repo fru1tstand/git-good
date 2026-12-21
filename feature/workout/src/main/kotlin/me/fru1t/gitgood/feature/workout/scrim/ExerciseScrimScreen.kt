@@ -1,12 +1,15 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +28,9 @@ import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun ExerciseScrimRoute(
@@ -49,10 +56,8 @@ fun ExerciseScrimRoute(
         ExerciseScrimUiEffect.Dismissed -> onDismiss()
         is ExerciseScrimUiEffect.OpenStationPresetSheet ->
           onOpenStationPresetSheet(effect.mode, effect.draftExerciseId)
-
         is ExerciseScrimUiEffect.OpenExerciseEditor ->
           onOpenExerciseEditor(effect.exerciseId, effect.isMidWorkout)
-
         is ExerciseScrimUiEffect.OpenBodyweightModal -> onOpenBodyweightModal(effect.callerContext)
         is ExerciseScrimUiEffect.OpenSmartSwap -> onOpenSmartSwap(effect.draftSetId)
         is ExerciseScrimUiEffect.ShowToast -> onShowToast(effect.message)
@@ -73,13 +78,54 @@ fun ExerciseScrimScreenContent(
   onEvent: (ExerciseScrimUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val title = (state.loadState as? UiLoadState.Success)?.data?.title ?: "Exercise Details"
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val successContent = (state.loadState as? UiLoadState.Success)?.data
 
   ModalScrimScaffold(
-    title = title,
     dismissLabel = "Done",
     onDismiss = { onEvent(ExerciseScrimUiEvent.DismissScrimClicked) },
     modifier = modifier.testTag("exercise_scrim_root"),
+    header = {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = successContent?.title ?: "Exercise Details",
+            style = typography.titleLg,
+            color = colors.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          successContent?.customSectionTitle?.let { slotTitle ->
+            Text(
+              text = "Slot: $slotTitle",
+              style = typography.monoMicro,
+              color = colors.xpHi,
+              modifier = Modifier.testTag("scrim_custom_section_title"),
+            )
+          }
+        }
+        if (successContent != null) {
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.resumeSoftBorder),
+            modifier = Modifier.padding(start = 8.dp),
+          ) {
+            Text(
+              text = "💤 ${successContent.draftRestSeconds}s",
+              style = typography.monoLabelSm,
+              color = colors.resume,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+        }
+      }
+    },
   ) {
     StateHost(
       state = state.loadState,
@@ -90,31 +136,36 @@ fun ExerciseScrimScreenContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         content.bannerMessage?.let { msg ->
-          OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_banner")) {
+          ObsidianCard(
+            containerColor = colors.card,
+            borderColor = colors.xpSoftBorder,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().testTag("scrim_banner"),
+          ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(8.dp),
+              modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(msg, modifier = Modifier.weight(1f))
+              Text(msg, style = typography.labelSm, color = colors.inkPrimary, modifier = Modifier.weight(1f))
               if (content.pendingUndoToken != null) {
                 TextButton(
                   onClick = { onEvent(ExerciseScrimUiEvent.UndoDeleteSet) },
                   modifier = Modifier.testTag("scrim_undo_delete_button"),
-                ) { Text("Undo") }
+                ) { Text("Undo", style = typography.monoLabelSm, color = colors.xpHi) }
               }
               TextButton(
                 onClick = { onEvent(ExerciseScrimUiEvent.ClearBanner) },
                 modifier = Modifier.testTag("scrim_banner_dismiss"),
-              ) { Text("Dismiss") }
+              ) { Text("Dismiss", style = typography.monoLabelSm, color = colors.inkSecondary) }
             }
           }
         }
 
         ScrimHeaderControlsSection(content = content, onEvent = onEvent)
-        HorizontalDivider()
+        HorizontalDivider(color = colors.border)
         ScrimSetBuilderSection(content = content, onEvent = onEvent)
-        HorizontalDivider()
+        HorizontalDivider(color = colors.border)
         ScrimLowerContextSection(content = content, onEvent = onEvent)
       }
 

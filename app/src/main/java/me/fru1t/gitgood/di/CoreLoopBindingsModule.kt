@@ -42,6 +42,7 @@ import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.ResolveStaleDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
+import me.fru1t.gitgood.debug.PlatformClockOverride
 import me.fru1t.gitgood.core.domain.analytics.ManageRecoveryUseCaseImpl
 import me.fru1t.gitgood.core.domain.analytics.ObserveCharacterUseCaseImpl
 import me.fru1t.gitgood.core.domain.analytics.ObserveDataLabUseCaseImpl
@@ -124,13 +125,15 @@ object ClockAndDispatchersModule {
 
   @Provides
   @Singleton
-  fun provideClockProvider(): ClockProvider = object : ClockProvider {
-    override fun nowUtcMillis(): Long = Instant.now().toEpochMilli()
-    override fun currentLocalDate(): LocalDate = LocalDate.now()
-    override fun currentUtcOffsetMinutes(): Int = ZonedDateTime.now().offset.totalSeconds / 60
-    override fun currentZoneId(): String = ZoneId.systemDefault().id
-    override fun elapsedRealtimeMillis(): Long = SystemClock.elapsedRealtime()
-  }
+  fun provideClockProvider(): ClockProvider = PlatformClockOverride.wrap(
+    object : ClockProvider {
+      override fun nowUtcMillis(): Long = Instant.now().toEpochMilli()
+      override fun currentLocalDate(): LocalDate = LocalDate.now()
+      override fun currentUtcOffsetMinutes(): Int = ZonedDateTime.now().offset.totalSeconds / 60
+      override fun currentZoneId(): String = ZoneId.systemDefault().id
+      override fun elapsedRealtimeMillis(): Long = SystemClock.elapsedRealtime()
+    },
+  )
 
   @Provides
   @Singleton

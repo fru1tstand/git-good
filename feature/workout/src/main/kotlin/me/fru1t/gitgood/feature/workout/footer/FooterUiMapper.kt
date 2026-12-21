@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.workout.footer
 
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.ui.UnitFormatters
 
 /** Pure mapper from [ActiveDraftState] and [TimerSnapshot] into [FooterUiState]. */
@@ -36,6 +37,8 @@ object FooterUiMapper {
       totalSets = totalSets,
       completedReps = draft?.totalCompletedReps ?: 0,
       effortSlider = draft?.effortSlider ?: 5,
+      setCountMode = draft?.setCountMode ?: DraftSetCountMode.FIXED_3,
+      hasManualPins = draft?.hasManualPins ?: false,
       showDoneButton = showDone,
       canFinishEarly = completedSets >= 1,
       isCommitting = isCommitting,

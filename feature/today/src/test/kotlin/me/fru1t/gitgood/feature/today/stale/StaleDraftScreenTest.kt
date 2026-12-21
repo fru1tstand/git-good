@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -23,13 +26,14 @@ class StaleDraftScreenTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun enforcesExactVisibilityRulesAcrossAllThreeCountCombinations() {
+  fun enforcesExactVisibilityRulesAndFastForwardHierarchyAcrossAllThreeCountCombinations() {
     var uiState by mutableStateOf(
       StaleDraftUiState(
         loadState = UiLoadState.Success(
           StaleDraftContent(
             draftId = "d_1",
             originLocalDateLabel = "Draft from Jan 12, 2026",
+            originShortLabel = "Jan 12",
             templateName = "Upper A",
             loggedSetsCount = 2,
             unloggedSetsCount = 3,
@@ -42,17 +46,24 @@ class StaleDraftScreenTest {
     )
 
     composeRule.setContent {
-      StaleDraftModalContent(
-        state = uiState,
-        onEvent = {},
-      )
+      GitGoodTheme {
+        StaleDraftModalContent(
+          state = uiState,
+          onEvent = {},
+        )
+      }
     }
 
+    // Snapshot & halted status + disabled rebase card
+    composeRule.onNodeWithTag("stale_draft_snapshot_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_draft_halted_badge").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_rebase_disabled").performScrollTo().assertIsDisplayed()
+
     // logged > 0 && unlogged > 0
-    composeRule.onNodeWithTag("stale_action_commit_and_copy").assertIsDisplayed()
-    composeRule.onNodeWithTag("stale_action_commit_only").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_commit_only").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_commit_and_copy").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("stale_action_carry_forward").assertDoesNotExist()
-    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_discard").performScrollTo().assertIsDisplayed()
 
     // logged > 0 && unlogged == 0
     uiState = StaleDraftUiState(
@@ -70,9 +81,9 @@ class StaleDraftScreenTest {
       ),
     )
     composeRule.onNodeWithTag("stale_action_commit_and_copy").assertDoesNotExist()
-    composeRule.onNodeWithTag("stale_action_commit_only").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_commit_only").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("stale_action_carry_forward").assertDoesNotExist()
-    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_discard").performScrollTo().assertIsDisplayed()
 
     // logged == 0 && unlogged > 0
     uiState = StaleDraftUiState(
@@ -91,32 +102,34 @@ class StaleDraftScreenTest {
     )
     composeRule.onNodeWithTag("stale_action_commit_and_copy").assertDoesNotExist()
     composeRule.onNodeWithTag("stale_action_commit_only").assertDoesNotExist()
-    composeRule.onNodeWithTag("stale_action_carry_forward").assertIsDisplayed()
-    composeRule.onNodeWithTag("stale_action_discard").assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_carry_forward").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("stale_action_discard").performScrollTo().assertIsDisplayed()
   }
 
   @Test
   fun discardConfirmationDialog_rendersAndConfirms() {
     val events = mutableListOf<StaleDraftUiEvent>()
     composeRule.setContent {
-      StaleDraftModalContent(
-        state = StaleDraftUiState(
-          loadState = UiLoadState.Success(
-            StaleDraftContent(
-              draftId = "d_1",
-              originLocalDateLabel = "Draft from Jan 12, 2026",
-              templateName = null,
-              loggedSetsCount = 0,
-              unloggedSetsCount = 2,
-              showCommitAndCopyRemaining = false,
-              showCommitLoggedOnly = false,
-              showCarryForwardPlan = true,
-              showDiscardConfirmation = true,
+      GitGoodTheme {
+        StaleDraftModalContent(
+          state = StaleDraftUiState(
+            loadState = UiLoadState.Success(
+              StaleDraftContent(
+                draftId = "d_1",
+                originLocalDateLabel = "Draft from Jan 12, 2026",
+                templateName = null,
+                loggedSetsCount = 0,
+                unloggedSetsCount = 2,
+                showCommitAndCopyRemaining = false,
+                showCommitLoggedOnly = false,
+                showCarryForwardPlan = true,
+                showDiscardConfirmation = true,
+              ),
             ),
           ),
-        ),
-        onEvent = { events += it },
-      )
+          onEvent = { events += it },
+        )
+      }
     }
 
     composeRule.onNodeWithTag("stale_discard_dialog").assertIsDisplayed()

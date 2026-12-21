@@ -113,9 +113,17 @@ class FooterDrawerScreenTest {
     composeRule.onNodeWithTag("footer_drawer_stopwatch_reset").performClick()
     assertEquals(FooterUiEvent.ResetStopwatch, events.last())
 
-    // Effort slider release commits value
-    composeRule.onNodeWithTag("footer_drawer_effort_slider").performTouchInput { swipeRight() }
+    // Effort slider release commits value + CompactEffortStrip pills dispatch set mode & reset pins
+    composeRule.onNodeWithTag("footer_drawer_effort_slider")
+      .performScrollTo()
+      .performTouchInput { swipeRight(startX = width * 0.25f, endX = width * 0.9f) }
     assertTrue(events.any { it is FooterUiEvent.EffortSliderCommitted })
+
+    footerState = footerState.copy(hasManualPins = true)
+    composeRule.onNodeWithTag("footer_drawer_effort_set_mode_toggle").performScrollTo().performClick()
+    assertEquals(FooterUiEvent.ToggleSetCountMode, events.last())
+    composeRule.onNodeWithTag("footer_drawer_effort_reset_pins").performScrollTo().performClick()
+    assertEquals(FooterUiEvent.ResetManualPins, events.last())
   }
 
   @Test

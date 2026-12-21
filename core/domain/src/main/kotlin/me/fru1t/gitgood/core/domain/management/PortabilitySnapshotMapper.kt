@@ -87,6 +87,7 @@ internal object PortabilitySnapshotMapper {
         }
         DraftSectionAggregate(section = sec, exercises = exAggs)
       },
+      muscleSlots = snapshot.draftMuscleSlots.sortedBy { it.sortOrder },
     )
   }
 

@@ -8,8 +8,6 @@ import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.ui.NumpadMode
-import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
 
 /** Pure mapping and validation helpers for View 7 (Metric Editor, Attributes Popover, Note Modal). */
@@ -32,8 +30,17 @@ object SetEntryUiMapper {
     } else {
       set.plannedReactive
     }
-    val leftSource = set.actualReactiveLeft ?: reactiveSource
-    val rightSource = set.actualReactiveRight ?: reactiveSource
+    val leftSource = if (set.isCompleted) {
+      set.actualReactiveLeft ?: reactiveSource
+    } else {
+      set.plannedReactiveLeft ?: set.actualReactiveLeft ?: reactiveSource
+    }
+    val rightSource = if (set.isCompleted) {
+      set.actualReactiveRight ?: reactiveSource
+    } else {
+      set.plannedReactiveRight ?: set.actualReactiveRight ?: reactiveSource
+    }
+    val setNumber = (exercise.sets.indexOfFirst { it.setId == set.setId }.takeIf { it >= 0 } ?: set.sequenceIndex) + 1
 
     val pinnedStrings = profile.pinnedTrackedDimensions.associateWith { dim ->
       set.pinnedValues[dim]?.let(NumpadValidator::formatNumber).orEmpty()
@@ -48,8 +55,11 @@ object SetEntryUiMapper {
     return SetEntryOverlayState.MetricEditor(
       setId = set.setId,
       exerciseName = exercise.customSectionTitle ?: exercise.canonicalName,
+      setNumber = setNumber,
       isCustomAchievedCompletion = isCustomAchievedCompletion,
       isCompleted = set.isCompleted,
+      isWarmup = set.attributes.warmup,
+      isDropSet = set.attributes.dropSet,
       isBodyweightRelative = exercise.isBodyweightRelative,
       allowNegativeAnchor = exercise.isBodyweightRelative &&
         profile.anchorDimension == AnchorDimension.LOAD,
@@ -59,6 +69,10 @@ object SetEntryUiMapper {
       reactiveDimension = profile.reactiveDimension,
       reactiveUnitLabel = reactiveUnitLabel(profile.reactiveDimension),
       isUnilateralSplit = set.isUnilateralSplit,
+      plannedAnchor = set.plannedAnchor,
+      plannedReactive = set.plannedReactive,
+      plannedReactiveLeft = set.plannedReactiveLeft ?: set.plannedReactive,
+      plannedReactiveRight = set.plannedReactiveRight ?: set.plannedReactive,
       initialField = resolvedInitialField,
       initialAnchorText = anchorSource?.let(NumpadValidator::formatNumber).orEmpty(),
       initialReactiveText = reactiveSource?.toString().orEmpty(),
@@ -162,90 +176,5 @@ object SetEntryUiMapper {
     MetricDimension.LEVEL -> "Level"
     MetricDimension.TEMPO_S -> "Tempo (s)"
     MetricDimension.PRESSURE_PSI -> "Pressure (psi)"
-  }
-
-  sealed interface ParsedMetricSave {
-    data class Valid(val event: SetEntryUiEvent.SaveMetrics) : ParsedMetricSave
-    data class Invalid(val error: String) : ParsedMetricSave
-  }
-
-  fun validateAndBuildMetricSave(
-    state: SetEntryOverlayState.MetricEditor,
-    anchorText: String,
-    reactiveText: String,
-    leftText: String,
-    rightText: String,
-    pinnedTexts: Map<MetricDimension, String>,
-  ): ParsedMetricSave {
-    val parsedAnchor: Double? = if (anchorText.isBlank()) {
-      null
-    } else {
-      when (
-        val res = NumpadValidator.validate(
-          rawText = anchorText,
-          mode = NumpadMode.ANCHOR_DECIMAL,
-          allowNegativeLoad = state.allowNegativeAnchor,
-        )
-      ) {
-        is NumpadValidationResult.Valid -> res.value
-        is NumpadValidationResult.Invalid -> return ParsedMetricSave.Invalid(res.reason)
-      }
-    }
-
-    val parsedReactive: Int?
-    val parsedLeft: Int?
-    val parsedRight: Int?
-    if (state.isUnilateralSplit) {
-      val leftVal = parseReactiveInt(leftText)
-        ?: return ParsedMetricSave.Invalid("Enter valid Left ${state.reactiveUnitLabel} (>= 0)")
-      val rightVal = parseReactiveInt(rightText)
-        ?: return ParsedMetricSave.Invalid("Enter valid Right ${state.reactiveUnitLabel} (>= 0)")
-      parsedLeft = leftVal
-      parsedRight = rightVal
-      parsedReactive = minOf(leftVal, rightVal)
-    } else {
-      if (reactiveText.isBlank()) {
-        return ParsedMetricSave.Invalid("Enter ${state.reactiveUnitLabel} (>= 0)")
-      }
-      val rVal = parseReactiveInt(reactiveText)
-        ?: return ParsedMetricSave.Invalid("Enter valid ${state.reactiveUnitLabel} (>= 0)")
-      parsedReactive = rVal
-      parsedLeft = null
-      parsedRight = null
-    }
-
-    val parsedPinned: Map<MetricDimension, Double>? = if (state.pinnedDimensions.isEmpty()) {
-      null
-    } else {
-      val map = LinkedHashMap<MetricDimension, Double>()
-      for (dim in state.pinnedDimensions) {
-        val raw = pinnedTexts[dim].orEmpty()
-        if (raw.isNotBlank()) {
-          val v = raw.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-            ?: return ParsedMetricSave.Invalid("Invalid ${pinnedDimensionLabel(dim)}")
-          map[dim] = v
-        }
-      }
-      map
-    }
-
-    return ParsedMetricSave.Valid(
-      SetEntryUiEvent.SaveMetrics(
-        setId = state.setId,
-        isCustomAchievedCompletion = state.isCustomAchievedCompletion,
-        anchorValue = parsedAnchor,
-        reactiveValue = parsedReactive,
-        leftReactive = parsedLeft,
-        rightReactive = parsedRight,
-        pinnedValues = parsedPinned,
-      ),
-    )
-  }
-
-  private fun parseReactiveInt(raw: String): Int? {
-    return when (NumpadValidator.validate(raw, NumpadMode.REACTIVE_INTEGER, allowNegativeLoad = false)) {
-      is NumpadValidationResult.Valid -> raw.trim().toIntOrNull()?.takeIf { it >= 0 }
-      is NumpadValidationResult.Invalid -> null
-    }
   }
 }

@@ -1,0 +1,164 @@
+package me.fru1t.gitgood.core.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+/**
+ * Dashed sky-border placeholder card representing an unresolved muscle slot inside a workout
+ * draft or active session (`✦ <Muscle> Slot`), offering `Pick Exercise`, `✦ Auto-Fill`, and `✕`.
+ */
+@Composable
+fun MuscleSlotCard(
+  muscle: MajorMuscleGroup,
+  targetWorkingSets: Int,
+  onPickExercise: () -> Unit,
+  onAutoFill: () -> Unit,
+  onRemove: () -> Unit,
+  modifier: Modifier = Modifier,
+  suggestedExerciseName: String? = null,
+  tagPrefix: String = "muscle_slot_${muscle.name.lowercase()}",
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val shape = RoundedCornerShape(GitGoodRadii.md)
+  val borderColor = colors.xp.copy(alpha = 0.52f)
+
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(shape)
+      .background(colors.xp.copy(alpha = 0.08f))
+      .drawBehind {
+        val strokeWidth = 1.4.dp.toPx()
+        val radiusPx = GitGoodRadii.md.toPx()
+        drawRoundRect(
+          color = borderColor,
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
+          style = Stroke(
+            width = strokeWidth,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
+          ),
+        )
+      }
+      .padding(14.dp)
+      .testTag(tagPrefix),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          MuscleIcon(muscle = muscle, tint = colors.xpHi, size = 20.dp)
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "✦ ${muscle.displayName} Slot",
+                style = typography.titleMd,
+                color = colors.xpHi,
+              )
+              Surface(
+                shape = RoundedCornerShape(GitGoodRadii.xs),
+                color = colors.xpSoftFill,
+                border = BorderStroke(1.dp, colors.xpSoftBorder),
+              ) {
+                Text(
+                  text = "×${targetWorkingSets.coerceAtLeast(1)} sets",
+                  style = typography.monoMicro,
+                  color = colors.xpHi,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+              }
+            }
+            if (suggestedExerciseName != null) {
+              Text(
+                text = "Suggested: $suggestedExerciseName",
+                style = typography.labelSm,
+                color = colors.inkSecondary,
+                modifier = Modifier.testTag("${tagPrefix}_suggestion"),
+              )
+            }
+          }
+        }
+
+        TextButton(
+          onClick = onRemove,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          colors = ButtonDefaults.textButtonColors(contentColor = colors.inkMuted),
+          modifier = Modifier
+            .testTag("${tagPrefix}_remove")
+            .semantics { contentDescription = "Remove ${muscle.displayName} slot" },
+        ) {
+          Text(text = "✕", style = typography.titleMd)
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedButton(
+          onClick = onPickExercise,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          border = BorderStroke(1.dp, colors.borderStrong),
+          colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.interactive,
+            contentColor = colors.inkPrimary,
+          ),
+          modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("${tagPrefix}_pick"),
+        ) {
+          Text(text = "Pick Exercise", style = typography.labelSm)
+        }
+
+        Button(
+          onClick = onAutoFill,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.xp,
+            contentColor = colors.inkInverse,
+          ),
+          modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("${tagPrefix}_autofill"),
+        ) {
+          Text(text = "✦ Auto-Fill", style = typography.labelSm)
+        }
+      }
+    }
+  }
+}

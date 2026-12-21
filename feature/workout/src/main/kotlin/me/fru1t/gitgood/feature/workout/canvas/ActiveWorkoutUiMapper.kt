@@ -75,10 +75,10 @@ object ActiveWorkoutUiMapper {
       )
     }
 
-    if (draft.sections.isEmpty()) {
+    if (draft.sections.isEmpty() && draft.muscleSlots.isEmpty()) {
       return ActiveWorkoutUiState(
         loadState = UiLoadState.Empty(
-          message = "Blank workout — tap + Add Exercise to build your session.",
+          message = "Tap a muscle chip below to stage a slot or browse exercises.",
           actionLabel = "+ Add Exercise",
         ),
         isBlankSlateDraft = true,
@@ -95,6 +95,10 @@ object ActiveWorkoutUiMapper {
       .firstOrNull()
       ?.setId
 
+    val unifiedCompleted = ActiveWorkoutMutationHelpers.buildUnifiedCompletedSets(draft)
+    val finishedForRir = draft.sections
+      .flatMap { it.exercises }
+      .filter { ex -> (ex.sets.isNotEmpty() && ex.sets.all { it.isCompleted }) || ex.rirFeedback != null }
     val overlay = resolveOverlay(draft, flags.overlayTarget)
 
     return ActiveWorkoutUiState(
@@ -103,7 +107,13 @@ object ActiveWorkoutUiMapper {
           draftId = draft.draftId,
           draftState = draft.state,
           copiedFromTemplateName = draft.copiedFromTemplateName,
+          effortSlider = draft.effortSlider,
+          setCountMode = draft.setCountMode,
+          hasManualPins = draft.hasManualPins,
           sections = draft.sections,
+          muscleSlots = draft.muscleSlots,
+          unifiedCompletedSets = unifiedCompleted,
+          finishedExercisesForRir = finishedForRir,
           synergistPreFatigueWarnings = draft.synergistPreFatigueWarnings,
           missingBodyweightForRelativeExercise = draft.missingBodyweightForRelativeExercise,
           nextUncompletedSetId = nextUncompletedSetId,

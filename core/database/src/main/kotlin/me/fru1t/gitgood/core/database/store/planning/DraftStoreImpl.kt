@@ -69,7 +69,7 @@ class DraftStoreImpl @Inject constructor(
         }
       }
       draftDao.replaceActiveDraftTree(
-        draft = draft.draft.toEntity(),
+        draft = draft.draft.toEntity(muscleSlots = draft.muscleSlots),
         sections = sectionEntities,
         exercises = exerciseEntities,
         sets = setEntities,

@@ -1,191 +1,160 @@
 package me.fru1t.gitgood.feature.debrief.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftSummary
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.SubRegionWindow
-import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
-import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
-import me.fru1t.gitgood.feature.debrief.contract.WorkoutDiffUi
-import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
+import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Phase B `Prediction Engine` card (`ObsidianCard`):
+ * - Before/after strength curve preview + exercise volume/PR diffs (`workoutDiff`)
+ * - Inline tabular monospace `k_e` / `s_{e,m}` summary for calibrated exercises
+ * - Tappable trigger opening [CalibrationDiffDrawer]
+ */
 @Composable
-internal fun MuscleCapacityCard(
-  systemicRatioLabel: String?,
-  capacityHighLabels: List<Pair<MajorMuscleGroup, String>>,
-  muscleLoads: List<MuscleLoadPercentUi>,
-  onTapMuscle: (MajorMuscleGroup) -> Unit,
+internal fun DebriefPredictionEngineCard(
+  content: DebriefContent,
+  onEvent: (DebriefUiEvent) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  Surface(
-    tonalElevation = 1.dp,
-    modifier = Modifier
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val diff = content.workoutDiff
+  val calibByExId = content.calibrationDiffItems.associateBy { it.exerciseId }
+
+  ObsidianCard(
+    modifier = modifier
       .fillMaxWidth()
-      .testTag("debrief_muscle_loads_section"),
+      .testTag("debrief_prediction_engine_card"),
+    cornerRadius = GitGoodRadii.lg,
+    contentPadding = PaddingValues(14.dp),
   ) {
     Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("debrief_workout_diff_section"),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text(text = "Session Capacity & Muscle Loads")
-      systemicRatioLabel?.let { ratio ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Text(
-          text = "Systemic Capacity Ratio (r): $ratio",
-          modifier = Modifier.testTag("debrief_systemic_ratio"),
+          text = "Prediction Engine",
+          style = typography.titleMd,
+          color = colors.inkPrimary,
+        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          CurveLegendDot(label = "Prior", color = colors.inkMuted)
+          CurveLegendDot(label = "Updated", color = colors.xp)
+          CurveLegendDot(label = "Today", color = colors.legendaryHi)
+        }
+      }
+
+      diff?.let { summary ->
+        Text(
+          text = "${summary.totalWorkingSets} sets · ${summary.totalEffectiveTonnageLabel} tonnage" +
+            (summary.totalCardioDistanceLabel?.let { " · $it" }.orEmpty()),
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
+          modifier = Modifier.testTag("debrief_workout_diff_totals"),
         )
       }
-      if (capacityHighLabels.isNotEmpty()) {
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          capacityHighLabels.forEach { (muscle, label) ->
-            Text(
-              text = "[Capacity High: $label]",
-              modifier = Modifier.testTag("debrief_capacity_high_badge_${muscle.name}"),
-            )
-          }
-        }
-      }
-      muscleLoads.forEach { item ->
-        val expectedPart = item.expectedLoadLabel?.let { " / $it" }.orEmpty()
-        val pctPart = item.percentLabel?.let { " ($it)" }.orEmpty()
-        val highPart = if (item.isCapacityHigh) " [Capacity High]" else ""
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onTapMuscle(item.muscleId) }
-            .padding(vertical = 4.dp)
-            .testTag("debrief_muscle_load_row_${item.muscleId.name}"),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(text = "${DebriefUiMapper.muscleLabel(item.muscleId)}$highPart")
-          Text(text = "${item.sessionLoadLabel}$expectedPart$pctPart")
-        }
-      }
-    }
-  }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun WorkoutDiffCard(
-  diff: WorkoutDiffUi,
-  onTapExercise: (ExerciseDiffUi) -> Unit,
-  onTapMuscle: (MajorMuscleGroup) -> Unit,
-) {
-  Surface(
-    tonalElevation = 1.dp,
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("debrief_workout_diff_section"),
-  ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Text(text = "Workout Diff")
-      Text(
-        text = "Working sets: ${diff.totalWorkingSets} • Effective tonnage: ${diff.totalEffectiveTonnageLabel}" +
-          (diff.totalCardioDistanceLabel?.let { " • Distance: $it" }.orEmpty()),
-        modifier = Modifier.testTag("debrief_workout_diff_totals"),
-      )
-      diff.exerciseDiffs.forEach { ex ->
-        HorizontalDivider()
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = ex.primaryMuscle != null) { onTapExercise(ex) }
-            .padding(vertical = 4.dp)
-            .testTag("debrief_exercise_diff_row_${ex.exerciseId}"),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          val deltaSuffix = ex.volumeDeltaLabel?.let { " ($it)" }.orEmpty()
-          val baselinePart = ex.baselineVolumeLabel?.let { " vs $it" }.orEmpty()
-          Text(text = "${ex.canonicalName}: ${ex.currentVolumeLabel}$baselinePart$deltaSuffix")
-          ex.bestSetSummary?.let { Text(text = "Best set: $it") }
-          if (ex.prTypes.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              ex.prTypes.forEach { pr ->
-                Text(
-                  text = "[${DebriefUiMapper.prLabel(pr)}]",
-                  modifier = Modifier.testTag("debrief_pr_badge_${ex.exerciseId}_${pr.name}"),
-                )
-              }
-            }
-          }
+      if (diff != null && diff.exerciseDiffs.isNotEmpty()) {
+        diff.exerciseDiffs.forEach { ex ->
+          PredictionExerciseRow(
+            exercise = ex,
+            calibration = calibByExId[ex.exerciseId],
+            onTapExercise = {
+              onEvent(DebriefUiEvent.TapExerciseRow(ex.primaryMuscle, ex.exerciseId))
+            },
+            onOpenCalibration = { onEvent(DebriefUiEvent.OpenCalibrationDiffDrawer) },
+          )
         }
+      } else if (content.calibrationDiffItems.isNotEmpty()) {
+        content.calibrationDiffItems.forEach { calib ->
+          CompactCalibrationSummaryRow(
+            item = calib,
+            onClick = { onEvent(DebriefUiEvent.OpenCalibrationDiffDrawer) },
+          )
+        }
+      } else {
+        Text(
+          text = "Prediction curves hold steady when no new calibration sets are logged.",
+          style = typography.labelSm,
+          color = colors.roughDayInk,
+        )
       }
-      if (diff.muscleDiffs.isNotEmpty()) {
-        HorizontalDivider()
-        diff.muscleDiffs.forEach { m ->
-          val deltaSuffix = m.deltaLabel?.let { " ($it)" }.orEmpty()
-          val basePart = m.baselineLoadLabel?.let { " vs $it" }.orEmpty()
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { onTapMuscle(m.muscleId) }
-              .padding(vertical = 2.dp)
-              .testTag("debrief_muscle_diff_row_${m.muscleId.name}"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(text = DebriefUiMapper.muscleLabel(m.muscleId))
-            Text(text = "${m.currentLoadLabel}$basePart$deltaSuffix")
-          }
+
+      OutlinedButton(
+        onClick = { onEvent(DebriefUiEvent.OpenCalibrationDiffDrawer) },
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        border = BorderStroke(1.dp, colors.xpSoftBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+          containerColor = colors.xpSoftFill,
+          contentColor = colors.xpHi,
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("debrief_view_calibration_diff_button"),
+      ) {
+        val countSuffix = if (content.calibrationDiffItems.isNotEmpty()) {
+          " (${content.calibrationDiffItems.size})"
+        } else {
+          ""
         }
+        Text(
+          text = "Inspect Calibration Diff & Math$countSuffix →",
+          style = typography.monoLabelSm,
+        )
       }
     }
   }
 }
 
 @Composable
-internal fun SubRegionShiftCard(shift: SubRegionShiftSummary) {
-  val windowLabel = when (shift.window) {
-    SubRegionWindow.DAYS_7 -> "7d"
-    SubRegionWindow.DAYS_42 -> "42d"
-    SubRegionWindow.SEASON -> "Season"
-  }
-  Surface(
-    tonalElevation = 1.dp,
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("debrief_subregion_shift_section"),
+private fun CurveLegendDot(label: String, color: Color) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(text = "Sub-Region Balance Shift ($windowLabel)")
-      Text(
-        text = "L1 Error: ${DebriefUiMapper.formatDecimal3(shift.beforeL1Error)} -> " +
-          DebriefUiMapper.formatDecimal3(shift.afterL1Error),
-      )
-      shift.items.forEach { item ->
-        val beforePct = DebriefUiMapper.formatDecimal1(item.beforeShare * 100.0)
-        val afterPct = DebriefUiMapper.formatDecimal1(item.afterShare * 100.0)
-        val targetPct = DebriefUiMapper.formatDecimal1(item.targetShare * 100.0)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(text = DebriefUiMapper.subRegionLabel(item.subRegion))
-          Text(text = "$beforePct% -> $afterPct% (target $targetPct%)")
-        }
-      }
-    }
+    Box(
+      modifier = Modifier
+        .size(6.dp)
+        .clip(CircleShape)
+        .background(color),
+    )
+    Text(
+      text = label,
+      style = GitGoodTheme.typography.monoMicro,
+      color = GitGoodTheme.colors.inkMuted,
+    )
   }
 }

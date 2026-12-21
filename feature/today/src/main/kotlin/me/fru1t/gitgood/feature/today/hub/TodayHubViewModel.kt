@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.character.ObserveCharacterUseCase
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.datalab.ObserveDataLabUseCase
 import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
@@ -42,6 +43,7 @@ class TodayHubViewModel @Inject constructor(
   private val preferencesStore: PreferencesStore,
   private val commitStore: CommitStore,
   private val timerServiceController: TimerServiceController,
+  private val clockProvider: ClockProvider,
   private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
 
@@ -96,37 +98,12 @@ class TodayHubViewModel @Inject constructor(
         emitNavigate(NavRoute.TemplatePicker(preselectedTemplateId = event.templateId))
       }
 
-      TodayHubUiEvent.ManageRecoveryClicked -> {
-        emitNavigate(NavRoute.RecoveryWindowManager())
-      }
-
-      is TodayHubUiEvent.InjuryCheckinClicked -> {
-        emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
-      }
-
+      TodayHubUiEvent.ManageRecoveryClicked -> emitNavigate(NavRoute.RecoveryWindowManager())
+      is TodayHubUiEvent.InjuryCheckinClicked -> emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
       TodayHubUiEvent.CharacterHeaderClicked -> emitNavigate(NavRoute.CharacterSheet)
-
-      is TodayHubUiEvent.MuscleNodeClicked -> {
-        emitNavigate(
-          NavRoute.SubRegionOverlay(
-            muscleId = event.muscleId,
-            callerView = SubRegionCallerView.TODAY_HUB,
-          ),
-        )
-      }
-
-      TodayHubUiEvent.BodyweightCardClicked -> {
-        emitNavigate(
-          NavRoute.QuickBodyweightModal(
-            editRecordId = null,
-            callerContext = BodyweightCallerContext.TODAY_HUB,
-          ),
-        )
-      }
-
-      is TodayHubUiEvent.PinnedChartClicked -> {
-        emitNavigate(NavRoute.CustomChartBuilder(chartId = event.chartId))
-      }
+      is TodayHubUiEvent.MuscleNodeClicked -> emitNavigate(NavRoute.SubRegionOverlay(event.muscleId, SubRegionCallerView.TODAY_HUB))
+      TodayHubUiEvent.BodyweightCardClicked -> emitNavigate(NavRoute.QuickBodyweightModal(null, BodyweightCallerContext.TODAY_HUB))
+      is TodayHubUiEvent.PinnedChartClicked -> emitNavigate(NavRoute.CustomChartBuilder(chartId = event.chartId))
 
       is TodayHubUiEvent.PinnedChartUnpinClicked -> unpinChart(event.chartId)
 
@@ -169,7 +146,12 @@ class TodayHubViewModel @Inject constructor(
         preferencesStore.observePreferences(),
         timerServiceController.timerState,
       ) { snapshot, prefs, timer ->
-        val content = TodayHubUiMapper.map(snapshot, prefs.unitSystem, timer)
+        val content = TodayHubUiMapper.map(
+          snapshot = snapshot,
+          unitSystem = prefs.unitSystem,
+          timerSnapshot = timer,
+          todayDate = clockProvider.currentLocalDate(),
+        )
         content to TodayHubUiMapper.isFirstLaunchEmpty(snapshot)
       }
         .flowOn(dispatchers.default)

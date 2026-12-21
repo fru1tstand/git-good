@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -76,6 +77,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 
 tasks.withType<Test>().configureEach {
+  timeout.set(Duration.ofMinutes(3))
   if (devGeminiKey.isNotEmpty()) {
     systemProperty("GEMINI_DEV_API_KEY", devGeminiKey)
   }
@@ -134,6 +136,7 @@ dependencies {
 
   debugImplementation(libs.androidx.compose.ui.tooling)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
+  debugImplementation(libs.androidx.room.runtime)
 
   testImplementation(project(":core:testing"))
   testImplementation(libs.junit)

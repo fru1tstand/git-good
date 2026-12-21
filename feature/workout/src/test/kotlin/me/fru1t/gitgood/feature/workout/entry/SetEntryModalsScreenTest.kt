@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
@@ -137,17 +139,51 @@ class SetEntryModalsScreenTest {
     // Non-bodyweight exercise hides sign toggle
     composeRule.onNodeWithTag("numpad_sign").assertDoesNotExist()
 
-    // Bodyweight-relative exercise shows sign toggle and paired L/R fields
+    // Bodyweight-relative exercise shows sign toggle and paired L/R fields; Save Target pins changed anchor
     useBw = true
     composeRule.onNodeWithTag("numpad_sign").performScrollTo().assertIsDisplayed().performClick()
     composeRule.onNodeWithTag("entry_field_left").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_field_right").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_metric_save").performClick()
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
 
-    val saved = events.last() as SetEntryUiEvent.SaveMetrics
+    val saved = events.last() as SetEntryUiEvent.SavePlannedTarget
     assertEquals(-50.0, saved.anchorValue!!, 0.001)
     assertEquals(8, saved.leftReactive)
     assertEquals(7, saved.rightReactive)
+    assertTrue(saved.pinAnchor)
+  }
+
+  @Test
+  fun incompleteSetExposesSaveTargetWithImplicitPinAndHoldToLogAndShortfallBadge() {
+    val (set, ex) = sampleSetAndExercise()
+    val state = SetEntryUiMapper.buildMetricEditor(
+      set = set,
+      exercise = ex,
+      isCustomAchievedCompletion = false,
+      initialField = MetricTargetField.REACTIVE,
+    )
+    val events = mutableListOf<SetEntryUiEvent>()
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = state, onEvent = { events += it })
+    }
+
+    // Decrease reps below planned (10 -> 9) -> auto [F] shortfall badge appears
+    composeRule.onNodeWithTag("entry_reps_minus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_auto_failure_badge").performScrollTo().assertIsDisplayed()
+
+    // Save Target dispatches SavePlannedTarget with pinReactive = true, pinAnchor = false
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val planned = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertEquals(9, planned.reactiveValue)
+    assertTrue(planned.pinReactive)
+    assertTrue(!planned.pinAnchor)
+
+    // Hold to Log completes set with custom achieved metrics
+    composeRule.onNodeWithTag("entry_metric_hold_to_log").performTouchInput { longClick() }
+    val logged = events.last() as SetEntryUiEvent.SaveMetrics
+    assertTrue(logged.isCustomAchievedCompletion)
+    assertEquals(9, logged.reactiveValue)
   }
 
   @Test

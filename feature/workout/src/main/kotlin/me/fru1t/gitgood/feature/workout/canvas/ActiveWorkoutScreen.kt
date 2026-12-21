@@ -5,19 +5,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,11 +42,13 @@ import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.footer.PinnedWorkoutFooterBar
 
 /**
  * Stateful route wrapper for View 5 (Active Workout Canvas), hosting View 6 (Footer/Drawer/Back Dialog)
- * and View 7 (Inline Entry/Attributes/Note). Zero top navigation bar per focus spec.
+ * and View 7 (Inline Entry/Attributes/Note). Headerless focus screen on `surface.canvas`.
  */
 @Composable
 fun ActiveWorkoutScreen(
@@ -143,6 +148,8 @@ fun ActiveWorkoutContent(
 ) {
   ActiveWorkoutBackHandlers(state = state, onEvent = onEvent)
 
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   val success = (state.loadState as? UiLoadState.Success)?.data
   val isCurrentSetVisible by remember(success?.nextUncompletedSetId, listState) {
     derivedStateOf {
@@ -154,6 +161,8 @@ fun ActiveWorkoutContent(
 
   Box(modifier = modifier.fillMaxSize().testTag("workout_canvas_root")) {
     Scaffold(
+      containerColor = colors.canvas,
+      contentColor = colors.inkPrimary,
       snackbarHost = {
         SnackbarHost(
           hostState = snackbarHostState,
@@ -163,15 +172,31 @@ fun ActiveWorkoutContent(
       bottomBar = {
         if (state.loadState is UiLoadState.Success || state.isBlankSlateDraft) {
           Column(modifier = Modifier.fillMaxWidth()) {
-            if (success?.nextUncompletedSetId != null && !isCurrentSetVisible && !state.isReorderSectionsMode) {
+            val showJump = success?.nextUncompletedSetId != null &&
+              !isCurrentSetVisible &&
+              !state.isReorderSectionsMode &&
+              !state.footerState.showDoneButton &&
+              !state.footerState.isDrawerOpen
+            if (showJump) {
               Box(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
                 contentAlignment = Alignment.Center,
               ) {
-                Button(
+                Surface(
                   onClick = { onEvent(ActiveWorkoutUiEvent.JumpToCurrentSetClicked) },
+                  shape = RoundedCornerShape(GitGoodRadii.full),
+                  color = colors.elevated,
+                  border = BorderStroke(1.dp, colors.xpSoftBorder),
+                  shadowElevation = 8.dp,
                   modifier = Modifier.testTag("workout_jump_to_current_set"),
-                ) { Text("Jump to current set") }
+                ) {
+                  Text(
+                    text = "↑ Jump to current set",
+                    style = typography.monoLabelSm,
+                    color = colors.xpHi,
+                    modifier = Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 7.dp)),
+                  )
+                }
               }
             }
             PinnedWorkoutFooterBar(
@@ -201,8 +226,7 @@ fun ActiveWorkoutContent(
             { empty ->
               BlankSlateWorkoutContent(
                 message = empty.message,
-                canFinish = state.footerState.canFinishEarly,
-                isCommitting = state.footerState.isCommitting,
+                footerState = state.footerState,
                 onEvent = onEvent,
               )
             }

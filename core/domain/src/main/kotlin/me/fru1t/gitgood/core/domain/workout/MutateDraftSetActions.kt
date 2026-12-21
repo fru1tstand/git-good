@@ -190,11 +190,16 @@ class MutateDraftSetActions @Inject constructor(
         originalIndexInExercise = loc.setIndex,
         set = loc.set,
         expiresAtUtcMillis = expiresAt,
+        previousIsSetCountManuallyEdited = loc.exerciseAgg.exercise.isSetCountManuallyEdited,
       ),
       nowUtcMillis = nowUtc,
     )
+    val deletedWorkingSet = loc.set.attributes.isWorkingSet
     val updated = DraftTransformHelpers.updateExerciseInDraft(draftAgg, loc.exerciseAgg.exercise.id) { exAgg ->
-      exAgg.copy(sets = exAgg.sets.filterNot { it.id == setId })
+      exAgg.copy(
+        exercise = if (deletedWorkingSet) exAgg.exercise.copy(isSetCountManuallyEdited = true) else exAgg.exercise,
+        sets = exAgg.sets.filterNot { it.id == setId },
+      )
     }.let { d ->
       d.copy(
         sections = d.sections.mapIndexed { idx, sec ->
@@ -221,7 +226,10 @@ class MutateDraftSetActions @Inject constructor(
     val updated = DraftTransformHelpers.updateExerciseInDraft(draftAgg, entry.draftExerciseId) { exAgg ->
       val mutable = exAgg.sets.toMutableList()
       mutable.add(entry.originalIndexInExercise.coerceIn(0, mutable.size), entry.set)
-      exAgg.copy(sets = mutable)
+      exAgg.copy(
+        exercise = exAgg.exercise.copy(isSetCountManuallyEdited = entry.previousIsSetCountManuallyEdited),
+        sets = mutable,
+      )
     }.let { d ->
       d.copy(
         sections = d.sections.mapIndexed { idx, sec ->

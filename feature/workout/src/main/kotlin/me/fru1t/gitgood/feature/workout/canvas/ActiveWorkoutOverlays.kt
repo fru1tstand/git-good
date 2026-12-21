@@ -1,10 +1,12 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.entry.SetAttributesPopover
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
@@ -58,20 +62,33 @@ internal fun WorkoutStatusBanner(
   message: String,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   Surface(
-    tonalElevation = 2.dp,
-    modifier = Modifier.fillMaxWidth().testTag("workout_status_banner"),
+    color = colors.elevated,
+    contentColor = colors.inkPrimary,
+    shape = RoundedCornerShape(GitGoodRadii.sm),
+    border = BorderStroke(1.dp, colors.xpSoftBorder),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 12.dp, vertical = 6.dp)
+      .testTag("workout_status_banner"),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = message, modifier = Modifier.weight(1f))
+      Text(
+        text = message,
+        style = typography.labelSm,
+        color = colors.inkPrimary,
+        modifier = Modifier.weight(1f),
+      )
       TextButton(
         onClick = { onEvent(ActiveWorkoutUiEvent.DismissStatusMessage) },
         modifier = Modifier.testTag("workout_status_dismiss"),
-      ) { Text("Dismiss") }
+      ) { Text("Dismiss", style = typography.labelSm, color = colors.xpHi) }
     }
   }
 }

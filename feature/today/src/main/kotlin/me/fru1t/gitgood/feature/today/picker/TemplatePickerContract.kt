@@ -3,7 +3,28 @@ package me.fru1t.gitgood.feature.today.picker
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+
+enum class PickerDeckMode {
+  ROTATIONS,
+  WORKOUTS,
+  VIBES,
+}
+
+enum class WorkoutSortBy {
+  NAME_AZ,
+  SETS_DESC,
+  DURATION_ASC,
+}
+
+enum class WorkoutSetRange {
+  ANY,
+  QUICK_LE_12,
+  STANDARD_13_18,
+  HEAVY_19_PLUS,
+}
 
 @Immutable
 data class TemplatePickerUiState(
@@ -12,15 +33,32 @@ data class TemplatePickerUiState(
 )
 
 @Immutable
+data class InactiveBranchUi(
+  val branchId: String,
+  val branchName: String,
+  val templates: List<TemplateCardUi>,
+  val aggregatedMuscleCounts: List<MuscleSetCount>,
+)
+
+@Immutable
 data class TemplatePickerContent(
-  val effortSlider: Int = 5,
-  val effortTargetLabel: String = "",
+  val selectedMode: PickerDeckMode = PickerDeckMode.ROTATIONS,
   val activeBranchId: String? = null,
+  val activeBranchName: String? = null,
+  val activeRotationMuscleCounts: List<MuscleSetCount> = emptyList(),
   val preselectedTemplateId: String? = null,
   val nextExpectedTemplate: TemplateCardUi? = null,
   val bestFitTemplate: TemplateCardUi? = null,
   val branchTemplates: List<TemplateCardUi> = emptyList(),
+  val inactiveBranches: List<InactiveBranchUi> = emptyList(),
   val standaloneTemplates: List<TemplateCardUi> = emptyList(),
+  val filteredWorkouts: List<TemplateCardUi> = emptyList(),
+  val totalWorkoutsCount: Int = 0,
+  val searchQuery: String = "",
+  val selectedFilterMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
+  val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
+  val selectedVibeMuscles: List<MajorMuscleGroup> = emptyList(),
   val activeDeload: Boolean = false,
   val injuredMuscleLabels: List<String> = emptyList(),
   val hasAnyCommitsForCopy: Boolean = false,
@@ -33,21 +71,35 @@ data class TemplateCardUi(
   val templateId: String,
   val name: String,
   val musclesLabel: String,
+  val targetedMuscles: List<MajorMuscleGroup> = emptyList(),
+  val muscleSetCounts: List<MuscleSetCount> = emptyList(),
+  val totalWorkingSets: Int = 0,
   val exerciseCount: Int,
   val hasMuscleSlots: Boolean,
   val estimatedDurationMinutes: Int,
   val cycleStatus: CycleTemplateStatus? = null,
   val isPreselected: Boolean = false,
+  val branchId: String? = null,
+  val branchName: String? = null,
+  val isTodayExpected: Boolean = false,
 )
 
 sealed interface TemplatePickerUiEvent {
   data object RetryLoad : TemplatePickerUiEvent
   data object CloseClicked : TemplatePickerUiEvent
   data object DismissLaunchError : TemplatePickerUiEvent
-  data class EffortSliderChanged(val value: Int) : TemplatePickerUiEvent
+  data class DeckModeSelected(val mode: PickerDeckMode) : TemplatePickerUiEvent
+  data class SearchQueryChanged(val query: String) : TemplatePickerUiEvent
+  data class FilterMuscleToggled(val muscle: MajorMuscleGroup?) : TemplatePickerUiEvent
+  data class SortBySelected(val sortBy: WorkoutSortBy) : TemplatePickerUiEvent
+  data class SetRangeSelected(val range: WorkoutSetRange) : TemplatePickerUiEvent
+  data class VibeMuscleToggled(val muscle: MajorMuscleGroup) : TemplatePickerUiEvent
+  data object ClearVibeMuscles : TemplatePickerUiEvent
+  data object StageMuscleSlotsClicked : TemplatePickerUiEvent
   data class TemplateSelected(
     val templateId: String,
     val isBranchTemplate: Boolean,
+    val explicitBranchId: String? = null,
   ) : TemplatePickerUiEvent
 
   data object BlankSlateClicked : TemplatePickerUiEvent
@@ -55,6 +107,7 @@ sealed interface TemplatePickerUiEvent {
   data object CopyCommitClicked : TemplatePickerUiEvent
   data class CommitPicked(val commitId: String) : TemplatePickerUiEvent
   data object CreateTemplateClicked : TemplatePickerUiEvent
+  data object CreateRotationClicked : TemplatePickerUiEvent
 }
 
 sealed interface TemplatePickerUiEffect {

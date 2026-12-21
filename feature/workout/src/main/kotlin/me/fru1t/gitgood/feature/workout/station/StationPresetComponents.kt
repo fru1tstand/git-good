@@ -1,21 +1,20 @@
 package me.fru1t.gitgood.feature.workout.station
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,48 +25,65 @@ import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun StationSavedPresetsSection(
   content: StationPresetContent,
   onEvent: (StationPresetUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   Column(
     modifier = Modifier.fillMaxWidth().testTag("station_presets_section"),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Text("Saved Station Presets")
+    Text("SAVED STATION PRESETS", style = typography.monoMicro, color = colors.inkSecondary)
     if (content.presets.isEmpty()) {
-      OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("station_presets_empty")) {
+      ObsidianCard(
+        containerColor = colors.card,
+        borderColor = colors.border,
+        contentPadding = PaddingValues(10.dp),
+        modifier = Modifier.fillMaxWidth().testTag("station_presets_empty"),
+      ) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(8.dp),
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("No custom presets yet", modifier = Modifier.weight(1f))
+          Text("No custom presets yet", style = typography.labelSm, color = colors.inkSecondary, modifier = Modifier.weight(1f))
           OutlinedButton(
             onClick = { onEvent(StationPresetUiEvent.ApplyStandardDefaultClicked) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            border = BorderStroke(1.dp, colors.borderStrong),
+            colors = ButtonDefaults.outlinedButtonColors(
+              containerColor = colors.interactive,
+              contentColor = colors.inkPrimary,
+            ),
             modifier = Modifier.testTag("station_standard_default_button"),
-          ) { Text("Standard (1:1, Total)") }
+          ) { Text("Standard (1:1, Total)", style = typography.monoLabelSm) }
         }
       }
     } else {
       content.presets.forEach { preset ->
-        OutlinedCard(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onEvent(StationPresetUiEvent.SelectPresetClicked(preset.id)) }
-            .testTag("station_preset_row_${preset.id}"),
+        ObsidianCard(
+          onClick = { onEvent(StationPresetUiEvent.SelectPresetClicked(preset.id)) },
+          containerColor = if (preset.isSelected) colors.xpSoftFill else colors.card,
+          borderColor = if (preset.isSelected) colors.xp else colors.border,
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.fillMaxWidth().testTag("station_preset_row_${preset.id}"),
         ) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               val marker = if (preset.isSelected) " (Active)" else ""
-              Text("${preset.name}$marker")
-              Text(preset.summaryLabel)
+              Text("${preset.name}$marker", style = typography.titleMd, color = colors.inkPrimary)
+              Text(preset.summaryLabel, style = typography.monoLabelSm, color = colors.inkSecondary)
             }
             RowOverflowFallbackMenu(
               actions = listOf(
@@ -97,12 +113,15 @@ internal fun StationConfigFormSection(
   content: StationPresetContent,
   onEvent: (StationPresetUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = Modifier.fillMaxWidth().testTag("station_config_form"),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Text("Load Mode")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text("LOAD MODE", style = typography.monoMicro, color = colors.inkSecondary)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       LoadMode.entries.forEach { mode ->
         val selected = content.loadMode == mode
         val label = when (mode) {
@@ -113,31 +132,41 @@ internal fun StationConfigFormSection(
         if (selected) {
           Button(
             onClick = { onEvent(StationPresetUiEvent.LoadModeSelected(mode)) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
             modifier = Modifier.testTag("station_load_mode_${mode.name}"),
-          ) { Text("$label ✓") }
+          ) { Text("$label ✓", style = typography.monoLabelSm) }
         } else {
           OutlinedButton(
             onClick = { onEvent(StationPresetUiEvent.LoadModeSelected(mode)) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            border = BorderStroke(1.dp, colors.borderStrong),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
             modifier = Modifier.testTag("station_load_mode_${mode.name}"),
-          ) { Text(label) }
+          ) { Text(label, style = typography.monoLabelSm) }
         }
       }
     }
 
-    Text("Input Unit")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text("INPUT UNIT", style = typography.monoMicro, color = colors.inkSecondary)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       InputUnit.entries.forEach { unit ->
         val selected = content.inputUnit == unit
         if (selected) {
           Button(
             onClick = { onEvent(StationPresetUiEvent.InputUnitSelected(unit)) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
             modifier = Modifier.testTag("station_input_unit_${unit.name}"),
-          ) { Text("${unit.name} ✓") }
+          ) { Text("${unit.name} ✓", style = typography.monoLabelSm) }
         } else {
           OutlinedButton(
             onClick = { onEvent(StationPresetUiEvent.InputUnitSelected(unit)) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            border = BorderStroke(1.dp, colors.borderStrong),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
             modifier = Modifier.testTag("station_input_unit_${unit.name}"),
-          ) { Text(unit.name) }
+          ) { Text(unit.name, style = typography.monoLabelSm) }
         }
       }
     }
@@ -146,7 +175,7 @@ internal fun StationConfigFormSection(
       OutlinedTextField(
         value = content.pulleyRatioInput,
         onValueChange = { onEvent(StationPresetUiEvent.PulleyRatioChanged(it)) },
-        label = { Text("Pulley Ratio") },
+        label = { Text("Pulley") },
         singleLine = true,
         isError = content.pulleyRatioError != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -172,9 +201,15 @@ internal fun StationConfigFormSection(
       )
     }
 
-    content.pulleyRatioError?.let { Text(it, modifier = Modifier.testTag("station_pulley_ratio_error")) }
-    content.baseWeightError?.let { Text(it, modifier = Modifier.testTag("station_base_weight_error")) }
-    content.incrementStepError?.let { Text(it, modifier = Modifier.testTag("station_increment_step_error")) }
+    content.pulleyRatioError?.let {
+      Text(it, style = typography.labelSm, color = colors.destructive, modifier = Modifier.testTag("station_pulley_ratio_error"))
+    }
+    content.baseWeightError?.let {
+      Text(it, style = typography.labelSm, color = colors.destructive, modifier = Modifier.testTag("station_base_weight_error"))
+    }
+    content.incrementStepError?.let {
+      Text(it, style = typography.labelSm, color = colors.destructive, modifier = Modifier.testTag("station_increment_step_error"))
+    }
 
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -192,90 +227,14 @@ internal fun StationConfigFormSection(
       OutlinedButton(
         onClick = { onEvent(StationPresetUiEvent.SavePresetClicked) },
         enabled = !content.isSaving,
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        border = BorderStroke(1.dp, colors.borderStrong),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
         modifier = Modifier.testTag("station_save_preset_button"),
-      ) { Text(if (content.editingPresetId != null) "Update Preset" else "Save Preset") }
+      ) { Text(if (content.editingPresetId != null) "Update" else "Save", style = typography.labelSm) }
     }
-    content.presetNameError?.let { Text(it, modifier = Modifier.testTag("station_preset_name_error")) }
-  }
-}
-
-@Composable
-internal fun StationEffectiveLoadAndPlatesSection(
-  content: StationPresetContent,
-  onEvent: (StationPresetUiEvent) -> Unit,
-) {
-  Column(
-    modifier = Modifier.fillMaxWidth().testTag("station_preview_section"),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Text("Live Effective Load (L_eff) Preview")
-    OutlinedTextField(
-      value = content.previewRawInput,
-      onValueChange = { onEvent(StationPresetUiEvent.PreviewRawInputChanged(it)) },
-      label = { Text("Preview Raw Input (${content.inputUnit.name})") },
-      singleLine = true,
-      isError = content.previewRawError != null,
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-      modifier = Modifier.fillMaxWidth().testTag("station_preview_raw_input"),
-    )
-    content.previewRawError?.let { Text(it, modifier = Modifier.testTag("station_preview_raw_error")) }
-
-    if (content.isBodyweightToggleAllowed) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(
-          checked = content.isBodyweightRelative,
-          onCheckedChange = { onEvent(StationPresetUiEvent.BodyweightRelativePreviewToggled(it)) },
-          modifier = Modifier.testTag("station_bw_relative_toggle"),
-        )
-        Text("Include Bodyweight_eff (${content.bwEffLabel ?: "None"})")
-      }
-    } else if (content.isBodyweightRelative) {
-      Text("Bodyweight_eff: ${content.bwEffLabel ?: "None"}")
-    }
-
-    OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("station_effective_load_card")) {
-      Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = "Effective Load (L_eff): ${content.effectiveLoadDisplay}",
-          modifier = Modifier.testTag("station_effective_load_value"),
-        )
-        if (content.isClampedToZero) {
-          Text(
-            text = "Assistance exceeds Bodyweight_eff — L_eff clamped to 0",
-            modifier = Modifier.testTag("station_clamp_notice"),
-          )
-        }
-      }
-    }
-
-    OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("station_plate_calc_card")) {
-      Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Plate Calculator (Per Side)")
-          TextButton(
-            onClick = { onEvent(StationPresetUiEvent.TogglePlateCalculator) },
-            modifier = Modifier.testTag("station_plate_calc_toggle"),
-          ) { Text(if (content.plateBreakdownExpanded) "Hide" else "Show") }
-        }
-        if (content.plateBreakdownExpanded) {
-          val plates = content.plateBreakdown
-          if (!plates.isSupported || plates.message != null) {
-            Text(plates.message.orEmpty(), modifier = Modifier.testTag("station_plate_calc_message"))
-          } else {
-            Text(plates.perSideTotalLabel, modifier = Modifier.testTag("station_plate_calc_total"))
-            if (plates.perSidePlates.isEmpty()) {
-              Text("No plates needed.")
-            } else {
-              Text(plates.perSidePlates.joinToString(", ") { (w, count) -> "${count}× $w" })
-            }
-            plates.remainderLabel?.let { Text("Remainder: $it / side") }
-          }
-        }
-      }
+    content.presetNameError?.let {
+      Text(it, style = typography.labelSm, color = colors.destructive, modifier = Modifier.testTag("station_preset_name_error"))
     }
   }
 }

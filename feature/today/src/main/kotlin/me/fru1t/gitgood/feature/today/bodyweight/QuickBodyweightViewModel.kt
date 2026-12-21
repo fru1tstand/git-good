@@ -75,6 +75,17 @@ class QuickBodyweightViewModel @Inject constructor(
         updateSuccess { it.copy(weightInput = event.input, weightError = null, saveError = null) }
       }
 
+      is QuickBodyweightUiEvent.StepWeight -> {
+        updateSuccess { current ->
+          val next = QuickBodyweightUiMapper.stepWeightInput(
+            currentInput = current.weightInput,
+            unit = current.selectedUnit,
+            delta = event.delta,
+          )
+          current.copy(weightInput = next, weightError = null, saveError = null)
+        }
+      }
+
       is QuickBodyweightUiEvent.UnitChanged -> {
         updateSuccess { it.copy(selectedUnit = event.unit, saveError = null) }
       }

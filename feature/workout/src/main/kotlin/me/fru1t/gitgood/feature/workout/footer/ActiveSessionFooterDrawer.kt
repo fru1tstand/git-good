@@ -1,31 +1,48 @@
 package me.fru1t.gitgood.feature.workout.footer
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
-import me.fru1t.gitgood.core.ui.ConfirmationDialog
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+private val DrawerSlideUpEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private const val DRAWER_SLIDE_UP_MS = 240
 
 /**
- * View 6 — Active Session Footer Drawer exposing the 0–10 Effort Slider (commits on release),
- * Rest Countdown / Stopwatch mode toggle & controls, Pause & Return to Hub, Finish Workout Early,
- * and Discard Workout.
+ * View 6 — Active Session Footer Drawer exposing [CompactEffortStrip] (`Session Effort 0–10`,
+ * `Sets: 3 / Auto`, conditional `↺ Auto`), Rest/Stopwatch controls, `Pause & Hub`,
+ * `Finish Early`, and 2-step destructive `Discard Workout`.
  */
 @Composable
 fun ActiveSessionFooterDrawer(
@@ -33,8 +50,20 @@ fun ActiveSessionFooterDrawer(
   onEvent: (FooterUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val density = LocalDensity.current
+  val slideOffsetPx = remember(density) { with(density) { 28.dp.toPx() } }
+  val contentSlide = remember { Animatable(0f) }
   var sliderPosition by remember(state.effortSlider) {
     mutableFloatStateOf(state.effortSlider.toFloat())
+  }
+
+  LaunchedEffect(Unit) {
+    contentSlide.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = DRAWER_SLIDE_UP_MS, easing = DrawerSlideUpEasing),
+    )
   }
 
   ModalScrimScaffold(
@@ -42,173 +71,205 @@ fun ActiveSessionFooterDrawer(
     onDismiss = { onEvent(FooterUiEvent.CloseDrawer) },
     modifier = modifier.testTag("workout_footer_drawer"),
   ) {
-    Text(
-      text = "Session Effort: ${sliderPosition.roundToInt()} / 10 (updates uncompleted sets on release)",
-      modifier = Modifier.testTag("footer_drawer_effort_label"),
-    )
-    Slider(
-      value = sliderPosition,
-      onValueChange = { sliderPosition = it },
-      valueRange = 0f..10f,
-      steps = 9,
-      onValueChangeFinished = {
-        onEvent(FooterUiEvent.EffortSliderCommitted(sliderPosition.roundToInt().coerceIn(0, 10)))
-      },
+    Column(
       modifier = Modifier
         .fillMaxWidth()
-        .testTag("footer_drawer_effort_slider"),
+        .graphicsLayer { translationY = (1f - contentSlide.value) * slideOffsetPx }
+        .testTag("footer_drawer_content"),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      CompactEffortStrip(
+      effortValue = sliderPosition,
+      onEffortChange = { sliderPosition = it },
+      onEffortChangeFinished = {
+        onEvent(FooterUiEvent.EffortSliderCommitted(sliderPosition.roundToInt().coerceIn(0, 10)))
+      },
+      isFixedThreeSets = state.setCountMode == DraftSetCountMode.FIXED_3,
+      onToggleSetCountMode = { onEvent(FooterUiEvent.ToggleSetCountMode) },
+      hasManualPins = state.hasManualPins,
+      onResetManualPins = { onEvent(FooterUiEvent.ResetManualPins) },
+      tagPrefix = "footer_drawer_effort",
     )
 
-    HorizontalDivider()
-    Text(text = "Secondary Timer Mode")
-    Row(
+    ObsidianCard(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      containerColor = colors.card,
+      borderColor = colors.border,
+      contentPadding = PaddingValues(12.dp),
     ) {
-      val restSelected = state.timerMode == TimerMode.REST_COUNTDOWN
-      if (restSelected) {
-        Button(
-          onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.REST_COUNTDOWN)) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_mode_rest"),
-        ) { Text("Rest Timer") }
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.STOPWATCH)) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_mode_stopwatch"),
-        ) { Text("Stopwatch") }
-      } else {
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.REST_COUNTDOWN)) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_mode_rest"),
-        ) { Text("Rest Timer") }
-        Button(
-          onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.STOPWATCH)) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_mode_stopwatch"),
-        ) { Text("Stopwatch") }
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            val restSelected = state.timerMode == TimerMode.REST_COUNTDOWN
+            TimerModePill(
+              label = "⏱ Rest Timer",
+              selected = restSelected,
+              onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.REST_COUNTDOWN)) },
+              modifier = Modifier.testTag("footer_drawer_mode_rest"),
+            )
+            TimerModePill(
+              label = "⏲ Stopwatch",
+              selected = !restSelected,
+              onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.STOPWATCH)) },
+              modifier = Modifier.testTag("footer_drawer_mode_stopwatch"),
+            )
+          }
+
+          val isRestMode = state.timerMode == TimerMode.REST_COUNTDOWN
+          val isRestActive = isRestMode && state.restRemainingMs != null
+          Text(
+            text = if (isRestMode) state.restRemainingFormatted else state.stopwatchFormatted,
+            style = typography.monoTitleMd,
+            color = if (isRestActive) colors.resume else colors.inkPrimary,
+            modifier = Modifier.testTag(
+              if (isRestMode) "footer_drawer_rest_readout" else "footer_drawer_stopwatch_readout",
+            ),
+          )
+        }
+
+        if (state.timerMode == TimerMode.REST_COUNTDOWN) {
+          val restActive = state.restRemainingMs != null
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedButton(
+              onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(-30)) },
+              enabled = restActive,
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.borderStrong),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.interactive,
+                contentColor = colors.inkPrimary,
+              ),
+              modifier = Modifier.weight(1f).testTag("footer_drawer_rest_minus_30"),
+            ) { Text("−30s", style = typography.monoLabelSm) }
+            OutlinedButton(
+              onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(30)) },
+              enabled = restActive,
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.borderStrong),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.interactive,
+                contentColor = colors.inkPrimary,
+              ),
+              modifier = Modifier.weight(1f).testTag("footer_drawer_rest_plus_30"),
+            ) { Text("+30s", style = typography.monoLabelSm) }
+            OutlinedButton(
+              onClick = { onEvent(FooterUiEvent.SkipRest) },
+              enabled = restActive,
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.legendarySoftBorder),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.interactive,
+                contentColor = colors.legendaryHi,
+              ),
+              modifier = Modifier.weight(1f).testTag("footer_drawer_rest_skip"),
+            ) { Text("Skip", style = typography.monoLabelSm) }
+          }
+          if (!restActive) {
+            OutlinedButton(
+              onClick = { onEvent(FooterUiEvent.StartManualRest) },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.resumeSoftBorder),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.resumeSoftFill,
+                contentColor = colors.resumeHi,
+              ),
+              modifier = Modifier.fillMaxWidth().testTag("footer_drawer_rest_start"),
+            ) { Text("Start Manual Rest", style = typography.labelSm) }
+          }
+        } else {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Button(
+              onClick = { onEvent(FooterUiEvent.ToggleStopwatch) },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = colors.xpSoftFill,
+                contentColor = colors.xpHi,
+              ),
+              border = BorderStroke(1.dp, colors.xpSoftBorder),
+              modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_toggle"),
+            ) { Text(if (state.stopwatchRunning) "Pause" else "Start", style = typography.monoLabelSm) }
+            OutlinedButton(
+              onClick = { onEvent(FooterUiEvent.ResetStopwatch) },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.borderStrong),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.interactive,
+                contentColor = colors.inkSecondary,
+              ),
+              modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_reset"),
+            ) { Text("Reset", style = typography.monoLabelSm) }
+          }
+        }
       }
     }
 
-    if (state.timerMode == TimerMode.REST_COUNTDOWN) {
-      val restActive = state.restRemainingMs != null
-      Text(
-        text = if (restActive) "Rest Remaining: ${state.restRemainingFormatted}" else "Rest Timer: 00:00 (Idle)",
-        modifier = Modifier.testTag("footer_drawer_rest_readout"),
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(-30)) },
-          enabled = restActive,
-          modifier = Modifier.weight(1f).testTag("footer_drawer_rest_minus_30"),
-        ) { Text("-30s") }
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(30)) },
-          enabled = restActive,
-          modifier = Modifier.weight(1f).testTag("footer_drawer_rest_plus_30"),
-        ) { Text("+30s") }
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.SkipRest) },
-          enabled = restActive,
-          modifier = Modifier.weight(1f).testTag("footer_drawer_rest_skip"),
-        ) { Text("Skip") }
-      }
-      if (!restActive) {
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.StartManualRest) },
-          modifier = Modifier.fillMaxWidth().testTag("footer_drawer_rest_start"),
-        ) { Text("Start Manual Rest") }
-      }
-    } else {
-      Text(
-        text = "Stopwatch: ${state.stopwatchFormatted}",
-        modifier = Modifier.testTag("footer_drawer_stopwatch_readout"),
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Button(
-          onClick = { onEvent(FooterUiEvent.ToggleStopwatch) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_toggle"),
-        ) {
-          Text(if (state.stopwatchRunning) "Pause" else "Start")
-        }
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.ResetStopwatch) },
-          modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_reset"),
-        ) {
-          Text("Reset")
-        }
-      }
-    }
-
-    HorizontalDivider()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedButton(
-        onClick = { onEvent(FooterUiEvent.PauseAndReturnToHub) },
-        modifier = Modifier.fillMaxWidth().testTag("footer_drawer_pause_hub"),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text("Pause & Return to Hub")
+        OutlinedButton(
+          onClick = { onEvent(FooterUiEvent.PauseAndReturnToHub) },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          border = BorderStroke(1.dp, colors.borderStrong),
+          colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colors.interactive,
+            contentColor = colors.inkPrimary,
+          ),
+          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_pause_hub"),
+        ) { Text("Pause & Hub", style = typography.labelSm) }
+
+        Button(
+          onClick = { onEvent(FooterUiEvent.FinishEarlyClicked) },
+          enabled = state.canFinishEarly && !state.isCommitting,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.commitSoftFill,
+            contentColor = colors.commitHi,
+            disabledContainerColor = colors.card,
+            disabledContentColor = colors.inkMuted,
+          ),
+          border = BorderStroke(
+            1.dp,
+            if (state.canFinishEarly) colors.commitSoftBorder else colors.border,
+          ),
+          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_finish_early"),
+        ) { Text(if (state.isCommitting) "Committing…" else "Finish Early", style = typography.labelSm) }
       }
-      Button(
-        onClick = { onEvent(FooterUiEvent.FinishEarlyClicked) },
-        enabled = state.canFinishEarly && !state.isCommitting,
-        modifier = Modifier.fillMaxWidth().testTag("footer_drawer_finish_early"),
-      ) {
-        Text(if (state.isCommitting) "Committing..." else "Finish Workout Early")
-      }
+
       if (!state.canFinishEarly) {
         Text(
           text = "Complete at least 1 set to finish early (or Pause / Discard instead).",
+          style = typography.labelSm,
+          color = colors.inkMuted,
           modifier = Modifier.testTag("footer_drawer_finish_hint"),
         )
       }
+
       OutlinedButton(
         onClick = { onEvent(FooterUiEvent.RequestDiscardWorkout) },
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        border = BorderStroke(1.dp, colors.destructiveSoftBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+          containerColor = colors.destructiveSoftFill,
+          contentColor = colors.destructive,
+        ),
         modifier = Modifier.fillMaxWidth().testTag("footer_drawer_discard"),
-      ) {
-        Text("Discard Workout")
-      }
+      ) { Text("Discard Workout", style = typography.monoLabelSm) }
+    }
     }
   }
-}
-
-/** View 6 Back-Navigation Pause Confirmation Dialog intercepted on system Back press. */
-@Composable
-fun BackPauseConfirmationDialog(
-  onConfirmPause: () -> Unit,
-  onDismiss: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  ConfirmationDialog(
-    title = "Pause & return to Hub?",
-    body = "Your active draft is preserved. If a rest timer is running, the workout clock pauses when rest reaches 0:00.",
-    onConfirm = onConfirmPause,
-    onDismiss = onDismiss,
-    confirmLabel = "Pause & Exit",
-    dismissLabel = "Cancel",
-    tagPrefix = "workout_back_pause_dialog",
-    modifier = modifier,
-  )
-}
-
-/** Destructive confirmation dialog before permanently discarding the uncommitted workout draft. */
-@Composable
-fun DiscardWorkoutConfirmationDialog(
-  onConfirmDiscard: () -> Unit,
-  onDismiss: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  ConfirmationDialog(
-    title = "Discard Workout?",
-    body = "All logged and planned sets in this uncommitted draft will be permanently deleted.",
-    onConfirm = onConfirmDiscard,
-    onDismiss = onDismiss,
-    confirmLabel = "Discard",
-    dismissLabel = "Cancel",
-    isDestructive = true,
-    tagPrefix = "workout_discard_dialog",
-    modifier = modifier,
-  )
 }

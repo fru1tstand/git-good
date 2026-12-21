@@ -177,5 +177,38 @@ class DomainModelsAndDraftStateTest {
     )
     val encodedCommit = json.encodeToString(commit)
     assertEquals(commit, json.decodeFromString<Commit>(encodedCommit))
+
+    val draft = Draft(
+      id = "d_mode",
+      state = DraftState.DRAFT,
+      originType = OriginType.BLANK,
+      originLocalDate = LocalDate.of(2026, 11, 29),
+      startedAtUtc = 1_700_000_000_000L,
+      lastActivityAtUtc = 1_700_000_000_000L,
+    )
+    assertEquals(DraftSetCountMode.FIXED_3, draft.setCountMode)
+    assertEquals(3, prefs.defaultWorkingSets)
+    val autoDraft = draft.copy(setCountMode = DraftSetCountMode.AUTO)
+    assertEquals(autoDraft, json.decodeFromString<Draft>(json.encodeToString(autoDraft)))
+
+    val slot = DraftMuscleSlot(id = "ms_1", majorMuscleId = MajorMuscleGroup.CHEST, targetWorkingSets = 4, sortOrder = 1)
+    assertEquals(slot, json.decodeFromString<DraftMuscleSlot>(json.encodeToString(slot)))
+
+    val pinnedSet = DraftSet(
+      id = "s_pin",
+      draftExerciseId = "dex_1",
+      sequenceIndex = 0,
+      exerciseVersionId = "ev_1",
+      plannedAnchor = 135.0,
+      plannedReactive = 8,
+      stationSnapshot = StationSnapshot(),
+      isAnchorPinned = true,
+      isReactivePinned = false,
+      basePlannedAnchor = 130.0,
+      basePlannedReactive = 10,
+      plannedReactiveLeft = 8,
+      plannedReactiveRight = 9,
+    )
+    assertEquals(pinnedSet, json.decodeFromString<DraftSet>(json.encodeToString(pinnedSet)))
   }
 }

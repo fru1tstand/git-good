@@ -84,175 +84,96 @@ internal class WorkoutUseCaseTestHarness(
   val templateBuilder = StartDraftTemplateBuilder(predictionEngine)
 
   val startDraftUseCase = StartDraftUseCaseImpl(
-    draftStore = draftStore,
-    commitStore = commitStore,
-    finalizeSegmentUseCase = finalizeSegmentUseCase,
-    branchTemplateStore = branchTemplateStore,
-    exerciseStore = exerciseStore,
-    calibrationStore = calibrationStore,
-    derivedCacheStore = derivedCacheStore,
-    recoveryStore = recoveryStore,
-    bodyweightStore = bodyweightStore,
-    preferencesStore = preferencesStore,
-    templateBuilder = templateBuilder,
-    commitCopyHelper = commitCopyHelper,
-    liveAdjustmentCache = liveAdjustmentCache,
-    deletedSetUndoBuffer = deletedSetUndoBuffer,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, commitStore, finalizeSegmentUseCase, branchTemplateStore, exerciseStore,
+    calibrationStore, derivedCacheStore, recoveryStore, bodyweightStore, preferencesStore,
+    templateBuilder, commitCopyHelper, liveAdjustmentCache, deletedSetUndoBuffer,
+    timerController, transactionRunner, clock, dispatchers,
   )
 
   val activeDraftMapperHelper = ActiveDraftMapperHelper(capacityEngine)
   val observeActiveDraftUseCase = ObserveActiveDraftUseCaseImpl(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    commitStore = commitStore,
-    calibrationStore = calibrationStore,
-    derivedCacheStore = derivedCacheStore,
-    recoveryStore = recoveryStore,
-    bodyweightStore = bodyweightStore,
-    preferencesStore = preferencesStore,
-    mapperHelper = activeDraftMapperHelper,
-    liveAdjustmentCache = liveAdjustmentCache,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, exerciseStore, commitStore, calibrationStore, derivedCacheStore,
+    recoveryStore, bodyweightStore, preferencesStore, activeDraftMapperHelper,
+    liveAdjustmentCache, clock, dispatchers,
   )
 
   val completeSetHelper = CompleteSetHelper(
-    commitStore = commitStore,
-    calibrationStore = calibrationStore,
-    bodyweightStore = bodyweightStore,
-    capacityEngine = capacityEngine,
+    commitStore, calibrationStore, bodyweightStore, capacityEngine,
   )
 
   val completeSetUseCase = CompleteSetUseCaseImpl(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    commitStore = commitStore,
-    preferencesStore = preferencesStore,
-    predictionEngine = predictionEngine,
-    completeSetHelper = completeSetHelper,
-    liveAdjustmentCache = liveAdjustmentCache,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, exerciseStore, commitStore, preferencesStore, predictionEngine,
+    completeSetHelper, liveAdjustmentCache, timerController, transactionRunner, clock, dispatchers,
   )
 
   val targetHelpers = MutateDraftTargetHelpers(
-    exerciseStore = exerciseStore,
-    commitStore = commitStore,
-    calibrationStore = calibrationStore,
-    derivedCacheStore = derivedCacheStore,
-    recoveryStore = recoveryStore,
-    bodyweightStore = bodyweightStore,
-    capacityEngine = capacityEngine,
-    predictionEngine = predictionEngine,
+    exerciseStore, commitStore, calibrationStore, derivedCacheStore, recoveryStore,
+    bodyweightStore, capacityEngine, predictionEngine,
   )
 
   val setActions = MutateDraftSetActions(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    calibrationStore = calibrationStore,
-    preferencesStore = preferencesStore,
-    predictionEngine = predictionEngine,
-    liveAdjustmentCache = liveAdjustmentCache,
-    deletedSetUndoBuffer = deletedSetUndoBuffer,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
+    draftStore, exerciseStore, calibrationStore, preferencesStore, predictionEngine,
+    liveAdjustmentCache, deletedSetUndoBuffer, timerController, transactionRunner, clock,
   )
 
   val structureActions = MutateDraftStructureActions(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    preferencesStore = preferencesStore,
-    targetHelpers = targetHelpers,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
+    draftStore, exerciseStore, preferencesStore, targetHelpers, transactionRunner, clock,
+  )
+
+  val planningActions = MutateDraftPlanningActions(
+    draftStore, exerciseStore, recoveryStore, preferencesStore, targetHelpers,
+    liveAdjustmentCache, transactionRunner, clock,
   )
 
   val mutateDraftUseCase = MutateDraftUseCaseImpl(
-    draftStore = draftStore,
-    setActions = setActions,
-    structureActions = structureActions,
-    targetHelpers = targetHelpers,
-    liveAdjustmentCache = liveAdjustmentCache,
-    deletedSetUndoBuffer = deletedSetUndoBuffer,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, preferencesStore, setActions, structureActions, planningActions,
+    targetHelpers, liveAdjustmentCache, deletedSetUndoBuffer, timerController,
+    transactionRunner, clock, dispatchers,
   )
 
   val observeExerciseScrimUseCase = ObserveExerciseScrimUseCaseImpl(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    commitStore = commitStore,
-    calibrationStore = calibrationStore,
-    derivedCacheStore = derivedCacheStore,
-    recoveryStore = recoveryStore,
-    bodyweightStore = bodyweightStore,
-    preferencesStore = preferencesStore,
-    capacityEngine = capacityEngine,
-    predictionEngine = predictionEngine,
-    liveAdjustmentCache = liveAdjustmentCache,
-    dispatcherProvider = dispatchers,
+    draftStore, exerciseStore, commitStore, calibrationStore, derivedCacheStore,
+    recoveryStore, bodyweightStore, preferencesStore, capacityEngine, predictionEngine,
+    liveAdjustmentCache, dispatchers,
   )
 
   val applySwapUseCase = ApplySwapUseCaseImpl(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    commitStore = commitStore,
-    calibrationStore = calibrationStore,
-    derivedCacheStore = derivedCacheStore,
-    recoveryStore = recoveryStore,
-    bodyweightStore = bodyweightStore,
-    preferencesStore = preferencesStore,
-    capacityEngine = capacityEngine,
-    predictionEngine = predictionEngine,
-    liveAdjustmentCache = liveAdjustmentCache,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, exerciseStore, commitStore, calibrationStore, derivedCacheStore,
+    recoveryStore, bodyweightStore, preferencesStore, capacityEngine, predictionEngine,
+    liveAdjustmentCache, transactionRunner, clock, dispatchers,
   )
 
   val resolveStaleDraftUseCase = ResolveStaleDraftUseCaseImpl(
-    draftStore = draftStore,
-    exerciseStore = exerciseStore,
-    branchTemplateStore = branchTemplateStore,
-    bodyweightStore = bodyweightStore,
-    preferencesStore = preferencesStore,
-    commitCopyHelper = commitCopyHelper,
-    liveAdjustmentCache = liveAdjustmentCache,
-    deletedSetUndoBuffer = deletedSetUndoBuffer,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, exerciseStore, branchTemplateStore, bodyweightStore, preferencesStore,
+    commitCopyHelper, liveAdjustmentCache, deletedSetUndoBuffer, timerController,
+    transactionRunner, clock, dispatchers,
   )
 
   val copyCommitToDraftUseCase = CopyCommitToDraftUseCaseImpl(
-    draftStore = draftStore,
-    commitStore = commitStore,
-    branchTemplateStore = branchTemplateStore,
-    finalizeSegmentUseCase = finalizeSegmentUseCase,
-    commitCopyHelper = commitCopyHelper,
-    liveAdjustmentCache = liveAdjustmentCache,
-    deletedSetUndoBuffer = deletedSetUndoBuffer,
-    timerServiceController = timerController,
-    transactionRunner = transactionRunner,
-    clockProvider = clock,
-    dispatcherProvider = dispatchers,
+    draftStore, commitStore, branchTemplateStore, finalizeSegmentUseCase, commitCopyHelper,
+    liveAdjustmentCache, deletedSetUndoBuffer, timerController, transactionRunner,
+    clock, dispatchers,
   )
 
-  suspend fun startBlankAndAddExercises(vararg exerciseIds: String): List<String> {
+  suspend fun startBlankAndAddExercises(
+    vararg exerciseIds: String,
+    clearSeededSets: Boolean = true,
+  ): List<String> {
     startDraftUseCase.start(LaunchSource.BlankSlate)
     val secIds = mutableListOf<String>()
     for (id in exerciseIds) {
       secIds.add(mutateDraftUseCase.addExerciseSection(id).getOrNull()!!)
+    }
+    if (clearSeededSets) {
+      draftStore.getActiveDraft()?.let { current ->
+        draftStore.upsertDraft(
+          current.copy(
+            sections = current.sections.map { sec ->
+              sec.copy(exercises = sec.exercises.map { it.copy(sets = emptyList()) })
+            },
+          ),
+        )
+      }
     }
     return secIds
   }

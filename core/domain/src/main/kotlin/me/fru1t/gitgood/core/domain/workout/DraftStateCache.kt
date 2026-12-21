@@ -56,6 +56,7 @@ data class DeletedSetEntry(
   val originalIndexInExercise: Int,
   val set: DraftSet,
   val expiresAtUtcMillis: Long,
+  val previousIsSetCountManuallyEdited: Boolean = false,
 )
 
 /**

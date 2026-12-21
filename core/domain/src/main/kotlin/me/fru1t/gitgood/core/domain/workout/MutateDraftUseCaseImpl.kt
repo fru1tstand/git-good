@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.common.UndoToken
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
@@ -16,6 +17,8 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
+import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.StationSnapshot
 
@@ -26,8 +29,10 @@ import me.fru1t.gitgood.core.model.StationSnapshot
  */
 class MutateDraftUseCaseImpl @Inject constructor(
   private val draftStore: DraftStore,
+  private val preferencesStore: PreferencesStore,
   private val setActions: MutateDraftSetActions,
   private val structureActions: MutateDraftStructureActions,
+  private val planningActions: MutateDraftPlanningActions,
   private val targetHelpers: MutateDraftTargetHelpers,
   private val liveAdjustmentCache: LiveAdjustmentCache,
   private val deletedSetUndoBuffer: DeletedSetUndoBuffer,
@@ -113,7 +118,13 @@ class MutateDraftUseCaseImpl @Inject constructor(
     withContext(dispatcherProvider.io) {
       val draftAgg = draftStore.getActiveDraft()
         ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-      val updated = targetHelpers.recomputeUncompletedPlannedSets(draftAgg, value0to10.coerceIn(0, 10))
+      val prefs = preferencesStore.getPreferences()
+      val updated = targetHelpers.recomputeUncompletedPlannedSets(
+        draftAgg = draftAgg,
+        newEffort = value0to10.coerceIn(0, 10),
+        adjustSetCounts = draftAgg.draft.setCountMode == DraftSetCountMode.AUTO,
+        defaultWorkingSets = prefs.defaultWorkingSets,
+      )
       persistDraft(updated)
       AppResult.Ok(Unit)
     }
@@ -198,6 +209,33 @@ class MutateDraftUseCaseImpl @Inject constructor(
     persistDraft(updated)
     AppResult.Ok(Unit)
   }
+
+  override suspend fun savePlannedSetTarget(
+    setId: String,
+    anchor: Double?,
+    reactive: Int?,
+    left: Int?,
+    right: Int?,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
+  ): AppResult<Unit> = withContext(dispatcherProvider.io) {
+    planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive)
+  }
+
+  override suspend fun resetManualPins(): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { planningActions.resetManualPins() }
+
+  override suspend fun setSetCountMode(mode: DraftSetCountMode): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { planningActions.setSetCountMode(mode) }
+
+  override suspend fun addMuscleSlot(muscleId: MuscleId, targetWorkingSets: Int): AppResult<String> =
+    withContext(dispatcherProvider.io) { planningActions.addMuscleSlot(muscleId, targetWorkingSets) }
+
+  override suspend fun removeMuscleSlot(slotId: String): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { planningActions.removeMuscleSlot(slotId) }
+
+  override suspend fun fillMuscleSlot(slotId: String, exerciseId: String?): AppResult<String> =
+    withContext(dispatcherProvider.io) { planningActions.fillMuscleSlot(slotId, exerciseId) }
 
   override suspend fun discardDraft(): AppResult<Unit> =
     withContext(dispatcherProvider.io) {

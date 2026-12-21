@@ -1,25 +1,61 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.ui.UiLoadState
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
+import me.fru1t.gitgood.core.ui.components.MuscleSlotCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Scrollable section & set list for View 5 (Completed locked block above, Planned block below). */
+private val ListItemPlacementEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val ListItemPlacementSpec = tween<IntOffset>(
+  durationMillis = 220,
+  easing = ListItemPlacementEasing,
+)
+private val ListItemFadeSpec = tween<Float>(
+  durationMillis = 180,
+  easing = ListItemPlacementEasing,
+)
+
+private fun LazyItemScope.workoutAnimateItem(): Modifier = Modifier.animateItem(
+  fadeInSpec = ListItemFadeSpec,
+  placementSpec = ListItemPlacementSpec,
+  fadeOutSpec = ListItemFadeSpec,
+)
+
+/**
+ * Scrollable View 5 Active Workout Canvas:
+ * Top Draft/Active Eyebrow -> Draft-Only CompactEffortStrip -> Unified Completed Block + Quick RIR
+ * -> Grouped Planned Sections -> MuscleSlotCards -> Bottom AddExerciseMuscleCard.
+ */
 @Composable
 fun ActiveWorkoutSetList(
   content: ActiveWorkoutSuccessContent,
@@ -28,19 +64,62 @@ fun ActiveWorkoutSetList(
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
+  var rirExpanded by remember { mutableStateOf(true) }
+  var seenCompletedIds by remember(content.draftId) {
+    mutableStateOf(content.unifiedCompletedSets.map { it.set.setId }.toSet())
+  }
+  val burstingPrSetIdsState = remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
+  val burstingPrSetIds by burstingPrSetIdsState
+  val completedSnapshotKey = remember(content.unifiedCompletedSets) {
+    content.unifiedCompletedSets.map { it.set.setId to it.set.isPrFlagged }
+  }
+
+  LaunchedEffect(content.draftId, completedSnapshotKey) {
+    val currentIds = content.unifiedCompletedSets.map { it.set.setId }.toSet()
+    val newlyCompletedPr = content.unifiedCompletedSets
+      .filter { it.set.isPrFlagged && it.set.setId !in seenCompletedIds }
+      .map { it.set.setId }
+    seenCompletedIds = currentIds
+    if (newlyCompletedPr.isNotEmpty()) {
+      burstingPrSetIdsState.value = burstingPrSetIdsState.value + newlyCompletedPr
+    }
+  }
+
+  val visibleSections = remember(content.sections, state.isReorderSectionsMode) {
+    if (state.isReorderSectionsMode) content.sections else content.sections.filter { it.plannedSets.isNotEmpty() }
+  }
+
   LazyColumn(
     state = listState,
     modifier = modifier
       .fillMaxSize()
-      .padding(horizontal = 12.dp)
       .testTag("workout_canvas_list"),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    if (content.copiedFromTemplateName != null) {
-      item(key = "copied_origin_banner") {
-        Text(
-          text = "Carried over from ${content.copiedFromTemplateName}",
-          modifier = Modifier.testTag("workout_copied_banner"),
+    item(key = "session_eyebrow") {
+      CanvasSessionEyebrow(
+        title = content.copiedFromTemplateName ?: "Workout",
+        isDraftStaging = content.completedSetRowsCount == 0,
+      )
+    }
+
+    item(key = "draft_effort_strip") {
+      AnimatedVisibility(visible = content.completedSetRowsCount == 0) {
+        CompactEffortStrip(
+          effortValue = draftSlider,
+          onEffortChange = { draftSlider = it },
+          onEffortChangeFinished = {
+            onEvent(ActiveWorkoutUiEvent.EffortSliderCommitted(draftSlider.roundToInt().coerceIn(0, 10)))
+          },
+          isFixedThreeSets = content.setCountMode == DraftSetCountMode.FIXED_3,
+          onToggleSetCountMode = { onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode) },
+          hasManualPins = content.hasManualPins,
+          onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
+          tagPrefix = "workout_draft_effort_strip",
         )
       }
     }
@@ -51,72 +130,134 @@ fun ActiveWorkoutSetList(
           warnings = content.synergistPreFatigueWarnings,
           missingBodyweight = content.missingBodyweightForRelativeExercise,
           onEvent = onEvent,
+          modifier = workoutAnimateItem(),
         )
       }
     }
 
-    content.sections.forEachIndexed { sectionIndex, section ->
+    if (content.unifiedCompletedSets.isNotEmpty()) {
+      item(key = "unified_completed_header") {
+        SectionBlockLabel(
+          text = "COMPLETED · ${content.unifiedCompletedSets.size}",
+          tag = "workout_completed_block_header",
+          accentColor = colors.commit,
+          modifier = workoutAnimateItem(),
+        )
+      }
+      items(
+        items = content.unifiedCompletedSets,
+        key = { "set_${it.set.setId}" },
+      ) { row ->
+        val isBursting = row.set.setId in burstingPrSetIds
+        CompletedWorkoutSetRow(
+          row = row,
+          onEvent = onEvent,
+          isPrBursting = isBursting,
+          onPrBurstFinished = {
+            burstingPrSetIdsState.value = burstingPrSetIdsState.value - row.set.setId
+          },
+          modifier = workoutAnimateItem().zIndex(if (isBursting) 30f else 0f),
+        )
+      }
+      if (content.finishedExercisesForRir.isNotEmpty()) {
+        item(key = "unified_completed_rir") {
+          Column(
+            modifier = workoutAnimateItem(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "QUICK RIR CHECK-IN",
+                style = typography.monoMicro,
+                color = colors.inkSecondary,
+              )
+              TextButton(
+                onClick = { rirExpanded = !rirExpanded },
+                modifier = Modifier.testTag("workout_rir_strip_toggle"),
+              ) {
+                Text(
+                  text = if (rirExpanded) "Hide" else "Show (${content.finishedExercisesForRir.size})",
+                  style = typography.monoMicro,
+                  color = colors.xpHi,
+                )
+              }
+            }
+            AnimatedVisibility(visible = rirExpanded) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content.finishedExercisesForRir.forEach { ex ->
+                  QuickRirSelectorRow(
+                    draftExerciseId = ex.draftExerciseId,
+                    exerciseName = ex.customSectionTitle ?: ex.canonicalName,
+                    selectedRir = ex.rirFeedback,
+                    onHeaderClick = { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(ex.draftExerciseId)) },
+                    onSelect = { rir -> onEvent(ActiveWorkoutUiEvent.SetExerciseRir(ex.draftExerciseId, rir)) },
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    visibleSections.forEachIndexed { sectionIndex, section ->
       item(key = "sec_header_${section.sectionId}") {
         ActiveWorkoutSectionHeader(
           section = section,
           sectionIndex = sectionIndex,
-          totalSections = content.sections.size,
+          totalSections = visibleSections.size,
           isReorderSectionsMode = state.isReorderSectionsMode,
           mergeSourceSectionId = state.supersetMergeSourceSectionId,
           onEvent = onEvent,
+          modifier = workoutAnimateItem(),
         )
       }
 
-      if (!state.isReorderSectionsMode) {
-        if (section.completedSets.isNotEmpty()) {
-          item(key = "sec_completed_label_${section.sectionId}") {
-            SectionBlockLabel(
-              text = "Completed (Locked) — ${section.completedSets.size}",
-              tag = "workout_section_${section.sectionId}_completed_label",
-            )
-          }
-          items(
-            items = section.completedSets,
-            key = { "set_${it.setId}" },
-          ) { set ->
-            val idx = section.completedSets.indexOf(set)
-            ActiveWorkoutSetRow(
-              sectionId = section.sectionId,
-              set = set,
-              exercise = resolveExerciseForSet(section, set.draftExerciseId),
-              isSupersetGroup = section.isSupersetGroup,
-              unitSystem = state.unitSystem,
-              canMoveUp = idx > 0,
-              canMoveDown = idx < section.completedSets.lastIndex,
-              onEvent = onEvent,
-            )
-          }
+      if (!state.isReorderSectionsMode && section.plannedSets.isNotEmpty()) {
+        val exerciseSlotById = section.exercises
+          .mapIndexed { idx, ex -> ex.draftExerciseId to idx }
+          .toMap()
+        items(
+          items = section.plannedSets,
+          key = { "set_${it.setId}" },
+        ) { set ->
+          val idx = section.plannedSets.indexOf(set)
+          ActiveWorkoutSetRow(
+            sectionId = section.sectionId,
+            set = set,
+            exercise = resolveExerciseForSet(section, set.draftExerciseId),
+            isSupersetGroup = section.isSupersetGroup,
+            supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
+            isCurrentSet = set.setId == content.nextUncompletedSetId,
+            unitSystem = state.unitSystem,
+            canMoveUp = idx > 0,
+            canMoveDown = idx < section.plannedSets.lastIndex,
+            onEvent = onEvent,
+            modifier = workoutAnimateItem(),
+          )
         }
+      }
+    }
 
-        if (section.plannedSets.isNotEmpty()) {
-          item(key = "sec_planned_label_${section.sectionId}") {
-            SectionBlockLabel(
-              text = "Planned — ${section.plannedSets.size}",
-              tag = "workout_section_${section.sectionId}_planned_label",
-            )
-          }
-          items(
-            items = section.plannedSets,
-            key = { "set_${it.setId}" },
-          ) { set ->
-            val idx = section.plannedSets.indexOf(set)
-            ActiveWorkoutSetRow(
-              sectionId = section.sectionId,
-              set = set,
-              exercise = resolveExerciseForSet(section, set.draftExerciseId),
-              isSupersetGroup = section.isSupersetGroup,
-              unitSystem = state.unitSystem,
-              canMoveUp = idx > 0,
-              canMoveDown = idx < section.plannedSets.lastIndex,
-              onEvent = onEvent,
-            )
-          }
-        }
+    if (content.muscleSlots.isNotEmpty()) {
+      items(
+        items = content.muscleSlots,
+        key = { "mslot_${it.slotId}" },
+      ) { slot ->
+        MuscleSlotCard(
+          muscle = slot.majorMuscleId,
+          targetWorkingSets = slot.targetWorkingSets,
+          suggestedExerciseName = slot.suggestedExerciseName,
+          onPickExercise = { onEvent(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot(slot.slotId)) },
+          onAutoFill = { onEvent(ActiveWorkoutUiEvent.AutoFillMuscleSlot(slot.slotId)) },
+          onRemove = { onEvent(ActiveWorkoutUiEvent.RemoveMuscleSlot(slot.slotId)) },
+          tagPrefix = "workout_muscle_slot_${slot.slotId}",
+          modifier = workoutAnimateItem(),
+        )
       }
     }
 
@@ -124,101 +265,10 @@ fun ActiveWorkoutSetList(
       CanvasBottomActions(
         canFinish = content.completedSetRowsCount >= 1,
         isCommitting = state.footerState.isCommitting,
+        highlightedMuscles = content.muscleSlots.map { it.majorMuscleId }.toSet(),
         onEvent = onEvent,
+        modifier = workoutAnimateItem(),
       )
     }
-  }
-}
-
-/** Blank slate draft content when zero exercise sections exist (`total_set_rows_count == 0`). */
-@Composable
-fun BlankSlateWorkoutContent(
-  message: String,
-  canFinish: Boolean,
-  isCommitting: Boolean,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Column(
-    modifier = modifier
-      .fillMaxSize()
-      .padding(16.dp)
-      .testTag("workout_blank_slate"),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Text(text = message)
-    CanvasBottomActions(
-      canFinish = canFinish,
-      isCommitting = isCommitting,
-      onEvent = onEvent,
-    )
-  }
-}
-
-/** Bottom `+ Add Exercise` CTA and scroll-bottom escape links (`Pause and go back`, `Finish Workout`). */
-@Composable
-fun CanvasBottomActions(
-  canFinish: Boolean,
-  isCommitting: Boolean,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Column(
-    modifier = modifier
-      .fillMaxWidth()
-      .padding(vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    OutlinedButton(
-      onClick = { onEvent(ActiveWorkoutUiEvent.AddExerciseClicked) },
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("workout_add_exercise_button"),
-    ) {
-      Text("+ Add Exercise")
-    }
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      TextButton(
-        onClick = { onEvent(ActiveWorkoutUiEvent.PauseAndGoBackClicked) },
-        modifier = Modifier.testTag("workout_escape_pause_back"),
-      ) {
-        Text("Pause and go back")
-      }
-      TextButton(
-        onClick = { onEvent(ActiveWorkoutUiEvent.FinishWorkoutClicked) },
-        enabled = canFinish && !isCommitting,
-        modifier = Modifier.testTag("workout_escape_finish"),
-      ) {
-        Text("Finish Workout")
-      }
-    }
-  }
-}
-
-internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
-  val content = (state.loadState as? UiLoadState.Success)?.data ?: return emptyList()
-  return buildList {
-    if (content.copiedFromTemplateName != null) add("copied_origin_banner")
-    if (content.missingBodyweightForRelativeExercise || content.synergistPreFatigueWarnings.isNotEmpty()) {
-      add("session_warnings")
-    }
-    content.sections.forEach { section ->
-      add("sec_header_${section.sectionId}")
-      if (!state.isReorderSectionsMode) {
-        if (section.completedSets.isNotEmpty()) {
-          add("sec_completed_label_${section.sectionId}")
-          section.completedSets.forEach { add("set_${it.setId}") }
-        }
-        if (section.plannedSets.isNotEmpty()) {
-          add("sec_planned_label_${section.sectionId}")
-          section.plannedSets.forEach { add("set_${it.setId}") }
-        }
-      }
-    }
-    add("bottom_actions")
   }
 }

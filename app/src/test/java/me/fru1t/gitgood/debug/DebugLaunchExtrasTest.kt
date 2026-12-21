@@ -1,0 +1,98 @@
+package me.fru1t.gitgood.debug
+
+import android.content.Intent
+import java.time.LocalDate
+import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.SettingsSection
+import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
+import me.fru1t.gitgood.core.model.OriginType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DebugLaunchExtrasTest {
+
+  @Test
+  fun parse_nullOrEmptyIntent_isNoOp() {
+    assertFalse(DebugLaunchExtras.parse(null).hasAnyAction)
+    assertFalse(DebugLaunchExtras.parse(Intent()).hasAnyAction)
+  }
+
+  @Test
+  fun parse_allFiveExtras_extractsValuesCleanly() {
+    val intent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_ROUTE, "active_workout")
+      putExtra(DebugLaunchExtras.EXTRA_SCENARIO, "mid_workout_pr")
+      putExtra(DebugLaunchExtras.EXTRA_SNAPSHOT_PATH, "/sdcard/Download/snapshot.json")
+      putExtra(DebugLaunchExtras.EXTRA_CLOCK_DATE, "2026-03-15")
+      putExtra(DebugLaunchExtras.EXTRA_WORKOUT_QUEUE_PATH, "/sdcard/Download/day_workout.json")
+    }
+
+    val request = DebugLaunchExtras.parse(intent)
+    assertTrue(request.hasAnyAction)
+    assertEquals("active_workout", request.rawRoute)
+    assertEquals(DebugScenario.MID_WORKOUT_PR, request.scenario)
+    assertEquals("/sdcard/Download/snapshot.json", request.snapshotPath)
+    assertEquals(LocalDate.of(2026, 3, 15), request.clockDate)
+    assertEquals("/sdcard/Download/day_workout.json", request.workoutQueuePath)
+    assertTrue(request.warnings.isEmpty())
+  }
+
+  @Test
+  fun parse_invalidDateAndScenario_collectWarningsWithoutThrowing() {
+    val intent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_CLOCK_DATE, "not-a-date")
+      putExtra(DebugLaunchExtras.EXTRA_SCENARIO, "nonexistent_mode")
+    }
+
+    val request = DebugLaunchExtras.parse(intent)
+    assertTrue(request.hasAnyAction)
+    assertNull(request.clockDate)
+    assertNull(request.scenario)
+    assertEquals(2, request.warnings.size)
+  }
+
+  @Test
+  fun parseRoute_resolvesAliasesAndContextualIds() {
+    val pending = PendingDebriefRef(
+      commitId = "commit_42",
+      segmentId = "seg_99",
+      localDate = LocalDate.of(2026, 3, 15),
+      originType = OriginType.TEMPLATE,
+    )
+    val context = DebugRouteContext(
+      activeDraftId = "draft_abc",
+      firstDraftSetId = "set_123",
+      pendingDebrief = pending,
+      latestCommitId = "commit_latest",
+    )
+
+    assertEquals(NavRoute.TodayHub, DebugLaunchExtras.parseRoute("gg_route:TodayHub", context))
+    assertEquals(NavRoute.ActiveWorkout, DebugLaunchExtras.parseRoute("active-workout", context))
+    assertEquals(NavRoute.StaleDraftModal("draft_abc"), DebugLaunchExtras.parseRoute("stale_draft", context))
+    assertEquals(
+      NavRoute.Debrief("commit_42", "seg_99", DebriefLaunchMode.LIVE),
+      DebugLaunchExtras.parseRoute("Debrief", context),
+    )
+    assertEquals(NavRoute.SmartSwap("set_123"), DebugLaunchExtras.parseRoute("smart_swap", context))
+    assertEquals(NavRoute.DataLabOverview, DebugLaunchExtras.parseRoute("datalab", context))
+    assertEquals(NavRoute.WorkoutHistory(), DebugLaunchExtras.parseRoute("history", context))
+    assertEquals(NavRoute.CharacterSheet, DebugLaunchExtras.parseRoute("character", context))
+    assertEquals(NavRoute.ExerciseLibrary, DebugLaunchExtras.parseRoute("library", context))
+    assertEquals(NavRoute.BranchesHub, DebugLaunchExtras.parseRoute("branches", context))
+    assertEquals(NavRoute.TemplatePicker(), DebugLaunchExtras.parseRoute("templates", context))
+    assertEquals(
+      NavRoute.Settings(SettingsSection.GEMINI_API_KEY),
+      DebugLaunchExtras.parseRoute("settings_gemini", context),
+    )
+    assertNull(DebugLaunchExtras.parseRoute("unknown_screen", context))
+  }
+}

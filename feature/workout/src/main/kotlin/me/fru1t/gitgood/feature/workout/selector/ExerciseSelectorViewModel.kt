@@ -33,6 +33,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -54,11 +55,22 @@ class ExerciseSelectorViewModel @Inject constructor(
       ?: runCatching { savedStateHandle.toRoute<NavRoute.ExerciseSelector>().mode }.getOrNull()
       ?: ExerciseSelectorMode.ACTIVE_WORKOUT
 
-  private val activeFilterFlow = MutableStateFlow(CatalogFilter())
+  private val initialMuscleFilter: MajorMuscleGroup? =
+    savedStateHandle.get<MajorMuscleGroup>("initialMuscleFilter")
+      ?: savedStateHandle.get<String>("initialMuscleFilter")?.let { raw ->
+        runCatching { MajorMuscleGroup.valueOf(raw) }.getOrNull()
+      }
+      ?: runCatching { savedStateHandle.toRoute<NavRoute.ExerciseSelector>().initialMuscleFilter }.getOrNull()
+
+  private val activeFilterFlow = MutableStateFlow(
+    CatalogFilter(muscleId = initialMuscleFilter),
+  )
 
   private val _uiState = MutableStateFlow(
     ExerciseSelectorUiState(
       mode = mode,
+      selectedMuscle = initialMuscleFilter,
+      slotMajorMuscle = initialMuscleFilter ?: MajorMuscleGroup.CHEST,
       showMuscleSlotOption = mode == ExerciseSelectorMode.TEMPLATE_BUILDER,
     ),
   )

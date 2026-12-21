@@ -4,7 +4,9 @@ import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MetricDimension
+import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
@@ -141,6 +143,32 @@ interface MutateDraftUseCase {
     draftExerciseId: String,
     stationSnapshot: StationSnapshot,
   ): AppResult<Unit>
+
+  suspend fun savePlannedSetTarget(
+    setId: String,
+    anchor: Double? = null,
+    reactive: Int? = null,
+    left: Int? = null,
+    right: Int? = null,
+    pinAnchor: Boolean = false,
+    pinReactive: Boolean = false,
+  ): AppResult<Unit>
+
+  suspend fun resetManualPins(): AppResult<Unit>
+
+  suspend fun setSetCountMode(mode: DraftSetCountMode): AppResult<Unit>
+
+  suspend fun addMuscleSlot(
+    muscleId: MuscleId,
+    targetWorkingSets: Int = 3,
+  ): AppResult<String>
+
+  suspend fun removeMuscleSlot(slotId: String): AppResult<Unit>
+
+  suspend fun fillMuscleSlot(
+    slotId: String,
+    exerciseId: String? = null,
+  ): AppResult<String>
 
   suspend fun discardDraft(): AppResult<Unit>
 }

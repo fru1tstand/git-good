@@ -14,13 +14,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.layoffStripes
+import me.fru1t.gitgood.core.ui.components.recoveryStripes
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun LayoffReentryCard(
   status: LayoffReentryCardUi,
 ) {
+  val colors = GitGoodTheme.colors
   OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
@@ -29,6 +34,7 @@ internal fun LayoffReentryCard(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .then(if (status.isActive) Modifier.layoffStripes(colors) else Modifier)
         .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -53,6 +59,7 @@ internal fun InjuryCheckinPromptCard(
   } else {
     "recovery_checkin_prompt_${item.id}"
   }
+  val colors = GitGoodTheme.colors
   OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
@@ -61,6 +68,7 @@ internal fun InjuryCheckinPromptCard(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .recoveryStripes(RecoveryWindowType.INJURY, colors)
         .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -141,6 +149,7 @@ private fun RecoveryWindowRow(
     add(OverflowMenuAction(id = "delete", label = "Delete", isDestructive = true))
   }
 
+  val colors = GitGoodTheme.colors
   OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
@@ -149,6 +158,7 @@ private fun RecoveryWindowRow(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .recoveryStripes(window.type, colors)
         .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

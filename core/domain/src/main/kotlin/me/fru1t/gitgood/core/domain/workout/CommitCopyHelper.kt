@@ -106,8 +106,10 @@ class CommitCopyHelper @Inject constructor(
         lastActivityAtUtc = nowUtc,
         firstSetTimestampUtc = null,
         elapsedMs = 0L,
+        setCountMode = staleDraft.draft.setCountMode,
       ),
       sections = newSections,
+      muscleSlots = staleDraft.muscleSlots,
     )
   }
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
@@ -16,7 +17,9 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -198,5 +201,68 @@ class ActiveWorkoutViewModelMutationsTest {
     )
     advanceUntilIdle()
     assertEquals("Invalid weight", vm.uiState.value.statusMessage)
+  }
+
+  @Test
+  fun savePlannedTargetSetCountModePinsAndMuscleSlotLifecycleDispatchToMutateDraft() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val mutate = FakeMutateDraftUseCase()
+    val vm = ActiveWorkoutViewModel(
+      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(sampleDraft()),
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      mutateDraftUseCase = mutate,
+      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+      timerServiceController = FakeTimerServiceController(),
+      preferencesStore = FakePreferencesStore(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ActiveWorkoutUiEvent.EffortSliderCommitted(8))
+    vm.onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode)
+    vm.onEvent(ActiveWorkoutUiEvent.ResetManualPins)
+    vm.onEvent(ActiveWorkoutUiEvent.AddMuscleSlot(MajorMuscleGroup.CHEST))
+    vm.onEvent(ActiveWorkoutUiEvent.AutoFillMuscleSlot("slot_1"))
+    vm.onEvent(ActiveWorkoutUiEvent.RemoveMuscleSlot("slot_2"))
+    vm.onEvent(
+      ActiveWorkoutUiEvent.Entry(
+        SetEntryUiEvent.SavePlannedTarget(
+          setId = "set_1",
+          anchorValue = 115.0,
+          reactiveValue = 6,
+          leftReactive = null,
+          rightReactive = null,
+          pinAnchor = true,
+          pinReactive = false,
+        ),
+      ),
+    )
+    advanceUntilIdle()
+
+    assertTrue(mutate.recordedCalls.contains("setEffortSlider(8)"))
+    assertTrue(mutate.recordedCalls.contains("setSetCountMode(${DraftSetCountMode.AUTO})"))
+    assertTrue(mutate.recordedCalls.contains("resetManualPins()"))
+    assertTrue(mutate.recordedCalls.contains("addMuscleSlot(CHEST, 3)"))
+    assertTrue(mutate.recordedCalls.contains("fillMuscleSlot(slot_1, null)"))
+    assertTrue(mutate.recordedCalls.contains("removeMuscleSlot(slot_2)"))
+    assertTrue(
+      mutate.recordedCalls.any {
+        it.startsWith("savePlannedSetTarget(set_1, anchor=115.0, reactive=6") &&
+          it.contains("pinAnchor=true, pinReactive=false")
+      },
+    )
+
+    // Pick Exercise for a MuscleSlot navigates to selector and routes selected exercise into fillMuscleSlot
+    vm.effects.test {
+      vm.onEvent(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot("slot_pick_1"))
+      assertEquals(
+        ActiveWorkoutUiEffect.NavigateTo(NavRoute.ExerciseSelector(ExerciseSelectorMode.RETRO_LOGGER)),
+        awaitItem(),
+      )
+      vm.onEvent(ActiveWorkoutUiEvent.OnExerciseSelected("ex_picked"))
+      advanceUntilIdle()
+      assertTrue(mutate.recordedCalls.contains("fillMuscleSlot(slot_pick_1, ex_picked)"))
+      cancelAndIgnoreRemainingEvents()
+    }
   }
 }

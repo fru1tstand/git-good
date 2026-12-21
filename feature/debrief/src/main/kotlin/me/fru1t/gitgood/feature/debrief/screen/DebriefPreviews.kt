@@ -1,0 +1,221 @@
+package me.fru1t.gitgood.feature.debrief.screen
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import me.fru1t.gitgood.core.contracts.debrief.LevelUpEvent
+import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
+import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
+import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
+import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftItem
+import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftSummary
+import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
+import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
+import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.model.AchievementId
+import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.LevelTrack
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleScaleDelta
+import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PrType
+import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.model.WorkoutSentiment
+import me.fru1t.gitgood.core.model.XpBucket
+import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
+import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
+import me.fru1t.gitgood.feature.debrief.contract.DebriefUiState
+import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
+import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
+import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
+import me.fru1t.gitgood.feature.debrief.contract.ReferenceReanchorEventUi
+import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffKind
+import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffLineUi
+import me.fru1t.gitgood.feature.debrief.contract.TrainedMuscleBadgeUi
+import me.fru1t.gitgood.feature.debrief.contract.WorkoutDiffUi
+
+private const val CANVAS_BG = 0xFF0B0E14
+
+internal class DebriefPreviewProvider : PreviewParameterProvider<DebriefUiState> {
+  override val values: Sequence<DebriefUiState> = sequenceOf(
+    debriefEmptyState(),
+    debriefNormalPendingState(),
+    debriefDenseFinalizedState(),
+    debriefPrReadyState(),
+    debriefLootboxState(),
+  )
+}
+
+@Preview(name = "Debrief States (390dp)", widthDp = 390, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun DebriefStatesPhonePreview(
+  @PreviewParameter(DebriefPreviewProvider::class) state: DebriefUiState,
+) {
+  GitGoodTheme { DebriefScreen(state = state, onEvent = {}) }
+}
+
+@Preview(name = "Debrief Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun DebriefFoldedPreview() {
+  GitGoodTheme { DebriefScreen(state = debriefDenseFinalizedState(), onEvent = {}) }
+}
+
+@Preview(name = "Debrief Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun DebriefUnfoldedPreview() {
+  GitGoodTheme { DebriefScreen(state = debriefPrReadyState(), onEvent = {}) }
+}
+
+@Preview(name = "Debrief Lootbox Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun DebriefLootboxFoldedPreview() {
+  GitGoodTheme { DebriefScreen(state = debriefLootboxState(), onEvent = {}) }
+}
+
+private fun debriefEmptyState(): DebriefUiState = DebriefUiState(
+  loadState = UiLoadState.Empty("Commit segment not found.", "Done"),
+)
+
+private fun debriefNormalPendingState(): DebriefUiState = DebriefUiState(
+  loadState = UiLoadState.Success(
+    baseDebriefContent(FinalizationStatus.PENDING_DEBRIEF, DebriefLaunchMode.LIVE, lootboxOpened = false, isReadOnly = false).copy(
+      unansweredRirExercises = listOf(
+        UnansweredRirItem("ce_1", "ex_bench", "Barbell Bench Press", null, 3, RirFeedback.MODERATE),
+        UnansweredRirItem("ce_2", "ex_row", "Seated Cable Row", null, 3, null),
+      ),
+      overallSentiment = WorkoutSentiment.GOOD,
+      updateTemplateRequested = true,
+      canUpdateTemplate = true,
+      templateDiffPreviewLines = listOf(
+        TemplateDiffLineUi(TemplateDiffKind.ADDED, "Barbell Bench Press (+1 working set)"),
+        TemplateDiffLineUi(TemplateDiffKind.MODIFIED, "Seated Cable Row target refreshed"),
+      ),
+    ),
+  ),
+)
+
+private fun debriefDenseFinalizedState(): DebriefUiState = DebriefUiState(
+  loadState = UiLoadState.Success(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true, isReadOnly = false).copy(
+      totalSegmentsInCommit = 2,
+      availableSegmentIds = listOf("seg_1", "seg_2"),
+      overallSentiment = WorkoutSentiment.GREAT,
+      debriefNote = "Consistent bar speed through all working sets.",
+      workoutDiff = sampleWorkoutDiff(includePrs = false),
+      muscleLoadPercents = sampleMuscleLoads(capacityHigh = false),
+      systemicRatioLabel = "1.08× baseline",
+      templateCompletion = TemplateCompletionResult("tpl_upper_a", "Upper A", TemplateCompletionStatus.COMPLETE, "br_alpha", "cy_01", true, false),
+      subRegionShift = SubRegionShiftSummary(
+        beforeL1Error = 0.14,
+        afterL1Error = 0.10,
+        items = listOf(
+          SubRegionShiftItem(MuscleSubRegion.MID_CHEST, 0.42, 0.45, 0.45),
+          SubRegionShiftItem(MuscleSubRegion.LATS, 0.36, 0.40, 0.40),
+        ),
+      ),
+      lootChest = sampleLootSummary(total = 215, includeLevelUp = false),
+      calibrationDiffItems = listOf(
+        CalibrationExerciseDiffUi("ex_bench", "Barbell Bench Press", "", "0.080", "0.082", "±15%", listOf(MuscleScaleDelta(MajorMuscleGroup.CHEST, 1.01, 1.04)), 0.080, 0.082, "+0.002"),
+      ),
+      reanchorEvents = listOf(ReferenceReanchorEventUi(MajorMuscleGroup.CHEST, "Machine Chest Press", "Barbell Bench Press")),
+    ),
+  ),
+)
+
+private fun debriefPrReadyState(): DebriefUiState = DebriefUiState(
+  loadState = UiLoadState.Success(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true, isReadOnly = false).copy(
+      overallSentiment = WorkoutSentiment.GREAT,
+      workoutDiff = sampleWorkoutDiff(includePrs = true),
+      muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
+      systemicRatioLabel = "1.22× baseline",
+      capacityHighMuscles = listOf(MajorMuscleGroup.CHEST),
+      lootChest = sampleLootSummary(total = 340, includeLevelUp = true),
+      seasonXpProgressBefore = 0.88f,
+      seasonXpProgressAfter = 0.16f,
+      lifetimeXpProgressAfter = 0.78f,
+    ),
+  ),
+)
+
+private fun debriefLootboxState(): DebriefUiState = DebriefUiState(
+  loadState = UiLoadState.Success(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.PENDING_LOOTBOX, lootboxOpened = false, isReadOnly = true).copy(
+      workoutDiff = sampleWorkoutDiff(includePrs = true),
+      muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
+      lootChest = sampleLootSummary(total = 285, includeLevelUp = true),
+    ),
+  ),
+)
+
+private fun baseDebriefContent(
+  status: FinalizationStatus,
+  launchMode: DebriefLaunchMode,
+  lootboxOpened: Boolean,
+  isReadOnly: Boolean,
+): DebriefContent = DebriefContent(
+  commitId = "cm_preview",
+  segmentId = "seg_1",
+  segmentDisplayNumber = 1,
+  totalSegmentsInCommit = 1,
+  availableSegmentIds = listOf("seg_1"),
+  localDateLabel = "Wed · Mar 18, 2026",
+  originType = OriginType.TEMPLATE,
+  launchMode = launchMode,
+  isReadOnlyHistory = isReadOnly,
+  finalizationStatus = status,
+  lootboxOpened = lootboxOpened,
+  elapsedDurationLabel = "46:12",
+  workingSetsCount = 12,
+  totalCompletedReps = 96,
+  isSoleZeroRepCommit = false,
+  workoutTemplateName = "Upper A",
+  dataLabFact = "Moved ~18.4 grand pianos worth of effective tonnage.",
+  dataLabFacts = listOf("Moved ~18.4 grand pianos worth of effective tonnage.", "Upper-body balance tightened by 4.0% across 42 days."),
+  nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { 0.62f },
+  nonagonAfterScores = MajorMuscleGroup.entries.associateWith { m -> if (m == MajorMuscleGroup.CHEST || m == MajorMuscleGroup.BACK) 0.78f else 0.64f },
+  trainedMuscleBadges = listOf(
+    TrainedMuscleBadgeUi(MajorMuscleGroup.CHEST, 13, 28, "+82 XP", "78", 54f, 0.82f, true, true),
+    TrainedMuscleBadgeUi(MajorMuscleGroup.BACK, 12, 26, "+64 XP", "74", 60f, 0.68f, false, false),
+    TrainedMuscleBadgeUi(MajorMuscleGroup.TRICEPS, 10, 21, "+32 XP", "66", 70f, 0.55f, false, false),
+  ),
+)
+
+private fun sampleWorkoutDiff(includePrs: Boolean): WorkoutDiffUi = WorkoutDiffUi(
+  exerciseDiffs = listOf(
+    ExerciseDiffUi("ex_bench", "Barbell Bench Press", MajorMuscleGroup.CHEST, "4,440 lb", "4,120 lb", "+320 lb", "185 lb × 8", if (includePrs) setOf(PrType.ESTIMATED_MAX, PrType.ANCHOR_AT_REACTIVE) else emptySet(), 7.8),
+    ExerciseDiffUi("ex_row", "Seated Cable Row", MajorMuscleGroup.BACK, "3,600 lb", "3,520 lb", "+80 lb", "120 lb × 10", volumeDeltaPct = 2.3),
+  ),
+  muscleDiffs = listOf(
+    MuscleDiffUi(MajorMuscleGroup.CHEST, "2,010", "1,860", "+8%"),
+    MuscleDiffUi(MajorMuscleGroup.BACK, "1,640", "1,600", "+3%"),
+  ),
+  totalEffectiveTonnageLabel = "8,040 lb",
+  totalWorkingSets = 12,
+)
+
+private fun sampleMuscleLoads(capacityHigh: Boolean): List<MuscleLoadPercentUi> = listOf(
+  MuscleLoadPercentUi(MajorMuscleGroup.CHEST, "2,010", "1,750", if (capacityHigh) "115%" else "104%", capacityHigh, if (capacityHigh) 115f else 104f, 88f, 44f),
+  MuscleLoadPercentUi(MajorMuscleGroup.BACK, "1,640", "1,600", "103%", false, 103f, 84f, 52f),
+  MuscleLoadPercentUi(MajorMuscleGroup.TRICEPS, "880", "900", "98%", false, 98f, 90f, 60f),
+)
+
+private fun sampleLootSummary(total: Int, includeLevelUp: Boolean): LootChestSummary = LootChestSummary(
+  totalXpDelta = total,
+  bucketA = listOf(
+    LootLineItem("Chest Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS),
+    LootLineItem("Back Stimulus", 64, XpBucket.A, MajorMuscleGroup.BACK, LootItemCategory.BASE_STIMULUS),
+    LootLineItem("Estimated Max PR", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR),
+  ),
+  bucketB = listOf(
+    LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION),
+    LootLineItem("Streak Multiplier", 44, XpBucket.B, null, LootItemCategory.STREAK),
+  ),
+  levelUps = if (includeLevelUp) listOf(LevelUpEvent(LevelTrack.SEASONAL_ATHLETE, null, 12, 13)) else emptyList(),
+  unlockedAchievements = if (includeLevelUp) listOf(AchievementId.FIRST_PR) else emptyList(),
+)

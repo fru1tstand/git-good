@@ -80,6 +80,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
 
     val historyByExercise = HashMap<String, List<CommitSet>>()
     var missingBw = false
+    var hasManualPins = false
     var completedRows = 0
     var totalRows = 0
     var completedExercises = 0
@@ -122,6 +123,9 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           )
 
           var isPr = false
+          if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
+            hasManualPins = true
+          }
           if (dSet.isCompleted) {
             completedRows += 1
             completedReps += if (
@@ -190,6 +194,10 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
             isPrFlagged = isPr,
             predictionTier = dSet.predictionTier,
             liveAdjustmentChip = if (!dSet.isCompleted) chips[dSet.id] else null,
+            isAnchorPinned = dSet.isAnchorPinned,
+            isReactivePinned = dSet.isReactivePinned,
+            plannedReactiveLeft = dSet.plannedReactiveLeft,
+            plannedReactiveRight = dSet.plannedReactiveRight,
           )
         }
 
@@ -253,6 +261,9 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
       synergistPreFatigueWarnings = warnings,
       showDoneButton = totalRows >= 1 && completedRows == totalRows,
       missingBodyweightForRelativeExercise = missingBw,
+      setCountMode = draft.setCountMode,
+      hasManualPins = hasManualPins,
+      muscleSlots = mapperHelper.mapMuscleSlots(draftAgg, catalog, injuries),
     )
   }
 }

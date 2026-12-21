@@ -10,6 +10,8 @@ import me.fru1t.gitgood.core.model.ChartSeriesSpec
 import me.fru1t.gitgood.core.model.ChartTimeframe
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FinalizationStatus
@@ -85,6 +87,9 @@ class RoomConverters {
 
   @TypeConverter fun fromDraftState(v: DraftState?): String? = v?.name
   @TypeConverter fun toDraftState(r: String?): DraftState? = r?.let(DraftState::valueOf)
+
+  @TypeConverter fun fromDraftSetCountMode(v: DraftSetCountMode?): String? = v?.name
+  @TypeConverter fun toDraftSetCountMode(r: String?): DraftSetCountMode? = r?.let(DraftSetCountMode::valueOf)
 
   @TypeConverter fun fromOriginType(v: OriginType?): String? = v?.name
   @TypeConverter fun toOriginType(r: String?): OriginType? = r?.let(OriginType::valueOf)
@@ -178,4 +183,7 @@ class RoomConverters {
 
   @TypeConverter fun fromChartSeriesSpec(v: ChartSeriesSpec?): String? = v?.let { json.encodeToString(it) }
   @TypeConverter fun toChartSeriesSpec(r: String?): ChartSeriesSpec? = r?.let { json.decodeFromString(it) }
+
+  @TypeConverter fun fromDraftMuscleSlotList(v: List<DraftMuscleSlot>): String = json.encodeToString(v)
+  @TypeConverter fun toDraftMuscleSlotList(r: String): List<DraftMuscleSlot> = json.decodeFromString(r)
 }

@@ -1,0 +1,121 @@
+package me.fru1t.gitgood.feature.today.picker
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+@Composable
+internal fun PickerTopHeader(
+  activeDeload: Boolean,
+  hasInjuries: Boolean,
+  hasAnyCommitsForCopy: Boolean,
+  isLaunching: Boolean,
+  onClose: () -> Unit,
+  onCopyPast: () -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.weight(1f),
+    ) {
+      Surface(
+        onClick = onClose,
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.borderStrong),
+        modifier = Modifier
+          .size(36.dp)
+          .testTag("picker_close_button"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text(text = "←", style = typography.titleMd, color = colors.inkPrimary)
+        }
+      }
+      Text(
+        text = "Start Workout",
+        style = typography.titleLg,
+        color = colors.inkPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (activeDeload) {
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.full),
+          color = colors.softFill(colors.deload, 0.18f),
+          border = BorderStroke(1.dp, colors.softBorder(colors.deload, 0.50f)),
+          modifier = Modifier.testTag("picker_deload_badge"),
+        ) {
+          Text(
+            text = "Deload",
+            style = typography.monoMicro,
+            color = colors.xpHi,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+      if (hasInjuries) {
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.full),
+          color = colors.softFill(colors.injury, 0.18f),
+          border = BorderStroke(1.dp, colors.softBorder(colors.injury, 0.50f)),
+          modifier = Modifier.testTag("picker_guard_badge"),
+        ) {
+          Text(
+            text = "Guard",
+            style = typography.monoMicro,
+            color = colors.legendaryHi,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+      if (hasAnyCommitsForCopy) {
+        Surface(
+          onClick = onCopyPast,
+          enabled = !isLaunching,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = colors.card,
+          border = BorderStroke(1.dp, colors.borderStrong),
+          modifier = Modifier.testTag("picker_copy_commit_button"),
+        ) {
+          Text(
+            text = "⧉ Copy Past",
+            style = typography.monoMicro,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          )
+        }
+      }
+    }
+  }
+}

@@ -9,6 +9,8 @@ import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
+import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -19,6 +21,8 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   constructor()
 
   var nextAddSectionResult: AppResult<String> = AppResult.Ok("sec_new_1")
+  var nextAddMuscleSlotResult: AppResult<String> = AppResult.Ok("mslot_new_1")
+  var nextFillMuscleSlotResult: AppResult<String> = AppResult.Ok("sec_filled_1")
   var nextAddSetsResult: AppResult<List<String>> = AppResult.Ok(listOf("set_new_1"))
   var nextUnitResult: AppResult<Unit> = AppResult.Ok(Unit)
   var nextUndoTokenResult: AppResult<UndoToken>? = null
@@ -142,6 +146,52 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   ): AppResult<Unit> {
     recordedCalls.add("applyStationToDraft($draftExerciseId, $stationSnapshot)")
     return nextUnitResult
+  }
+
+  override suspend fun savePlannedSetTarget(
+    setId: String,
+    anchor: Double?,
+    reactive: Int?,
+    left: Int?,
+    right: Int?,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
+  ): AppResult<Unit> {
+    recordedCalls.add(
+      "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive)",
+    )
+    return nextUnitResult
+  }
+
+  override suspend fun resetManualPins(): AppResult<Unit> {
+    recordedCalls.add("resetManualPins()")
+    return nextUnitResult
+  }
+
+  override suspend fun setSetCountMode(mode: DraftSetCountMode): AppResult<Unit> {
+    recordedCalls.add("setSetCountMode($mode)")
+    return nextUnitResult
+  }
+
+  override suspend fun addMuscleSlot(
+    muscleId: MuscleId,
+    targetWorkingSets: Int,
+  ): AppResult<String> {
+    recordedCalls.add("addMuscleSlot($muscleId, $targetWorkingSets)")
+    return nextAddMuscleSlotResult
+  }
+
+  override suspend fun removeMuscleSlot(slotId: String): AppResult<Unit> {
+    recordedCalls.add("removeMuscleSlot($slotId)")
+    return nextUnitResult
+  }
+
+  override suspend fun fillMuscleSlot(
+    slotId: String,
+    exerciseId: String?,
+  ): AppResult<String> {
+    recordedCalls.add("fillMuscleSlot($slotId, $exerciseId)")
+    return nextFillMuscleSlotResult
   }
 
   override suspend fun discardDraft(): AppResult<Unit> {

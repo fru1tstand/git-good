@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.contracts.library.CatalogFilter
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.ObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
@@ -114,6 +115,23 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         )
       }
 
+      val inactiveBranches = inputs.branches
+        .filter { it.branch.id != activeBranch?.branch?.id }
+        .map { branchWithTpls ->
+          InactiveBranchPickerGroup(
+            branchId = branchWithTpls.branch.id,
+            branchName = branchWithTpls.branch.name,
+            templates = branchWithTpls.templates.map { tpl ->
+              toPickerItem(
+                tpl = tpl,
+                cycleStatus = null,
+                exercisesById = exercisesById,
+                defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+              )
+            },
+          )
+        }
+
       val nextExpected = branchItems.firstOrNull { it.cycleStatus == CycleTemplateStatus.PENDING }
       val allItems = branchItems + standaloneItems
       val bestFit = pickBestFitTemplate(
@@ -133,6 +151,8 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         injuredMuscleIds = recovery.injuredMuscles,
         defaultEffortSlider = DEFAULT_EFFORT_SLIDER,
         hasAnyCommitsForCopy = hasAnyCommits,
+        activeBranchName = activeBranch?.branch?.name,
+        inactiveBranches = inactiveBranches,
       )
     }.flowOn(dispatchers.default)
   }
@@ -154,7 +174,32 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
       defaultRestSeconds = defaultRestSeconds,
     ),
     cycleStatus = cycleStatus,
+    muscleSetCounts = deriveMuscleSetCounts(tpl, exercisesById),
   )
+
+  private fun deriveMuscleSetCounts(
+    tpl: WorkoutTemplateWithItems,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+  ): Map<MajorMuscleGroup, Int> {
+    val counts = LinkedHashMap<MajorMuscleGroup, Int>()
+    for (item in tpl.items) {
+      val sets = item.targetSetCount.coerceAtLeast(1)
+      when (item.itemType) {
+        TemplateItemType.EXACT_EXERCISE -> {
+          val primaries = item.exerciseId?.let { exercisesById[it]?.activeVersion?.majorSubregionRatios?.primaryMuscles() }.orEmpty()
+          for (muscle in primaries) {
+            counts[muscle] = (counts[muscle] ?: 0) + sets
+          }
+        }
+        TemplateItemType.MUSCLE_SLOT -> {
+          item.slotMajorMuscleId?.let { muscle ->
+            counts[muscle] = (counts[muscle] ?: 0) + sets
+          }
+        }
+      }
+    }
+    return counts
+  }
 
   private fun pickBestFitTemplate(
     candidates: List<TemplatePickerItem>,

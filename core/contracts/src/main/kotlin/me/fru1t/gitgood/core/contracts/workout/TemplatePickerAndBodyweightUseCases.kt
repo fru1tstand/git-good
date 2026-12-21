@@ -21,6 +21,15 @@ data class TemplatePickerItem(
   val hasMuscleSlots: Boolean,
   val estimatedDurationMinutes: Int,
   val cycleStatus: CycleTemplateStatus? = null,
+  val muscleSetCounts: Map<MajorMuscleGroup, Int> = emptyMap(),
+)
+
+/** Inactive rotation branch summary with its ordered templates for `View 3` Rotations mode. */
+@Serializable
+data class InactiveBranchPickerGroup(
+  val branchId: String,
+  val branchName: String,
+  val templates: List<TemplatePickerItem> = emptyList(),
 )
 
 /** Complete state for the Workout Template Picker (`View 3`). */
@@ -35,6 +44,8 @@ data class TemplatePickerState(
   val injuredMuscleIds: Set<MajorMuscleGroup> = emptySet(),
   val defaultEffortSlider: Int = 5,
   val hasAnyCommitsForCopy: Boolean = false,
+  val activeBranchName: String? = null,
+  val inactiveBranches: List<InactiveBranchPickerGroup> = emptyList(),
 )
 
 /** Streams ranked and grouped workout templates for session launch (`View 3`). */

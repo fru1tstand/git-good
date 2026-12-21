@@ -4,6 +4,7 @@ import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
+import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.OriginType
 
 /** Origin payload describing how a new active workout [Draft] is instantiated. */
@@ -27,6 +28,12 @@ sealed interface LaunchSource {
   @Serializable
   data class FromCopyCommit(
     val commitId: String,
+  ) : LaunchSource
+
+  @Serializable
+  data class FromMuscles(
+    val muscleIds: List<MuscleId>,
+    val targetWorkingSetsPerSlot: Int = 3,
   ) : LaunchSource
 }
 

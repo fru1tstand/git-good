@@ -123,26 +123,31 @@ class ExerciseScrimScreenTest {
       )
     }
 
-    composeRule.onNodeWithTag("scrim_missing_bw_banner").assertIsDisplayed()
-    composeRule.onNodeWithTag("scrim_log_bodyweight_button").performClick()
+    composeRule.onNodeWithTag("scrim_missing_bw_banner").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_log_bodyweight_button").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.OpenQuickBodyweight))
 
-    composeRule.onNodeWithTag("scrim_tier0_notice").assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_tier0_notice").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_quick_add_LAST_SET").assertDoesNotExist()
-    composeRule.onNodeWithTag("scrim_ghost_summary").assertTextContains("∞", substring = true)
-    composeRule.onNodeWithTag("scrim_add_set_button").assertIsEnabled()
+    composeRule.onNodeWithTag("scrim_ghost_summary").performScrollTo().assertTextContains("∞", substring = true)
+    composeRule.onNodeWithTag("scrim_add_set_button").performScrollTo().assertIsEnabled()
 
     // Overflow parity on today's set row
     composeRule.onNodeWithTag("scrim_set_set_1_overflow_trigger").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_set_set_1_overflow_delete").performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.DeleteSet("set_1")))
 
-    // Overflow parity on history row
+    // Curve tab renders Canvas curve
+    composeRule.onNodeWithTag("scrim_projection_canvas").performScrollTo().assertIsDisplayed()
+
+    // Switch to History tab -> Overflow parity on history row
+    composeRule.onNodeWithTag("scrim_tab_history").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_history_set_c_1_0_overflow_trigger").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_history_set_c_1_0_overflow_copy_set").performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.CopyHistorySet("c_1", 0)))
 
-    // Version history expand toggle
+    // Switch to Versions tab -> Version history expand toggle
+    composeRule.onNodeWithTag("scrim_tab_versions").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_version_history_toggle").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.ToggleVersionHistory))
   }

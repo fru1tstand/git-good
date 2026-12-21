@@ -1,34 +1,48 @@
 package me.fru1t.gitgood.feature.debrief.screen
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.components.CalibrationDiffDrawer
+import me.fru1t.gitgood.feature.debrief.components.DebriefBodySection
 import me.fru1t.gitgood.feature.debrief.components.DebriefInputPhase
 import me.fru1t.gitgood.feature.debrief.components.DebriefLootChestCard
+import me.fru1t.gitgood.feature.debrief.components.DebriefLootRoomOverlay
+import me.fru1t.gitgood.feature.debrief.components.DebriefMuscleStaminaCard
+import me.fru1t.gitgood.feature.debrief.components.DebriefPredictionEngineCard
 import me.fru1t.gitgood.feature.debrief.components.DebriefSummarySection
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEffect
@@ -78,14 +92,18 @@ fun DebriefRoute(
   )
 }
 
-/** Stateless structural UI for Post-Workout Debrief & Loot Chest (`View 12`). */
+/** Stateless Obsidian Forge UI for Post-Workout Debrief & Loot Chest (`View 12`). */
 @Composable
 fun DebriefScreen(
   state: DebriefUiState,
   onEvent: (DebriefUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+
   Scaffold(
+    containerColor = colors.canvas,
+    contentColor = colors.inkPrimary,
     modifier = modifier
       .fillMaxSize()
       .testTag("debrief_screen"),
@@ -93,6 +111,7 @@ fun DebriefScreen(
     Box(
       modifier = Modifier
         .fillMaxSize()
+        .background(colors.canvas)
         .padding(innerPadding),
     ) {
       StateHost(
@@ -101,118 +120,158 @@ fun DebriefScreen(
         onRetry = { onEvent(DebriefUiEvent.RetryLoad) },
         onEmptyAction = { onEvent(DebriefUiEvent.DoneClicked) },
       ) { content ->
-        DebriefSuccessBody(
+        DebriefSuccessHost(
           content = content,
           onEvent = onEvent,
         )
-
-        if (content.calibrationDiffDrawerOpen) {
-          CalibrationDiffDrawer(
-            content = content,
-            onDismiss = { onEvent(DebriefUiEvent.CloseCalibrationDiffDrawer) },
-          )
-        }
       }
     }
   }
 }
 
 @Composable
-private fun DebriefSuccessBody(
+private fun DebriefSuccessHost(
   content: DebriefContent,
   onEvent: (DebriefUiEvent) -> Unit,
 ) {
-  Column(
+  val colors = GitGoodTheme.colors
+  val density = LocalDensity.current
+  val scrollState = rememberScrollState()
+
+  val isFinalized = content.finalizationStatus != FinalizationStatus.PENDING_DEBRIEF
+  var replayKey by remember(content.segmentId) { mutableIntStateOf(0) }
+  var replayUnopenedChest by remember(content.segmentId) { mutableStateOf(false) }
+  var lootRoomOpen by remember(content.segmentId) { mutableStateOf(false) }
+  var hostOriginInRoot by remember(content.segmentId) { mutableStateOf(Offset.Zero) }
+  var portalBoundsInRoot by remember(content.segmentId) { mutableStateOf<Rect?>(null) }
+  var prevRevealExpanded by remember(content.segmentId) { mutableStateOf(content.lootRevealExpanded) }
+
+  // Open Grand Loot Room whenever ViewModel flips lootRevealExpanded false -> true
+  LaunchedEffect(content.lootRevealExpanded) {
+    if (content.lootRevealExpanded && !prevRevealExpanded && content.lootChest != null) {
+      lootRoomOpen = true
+    }
+    prevRevealExpanded = content.lootRevealExpanded
+  }
+
+  val intro = rememberDebriefIntroState(
+    content = content,
+    isFinalized = isFinalized,
+    replayKey = replayKey,
+    replayUnopenedChest = replayUnopenedChest,
+    scrollState = scrollState,
+  )
+
+  val belowAlpha by animateFloatAsState(
+    targetValue = if (intro.belowCardsVisible) 1f else 0f,
+    animationSpec = tween(440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+    label = "debrief_below_alpha",
+  )
+  val belowTy by animateFloatAsState(
+    targetValue = if (intro.belowCardsVisible) 0f else with(density) { 14.dp.toPx() },
+    animationSpec = tween(440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+    label = "debrief_below_ty",
+  )
+
+  Box(
     modifier = Modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(16.dp)
-      .testTag("debrief_success_body"),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .onGloballyPositioned { coords ->
+        hostOriginInRoot = coords.positionInRoot()
+      },
   ) {
-    Text(
-      text = resolveHeaderTitle(content),
-      modifier = Modifier.testTag("debrief_header_title"),
-    )
-    HorizontalDivider()
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .verticalScroll(scrollState)
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+        .testTag("debrief_success_body"),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      DebriefHeaderRow(
+        content = content,
+        isFinalized = isFinalized,
+        showIntroSkip = !intro.belowCardsVisible && !intro.introSkipped,
+        onSkipIntro = { intro.introSkipped = true },
+        onReplay = {
+          replayUnopenedChest = true
+          lootRoomOpen = false
+          intro.introSkipped = false
+          replayKey++
+        },
+      )
 
-    if (content.finalizationStatus == FinalizationStatus.PENDING_DEBRIEF) {
-      if (!content.isReadOnlyHistory) {
-        DebriefInputPhase(content = content, onEvent = onEvent)
+      HorizontalDivider(color = colors.border)
+
+      if (!isFinalized) {
+        if (!content.isReadOnlyHistory) {
+          DebriefInputPhase(content = content, onEvent = onEvent)
+        } else {
+          PendingReadOnlyDebriefNotice(
+            onDoneClicked = { onEvent(DebriefUiEvent.DoneClicked) },
+          )
+        }
       } else {
-        Text(
-          text = "Segment is awaiting finalization.",
-          modifier = Modifier.testTag("debrief_pending_readonly_notice"),
+        DebriefSummarySection(content = content, onEvent = onEvent)
+
+        DebriefBodySection(
+          content = content,
+          onEvent = onEvent,
+          bodyVisible = intro.bodyVisible,
+          nonagonMorphProgress = intro.nonagonMorph.value,
+          skillStages = intro.skillStages,
         )
-        Button(
-          onClick = { onEvent(DebriefUiEvent.DoneClicked) },
+
+        DebriefLootChestCard(
+          content = content,
+          onEvent = onEvent,
+          portalHatchOpen = intro.portalHatchOpen,
+          forceUnopenedForReplay = replayUnopenedChest,
+          onPortalBoundsChanged = { bounds -> portalBoundsInRoot = bounds },
+          onLaunchLootRoom = {
+            replayUnopenedChest = false
+            lootRoomOpen = true
+          },
+        )
+
+        Column(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("debrief_done_button"),
+            .graphicsLayer {
+              alpha = belowAlpha
+              translationY = belowTy
+            },
+          verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Text(text = "Done")
+          DebriefPredictionEngineCard(content = content, onEvent = onEvent)
+          DebriefMuscleStaminaCard(content = content, onEvent = onEvent)
+          HorizontalDivider(color = colors.border)
+          FinalizedActionsFooter(content = content, onEvent = onEvent)
         }
       }
-    } else {
-      DebriefLootChestCard(content = content, onEvent = onEvent)
-      DebriefSummarySection(content = content, onEvent = onEvent)
+    }
 
-      HorizontalDivider()
-      FinalizedActionsFooter(content = content, onEvent = onEvent)
+    if (content.calibrationDiffDrawerOpen) {
+      CalibrationDiffDrawer(
+        content = content,
+        onDismiss = { onEvent(DebriefUiEvent.CloseCalibrationDiffDrawer) },
+      )
+    }
+
+    val activeLoot = content.lootChest
+    if (lootRoomOpen && activeLoot != null) {
+      val localPortalBounds = portalBoundsInRoot?.translate(
+        -hostOriginInRoot.x,
+        -hostOriginInRoot.y,
+      )
+      DebriefLootRoomOverlay(
+        loot = activeLoot,
+        seasonProgressBefore = content.seasonXpProgressBefore,
+        seasonProgressAfter = content.seasonXpProgressAfter,
+        lifetimeProgressAfter = content.lifetimeXpProgressAfter,
+        portalBounds = localPortalBounds,
+        onClose = { lootRoomOpen = false },
+      )
     }
   }
-}
-
-@Composable
-private fun FinalizedActionsFooter(
-  content: DebriefContent,
-  onEvent: (DebriefUiEvent) -> Unit,
-) {
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("debrief_finalized_actions"),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    OutlinedButton(
-      onClick = { onEvent(DebriefUiEvent.OpenCalibrationDiffDrawer) },
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("debrief_view_calibration_diff_button"),
-    ) {
-      Text(text = "View Calibration Diff")
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      if (content.isReadOnlyHistory) {
-        OutlinedButton(
-          onClick = { onEvent(DebriefUiEvent.AmendCommitClicked) },
-          modifier = Modifier
-            .weight(1f)
-            .testTag("debrief_amend_commit_button"),
-        ) {
-          Text(text = "Amend Commit")
-        }
-      }
-
-      Button(
-        onClick = { onEvent(DebriefUiEvent.DoneClicked) },
-        modifier = Modifier
-          .weight(1f)
-          .testTag("debrief_done_button"),
-      ) {
-        Text(text = "Done")
-      }
-    }
-  }
-}
-
-private fun resolveHeaderTitle(content: DebriefContent): String = when {
-  content.finalizationStatus == FinalizationStatus.PENDING_DEBRIEF -> "Post-Workout Debrief"
-  content.launchMode == DebriefLaunchMode.PENDING_LOOTBOX -> "Pending Loot Chest"
-  content.launchMode == DebriefLaunchMode.HISTORY_REPLAY -> "Debrief Replay"
-  else -> "Workout Finalized"
 }

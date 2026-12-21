@@ -1,9 +1,21 @@
 package me.fru1t.gitgood.feature.today.picker
 
-import java.util.Locale
+import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.feature.today.hub.TodayHubUiMapper
+
+internal data class PickerUiFilterState(
+  val selectedMode: PickerDeckMode = PickerDeckMode.ROTATIONS,
+  val searchQuery: String = "",
+  val selectedFilterMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
+  val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
+  val selectedVibeMuscles: List<MajorMuscleGroup> = emptyList(),
+)
 
 internal object TemplatePickerUiMapper {
 
@@ -11,42 +23,100 @@ internal object TemplatePickerUiMapper {
     state.nextExpectedTemplate == null &&
       state.bestFitTemplate == null &&
       state.branchTemplates.isEmpty() &&
+      state.inactiveBranches.isEmpty() &&
       state.standaloneTemplates.isEmpty()
 
-  fun formatEffortTarget(effortSlider: Int): String {
-    val clamped = effortSlider.coerceIn(0, 10)
-    val overloadPct = clamped * 0.4
-    val targetRir = (3.0 - clamped * 0.3).coerceAtLeast(0.0)
-    val overloadLabel = if (overloadPct == 0.0) {
-      "0.0% overload"
+  fun defaultInitialMode(state: TemplatePickerState): PickerDeckMode =
+    if (state.activeBranchId == null && state.inactiveBranches.isEmpty() && state.standaloneTemplates.isNotEmpty()) {
+      PickerDeckMode.WORKOUTS
     } else {
-      String.format(Locale.US, "+%.1f%% overload", overloadPct)
+      PickerDeckMode.ROTATIONS
     }
-    return String.format(Locale.US, "Effort %d/10 • %s • %.1f RIR", clamped, overloadLabel, targetRir)
-  }
 
   fun map(
     state: TemplatePickerState,
-    effortSlider: Int,
+    filters: PickerUiFilterState,
     preselectedTemplateId: String?,
     isLaunching: Boolean,
     launchError: String?,
   ): TemplatePickerContent {
-    val clampedEffort = effortSlider.coerceIn(0, 10)
+    val activeBranchLabel = state.activeBranchName?.takeIf { it.isNotBlank() }
+      ?: if (state.activeBranchId != null) "Active Rotation" else null
+    val nextExpectedId = if (state.activeBranchId != null) state.nextExpectedTemplate?.templateId else null
+
+    val branchCards = state.branchTemplates.map { item ->
+      mapItem(
+        item = item,
+        preselectedTemplateId = preselectedTemplateId,
+        branchId = state.activeBranchId,
+        branchName = activeBranchLabel,
+        isTodayExpected = item.templateId == nextExpectedId,
+      )
+    }
+    val inactiveBranchGroups = state.inactiveBranches.map { group ->
+      mapInactiveBranch(group, preselectedTemplateId)
+    }
+    val standaloneCards = state.standaloneTemplates.map { item ->
+      mapItem(
+        item = item,
+        preselectedTemplateId = preselectedTemplateId,
+        branchId = null,
+        branchName = null,
+        isTodayExpected = false,
+      )
+    }
     val nextExpected = if (state.activeBranchId != null) {
-      state.nextExpectedTemplate?.let { mapItem(it, preselectedTemplateId) }
+      state.nextExpectedTemplate?.let { item ->
+        mapItem(
+          item = item,
+          preselectedTemplateId = preselectedTemplateId,
+          branchId = state.activeBranchId,
+          branchName = activeBranchLabel,
+          isTodayExpected = true,
+        )
+      }
     } else {
       null
     }
+    val bestFit = state.bestFitTemplate?.let { item ->
+      val inActiveBranch = state.branchTemplates.any { it.templateId == item.templateId }
+      mapItem(
+        item = item,
+        preselectedTemplateId = preselectedTemplateId,
+        branchId = if (inActiveBranch) state.activeBranchId else null,
+        branchName = if (inActiveBranch) activeBranchLabel else null,
+        isTodayExpected = item.templateId == nextExpectedId,
+      )
+    }
+
+    val allCombined = buildList {
+      val seen = mutableSetOf<String>()
+      branchCards.forEach { if (seen.add(it.templateId)) add(it) }
+      inactiveBranchGroups.forEach { group ->
+        group.templates.forEach { if (seen.add(it.templateId)) add(it) }
+      }
+      standaloneCards.forEach { if (seen.add(it.templateId)) add(it) }
+    }
+    val filtered = applyWorkoutsFilterAndSort(allCombined, filters)
+
     return TemplatePickerContent(
-      effortSlider = clampedEffort,
-      effortTargetLabel = formatEffortTarget(clampedEffort),
+      selectedMode = filters.selectedMode,
       activeBranchId = state.activeBranchId,
+      activeBranchName = activeBranchLabel,
+      activeRotationMuscleCounts = aggregateMuscleCounts(branchCards),
       preselectedTemplateId = preselectedTemplateId,
       nextExpectedTemplate = nextExpected,
-      bestFitTemplate = state.bestFitTemplate?.let { mapItem(it, preselectedTemplateId) },
-      branchTemplates = state.branchTemplates.map { mapItem(it, preselectedTemplateId) },
-      standaloneTemplates = state.standaloneTemplates.map { mapItem(it, preselectedTemplateId) },
+      bestFitTemplate = bestFit,
+      branchTemplates = branchCards,
+      inactiveBranches = inactiveBranchGroups,
+      standaloneTemplates = standaloneCards,
+      filteredWorkouts = filtered,
+      totalWorkoutsCount = allCombined.size,
+      searchQuery = filters.searchQuery,
+      selectedFilterMuscles = filters.selectedFilterMuscles,
+      sortBy = filters.sortBy,
+      setRangeFilter = filters.setRangeFilter,
+      selectedVibeMuscles = filters.selectedVibeMuscles,
       activeDeload = state.activeDeload,
       injuredMuscleLabels = state.injuredMuscleIds.map { TodayHubUiMapper.formatMuscleName(it) },
       hasAnyCommitsForCopy = state.hasAnyCommitsForCopy,
@@ -55,24 +125,120 @@ internal object TemplatePickerUiMapper {
     )
   }
 
+  private fun mapInactiveBranch(
+    group: InactiveBranchPickerGroup,
+    preselectedTemplateId: String?,
+  ): InactiveBranchUi {
+    val mapped = group.templates.map { item ->
+      mapItem(
+        item = item,
+        preselectedTemplateId = preselectedTemplateId,
+        branchId = group.branchId,
+        branchName = group.branchName,
+        isTodayExpected = false,
+      )
+    }
+    return InactiveBranchUi(
+      branchId = group.branchId,
+      branchName = group.branchName,
+      templates = mapped,
+      aggregatedMuscleCounts = aggregateMuscleCounts(mapped),
+    )
+  }
+
   private fun mapItem(
     item: TemplatePickerItem,
     preselectedTemplateId: String?,
+    branchId: String?,
+    branchName: String?,
+    isTodayExpected: Boolean,
   ): TemplateCardUi {
-    val muscles = if (item.targetedMuscleIds.isEmpty()) {
+    val chips = buildMuscleSetCounts(item)
+    val totalSets = if (item.muscleSetCounts.isNotEmpty()) {
+      item.muscleSetCounts.values.sum()
+    } else {
+      item.exerciseCount * 3
+    }
+    val musclesLabel = if (item.targetedMuscleIds.isEmpty()) {
       "General"
     } else {
-      item.targetedMuscleIds.joinToString(", ") { TodayHubUiMapper.formatMuscleName(it) }
+      item.targetedMuscleIds.joinToString(" · ") { it.displayName }
     }
     return TemplateCardUi(
       templateId = item.templateId,
       name = item.name,
-      musclesLabel = muscles,
+      musclesLabel = musclesLabel,
+      targetedMuscles = item.targetedMuscleIds,
+      muscleSetCounts = chips,
+      totalWorkingSets = totalSets,
       exerciseCount = item.exerciseCount,
       hasMuscleSlots = item.hasMuscleSlots,
       estimatedDurationMinutes = item.estimatedDurationMinutes,
       cycleStatus = item.cycleStatus,
       isPreselected = item.templateId == preselectedTemplateId,
+      branchId = branchId,
+      branchName = branchName,
+      isTodayExpected = isTodayExpected,
     )
+  }
+
+  private fun buildMuscleSetCounts(item: TemplatePickerItem): List<MuscleSetCount> {
+    if (item.muscleSetCounts.isNotEmpty()) {
+      return item.muscleSetCounts.entries
+        .filter { it.value > 0 }
+        .sortedByDescending { it.value }
+        .map { (muscle, count) -> MuscleSetCount(muscle = muscle, setCount = count) }
+    }
+    if (item.targetedMuscleIds.isEmpty()) return emptyList()
+    val perMuscle = ((item.exerciseCount * 3) / item.targetedMuscleIds.size).coerceAtLeast(1)
+    return item.targetedMuscleIds.distinct().map { MuscleSetCount(muscle = it, setCount = perMuscle) }
+  }
+
+  private fun aggregateMuscleCounts(cards: List<TemplateCardUi>): List<MuscleSetCount> {
+    val totals = linkedMapOf<MajorMuscleGroup, Int>()
+    cards.forEach { card ->
+      card.muscleSetCounts.forEach { entry ->
+        totals[entry.muscle] = (totals[entry.muscle] ?: 0) + entry.setCount
+      }
+    }
+    return totals.entries
+      .sortedByDescending { it.value }
+      .map { MuscleSetCount(muscle = it.key, setCount = it.value) }
+  }
+
+  private fun applyWorkoutsFilterAndSort(
+    items: List<TemplateCardUi>,
+    filters: PickerUiFilterState,
+  ): List<TemplateCardUi> {
+    val query = filters.searchQuery.trim().lowercase()
+    return items
+      .filter { card ->
+        if (query.isNotEmpty()) {
+          val matchesName = card.name.lowercase().contains(query)
+          val matchesBranch = card.branchName?.lowercase()?.contains(query) == true
+          if (!matchesName && !matchesBranch) return@filter false
+        }
+        if (filters.selectedFilterMuscles.isNotEmpty()) {
+          val cardMuscles = (card.targetedMuscles + card.muscleSetCounts.map { it.muscle }).toSet()
+          if (!filters.selectedFilterMuscles.all { it in cardMuscles }) return@filter false
+        }
+        when (filters.setRangeFilter) {
+          WorkoutSetRange.ANY -> true
+          WorkoutSetRange.QUICK_LE_12 -> card.totalWorkingSets <= 12
+          WorkoutSetRange.STANDARD_13_18 -> card.totalWorkingSets in 13..18
+          WorkoutSetRange.HEAVY_19_PLUS -> card.totalWorkingSets >= 19
+        }
+      }
+      .let { filtered ->
+        when (filters.sortBy) {
+          WorkoutSortBy.NAME_AZ -> filtered.sortedBy { it.name.lowercase() }
+          WorkoutSortBy.SETS_DESC -> filtered.sortedWith(
+            compareByDescending<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() },
+          )
+          WorkoutSortBy.DURATION_ASC -> filtered.sortedWith(
+            compareBy<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() },
+          )
+        }
+      }
   }
 }

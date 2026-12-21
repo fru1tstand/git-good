@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
@@ -108,6 +109,7 @@ class TodayHubChartsAndRoutingTest {
       preferencesStore = FakePreferencesStore(UserPreferences(unitSystem = UnitSystem.METRIC)),
       commitStore = commitStore,
       timerServiceController = FakeTimerServiceController(),
+      clockProvider = FakeClockProvider(),
       dispatchers = FakeDispatcherProvider(dispatcher),
     )
 
@@ -213,6 +215,7 @@ class TodayHubChartsAndRoutingTest {
       preferencesStore = FakePreferencesStore(),
       commitStore = FakeCommitStore(),
       timerServiceController = FakeTimerServiceController(),
+      clockProvider = FakeClockProvider(),
       dispatchers = FakeDispatcherProvider(dispatcher),
     )
 

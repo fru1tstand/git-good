@@ -14,6 +14,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import java.time.LocalDate
@@ -267,9 +268,10 @@ class ActiveWorkoutScreenTest {
       flags = CanvasInteractionFlags(),
     )
     composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_add_exercise_button").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_escape_pause_back").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_escape_finish").assertIsNotEnabled()
+    composeRule.onNodeWithTag("workout_add_exercise_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_add_exercise_card_search").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_escape_pause_back").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_escape_finish").performScrollTo().assertIsNotEnabled()
     composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()
   }
 
@@ -282,6 +284,8 @@ class ActiveWorkoutScreenTest {
       ActiveWorkoutContent(state = state, onEvent = { events += it })
     }
 
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_rir_dex_1"))
     composeRule.onNodeWithTag("workout_rir_dex_1_moderate").performClick()
     assertEquals(ActiveWorkoutUiEvent.SetExerciseRir("dex_1", RirFeedback.MODERATE), events.last())
   }

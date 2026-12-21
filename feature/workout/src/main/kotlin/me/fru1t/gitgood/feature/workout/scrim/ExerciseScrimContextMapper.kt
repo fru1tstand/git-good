@@ -131,6 +131,7 @@ internal object ExerciseScrimContextMapper {
     ScrimProjectionRowUi(
       reactive = pt.reactive,
       projectedAnchorLabel = UnitFormatters.formatInputValue(pt.projectedAnchor, inputUnit),
+      projectedAnchorValue = pt.projectedAnchor,
     )
   }
 

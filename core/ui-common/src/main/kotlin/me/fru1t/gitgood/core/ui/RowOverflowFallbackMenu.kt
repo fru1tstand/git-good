@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Descriptor for an action exposed inside [RowOverflowFallbackMenu]. */
 @Immutable
@@ -27,7 +29,7 @@ data class OverflowMenuAction(
 
 /**
  * Mandatory `⋮` accessibility fallback menu (`ADR-014`) giving 1-tap parity for every
- * swipe or press-and-hold row gesture.
+ * swipe or press-and-hold row gesture, styled in Obsidian Forge tokens.
  */
 @Composable
 fun RowOverflowFallbackMenu(
@@ -37,24 +39,39 @@ fun RowOverflowFallbackMenu(
   modifier: Modifier = Modifier,
   triggerContentDescription: String = "More actions",
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   var expanded by remember { mutableStateOf(false) }
 
   Box(modifier = modifier) {
     TextButton(
       onClick = { expanded = true },
+      colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
       modifier = Modifier
         .testTag("${tagPrefix}_overflow_trigger")
         .semantics { contentDescription = triggerContentDescription },
     ) {
-      Text(text = "⋮")
+      Text(text = "⋮", style = typography.titleMd)
     }
     DropdownMenu(
       expanded = expanded,
       onDismissRequest = { expanded = false },
+      containerColor = colors.elevated,
     ) {
       actions.forEach { action ->
+        val labelColor = when {
+          !action.enabled -> colors.inkMuted
+          action.isDestructive -> colors.destructive
+          else -> colors.inkPrimary
+        }
         DropdownMenuItem(
-          text = { Text(text = action.label) },
+          text = {
+            Text(
+              text = action.label,
+              style = typography.bodyMd,
+              color = labelColor,
+            )
+          },
           enabled = action.enabled,
           onClick = {
             expanded = false

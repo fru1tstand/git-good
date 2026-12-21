@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.CycleTemplateState
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.Exercise
@@ -95,6 +96,7 @@ data class FullDataSnapshot(
   val draftSections: List<DraftSection> = emptyList(),
   val draftExercises: List<DraftExercise> = emptyList(),
   val draftSets: List<DraftSet> = emptyList(),
+  val draftMuscleSlots: List<DraftMuscleSlot> = emptyList(),
   // Commits & Frozen History
   val commits: List<Commit> = emptyList(),
   val commitSegments: List<CommitSegment> = emptyList(),

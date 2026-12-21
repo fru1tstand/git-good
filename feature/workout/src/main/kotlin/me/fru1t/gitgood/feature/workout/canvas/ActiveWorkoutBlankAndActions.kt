@@ -1,0 +1,149 @@
+package me.fru1t.gitgood.feature.workout.canvas
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.AddExerciseMuscleCard
+import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.workout.footer.FooterUiState
+
+/** Blank slate draft content when zero sections and zero muscle slots exist. */
+@Composable
+fun BlankSlateWorkoutContent(
+  message: String,
+  footerState: FooterUiState,
+  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var draftSlider by remember(footerState.effortSlider) { mutableFloatStateOf(footerState.effortSlider.toFloat()) }
+  Column(
+    modifier = modifier
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(horizontal = 14.dp, vertical = 10.dp)
+      .testTag("workout_blank_slate"),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    CanvasSessionEyebrow(title = "Blank Workout", isDraftStaging = true)
+    CompactEffortStrip(
+      effortValue = draftSlider,
+      onEffortChange = { draftSlider = it },
+      onEffortChangeFinished = {
+        onEvent(ActiveWorkoutUiEvent.EffortSliderCommitted(draftSlider.roundToInt().coerceIn(0, 10)))
+      },
+      isFixedThreeSets = footerState.setCountMode == DraftSetCountMode.FIXED_3,
+      onToggleSetCountMode = { onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode) },
+      hasManualPins = footerState.hasManualPins,
+      onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
+      tagPrefix = "workout_draft_effort_strip",
+    )
+    Text(
+      text = message,
+      style = GitGoodTheme.typography.bodyMd,
+      color = GitGoodTheme.colors.inkSecondary,
+    )
+    CanvasBottomActions(
+      canFinish = footerState.canFinishEarly,
+      isCommitting = footerState.isCommitting,
+      highlightedMuscles = emptySet(),
+      onEvent = onEvent,
+    )
+  }
+}
+
+/** Unified bottom `AddExerciseMuscleCard` + scroll-bottom escape links (`Pause & Hub`, `Finish Workout`). */
+@Composable
+fun CanvasBottomActions(
+  canFinish: Boolean,
+  isCommitting: Boolean,
+  highlightedMuscles: Set<MajorMuscleGroup>,
+  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    AddExerciseMuscleCard(
+      onMuscleClick = { muscle -> onEvent(ActiveWorkoutUiEvent.AddMuscleSlot(muscle)) },
+      onSearchAllClick = { onEvent(ActiveWorkoutUiEvent.AddExerciseClicked) },
+      highlightedMuscles = highlightedMuscles,
+      tagPrefix = "workout_add_exercise_card",
+    )
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      TextButton(
+        onClick = { onEvent(ActiveWorkoutUiEvent.PauseAndGoBackClicked) },
+        modifier = Modifier.testTag("workout_escape_pause_back"),
+      ) {
+        Text("Pause and go back", style = typography.labelSm, color = colors.inkSecondary)
+      }
+      TextButton(
+        onClick = { onEvent(ActiveWorkoutUiEvent.FinishWorkoutClicked) },
+        enabled = canFinish && !isCommitting,
+        modifier = Modifier.testTag("workout_escape_finish"),
+      ) {
+        Text(
+          text = "Finish Workout",
+          style = typography.labelSm,
+          color = if (canFinish && !isCommitting) colors.commitHi else colors.inkMuted,
+        )
+      }
+    }
+  }
+}
+
+internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
+  val content = (state.loadState as? UiLoadState.Success)?.data ?: return emptyList()
+  val visibleSections = if (state.isReorderSectionsMode) {
+    content.sections
+  } else {
+    content.sections.filter { it.plannedSets.isNotEmpty() }
+  }
+  return buildList {
+    add("session_eyebrow")
+    add("draft_effort_strip")
+    if (content.missingBodyweightForRelativeExercise || content.synergistPreFatigueWarnings.isNotEmpty()) {
+      add("session_warnings")
+    }
+    if (content.unifiedCompletedSets.isNotEmpty()) {
+      add("unified_completed_header")
+      content.unifiedCompletedSets.forEach { add("set_${it.set.setId}") }
+      if (content.finishedExercisesForRir.isNotEmpty()) add("unified_completed_rir")
+    }
+    visibleSections.forEach { section ->
+      add("sec_header_${section.sectionId}")
+      if (!state.isReorderSectionsMode && section.plannedSets.isNotEmpty()) {
+        section.plannedSets.forEach { add("set_${it.setId}") }
+      }
+    }
+    content.muscleSlots.forEach { add("mslot_${it.slotId}") }
+    add("bottom_actions")
+  }
+}

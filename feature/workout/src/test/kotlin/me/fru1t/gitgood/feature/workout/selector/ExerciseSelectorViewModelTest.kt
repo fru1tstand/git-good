@@ -229,4 +229,24 @@ class ExerciseSelectorViewModelTest {
       )
     }
   }
+
+  @Test
+  fun initialMuscleFilterPreFiltersCatalogToPlaceholderMuscle() = runTest {
+    val testDispatcher = StandardTestDispatcher(testScheduler)
+    val vm = createViewModel(
+      mode = ExerciseSelectorMode.RETRO_LOGGER,
+      savedStateHandle = SavedStateHandle(
+        mapOf(
+          "mode" to ExerciseSelectorMode.RETRO_LOGGER,
+          "initialMuscleFilter" to MajorMuscleGroup.BACK,
+        ),
+      ),
+      dispatcher = FakeDispatcherProvider(testDispatcher),
+    )
+    advanceUntilIdle()
+
+    assertEquals(MajorMuscleGroup.BACK, vm.uiState.value.selectedMuscle)
+    val items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    assertEquals(listOf("ex_db_row"), items.map { it.exerciseId })
+  }
 }

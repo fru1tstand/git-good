@@ -1,5 +1,7 @@
 package me.fru1t.gitgood.feature.workout.swap
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +31,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun SmartSwapRoute(
@@ -47,7 +53,6 @@ fun SmartSwapRoute(
             onNavigateToExerciseEditor(effect.route)
           }
         }
-
         SmartSwapUiEffect.NavigateBack -> onDismiss()
       }
     }
@@ -66,27 +71,31 @@ fun SmartSwapScreenContent(
   onEvent: (SmartSwapUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxSize()
+      .background(colors.canvas)
       .testTag("smart_swap_root"),
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 8.dp),
+        .padding(horizontal = 16.dp, vertical = 10.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "Smart Swap")
+      Text(text = "Smart Swap", style = typography.titleLg, color = colors.inkPrimary)
       TextButton(
         onClick = { onEvent(SmartSwapUiEvent.CloseClicked) },
         modifier = Modifier.testTag("swap_close_button"),
       ) {
-        Text(text = "Cancel")
+        Text(text = "Cancel", style = typography.labelSm, color = colors.inkSecondary)
       }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = colors.border)
 
     val selectedCandidate = state.selectedCandidate
     if (state.step == SmartSwapStep.CONFIRMATION && selectedCandidate != null) {
@@ -108,13 +117,11 @@ fun SmartSwapScreenContent(
         searchQuery = state.searchQuery,
         onQueryChanged = { onEvent(SmartSwapUiEvent.SearchQueryChanged(it)) },
       )
-      HorizontalDivider()
+      HorizontalDivider(color = colors.border)
 
       StateHost(
         state = state.loadState,
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         onRetry = { onEvent(SmartSwapUiEvent.RetryLoad) },
         emptyContent = { emptyState ->
           Column(
@@ -123,43 +130,51 @@ fun SmartSwapScreenContent(
               .verticalScroll(rememberScrollState())
               .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             SmartSwapFilterControls(state = state, onEvent = onEvent)
-            HorizontalDivider()
+            HorizontalDivider(color = colors.border)
             Text(
               text = emptyState.message,
+              style = typography.bodyMd,
+              color = colors.inkSecondary,
               modifier = Modifier.testTag("swap_empty_message"),
             )
             if (state.hasActiveFilters) {
               Button(
                 onClick = { onEvent(SmartSwapUiEvent.ClearFiltersClicked) },
+                shape = RoundedCornerShape(GitGoodRadii.sm),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
                 modifier = Modifier.testTag("swap_empty_clear_filters"),
-              ) {
-                Text(text = "Clear Filters")
-              }
+              ) { Text(text = "Clear Filters", style = typography.labelSm) }
             }
             if (!state.showHidden) {
               OutlinedButton(
                 onClick = { onEvent(SmartSwapUiEvent.ShowHiddenToggled) },
+                shape = RoundedCornerShape(GitGoodRadii.sm),
+                border = BorderStroke(1.dp, colors.borderStrong),
+                colors = ButtonDefaults.outlinedButtonColors(
+                  containerColor = colors.interactive,
+                  contentColor = colors.inkPrimary,
+                ),
                 modifier = Modifier.testTag("swap_empty_show_hidden"),
-              ) {
-                Text(text = "Show Hidden")
-              }
+              ) { Text(text = "Show Hidden", style = typography.labelSm) }
             }
             OutlinedButton(
               onClick = { onEvent(SmartSwapUiEvent.CreateNewExerciseClicked) },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              border = BorderStroke(1.dp, colors.xpSoftBorder),
+              colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colors.xpSoftFill,
+                contentColor = colors.xpHi,
+              ),
               modifier = Modifier.testTag("swap_empty_create_exercise"),
-            ) {
-              Text(text = "+ Create New Exercise")
-            }
+            ) { Text(text = "+ Create New Exercise", style = typography.labelSm) }
           }
         },
       ) { content ->
         LazyColumn(
-          modifier = Modifier
-            .fillMaxSize()
-            .testTag("swap_candidates_list"),
+          modifier = Modifier.fillMaxSize().testTag("swap_candidates_list"),
           contentPadding = PaddingValues(16.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

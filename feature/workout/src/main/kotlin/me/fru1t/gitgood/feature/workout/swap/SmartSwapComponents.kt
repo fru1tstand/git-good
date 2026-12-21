@@ -1,15 +1,19 @@
 package me.fru1t.gitgood.feature.workout.swap
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun SmartSwapSearchBar(
@@ -26,15 +33,19 @@ internal fun SmartSwapSearchBar(
   onQueryChanged: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 6.dp),
+      .padding(horizontal = 16.dp, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (sourceExerciseName.isNotEmpty()) {
       Text(
         text = "Swapping: $sourceExerciseName",
+        style = typography.monoLabelSm,
+        color = colors.xpHi,
         modifier = Modifier.testTag("swap_source_exercise"),
       )
     }
@@ -43,9 +54,7 @@ internal fun SmartSwapSearchBar(
       onValueChange = onQueryChanged,
       label = { Text(text = "Search replacement exercise") },
       singleLine = true,
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("swap_search_input"),
+      modifier = Modifier.fillMaxWidth().testTag("swap_search_input"),
     )
   }
 }
@@ -56,6 +65,15 @@ internal fun SmartSwapFilterControls(
   onEvent: (SmartSwapUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val chipColors = FilterChipDefaults.filterChipColors(
+    containerColor = colors.card,
+    labelColor = colors.inkSecondary,
+    selectedContainerColor = colors.xpSoftFill,
+    selectedLabelColor = colors.xpHi,
+  )
+
   Column(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -68,7 +86,8 @@ internal fun SmartSwapFilterControls(
         FilterChip(
           selected = state.sameFamilyOnly,
           onClick = { onEvent(SmartSwapUiEvent.SameFamilyToggled) },
-          label = { Text(text = "Same Family") },
+          label = { Text(text = "Same Family", style = typography.labelSm) },
+          colors = chipColors,
           modifier = Modifier.testTag("swap_filter_same_family"),
         )
       }
@@ -76,7 +95,8 @@ internal fun SmartSwapFilterControls(
         FilterChip(
           selected = state.sameSubRegionOnly,
           onClick = { onEvent(SmartSwapUiEvent.SameSubRegionToggled) },
-          label = { Text(text = "Same Sub-Region") },
+          label = { Text(text = "Same Sub-Region", style = typography.labelSm) },
+          colors = chipColors,
           modifier = Modifier.testTag("swap_filter_same_subregion"),
         )
       }
@@ -84,7 +104,8 @@ internal fun SmartSwapFilterControls(
         FilterChip(
           selected = state.showHidden,
           onClick = { onEvent(SmartSwapUiEvent.ShowHiddenToggled) },
-          label = { Text(text = if (state.showHidden) "Showing Hidden" else "Show Hidden") },
+          label = { Text(text = if (state.showHidden) "Showing Hidden" else "Show Hidden", style = typography.labelSm) },
+          colors = chipColors,
           modifier = Modifier.testTag("swap_filter_show_hidden"),
         )
       }
@@ -93,9 +114,7 @@ internal fun SmartSwapFilterControls(
           TextButton(
             onClick = { onEvent(SmartSwapUiEvent.ClearFiltersClicked) },
             modifier = Modifier.testTag("swap_clear_filters"),
-          ) {
-            Text(text = "Clear Filters")
-          }
+          ) { Text(text = "Clear Filters", style = typography.labelSm, color = colors.xpHi) }
         }
       }
     }
@@ -108,7 +127,8 @@ internal fun SmartSwapFilterControls(
         FilterChip(
           selected = state.equipmentFilter == equip,
           onClick = { onEvent(SmartSwapUiEvent.EquipmentFilterToggled(equip)) },
-          label = { Text(text = SmartSwapUiMapper.formatEnumLabel(equip.name)) },
+          label = { Text(text = SmartSwapUiMapper.formatEnumLabel(equip.name), style = typography.labelSm) },
+          colors = chipColors,
           modifier = Modifier.testTag("swap_filter_equipment_${equip.name}"),
         )
       }
@@ -122,18 +142,22 @@ internal fun SmartSwapCandidateCard(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  OutlinedCard(
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val overlapAccent = when {
+    candidate.overlapPct >= 80 -> colors.commit
+    candidate.overlapPct >= 50 -> colors.xp
+    else -> colors.inkSecondary
+  }
+
+  ObsidianCard(
     onClick = onClick,
-    modifier = modifier
-      .fillMaxWidth()
-      .testTag("swap_candidate_${candidate.exerciseId}"),
+    containerColor = colors.card,
+    borderColor = if (candidate.activeInjurySwapRecommended) colors.commitSoftBorder else colors.border,
+    contentPadding = PaddingValues(12.dp),
+    modifier = modifier.fillMaxWidth().testTag("swap_candidate_${candidate.exerciseId}"),
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -141,14 +165,24 @@ internal fun SmartSwapCandidateCard(
       ) {
         Text(
           text = if (candidate.isHidden) "${candidate.canonicalName} (Hidden)" else candidate.canonicalName,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("swap_candidate_${candidate.exerciseId}_name"),
+          style = typography.titleMd,
+          color = if (candidate.isHidden) colors.inkMuted else colors.inkPrimary,
+          modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("swap_candidate_${candidate.exerciseId}_name"),
         )
-        Text(
-          text = candidate.overlapLabel,
-          modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_overlap"),
-        )
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = colors.softFill(overlapAccent, alpha = 0.16f),
+          border = BorderStroke(1.dp, colors.softBorder(overlapAccent, alpha = 0.45f)),
+        ) {
+          Text(
+            text = candidate.overlapLabel,
+            style = typography.monoMicro,
+            color = overlapAccent,
+            modifier = Modifier
+              .padding(horizontal = 6.dp, vertical = 2.dp)
+              .testTag("swap_candidate_${candidate.exerciseId}_overlap"),
+          )
+        }
       }
 
       val tags = buildList {
@@ -156,24 +190,46 @@ internal fun SmartSwapCandidateCard(
         if (candidate.sameFamily) add("Same Family")
         if (candidate.sameSubRegion) add("Same Sub-Region")
       }
-      Text(text = tags.joinToString(" · "))
+      Text(text = tags.joinToString(" · "), style = typography.labelSm, color = colors.inkSecondary)
 
       Text(
         text = candidate.targetPreviewLabel,
+        style = typography.monoLabelSm,
+        color = colors.xpHi,
         modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_preview"),
       )
 
-      if (candidate.activeInjuryFlag) {
-        Text(
-          text = "Injury Flag",
-          modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_injury_flag"),
-        )
-      }
-      if (candidate.activeInjurySwapRecommended) {
-        Text(
-          text = "Injury Swap Recommended",
-          modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_injury_recommended"),
-        )
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (candidate.activeInjuryFlag) {
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.xs),
+            color = colors.legendarySoftFill,
+            border = BorderStroke(1.dp, colors.legendarySoftBorder),
+            modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_injury_flag"),
+          ) {
+            Text(
+              text = "⚠ Injury Flag",
+              style = typography.monoMicro,
+              color = colors.injury,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        if (candidate.activeInjurySwapRecommended) {
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.xs),
+            color = colors.commitSoftFill,
+            border = BorderStroke(1.dp, colors.commitSoftBorder),
+            modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_injury_recommended"),
+          ) {
+            Text(
+              text = "✦ Injury Swap Recommended",
+              style = typography.monoMicro,
+              color = colors.commitHi,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
       }
     }
   }

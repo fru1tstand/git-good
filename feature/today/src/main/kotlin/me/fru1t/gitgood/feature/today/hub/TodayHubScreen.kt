@@ -1,14 +1,18 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,10 +28,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
 import me.fru1t.gitgood.core.ui.StateHost
-import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.LocalWormholeTransitionController
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun TodayHubRoute(
@@ -37,6 +46,7 @@ fun TodayHubRoute(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
+  val wormholeController = LocalWormholeTransitionController.current
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -48,10 +58,17 @@ fun TodayHubRoute(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  LaunchedEffect(viewModel) {
+  LaunchedEffect(viewModel, wormholeController) {
     viewModel.effects.collect { effect ->
       when (effect) {
-        is TodayHubUiEffect.Navigate -> onNavigate(effect.route)
+        is TodayHubUiEffect.Navigate -> {
+          val wormholeKind = resolveTodayWormholeKind(effect.route)
+          if (wormholeKind != null && wormholeController != null) {
+            wormholeController.trigger(wormholeKind) { onNavigate(effect.route) }
+          } else {
+            onNavigate(effect.route)
+          }
+        }
       }
     }
   }
@@ -63,41 +80,61 @@ fun TodayHubRoute(
   )
 }
 
+private fun resolveTodayWormholeKind(route: NavRoute): WormholeTransitionKind? = when (route) {
+  is NavRoute.TemplatePicker -> WormholeTransitionKind.START_WORKOUT
+  NavRoute.ActiveWorkout -> WormholeTransitionKind.RESUME_WORKOUT
+  is NavRoute.StaleDraftModal -> WormholeTransitionKind.FAST_FORWARD
+  is NavRoute.Debrief -> if (route.mode == DebriefLaunchMode.PENDING_LOOTBOX) {
+    WormholeTransitionKind.DEBRIEF
+  } else {
+    null
+  }
+  else -> null
+}
+
 @Composable
 fun TodayHubContentView(
   state: TodayHubUiState,
   onEvent: (TodayHubUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxSize()
+      .background(colors.canvas)
       .testTag("today_hub_root"),
   ) {
     val catchUpError = state.catchUpErrorMessage
     if (catchUpError != null) {
-      OutlinedCard(
+      ObsidianCard(
         modifier = Modifier
           .fillMaxWidth()
           .padding(horizontal = 16.dp, vertical = 4.dp)
           .testTag("today_catchup_error_banner"),
+        containerColor = colors.legendarySoftFill,
+        borderColor = colors.legendarySoftBorder,
+        cornerRadius = GitGoodRadii.md,
+        contentPadding = PaddingValues(12.dp),
       ) {
         Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(12.dp),
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = "Catch-up issue: $catchUpError",
+            style = typography.labelSm,
+            color = colors.legendaryHi,
             modifier = Modifier.weight(1f),
           )
           TextButton(
             onClick = { onEvent(TodayHubUiEvent.RetryCatchUp) },
             modifier = Modifier.testTag("today_catchup_retry"),
           ) {
-            Text(text = "Retry")
+            Text(text = "Retry", style = typography.monoLabelSm, color = colors.xpHi)
           }
         }
       }
@@ -105,25 +142,32 @@ fun TodayHubContentView(
 
     val actionError = state.actionErrorMessage
     if (actionError != null) {
-      OutlinedCard(
+      ObsidianCard(
         modifier = Modifier
           .fillMaxWidth()
           .padding(horizontal = 16.dp, vertical = 4.dp)
           .testTag("today_action_error_banner"),
+        containerColor = colors.destructiveSoftFill,
+        borderColor = colors.destructiveSoftBorder,
+        cornerRadius = GitGoodRadii.md,
+        contentPadding = PaddingValues(12.dp),
       ) {
         Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(12.dp),
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(text = actionError, modifier = Modifier.weight(1f))
+          Text(
+            text = actionError,
+            style = typography.labelSm,
+            color = colors.inkPrimary,
+            modifier = Modifier.weight(1f),
+          )
           TextButton(
             onClick = { onEvent(TodayHubUiEvent.DismissActionError) },
             modifier = Modifier.testTag("today_action_error_dismiss"),
           ) {
-            Text(text = "Dismiss")
+            Text(text = "Dismiss", style = typography.monoLabelSm, color = colors.xp)
           }
         }
       }
@@ -145,15 +189,20 @@ fun TodayHubContentView(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+              .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Text(text = emptyState.message)
+            Text(text = emptyState.message, style = typography.bodyMd, color = colors.inkSecondary)
             Button(
               onClick = { onEvent(TodayHubUiEvent.PrimaryWorkoutActionClicked) },
+              colors = ButtonDefaults.buttonColors(
+                containerColor = colors.commit,
+                contentColor = colors.inkInverse,
+              ),
+              shape = RoundedCornerShape(GitGoodRadii.md),
               modifier = Modifier.testTag("today_empty_start_workout"),
             ) {
-              Text(text = emptyState.actionLabel ?: "Start Workout")
+              Text(text = emptyState.actionLabel ?: "Start Workout", style = typography.titleMd)
             }
           }
         }
@@ -162,19 +211,26 @@ fun TodayHubContentView(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(24.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
             text = errorState.message,
+            style = typography.bodyMd,
+            color = colors.inkPrimary,
             modifier = Modifier.testTag("today_error_message"),
           )
           Button(
             onClick = { onEvent(TodayHubUiEvent.RetryObserve) },
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.xp,
+              contentColor = colors.inkInverse,
+            ),
+            shape = RoundedCornerShape(GitGoodRadii.md),
             modifier = Modifier.testTag("state_error_retry"),
           ) {
-            Text(text = errorState.retryLabel ?: "Retry")
+            Text(text = errorState.retryLabel ?: "Retry", style = typography.titleMd)
           }
           OutlinedButton(
             onClick = {
@@ -184,9 +240,11 @@ fun TodayHubContentView(
                 ),
               )
             },
+            border = BorderStroke(1.dp, colors.borderStrong),
+            shape = RoundedCornerShape(GitGoodRadii.md),
             modifier = Modifier.testTag("today_error_restore_settings"),
           ) {
-            Text(text = "Restore in Settings")
+            Text(text = "Restore in Settings", style = typography.labelSm, color = colors.inkPrimary)
           }
         }
       },

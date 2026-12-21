@@ -115,6 +115,7 @@ data class ScrimPinnedTupleOption(
 data class ScrimProjectionRowUi(
   val reactive: Int,
   val projectedAnchorLabel: String,
+  val projectedAnchorValue: Double = 0.0,
 )
 
 @Immutable
@@ -123,6 +124,7 @@ data class ScrimScatterPointUi(
   val reactive: Int,
   val anchorLabel: String,
   val isCompleted: Boolean,
+  val rawAnchorValue: Double = 0.0,
 )
 
 @Immutable

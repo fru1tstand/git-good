@@ -52,6 +52,7 @@ data class ExerciseSelectorRowUi(
   val isHidden: Boolean,
   val hasActiveInjury: Boolean,
   val totalCommitsCount: Int,
+  val primaryMuscle: MajorMuscleGroup? = null,
 )
 
 sealed interface ExerciseSelectorUiEvent {

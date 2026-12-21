@@ -19,6 +19,8 @@ import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
 
@@ -45,6 +47,8 @@ internal class ActiveWorkoutCommandHandler(
       FooterUiEvent.CloseDrawer -> flagsFlow.update { it.copy(isDrawerOpen = false) }
       FooterUiEvent.DoneClicked, FooterUiEvent.FinishEarlyClicked -> finishWorkout()
       is FooterUiEvent.EffortSliderCommitted -> runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
+      FooterUiEvent.ToggleSetCountMode -> toggleSetCountMode()
+      FooterUiEvent.ResetManualPins -> runMutation { mutateDraftUseCase.resetManualPins() }
       is FooterUiEvent.SelectTimerMode -> when (event.mode) {
         TimerMode.REST_COUNTDOWN -> timerServiceController.pauseStopwatch()
         TimerMode.STOPWATCH -> timerServiceController.startStopwatch()
@@ -72,6 +76,7 @@ internal class ActiveWorkoutCommandHandler(
     when (event) {
       SetEntryUiEvent.Dismiss -> flagsFlow.update { it.copy(overlayTarget = null) }
       is SetEntryUiEvent.SaveMetrics -> saveMetrics(event)
+      is SetEntryUiEvent.SavePlannedTarget -> savePlannedTarget(event)
       is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
       is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
       is SetEntryUiEvent.SaveNote -> {
@@ -79,6 +84,24 @@ internal class ActiveWorkoutCommandHandler(
         runMutation { mutateDraftUseCase.setSetNote(event.setId, event.note) }
       }
     }
+  }
+
+  fun toggleSetCountMode() {
+    val current = latestDraft()?.setCountMode ?: DraftSetCountMode.FIXED_3
+    val next = if (current == DraftSetCountMode.FIXED_3) DraftSetCountMode.AUTO else DraftSetCountMode.FIXED_3
+    runMutation { mutateDraftUseCase.setSetCountMode(next) }
+  }
+
+  fun addMuscleSlot(muscle: MajorMuscleGroup) {
+    runMutation { mutateDraftUseCase.addMuscleSlot(muscle) }
+  }
+
+  fun removeMuscleSlot(slotId: String) {
+    runMutation { mutateDraftUseCase.removeMuscleSlot(slotId) }
+  }
+
+  fun fillMuscleSlot(slotId: String, exerciseId: String?) {
+    runMutation { mutateDraftUseCase.fillMuscleSlot(slotId, exerciseId) }
   }
 
   fun completeAsPlanned(setId: String) {
@@ -209,6 +232,24 @@ internal class ActiveWorkoutCommandHandler(
           patch = ActiveWorkoutMutationHelpers.buildMetricPatch(latestDraft(), event),
         )
       }
+      when (result) {
+        is AppResult.Ok -> flagsFlow.update { it.copy(overlayTarget = null) }
+        is AppResult.Err -> postError(result.error)
+      }
+    }
+  }
+
+  private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
+    scope.launch(dispatchers.main) {
+      val result = mutateDraftUseCase.savePlannedSetTarget(
+        setId = event.setId,
+        anchor = event.anchorValue,
+        reactive = event.reactiveValue,
+        left = event.leftReactive,
+        right = event.rightReactive,
+        pinAnchor = event.pinAnchor,
+        pinReactive = event.pinReactive,
+      )
       when (result) {
         is AppResult.Ok -> flagsFlow.update { it.copy(overlayTarget = null) }
         is AppResult.Err -> postError(result.error)

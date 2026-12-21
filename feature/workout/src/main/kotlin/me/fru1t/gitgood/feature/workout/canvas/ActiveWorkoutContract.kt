@@ -3,9 +3,14 @@ package me.fru1t.gitgood.feature.workout.canvas
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -14,13 +19,29 @@ import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiState
 
+/** Completed set entry in the chronological Unified Completed Block on View 5. */
+@Immutable
+data class CompletedCanvasSetRow(
+  val sectionId: String,
+  val set: ActiveDraftSetItem,
+  val exercise: ActiveDraftExerciseItem,
+  val isAutoSuperset: Boolean,
+  val supersetSlotIndex: Int,
+)
+
 /** View-ready success content for View 5 (Active Workout Canvas). */
 @Immutable
 data class ActiveWorkoutSuccessContent(
   val draftId: String,
   val draftState: DraftState,
   val copiedFromTemplateName: String?,
+  val effortSlider: Int = 5,
+  val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
+  val hasManualPins: Boolean = false,
   val sections: List<ActiveDraftSectionItem>,
+  val muscleSlots: List<ActiveDraftMuscleSlotItem> = emptyList(),
+  val unifiedCompletedSets: List<CompletedCanvasSetRow> = emptyList(),
+  val finishedExercisesForRir: List<ActiveDraftExerciseItem> = emptyList(),
   val synergistPreFatigueWarnings: List<SynergistPreFatigueWarning>,
   val missingBodyweightForRelativeExercise: Boolean,
   val nextUncompletedSetId: String?,
@@ -80,6 +101,15 @@ sealed interface ActiveWorkoutUiEvent {
     val sectionId: String,
     val draftExerciseId: String,
   ) : ActiveWorkoutUiEvent
+
+  // Draft effort, set count mode, pins & muscle slots
+  data class EffortSliderCommitted(val value0to10: Int) : ActiveWorkoutUiEvent
+  data object ToggleSetCountMode : ActiveWorkoutUiEvent
+  data object ResetManualPins : ActiveWorkoutUiEvent
+  data class AddMuscleSlot(val muscle: MajorMuscleGroup) : ActiveWorkoutUiEvent
+  data class RemoveMuscleSlot(val slotId: String) : ActiveWorkoutUiEvent
+  data class AutoFillMuscleSlot(val slotId: String) : ActiveWorkoutUiEvent
+  data class PickExerciseForMuscleSlot(val slotId: String) : ActiveWorkoutUiEvent
 
   // Canvas chrome & escape actions
   data object AddExerciseClicked : ActiveWorkoutUiEvent

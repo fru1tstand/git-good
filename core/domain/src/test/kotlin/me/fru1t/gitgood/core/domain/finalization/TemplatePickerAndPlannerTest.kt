@@ -109,6 +109,26 @@ class TemplatePickerAndPlannerTest {
     assertEquals(tplChest, state.nextExpectedTemplate?.templateId)
     assertEquals(tplBack, state.bestFitTemplate?.templateId)
     assertTrue(MajorMuscleGroup.CHEST in state.injuredMuscleIds)
+    assertEquals("Split", state.activeBranchName)
+    assertEquals(mapOf(MajorMuscleGroup.CHEST to 3), state.nextExpectedTemplate?.muscleSetCounts)
+    assertEquals(mapOf(MajorMuscleGroup.BACK to 3), state.bestFitTemplate?.muscleSetCounts)
+
+    // Add a second inactive branch (2+ templates required) and verify it appears in inactiveBranches with muscleSetCounts.
+    val inactiveBranchId = (
+      h.manageBranchUseCase.saveBranch(
+        BranchDraft(name = "Backup Pull", orderedTemplateIds = listOf(tplBack, tplLegs)),
+        setActive = false,
+      ) as AppResult.Ok
+      ).value
+    val stateWithInactive = h.observeTemplatePickerUseCase.observe().first()
+    assertEquals(1, stateWithInactive.inactiveBranches.size)
+    assertEquals(inactiveBranchId, stateWithInactive.inactiveBranches.single().branchId)
+    assertEquals("Backup Pull", stateWithInactive.inactiveBranches.single().branchName)
+    assertEquals(2, stateWithInactive.inactiveBranches.single().templates.size)
+    assertEquals(
+      mapOf(MajorMuscleGroup.BACK to 3),
+      stateWithInactive.inactiveBranches.single().templates.first().muscleSetCounts,
+    )
   }
 
   @Test

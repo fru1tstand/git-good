@@ -1,21 +1,26 @@
 package me.fru1t.gitgood.core.domain.workout
 
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import me.fru1t.gitgood.core.contracts.character.BodyweightStore
+import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationStore
 import me.fru1t.gitgood.core.contracts.datalab.CapacityEngine
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
+import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
+import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.DraftSet
+import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -24,8 +29,8 @@ import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
 /**
- * Helper encapsulating prediction-backed set generation (`addPlannedSets`), effort-slider
- * recomputation on uncompleted planned rows, and station snapshot re-targeting.
+ * Helper encapsulating prediction-backed set generation (`addPlannedSets`, exercise/slot seeding),
+ * effort-slider recomputation with cross-metric pinning, and station snapshot re-targeting.
  */
 class MutateDraftTargetHelpers @Inject constructor(
   private val exerciseStore: ExerciseStore,
@@ -44,9 +49,6 @@ class MutateDraftTargetHelpers @Inject constructor(
     request: AddSetsRequest,
   ): List<DraftSet> {
     val draftEx = exAgg.exercise
-    val catalog = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-    val exInfo = catalog[draftEx.exerciseId]
-
     return when (request) {
       is AddSetsRequest.Manual -> {
         val tupleKey = PinnedTupleKey.format(request.pinnedValues)
@@ -66,78 +68,46 @@ class MutateDraftTargetHelpers @Inject constructor(
         }
       }
 
-      is AddSetsRequest.CopyFromHistory -> {
-        request.commitSets.mapIndexed { offset, cSet ->
-          val adaptedAnchor = adaptAnchorUnit(
-            rawAnchor = cSet.rawAnchor,
-            sourceUnit = cSet.stationSnapshot.inputUnit,
-            targetStation = draftEx.stationSnapshot,
-          )
-          DraftSet(
-            id = "dset_${UUID.randomUUID()}",
-            draftExerciseId = draftEx.id,
-            sequenceIndex = exAgg.sets.size + offset,
-            exerciseVersionId = draftEx.exerciseVersionId,
-            pinnedTupleKey = cSet.pinnedTupleKey,
-            pinnedValues = cSet.pinnedValues,
-            plannedAnchor = adaptedAnchor,
-            plannedReactive = cSet.rawReactive,
-            isUnilateralSplit = cSet.isUnilateralSplit,
-            stationSnapshot = draftEx.stationSnapshot,
-            attributes = cSet.attributes.copy(failure = false),
-            note = cSet.note,
-          )
-        }
+      is AddSetsRequest.CopyFromHistory -> request.commitSets.mapIndexed { offset, cSet ->
+        DraftSet(
+          id = "dset_${UUID.randomUUID()}",
+          draftExerciseId = draftEx.id,
+          sequenceIndex = exAgg.sets.size + offset,
+          exerciseVersionId = draftEx.exerciseVersionId,
+          pinnedTupleKey = cSet.pinnedTupleKey,
+          pinnedValues = cSet.pinnedValues,
+          plannedAnchor = adaptAnchorUnit(cSet.rawAnchor, cSet.stationSnapshot.inputUnit, draftEx.stationSnapshot),
+          plannedReactive = cSet.rawReactive,
+          isUnilateralSplit = cSet.isUnilateralSplit,
+          stationSnapshot = draftEx.stationSnapshot,
+          attributes = cSet.attributes.copy(failure = false),
+          note = cSet.note,
+        )
       }
 
       is AddSetsRequest.QuickAdd -> {
-        if (exInfo == null) return emptyList()
-        val today = draftAgg.draft.originLocalDate
-        val calib = calibrationStore.getAllCalibrationState()
-        val commits = commitStore.getCommitsFromDate(today.minusDays(180))
-        val snapshots = derivedCacheStore.getLatestSnapshots()
-        val windows = recoveryStore.getWindowsOverlapping(today, today)
-        val deloadActive = WorkoutAnalyticsHelpers.isDeloadActive(windows, today)
-        val freshness = WorkoutAnalyticsHelpers.freshnessMapFromSnapshots(snapshots)
-        val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, today)
-        val history = WorkoutAnalyticsHelpers.extractHistorySets(commits, draftEx.exerciseId, "")
-        val exCalib = calib.exerciseCalibrations.firstOrNull {
-          it.exerciseId == draftEx.exerciseId && it.pinnedTupleKey == ""
-        }
-        val scales = calib.muscleScales.filter {
-          it.exerciseId == draftEx.exerciseId && it.pinnedTupleKey == ""
-        }
-        val intraFatigue = WorkoutAnalyticsHelpers.computeIntraSessionFatigueForExercise(
-          draft = draftAgg,
-          targetExerciseId = draftEx.exerciseId,
-          catalogByExerciseId = catalog,
-          preFinalizationCalib = calib,
-          capacityEngine = capacityEngine,
-        )
-        val isFirstFresh = isFirstExerciseOfFreshPrimaryMuscle(
-          draftAgg = draftAgg,
-          targetExerciseId = draftEx.exerciseId,
-          primaryMuscles = exInfo.activeVersion.majorSubregionRatios.primaryMuscles(),
-          freshness = freshness,
-          catalog = catalog,
-        )
+        val ctx = loadTargetContext(draftAgg.draft.originLocalDate)
+        val exInfo = ctx.catalog[draftEx.exerciseId] ?: return emptyList()
+        val intraFatigue = computeIntraFatigue(draftAgg, draftEx.exerciseId, ctx)
         val pill = predictionEngine.computeQuickAddSets(
           pillType = request.pillType,
           exercise = exInfo.exercise,
           activeVersion = exInfo.activeVersion,
           pinnedTupleKey = "",
-          history = history,
+          history = WorkoutAnalyticsHelpers.extractHistorySets(ctx.commits, draftEx.exerciseId, ""),
           todaySets = exAgg.sets,
-          exerciseCalibration = exCalib,
-          muscleScales = scales,
-          muscleStrengthIndices = calib.muscleStrengthIndices,
-          muscleFreshness = freshness,
+          exerciseCalibration = ctx.calibFor(draftEx.exerciseId, ""),
+          muscleScales = ctx.scalesFor(draftEx.exerciseId, ""),
+          muscleStrengthIndices = ctx.calib.muscleStrengthIndices,
+          muscleFreshness = ctx.freshness,
           intraSessionFatigue = intraFatigue,
           effortSlider = draftAgg.draft.effortSlider,
-          isFirstExerciseOfFreshMajorMuscle = isFirstFresh,
-          deloadActive = deloadActive,
+          isFirstExerciseOfFreshMajorMuscle = isFirstExerciseOfFreshPrimaryMuscle(
+            draftAgg, draftEx.exerciseId, exInfo.activeVersion.majorSubregionRatios.primaryMuscles(), ctx.freshness, ctx.catalog,
+          ),
+          deloadActive = ctx.deloadActive,
           stationSnapshot = draftEx.stationSnapshot,
-          bwEffKg = bwEffKg,
+          bwEffKg = ctx.bwEffKg,
         )
         val isWarmup = request.pillType == QuickAddPillType.WARMUP_SINGLE ||
           request.pillType == QuickAddPillType.WARMUP_RAMP
@@ -158,91 +128,137 @@ class MutateDraftTargetHelpers @Inject constructor(
     }
   }
 
+  suspend fun buildSeededWorkingSetsForExercise(
+    draftAgg: DraftAggregate,
+    draftExerciseId: String,
+    exerciseInfo: ExerciseWithActiveVersion,
+    station: StationSnapshot,
+    baseWorkingSets: Int,
+    respectMode: Boolean = true,
+  ): List<DraftSet> {
+    val ctx = loadTargetContext(draftAgg.draft.originLocalDate)
+    val workingCount = if (respectMode) {
+      DraftEffortMathHelper.resolveTargetWorkingSetCount(
+        mode = draftAgg.draft.setCountMode,
+        effortSlider = draftAgg.draft.effortSlider,
+        defaultWorkingSets = baseWorkingSets,
+        deloadActive = ctx.deloadActive,
+      )
+    } else {
+      DraftEffortMathHelper.applyDeloadToSetCount(baseWorkingSets, ctx.deloadActive)
+    }
+    val intraFatigue = computeIntraFatigue(draftAgg, exerciseInfo.exercise.uuid, ctx)
+    val target = predictBaselineTarget(
+      info = exerciseInfo,
+      ctx = ctx,
+      intraFatigue = intraFatigue,
+      effortSlider = draftAgg.draft.effortSlider,
+      minR = 8,
+      maxR = 12,
+      station = station,
+    )
+    return DraftSectionBuilderSupport.buildPlannedSets(
+      draftExerciseId = draftExerciseId,
+      exerciseVersionId = exerciseInfo.activeVersion.id,
+      station = station,
+      workingCount = workingCount,
+      warmupCount = 0,
+      target = target,
+    )
+  }
+
   suspend fun recomputeUncompletedPlannedSets(
     draftAgg: DraftAggregate,
     newEffort: Int,
+    adjustSetCounts: Boolean = false,
+    defaultWorkingSets: Int = 3,
   ): DraftAggregate {
-    val today = draftAgg.draft.originLocalDate
-    val catalog = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-    val calib = calibrationStore.getAllCalibrationState()
-    val commits = commitStore.getCommitsFromDate(today.minusDays(180))
-    val snapshots = derivedCacheStore.getLatestSnapshots()
-    val windows = recoveryStore.getWindowsOverlapping(today, today)
-    val deloadActive = WorkoutAnalyticsHelpers.isDeloadActive(windows, today)
-    val freshness = WorkoutAnalyticsHelpers.freshnessMapFromSnapshots(snapshots)
-    val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, today)
+    val ctx = loadTargetContext(draftAgg.draft.originLocalDate)
+    val desiredWorkingSets = DraftEffortMathHelper.resolveTargetWorkingSetCount(
+      mode = draftAgg.draft.setCountMode,
+      effortSlider = newEffort,
+      defaultWorkingSets = defaultWorkingSets,
+      deloadActive = ctx.deloadActive,
+    )
 
     return draftAgg.copy(
       draft = draftAgg.draft.copy(effortSlider = newEffort),
       sections = draftAgg.sections.map { secAgg ->
-        secAgg.copy(
-          exercises = secAgg.exercises.map { exAgg ->
-            val info = catalog[exAgg.exercise.exerciseId] ?: return@map exAgg
-            val intraFatigue = WorkoutAnalyticsHelpers.computeIntraSessionFatigueForExercise(
-              draft = draftAgg,
-              targetExerciseId = exAgg.exercise.exerciseId,
-              catalogByExerciseId = catalog,
-              preFinalizationCalib = calib,
-              capacityEngine = capacityEngine,
+        val updatedExercises = secAgg.exercises.map { exAgg ->
+          val info = ctx.catalog[exAgg.exercise.exerciseId] ?: return@map exAgg
+          val intraFatigue = computeIntraFatigue(draftAgg, exAgg.exercise.exerciseId, ctx)
+          val recomputedSets = exAgg.sets.map { set ->
+            DraftEffortMathHelper.recomputeSetForEffort(
+              set = set,
+              info = info,
+              history = WorkoutAnalyticsHelpers.extractHistorySets(ctx.commits, exAgg.exercise.exerciseId, set.pinnedTupleKey),
+              exCalib = ctx.calibFor(exAgg.exercise.exerciseId, set.pinnedTupleKey),
+              scales = ctx.scalesFor(exAgg.exercise.exerciseId, set.pinnedTupleKey),
+              muscleStrengthIndices = ctx.calib.muscleStrengthIndices,
+              freshness = ctx.freshness,
+              intraFatigue = intraFatigue,
+              newEffort = newEffort,
+              deloadActive = ctx.deloadActive,
+              bwEffKg = ctx.bwEffKg,
+              predictionEngine = predictionEngine,
             )
-            exAgg.copy(
-              sets = exAgg.sets.map { set ->
-                if (set.isCompleted || set.attributes.warmup) {
-                  set
-                } else {
-                  val history = WorkoutAnalyticsHelpers.extractHistorySets(
-                    commits = commits,
-                    exerciseId = exAgg.exercise.exerciseId,
-                    pinnedTupleKey = set.pinnedTupleKey,
-                  )
-                  val exCalib = calib.exerciseCalibrations.firstOrNull {
-                    it.exerciseId == exAgg.exercise.exerciseId && it.pinnedTupleKey == set.pinnedTupleKey
-                  }
-                  val scales = calib.muscleScales.filter {
-                    it.exerciseId == exAgg.exercise.exerciseId && it.pinnedTupleKey == set.pinnedTupleKey
-                  }
-                  val targetR = set.plannedReactive ?: 10
-                  val pred = predictionEngine.predictSetTargets(
-                    exercise = info.exercise,
-                    activeVersion = info.activeVersion,
-                    pinnedTupleKey = set.pinnedTupleKey,
-                    history = history,
-                    exerciseCalibration = exCalib,
-                    muscleScales = scales,
-                    muscleStrengthIndices = calib.muscleStrengthIndices,
-                    muscleFreshness = freshness,
-                    intraSessionFatigue = intraFatigue,
-                    effortSlider = newEffort,
-                    deloadActive = deloadActive,
-                    targetReactiveMin = targetR,
-                    targetReactiveMax = targetR,
-                    stationSnapshot = set.stationSnapshot,
-                    bwEffKg = bwEffKg,
-                  )
-                  set.copy(
-                    plannedAnchor = pred.predictedAnchor ?: set.plannedAnchor,
-                    plannedReactive = pred.predictedReactive ?: set.plannedReactive,
-                    predictionTier = pred.predictionTier,
-                  )
-                }
-              },
+          }
+          val withRecomputed = exAgg.copy(sets = recomputedSets)
+          if (!adjustSetCounts) {
+            withRecomputed
+          } else {
+            val fallbackR = withRecomputed.sets.lastOrNull { it.attributes.isWorkingSet }?.plannedReactive ?: 10
+            val fallbackTarget = predictBaselineTarget(
+              info, ctx, intraFatigue, newEffort, fallbackR, fallbackR, exAgg.exercise.stationSnapshot,
             )
-          },
-        )
+            DraftEffortMathHelper.adjustWorkingSetCountForExercise(withRecomputed, desiredWorkingSets, fallbackTarget)
+          }
+        }
+        val updatedSection = secAgg.copy(exercises = updatedExercises)
+        if (adjustSetCounts) DraftTransformHelpers.resequenceSectionSets(updatedSection) else updatedSection
       },
     )
   }
 
-  fun adaptAnchorUnit(
-    rawAnchor: Double,
-    sourceUnit: me.fru1t.gitgood.core.model.InputUnit,
-    targetStation: StationSnapshot,
-  ): Double {
+  fun adaptAnchorUnit(rawAnchor: Double, sourceUnit: InputUnit, targetStation: StationSnapshot): Double {
     if (sourceUnit == targetStation.inputUnit) return rawAnchor
     val si = SiConversions.inputToSi(rawAnchor, sourceUnit)
     val converted = SiConversions.siToInput(si, targetStation.inputUnit)
     return PredictionMath.roundToIncrement(converted, targetStation.incrementStep)
   }
+
+  private suspend fun loadTargetContext(today: LocalDate): TargetContext {
+    val windows = recoveryStore.getWindowsOverlapping(today, today)
+    return TargetContext(
+      catalog = exerciseStore.getAllExercises().associateBy { it.exercise.uuid },
+      calib = calibrationStore.getAllCalibrationState(),
+      commits = commitStore.getCommitsFromDate(today.minusDays(180)),
+      deloadActive = WorkoutAnalyticsHelpers.isDeloadActive(windows, today),
+      freshness = WorkoutAnalyticsHelpers.freshnessMapFromSnapshots(derivedCacheStore.getLatestSnapshots()),
+      bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, today),
+    )
+  }
+
+  private fun computeIntraFatigue(draftAgg: DraftAggregate, exerciseId: String, ctx: TargetContext): Double =
+    WorkoutAnalyticsHelpers.computeIntraSessionFatigueForExercise(
+      draftAgg, exerciseId, ctx.catalog, ctx.calib, capacityEngine,
+    )
+
+  private fun predictBaselineTarget(
+    info: ExerciseWithActiveVersion,
+    ctx: TargetContext,
+    intraFatigue: Double,
+    effortSlider: Int,
+    minR: Int,
+    maxR: Int,
+    station: StationSnapshot,
+  ): PredictedSetTarget = predictionEngine.predictSetTargets(
+    info.exercise, info.activeVersion, "",
+    WorkoutAnalyticsHelpers.extractHistorySets(ctx.commits, info.exercise.uuid, ""),
+    ctx.calibFor(info.exercise.uuid, ""), ctx.scalesFor(info.exercise.uuid, ""),
+    ctx.calib.muscleStrengthIndices, ctx.freshness, intraFatigue, effortSlider,
+    ctx.deloadActive, minR, maxR, station, ctx.bwEffKg,
+  )
 
   private fun isFirstExerciseOfFreshPrimaryMuscle(
     draftAgg: DraftAggregate,
@@ -251,18 +267,29 @@ class MutateDraftTargetHelpers @Inject constructor(
     freshness: Map<MajorMuscleGroup, Double>,
     catalog: Map<String, ExerciseWithActiveVersion>,
   ): Boolean {
-    if (primaryMuscles.isEmpty()) return false
-    val isFresh = primaryMuscles.all { (freshness[it] ?: 0.0) >= 0.0 }
-    if (!isFresh) return false
+    if (primaryMuscles.isEmpty() || primaryMuscles.any { (freshness[it] ?: 0.0) < 0.0 }) return false
     for (sec in draftAgg.sections) {
       for (ex in sec.exercises) {
         if (ex.exercise.exerciseId == targetExerciseId) return true
         val exMuscles = catalog[ex.exercise.exerciseId]?.activeVersion?.majorSubregionRatios?.primaryMuscles().orEmpty()
-        if (ex.sets.any { it.isCompleted } && (exMuscles intersect primaryMuscles).isNotEmpty()) {
-          return false
-        }
+        if (ex.sets.any { it.isCompleted } && (exMuscles intersect primaryMuscles).isNotEmpty()) return false
       }
     }
     return true
+  }
+
+  private data class TargetContext(
+    val catalog: Map<String, ExerciseWithActiveVersion>,
+    val calib: CalibrationSnapshot,
+    val commits: List<CommitAggregate>,
+    val deloadActive: Boolean,
+    val freshness: Map<MajorMuscleGroup, Double>,
+    val bwEffKg: Double?,
+  ) {
+    fun calibFor(exerciseId: String, tupleKey: String) =
+      calib.exerciseCalibrations.firstOrNull { it.exerciseId == exerciseId && it.pinnedTupleKey == tupleKey }
+
+    fun scalesFor(exerciseId: String, tupleKey: String) =
+      calib.muscleScales.filter { it.exerciseId == exerciseId && it.pinnedTupleKey == tupleKey }
   }
 }

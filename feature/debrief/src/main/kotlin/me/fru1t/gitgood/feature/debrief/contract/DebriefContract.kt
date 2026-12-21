@@ -60,6 +60,44 @@ data class DebriefContent(
   val calibrationDiffDrawerOpen: Boolean = false,
   val calibrationDiffItems: List<CalibrationExerciseDiffUi> = emptyList(),
   val reanchorEvents: List<ReferenceReanchorEventUi> = emptyList(),
+  val dataLabFact: String = "",
+  val dataLabFacts: List<String> = emptyList(),
+  val isRoughOrLightSession: Boolean = false,
+  val templateDiffPreviewLines: List<TemplateDiffLineUi> = emptyList(),
+  val nonagonBeforeScores: Map<MajorMuscleGroup, Float> = emptyMap(),
+  val nonagonAfterScores: Map<MajorMuscleGroup, Float> = emptyMap(),
+  val trainedMuscleBadges: List<TrainedMuscleBadgeUi> = emptyList(),
+  val seasonXpProgressBefore: Float = 0.62f,
+  val seasonXpProgressAfter: Float = 0.78f,
+  val lifetimeXpProgressAfter: Float = 0.72f,
+)
+
+/** Git-style change classification for the Phase A template diff preview. */
+enum class TemplateDiffKind {
+  ADDED,
+  MODIFIED,
+  REMOVED,
+}
+
+/** Single git-style diff preview line shown under the Phase A `Update template` toggle. */
+@Immutable
+data class TemplateDiffLineUi(
+  val kind: TemplateDiffKind,
+  val text: String,
+)
+
+/** Per-muscle SkillBadge summary displayed in the Phase B `Body` section. */
+@Immutable
+data class TrainedMuscleBadgeUi(
+  val muscleId: MajorMuscleGroup,
+  val seasonalLevel: Int,
+  val lifetimeLevel: Int? = null,
+  val xpGainLabel: String? = null,
+  val scoreLabel: String? = null,
+  val readinessPct: Float = 65f,
+  val progressFraction: Float = 0.65f,
+  val isCapacityHigh: Boolean = false,
+  val leveledUp: Boolean = false,
 )
 
 /** Unit-localized workout diff summary displayed after segment finalization. */
@@ -83,6 +121,8 @@ data class ExerciseDiffUi(
   val volumeDeltaLabel: String? = null,
   val bestSetSummary: String? = null,
   val prTypes: Set<PrType> = emptySet(),
+  val volumeDeltaPct: Double? = null,
+  val isRoughDay: Boolean = false,
 )
 
 /** Per-muscle load comparison row. */
@@ -102,6 +142,10 @@ data class MuscleLoadPercentUi(
   val expectedLoadLabel: String? = null,
   val percentLabel: String? = null,
   val isCapacityHigh: Boolean = false,
+  val percentValue: Float? = null,
+  val preWorkoutGhostPct: Float = 88f,
+  val postWorkoutRemainingPct: Float = 48f,
+  val isBelowBaseline: Boolean = false,
 )
 
 /** Formatted per-exercise calibration diff item rendered inside the Calibration Diff Drawer. */
@@ -114,6 +158,9 @@ data class CalibrationExerciseDiffUi(
   val newKeLabel: String,
   val clampBandLabel: String,
   val muscleScaleDeltas: List<MuscleScaleDelta>,
+  val previousKe: Double? = null,
+  val newKe: Double = 0.0,
+  val keDeltaLabel: String? = null,
 )
 
 /** Reference exercise re-anchor event (`old -> new`) surfaced in the Calibration Diff Drawer. */

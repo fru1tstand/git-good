@@ -40,19 +40,29 @@ class MutateDraftStructureActions @Inject constructor(
       unitSystem = prefs.unitSystem,
     )
     val sectionId = "sec_${UUID.randomUUID()}"
+    val draftExerciseId = "dex_${UUID.randomUUID()}"
+    val seededSets = targetHelpers.buildSeededWorkingSetsForExercise(
+      draftAgg = draftAgg,
+      draftExerciseId = draftExerciseId,
+      exerciseInfo = detail.toWithActiveVersion(),
+      station = station,
+      baseWorkingSets = prefs.defaultWorkingSets,
+      respectMode = true,
+    )
     val newSection = DraftSectionAggregate(
       section = DraftSection(id = sectionId, draftId = draftAgg.draft.id, sortOrder = draftAgg.sections.size),
       exercises = listOf(
         DraftExerciseAggregate(
           exercise = DraftExercise(
-            id = "dex_${UUID.randomUUID()}",
+            id = draftExerciseId,
             sectionId = sectionId,
             exerciseId = detail.exercise.uuid,
             exerciseVersionId = detail.activeVersion.id,
             sortOrder = 0,
             stationSnapshot = station,
+            isSetCountManuallyEdited = false,
           ),
-          sets = emptyList(),
+          sets = seededSets,
         ),
       ),
     )
@@ -86,8 +96,12 @@ class MutateDraftStructureActions @Inject constructor(
     }
 
     val addedSets = targetHelpers.buildPlannedSetsFromRequest(draftAgg, exLoc.exerciseAgg, request)
+    val addedWorkingSet = addedSets.any { it.attributes.isWorkingSet }
     val updated = DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
-      exAgg.copy(sets = exAgg.sets + addedSets)
+      exAgg.copy(
+        exercise = if (addedWorkingSet) exAgg.exercise.copy(isSetCountManuallyEdited = true) else exAgg.exercise,
+        sets = exAgg.sets + addedSets,
+      )
     }.let { d ->
       d.copy(
         sections = d.sections.mapIndexed { idx, sec ->
@@ -175,4 +189,11 @@ class MutateDraftStructureActions @Inject constructor(
     val stamped = draftAgg.copy(draft = draftAgg.draft.copy(lastActivityAtUtc = clockProvider.nowUtcMillis()))
     transactionRunner.inTransaction { draftStore.upsertDraft(stamped) }
   }
+
+  private fun me.fru1t.gitgood.core.contracts.library.ExerciseDetail.toWithActiveVersion() =
+    me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion(
+      exercise = exercise,
+      activeVersion = activeVersion,
+      family = family,
+    )
 }

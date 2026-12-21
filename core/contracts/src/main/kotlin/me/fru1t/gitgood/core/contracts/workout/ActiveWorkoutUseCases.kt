@@ -4,6 +4,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -44,6 +45,10 @@ data class ActiveDraftSetItem(
   val isPrFlagged: Boolean = false,
   val predictionTier: Int = 0,
   val liveAdjustmentChip: LiveAdjustmentChip? = null,
+  val isAnchorPinned: Boolean = false,
+  val isReactivePinned: Boolean = false,
+  val plannedReactiveLeft: Int? = null,
+  val plannedReactiveRight: Int? = null,
 )
 
 /** View-ready exercise metadata inside an [ActiveDraftSectionItem]. */
@@ -78,6 +83,16 @@ data class ActiveDraftSectionItem(
   val plannedSets: List<ActiveDraftSetItem>,
 )
 
+/** View-ready unresolved muscle slot card displayed on `View 5` (Draft & Active). */
+@Serializable
+data class ActiveDraftMuscleSlotItem(
+  val slotId: String,
+  val majorMuscleId: MajorMuscleGroup,
+  val targetWorkingSets: Int,
+  val suggestedExerciseId: String? = null,
+  val suggestedExerciseName: String? = null,
+)
+
 /** Session-level synergist pre-fatigue alert surfaced on `View 5`. */
 @Serializable
 data class SynergistPreFatigueWarning(
@@ -107,6 +122,9 @@ data class ActiveDraftState(
   val synergistPreFatigueWarnings: List<SynergistPreFatigueWarning> = emptyList(),
   val showDoneButton: Boolean = false,
   val missingBodyweightForRelativeExercise: Boolean = false,
+  val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
+  val hasManualPins: Boolean = false,
+  val muscleSlots: List<ActiveDraftMuscleSlotItem> = emptyList(),
 )
 
 /** Streams view-ready active workout draft state. */

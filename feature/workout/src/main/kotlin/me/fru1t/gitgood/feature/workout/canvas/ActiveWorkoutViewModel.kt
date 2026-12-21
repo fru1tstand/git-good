@@ -52,6 +52,7 @@ class ActiveWorkoutViewModel @Inject constructor(
   private var latestDraft: ActiveDraftState? = null
   private var observeJob: Job? = null
   private var pendingScrimSectionId: String? = null
+  private var pendingMuscleSlotId: String? = null
   private var hasRequestedNotificationPermission: Boolean = false
 
   private val commands = ActiveWorkoutCommandHandler(
@@ -139,9 +140,42 @@ class ActiveWorkoutViewModel @Inject constructor(
       ActiveWorkoutUiEvent.CancelMergeSuperset -> flagsFlow.update { it.copy(supersetMergeSourceSectionId = null) }
       is ActiveWorkoutUiEvent.ExtractFromSuperset -> commands.runMutation { mutateDraftUseCase.extractFromSuperset(event.sectionId, event.draftExerciseId) }
 
-      ActiveWorkoutUiEvent.AddExerciseClicked ->
+      is ActiveWorkoutUiEvent.EffortSliderCommitted ->
+        commands.runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
+      ActiveWorkoutUiEvent.ToggleSetCountMode -> commands.toggleSetCountMode()
+      ActiveWorkoutUiEvent.ResetManualPins ->
+        commands.runMutation { mutateDraftUseCase.resetManualPins() }
+      is ActiveWorkoutUiEvent.AddMuscleSlot -> commands.addMuscleSlot(event.muscle)
+      is ActiveWorkoutUiEvent.RemoveMuscleSlot -> commands.removeMuscleSlot(event.slotId)
+      is ActiveWorkoutUiEvent.AutoFillMuscleSlot -> commands.fillMuscleSlot(event.slotId, null)
+      is ActiveWorkoutUiEvent.PickExerciseForMuscleSlot -> {
+        pendingMuscleSlotId = event.slotId
+        val slotMuscle = latestDraft?.muscleSlots
+          ?.firstOrNull { it.slotId == event.slotId }
+          ?.majorMuscleId
+        _effects.tryEmit(
+          ActiveWorkoutUiEffect.NavigateTo(
+            NavRoute.ExerciseSelector(
+              mode = ExerciseSelectorMode.RETRO_LOGGER,
+              initialMuscleFilter = slotMuscle,
+            ),
+          ),
+        )
+      }
+
+      ActiveWorkoutUiEvent.AddExerciseClicked -> {
+        pendingMuscleSlotId = null
         _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.ExerciseSelector(ExerciseSelectorMode.ACTIVE_WORKOUT)))
-      is ActiveWorkoutUiEvent.OnExerciseSelected -> commands.handleExerciseSelected(event.exerciseId)
+      }
+      is ActiveWorkoutUiEvent.OnExerciseSelected -> {
+        val slotId = pendingMuscleSlotId
+        if (slotId != null) {
+          pendingMuscleSlotId = null
+          commands.fillMuscleSlot(slotId, event.exerciseId)
+        } else {
+          commands.handleExerciseSelected(event.exerciseId)
+        }
+      }
       ActiveWorkoutUiEvent.LogBodyweightClicked ->
         _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.QuickBodyweightModal(callerContext = BodyweightCallerContext.ACTIVE_WORKOUT)))
       ActiveWorkoutUiEvent.FinishWorkoutClicked -> commands.finishWorkout()

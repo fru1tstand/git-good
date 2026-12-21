@@ -1,0 +1,220 @@
+package me.fru1t.gitgood.feature.today.picker
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.shortLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+@Composable
+internal fun PickerWorkoutsTab(
+  content: TemplatePickerContent,
+  onEvent: (TemplatePickerUiEvent) -> Unit,
+  onPromptRotationChoice: (TemplateCardUi) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  var filtersOpen by remember { mutableStateOf(false) }
+  val activeFilterCount =
+    (if (content.setRangeFilter != WorkoutSetRange.ANY) 1 else 0) +
+      (if (content.sortBy != WorkoutSortBy.NAME_AZ) 1 else 0)
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("picker_workouts_tab"),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      OutlinedTextField(
+        value = content.searchQuery,
+        onValueChange = { onEvent(TemplatePickerUiEvent.SearchQueryChanged(it)) },
+        placeholder = {
+          Text(
+            text = "Search workouts or rotations…",
+            style = typography.bodyMd,
+            color = colors.inkMuted,
+          )
+        },
+        singleLine = true,
+        textStyle = typography.bodyMd.copy(color = colors.inkPrimary),
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = colors.card,
+          unfocusedContainerColor = colors.card,
+          focusedBorderColor = colors.xp,
+          unfocusedBorderColor = colors.border,
+        ),
+        modifier = Modifier
+          .weight(1f)
+          .testTag("picker_workouts_search"),
+      )
+
+      Surface(
+        onClick = { onEvent(TemplatePickerUiEvent.CreateTemplateClicked) },
+        enabled = !content.isLaunching,
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.commitSoftBorder),
+        modifier = Modifier
+          .size(48.dp)
+          .testTag("picker_create_template_button"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text(text = "+", style = typography.monoTitleLg, color = colors.commitHi)
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      LazyRow(
+        modifier = Modifier.weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        item(key = "muscle_all") {
+          FilterPillChip(
+            label = "All",
+            selected = content.selectedFilterMuscles.isEmpty(),
+            tag = "picker_filter_muscle_ALL",
+            onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(null)) },
+          )
+        }
+        items(MajorMuscleGroup.entries, key = { it.name }) { muscle ->
+          FilterPillChip(
+            label = muscle.shortLabel,
+            selected = muscle in content.selectedFilterMuscles,
+            tag = "picker_filter_muscle_${muscle.name}",
+            onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(muscle)) },
+          )
+        }
+      }
+
+      Surface(
+        onClick = { filtersOpen = !filtersOpen },
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        color = if (filtersOpen || activeFilterCount > 0) colors.xpSoftFill else colors.card,
+        border = BorderStroke(
+          1.dp,
+          if (filtersOpen || activeFilterCount > 0) colors.xpSoftBorder else colors.borderStrong,
+        ),
+        modifier = Modifier.testTag("picker_filters_toggle"),
+      ) {
+        Text(
+          text = if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter",
+          style = typography.monoMicro,
+          color = if (filtersOpen || activeFilterCount > 0) colors.xpHi else colors.inkSecondary,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+        )
+      }
+    }
+
+    AnimatedVisibility(visible = filtersOpen) {
+      WorkoutsFilterDrawer(
+        sortBy = content.sortBy,
+        setRangeFilter = content.setRangeFilter,
+        onSortSelect = { onEvent(TemplatePickerUiEvent.SortBySelected(it)) },
+        onSetRangeSelect = { onEvent(TemplatePickerUiEvent.SetRangeSelected(it)) },
+      )
+    }
+
+    if (content.filteredWorkouts.isEmpty()) {
+      ObsidianCard(
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("picker_workouts_empty"),
+        containerColor = colors.card,
+        borderColor = colors.border,
+        cornerRadius = GitGoodRadii.md,
+        contentPadding = PaddingValues(16.dp),
+      ) {
+        Text(
+          text = if (content.selectedFilterMuscles.size > 1) {
+            "No workouts match all selected muscles."
+          } else {
+            "No workouts match these filters."
+          },
+          style = typography.bodyMd,
+          color = colors.inkSecondary,
+        )
+      }
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        content.filteredWorkouts.forEach { item ->
+          UnifiedWorkoutLaunchCard(
+            item = item,
+            enabled = !content.isLaunching,
+            tagPrefix = "picker_template_${item.templateId}",
+            rightPill = {
+              if (item.branchName != null) {
+                val isActive = item.branchId == content.activeBranchId
+                StatusPillBadge(
+                  label = item.branchName,
+                  leadingPrefix = "↻",
+                  containerColor = if (isActive) colors.commitSoftFill else colors.interactive,
+                  borderColor = if (isActive) colors.commitSoftBorder else colors.borderStrong,
+                  textColor = if (isActive) colors.commitHi else colors.inkSecondary,
+                  maxWidth = 96.dp,
+                  enableMarquee = true,
+                )
+              } else {
+                StatusPillBadge(
+                  label = "Solo",
+                  containerColor = colors.canvas,
+                  borderColor = colors.border,
+                  textColor = colors.inkMuted,
+                )
+              }
+            },
+            onClick = {
+              if (item.branchId != null) {
+                onPromptRotationChoice(item)
+              } else {
+                onEvent(
+                  TemplatePickerUiEvent.TemplateSelected(
+                    templateId = item.templateId,
+                    isBranchTemplate = false,
+                    explicitBranchId = null,
+                  ),
+                )
+              }
+            },
+          )
+        }
+      }
+    }
+  }
+}

@@ -13,9 +13,12 @@ data class StaleDraftUiState(
 data class StaleDraftContent(
   val draftId: String,
   val originLocalDateLabel: String,
+  val originShortLabel: String = "",
   val templateName: String? = null,
   val loggedSetsCount: Int,
   val unloggedSetsCount: Int,
+  val loggedExerciseCount: Int = 0,
+  val unloggedExerciseCount: Int = 0,
   val showCommitAndCopyRemaining: Boolean,
   val showCommitLoggedOnly: Boolean,
   val showCarryForwardPlan: Boolean,

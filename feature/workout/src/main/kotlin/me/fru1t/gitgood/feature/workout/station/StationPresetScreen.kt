@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +22,8 @@ import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun StationPresetRoute(
@@ -36,7 +40,6 @@ fun StationPresetRoute(
       when (effect) {
         is StationPresetUiEffect.CompletedWithSnapshot ->
           onCompletedWithSnapshot(effect.resultKey, effect.snapshotJson, effect.presetId)
-
         StationPresetUiEffect.Dismissed -> onDismiss()
         is StationPresetUiEffect.ShowMessage -> onShowMessage(effect.message)
       }
@@ -56,6 +59,8 @@ fun StationPresetScreenContent(
   onEvent: (StationPresetUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   val mode = (state.loadState as? UiLoadState.Success)?.data?.mode
   val title = when (mode) {
     StationSheetMode.DRAFT_APPLY -> "Station & Load Mode (Draft)"
@@ -80,7 +85,7 @@ fun StationPresetScreenContent(
             onClick = { onEvent(StationPresetUiEvent.DismissClicked) },
             enabled = !content.isSaving,
             modifier = Modifier.weight(1f).testTag("station_cancel_button"),
-          ) { Text("Cancel") }
+          ) { Text("Cancel", style = typography.labelSm, color = colors.inkSecondary) }
 
           val primaryLabel = when (content.mode) {
             StationSheetMode.DRAFT_APPLY -> "Apply to Draft"
@@ -93,8 +98,15 @@ fun StationPresetScreenContent(
           Button(
             onClick = { onEvent(StationPresetUiEvent.ApplyOrDoneClicked) },
             enabled = !content.isSaving && (content.mode == StationSheetMode.LIBRARY_MANAGE || !hasFormError),
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.xp,
+              contentColor = colors.inkInverse,
+              disabledContainerColor = colors.interactive,
+              disabledContentColor = colors.inkMuted,
+            ),
             modifier = Modifier.weight(1f).testTag("station_apply_button"),
-          ) { Text(primaryLabel) }
+          ) { Text(primaryLabel, style = typography.labelSm) }
         }
       }
     },
@@ -108,12 +120,17 @@ fun StationPresetScreenContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         content.submitError?.let {
-          Text(text = it, modifier = Modifier.testTag("station_submit_error"))
+          Text(
+            text = it,
+            style = typography.labelSm,
+            color = colors.destructive,
+            modifier = Modifier.testTag("station_submit_error"),
+          )
         }
         StationSavedPresetsSection(content = content, onEvent = onEvent)
-        HorizontalDivider()
+        HorizontalDivider(color = colors.border)
         StationConfigFormSection(content = content, onEvent = onEvent)
-        HorizontalDivider()
+        HorizontalDivider(color = colors.border)
         StationEffectiveLoadAndPlatesSection(content = content, onEvent = onEvent)
       }
     }

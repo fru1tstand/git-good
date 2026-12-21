@@ -1,0 +1,271 @@
+package me.fru1t.gitgood.feature.debrief.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+/** Animation stage for the Loot Room's bottom Season XP bar level-up sequence. */
+internal enum class RoomLevelUpStage {
+  NORMAL,
+  CHARGING_MAX,
+  EXPLODING,
+  REPLACED,
+}
+
+private val HUD_ROOM_EASE = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** Borderless impact-driven Season & Lifetime XP HUD bars with explosive Season level-up effects. */
+@Composable
+internal fun RoomBottomXpHud(
+  seasonFraction: Float,
+  lifetimeFraction: Float,
+  creditedXp: Int,
+  hudFlashing: Boolean,
+  lvUpStage: RoomLevelUpStage,
+  seasonLevelLabel: String,
+  skipAnimations: Boolean = false,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val animSeason by animateFloatAsState(
+    targetValue = seasonFraction.coerceIn(0.05f, 1f),
+    animationSpec = tween(if (skipAnimations) 1 else 360, easing = HUD_ROOM_EASE),
+    label = "room_season_bar",
+  )
+  val animLife by animateFloatAsState(
+    targetValue = lifetimeFraction.coerceIn(0.05f, 1f),
+    animationSpec = tween(if (skipAnimations) 1 else 420, easing = HUD_ROOM_EASE),
+    label = "room_lifetime_bar",
+  )
+
+  val lvPopScale = remember { Animatable(1f) }
+  val lvPopRot = remember { Animatable(0f) }
+  val barSlideIn = remember { Animatable(0f) }
+  val barExplodeProgress = remember { Animatable(0f) }
+  val shardProgress = remember { Animatable(0f) }
+
+  LaunchedEffect(lvUpStage, skipAnimations) {
+    if (skipAnimations) {
+      lvPopScale.snapTo(1f)
+      lvPopRot.snapTo(0f)
+      barSlideIn.snapTo(0f)
+      barExplodeProgress.snapTo(0f)
+      shardProgress.snapTo(0f)
+      return@LaunchedEffect
+    }
+    when (lvUpStage) {
+      RoomLevelUpStage.EXPLODING -> {
+        launch {
+          lvPopScale.snapTo(1f)
+          lvPopScale.animateTo(1.9f, tween(140, easing = HUD_ROOM_EASE))
+          lvPopScale.animateTo(1.12f, tween(420, easing = HUD_ROOM_EASE))
+        }
+        launch {
+          lvPopRot.snapTo(0f)
+          lvPopRot.animateTo(-7f, tween(90))
+          lvPopRot.animateTo(7f, tween(90))
+          lvPopRot.animateTo(-4f, tween(90))
+          lvPopRot.animateTo(0f, tween(140))
+        }
+        launch {
+          barExplodeProgress.snapTo(0f)
+          barExplodeProgress.animateTo(1f, tween(620, easing = BAR_EXPLODE_EASE))
+        }
+        launch {
+          shardProgress.snapTo(0f)
+          shardProgress.animateTo(1f, tween(620, easing = LinearEasing))
+        }
+      }
+      RoomLevelUpStage.REPLACED -> {
+        barSlideIn.snapTo(-1.08f)
+        barSlideIn.animateTo(0f, tween(420, easing = HUD_ROOM_EASE))
+      }
+      else -> {
+        barExplodeProgress.snapTo(0f)
+        shardProgress.snapTo(0f)
+      }
+    }
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(text = "Season Athlete Track", style = typography.monoMicro, color = colors.inkPrimary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(text = formatLootXpSigned(creditedXp), style = typography.monoMicro, color = colors.commitHi)
+          Text(
+            text = seasonLevelLabel,
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.ExtraBold),
+            color = if (lvUpStage == RoomLevelUpStage.EXPLODING || lvUpStage == RoomLevelUpStage.REPLACED) {
+              colors.legendaryHi
+            } else {
+              colors.xp
+            },
+            modifier = Modifier.graphicsLayer {
+              scaleX = lvPopScale.value
+              scaleY = lvPopScale.value
+              rotationZ = lvPopRot.value
+            },
+          )
+        }
+      }
+
+      // Unclipped container so the 8 explosion shards burst freely above & below the track.
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(10.dp)
+          .testTag("debrief_loot_room_season_bar"),
+      ) {
+        if (lvUpStage == RoomLevelUpStage.EXPLODING) {
+          SeasonBarExplosionShards(rawProgress = shardProgress.value)
+        }
+
+        val explode = if (lvUpStage == RoomLevelUpStage.EXPLODING) {
+          evaluateBarExplodeOut(barExplodeProgress.value)
+        } else {
+          null
+        }
+        val haloAlpha = when (lvUpStage) {
+          RoomLevelUpStage.CHARGING_MAX -> 0.55f
+          RoomLevelUpStage.EXPLODING -> (explode?.glowStrength ?: 0f) * 0.85f
+          else -> 0f
+        }
+
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .drawBehind {
+              if (haloAlpha > 0.02f) {
+                val padY = 10.dp.toPx()
+                val padX = 6.dp.toPx()
+                val offsetX = (explode?.translationXFraction ?: 0f) * size.width
+                drawRoundRect(
+                  brush = Brush.verticalGradient(
+                    colors = listOf(
+                      Color.Transparent,
+                      Color(0xFFFEF08A).copy(alpha = haloAlpha),
+                      Color.White.copy(alpha = haloAlpha * 0.72f),
+                      Color(0xFFFEF08A).copy(alpha = haloAlpha),
+                      Color.Transparent,
+                    ),
+                    startY = -padY,
+                    endY = size.height + padY,
+                  ),
+                  topLeft = Offset(offsetX - padX, -padY),
+                  size = Size(size.width + padX * 2f, size.height + padY * 2f),
+                  cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+                )
+              }
+            }
+            .graphicsLayer {
+              if (explode != null) {
+                scaleY = explode.scaleY
+                translationX = explode.translationXFraction * size.width
+                alpha = explode.alpha
+              } else if (lvUpStage == RoomLevelUpStage.REPLACED) {
+                translationX = barSlideIn.value * size.width
+              }
+            }
+            .clip(RoundedCornerShape(GitGoodRadii.full))
+            .background(Color.White.copy(alpha = if (hudFlashing) 0.24f else 0.10f)),
+        ) {
+          val barBrush = when (lvUpStage) {
+            RoomLevelUpStage.CHARGING_MAX, RoomLevelUpStage.EXPLODING -> Brush.horizontalGradient(
+              listOf(Color.White, Color(0xFFFDE047), colors.legendary),
+            )
+            RoomLevelUpStage.REPLACED -> Brush.horizontalGradient(
+              listOf(colors.legendary, colors.commitHi, colors.xp),
+            )
+            RoomLevelUpStage.NORMAL -> Brush.horizontalGradient(
+              listOf(colors.xp, colors.commitHi, colors.legendaryHi),
+            )
+          }
+          Box(
+            modifier = Modifier
+              .fillMaxHeight()
+              .fillMaxWidth(animSeason)
+              .clip(RoundedCornerShape(GitGoodRadii.full))
+              .background(barBrush),
+          )
+          // Bright horizontal sweep highlight flashing across the bar during explode-out.
+          if (explode != null && explode.glowStrength > 0.05f) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .background(
+                  Brush.horizontalGradient(
+                    listOf(
+                      Color.White.copy(alpha = 0.88f * explode.glowStrength),
+                      Color(0xFFFEF08A).copy(alpha = 0.65f * explode.glowStrength),
+                      Color.Transparent,
+                    ),
+                  ),
+                ),
+            )
+          }
+        }
+      }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(text = "Lifetime Athlete Track", style = typography.monoMicro, color = colors.inkSecondary)
+        Text(text = formatLootXpSigned(creditedXp), style = typography.monoMicro, color = colors.legendaryHi)
+      }
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(6.dp)
+          .clip(RoundedCornerShape(GitGoodRadii.full))
+          .background(Color.White.copy(alpha = 0.10f)),
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxHeight()
+            .fillMaxWidth(animLife)
+            .clip(RoundedCornerShape(GitGoodRadii.full))
+            .background(Brush.horizontalGradient(listOf(colors.legendary, colors.legendaryHi))),
+        )
+      }
+    }
+  }
+}

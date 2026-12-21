@@ -193,4 +193,32 @@ class QuickBodyweightViewModelTest {
       )
     }
   }
+
+  @Test
+  fun weightSteppers_adjustByTenthAndWholeUnitWithoutFloatDrift() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val logBw = FakeLogBodyweightUseCase(
+      initialSummary = BodyweightSummary(
+        latest = SyntheticFixtures.bodyweightRecord(rawValue = 174.0, unit = WeightUnit.LB),
+        preferredWeightUnit = WeightUnit.LB,
+      ),
+    )
+    val vm = createViewModel(
+      logBodyweight = logBw,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    vm.onEvent(QuickBodyweightUiEvent.StepWeight(0.1))
+    assertEquals("174.1", (vm.uiState.value.loadState as UiLoadState.Success).data.weightInput)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepWeight(1.0))
+    assertEquals("175.1", (vm.uiState.value.loadState as UiLoadState.Success).data.weightInput)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepWeight(-0.1))
+    assertEquals("175.0", (vm.uiState.value.loadState as UiLoadState.Success).data.weightInput)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepWeight(-1.0))
+    assertEquals("174.0", (vm.uiState.value.loadState as UiLoadState.Success).data.weightInput)
+  }
 }

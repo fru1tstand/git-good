@@ -1,7 +1,9 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import me.fru1t.gitgood.core.contracts.common.AppError
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
@@ -83,6 +85,62 @@ internal object ActiveWorkoutMutationHelpers {
       leftReactive = if (nextEnabled) (set.actualReactiveLeft ?: seedReactive) else null,
       rightReactive = if (nextEnabled) (set.actualReactiveRight ?: seedReactive) else null,
     )
+  }
+
+  fun buildUnifiedCompletedSets(draft: ActiveDraftState): List<CompletedCanvasSetRow> {
+    data class RawRow(
+      val sectionId: String,
+      val isSupersetSection: Boolean,
+      val set: ActiveDraftSetItem,
+      val exercise: ActiveDraftExerciseItem,
+    )
+    val raw = draft.sections.flatMap { section ->
+      section.completedSets.map { set ->
+        val ex = section.exercises.firstOrNull { it.draftExerciseId == set.draftExerciseId }
+          ?: section.exercises.first()
+        RawRow(section.sectionId, section.isSupersetGroup, set, ex)
+      }
+    }.sortedWith(compareBy<RawRow>({ it.set.completedAtUtc ?: Long.MAX_VALUE }, { it.set.sequenceIndex }))
+    if (raw.isEmpty()) return emptyList()
+
+    val incompleteExerciseIds = draft.sections
+      .flatMap { it.plannedSets }
+      .mapTo(HashSet()) { it.draftExerciseId }
+    val working = raw.filter { !it.set.attributes.warmup }
+    val autoSupersetIds = HashSet<String>()
+    working.forEachIndexed { i, row ->
+      val prev = working.getOrNull(i - 1)
+      val next = working.getOrNull(i + 1)
+      val exId = row.set.draftExerciseId
+      val earlierSameAfterDiff = prev != null && prev.set.draftExerciseId != exId &&
+        working.subList(0, i - 1).any { it.set.draftExerciseId == exId }
+      val laterSameAfterDiff = next != null && next.set.draftExerciseId != exId &&
+        (i + 2 <= working.lastIndex) && working.subList(i + 2, working.size).any { it.set.draftExerciseId == exId }
+      val sandwiched = prev != null && next != null &&
+        prev.set.draftExerciseId != exId && next.set.draftExerciseId != exId &&
+        prev.set.draftExerciseId == next.set.draftExerciseId
+      val mixedWhilePrevOpen = prev != null && prev.set.draftExerciseId != exId &&
+        prev.set.draftExerciseId in incompleteExerciseIds
+      val switchedAwayEarly = next != null && next.set.draftExerciseId != exId &&
+        exId in incompleteExerciseIds
+      if (row.isSupersetSection || earlierSameAfterDiff || laterSameAfterDiff || sandwiched ||
+        mixedWhilePrevOpen || switchedAwayEarly
+      ) {
+        autoSupersetIds.add(row.set.setId)
+      }
+    }
+
+    val slotByExercise = LinkedHashMap<String, Int>()
+    return raw.map { row ->
+      val slotIndex = slotByExercise.getOrPut(row.set.draftExerciseId) { slotByExercise.size }
+      CompletedCanvasSetRow(
+        sectionId = row.sectionId,
+        set = row.set,
+        exercise = row.exercise,
+        isAutoSuperset = row.isSupersetSection || row.set.setId in autoSupersetIds,
+        supersetSlotIndex = slotIndex,
+      )
+    }
   }
 
   fun formatAppError(error: AppError): String = when (error) {

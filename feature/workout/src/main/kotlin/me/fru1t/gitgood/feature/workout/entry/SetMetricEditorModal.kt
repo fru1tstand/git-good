@@ -2,13 +2,9 @@ package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -19,15 +15,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.NumpadMode
+import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.SweatyThumbNumpad
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * View 7 — Custom Achieved Entry & Inline Metric Editor modal backed by [SweatyThumbNumpad]
- * and equipment `± incrementStep` steppers. Accepts `0` and `> 30` (`100+`) integer reps,
- * allows negative load ONLY when `isBodyweightRelative == true`, and exposes paired `L / R`
- * inputs when `isUnilateralSplit == true`.
+ * View 7 — Obsidian Forge Inline Entry & Custom Achieved modal.
+ * Exposes flanked Load & Reps (or L/R) steppers, quick rep presets, auto-`[F]` shortfall indicator,
+ * [SweatyThumbNumpad], and dual bottom actions for incomplete sets (`Save Target` with implicit
+ * field-level pinning + `Hold to Log` via [HoldFillButton]) or `Save` for already-completed sets.
  */
 @Composable
 fun SetMetricEditorModal(
@@ -35,136 +34,159 @@ fun SetMetricEditorModal(
   onEvent: (SetEntryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var activeField by remember(state.setId, state.initialField) {
-    mutableStateOf(state.initialField)
-  }
-  var anchorText by remember(state.setId, state.initialAnchorText) {
-    mutableStateOf(state.initialAnchorText)
-  }
-  var reactiveText by remember(state.setId, state.initialReactiveText) {
-    mutableStateOf(state.initialReactiveText)
-  }
-  var leftText by remember(state.setId, state.initialReactiveLeftText) {
-    mutableStateOf(state.initialReactiveLeftText)
-  }
-  var rightText by remember(state.setId, state.initialReactiveRightText) {
-    mutableStateOf(state.initialReactiveRightText)
-  }
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  var activeField by remember(state.setId, state.initialField) { mutableStateOf(state.initialField) }
+  var anchorText by remember(state.setId, state.initialAnchorText) { mutableStateOf(state.initialAnchorText) }
+  var reactiveText by remember(state.setId, state.initialReactiveText) { mutableStateOf(state.initialReactiveText) }
+  var leftText by remember(state.setId, state.initialReactiveLeftText) { mutableStateOf(state.initialReactiveLeftText) }
+  var rightText by remember(state.setId, state.initialReactiveRightText) { mutableStateOf(state.initialReactiveRightText) }
+  var touchedAnchor by remember(state.setId) { mutableStateOf(false) }
+  var touchedReactive by remember(state.setId) { mutableStateOf(false) }
   val pinnedTexts = remember(state.setId, state.initialPinnedValues) {
-    mutableStateMapOf<me.fru1t.gitgood.core.model.MetricDimension, String>().apply {
-      putAll(state.initialPinnedValues)
-    }
+    mutableStateMapOf<MetricDimension, String>().apply { putAll(state.initialPinnedValues) }
   }
-  var localError by remember(state.setId, state.validationError) {
-    mutableStateOf(state.validationError)
+  var localError by remember(state.setId, state.validationError) { mutableStateOf(state.validationError) }
+
+  val isShortfall = !state.isCompleted && !state.isWarmup && !state.isDropSet &&
+    state.plannedReactive != null && run {
+    val entered = if (state.isUnilateralSplit) {
+      val l = leftText.toIntOrNull()
+      val r = rightText.toIntOrNull()
+      if (l != null && r != null) minOf(l, r) else null
+    } else {
+      reactiveText.toIntOrNull()
+    }
+    entered != null && entered < state.plannedReactive
   }
 
-  fun submitSave() {
+  fun submitMetrics(forceCompletion: Boolean) {
     when (
-      val parsed = SetEntryUiMapper.validateAndBuildMetricSave(
+      val parsed = SetEntryValidator.validateAndBuildMetricSave(
         state = state,
         anchorText = anchorText,
         reactiveText = reactiveText,
         leftText = leftText,
         rightText = rightText,
         pinnedTexts = pinnedTexts,
+        forceCustomCompletion = forceCompletion,
       )
     ) {
-      is SetEntryUiMapper.ParsedMetricSave.Valid -> {
+      is SetEntryValidator.ParsedMetricSave.Valid -> {
         localError = null
         onEvent(parsed.event)
       }
-      is SetEntryUiMapper.ParsedMetricSave.Invalid -> {
-        localError = parsed.error
-      }
+      is SetEntryValidator.ParsedMetricSave.Invalid -> localError = parsed.error
     }
   }
 
-  fun onBackdropOrClose() {
-    if (state.isCustomAchievedCompletion) {
-      onEvent(SetEntryUiEvent.Dismiss)
-    } else {
-      when (
-        val parsed = SetEntryUiMapper.validateAndBuildMetricSave(
-          state = state,
-          anchorText = anchorText,
-          reactiveText = reactiveText,
-          leftText = leftText,
-          rightText = rightText,
-          pinnedTexts = pinnedTexts,
-        )
-      ) {
-        is SetEntryUiMapper.ParsedMetricSave.Valid -> onEvent(parsed.event)
-        is SetEntryUiMapper.ParsedMetricSave.Invalid -> onEvent(SetEntryUiEvent.Dismiss)
+  fun submitSaveTarget() {
+    when (
+      val parsed = SetEntryValidator.validateAndBuildPlannedTarget(
+        state = state,
+        anchorText = anchorText,
+        reactiveText = reactiveText,
+        leftText = leftText,
+        rightText = rightText,
+        pinnedTexts = pinnedTexts,
+        touchedAnchor = touchedAnchor,
+        touchedReactive = touchedReactive,
+      )
+    ) {
+      is SetEntryValidator.ParsedPlannedTarget.Valid -> {
+        localError = null
+        onEvent(parsed.event)
       }
+      is SetEntryValidator.ParsedPlannedTarget.Invalid -> localError = parsed.error
     }
   }
 
-  val title = if (state.isCustomAchievedCompletion) {
-    "Log Actual Set — ${state.exerciseName}"
-  } else {
-    "Edit Metrics — ${state.exerciseName}"
+  fun stepAnchor(delta: Double) {
+    touchedAnchor = true
+    localError = null
+    val base = anchorText.trim().toDoubleOrNull() ?: 0.0
+    val next = if (state.allowNegativeAnchor) base + delta else (base + delta).coerceAtLeast(0.0)
+    anchorText = NumpadValidator.formatNumber(next)
   }
+
+  fun stepIntText(current: String, delta: Int): String =
+    ((current.trim().toIntOrNull() ?: 0) + delta).coerceAtLeast(0).toString()
 
   ModalScrimScaffold(
-    title = title,
-    onDismiss = ::onBackdropOrClose,
-    dismissLabel = if (state.isCustomAchievedCompletion) "Close" else "Done",
+    onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
+    dismissLabel = "✕",
     modifier = modifier.testTag("entry_metric_editor"),
-    footer = {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        TextButton(
-          onClick = { onEvent(SetEntryUiEvent.Dismiss) },
-          modifier = Modifier.weight(1f).testTag("entry_metric_cancel"),
-        ) { Text("Cancel") }
-        Button(
-          onClick = ::submitSave,
-          modifier = Modifier.weight(1f).testTag("entry_metric_save"),
-        ) {
-          Text(if (state.isCustomAchievedCompletion) "Complete Set" else "Save")
-        }
+    header = {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = state.exerciseName,
+          style = typography.titleMd,
+          color = colors.inkPrimary,
+          modifier = Modifier.testTag("entry_metric_exercise_name"),
+        )
+        Text(
+          text = "Set ${state.setNumber}" + if (state.isCompleted) " · Completed" else "",
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
+          modifier = Modifier.testTag("entry_metric_set_number"),
+        )
       }
     },
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      FieldSelectorButton(
-        label = "${state.anchorDimension.name} (${state.anchorUnitLabel}): ${anchorText.ifEmpty { "—" }}",
-        selected = activeField == MetricTargetField.ANCHOR,
-        onClick = { activeField = MetricTargetField.ANCHOR },
-        modifier = Modifier.weight(1f).testTag("entry_field_anchor"),
+    footer = {
+      SetMetricEditorFooter(
+        isCompleted = state.isCompleted,
+        isShortfall = isShortfall,
+        onSaveTarget = ::submitSaveTarget,
+        onHoldToLog = { submitMetrics(forceCompletion = true) },
+        onSaveCompleted = { submitMetrics(forceCompletion = false) },
+        onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
       )
-      if (state.isUnilateralSplit) {
-        FieldSelectorButton(
-          label = "L: ${leftText.ifEmpty { "—" }}",
-          selected = activeField == MetricTargetField.LEFT_REACTIVE,
-          onClick = { activeField = MetricTargetField.LEFT_REACTIVE },
-          modifier = Modifier.weight(1f).testTag("entry_field_left"),
-        )
-        FieldSelectorButton(
-          label = "R: ${rightText.ifEmpty { "—" }}",
-          selected = activeField == MetricTargetField.RIGHT_REACTIVE,
-          onClick = { activeField = MetricTargetField.RIGHT_REACTIVE },
-          modifier = Modifier.weight(1f).testTag("entry_field_right"),
-        )
-      } else {
-        FieldSelectorButton(
-          label = "${state.reactiveUnitLabel}: ${reactiveText.ifEmpty { "—" }}",
-          selected = activeField == MetricTargetField.REACTIVE,
-          onClick = { activeField = MetricTargetField.REACTIVE },
-          modifier = Modifier.weight(1f).testTag("entry_field_reactive"),
-        )
-      }
-    }
+    },
+  ) {
+    MetricLoadStepperCard(
+      state = state,
+      anchorText = anchorText,
+      selected = activeField == MetricTargetField.ANCHOR,
+      onSelect = { activeField = MetricTargetField.ANCHOR },
+      onStep = ::stepAnchor,
+    )
+
+    MetricReactiveStepperCard(
+      state = state,
+      reactiveText = reactiveText,
+      leftText = leftText,
+      rightText = rightText,
+      activeField = activeField,
+      isShortfall = isShortfall,
+      onSelectField = { activeField = it },
+      onStepSingle = { delta ->
+        touchedReactive = true
+        localError = null
+        reactiveText = stepIntText(reactiveText, delta)
+      },
+      onSelectPreset = { preset ->
+        touchedReactive = true
+        localError = null
+        reactiveText = preset.toString()
+      },
+      onStepLeft = { delta ->
+        touchedReactive = true
+        localError = null
+        leftText = stepIntText(leftText, delta)
+      },
+      onStepRight = { delta ->
+        touchedReactive = true
+        localError = null
+        rightText = stepIntText(rightText, delta)
+      },
+    )
 
     if (localError != null) {
       Text(
         text = localError!!,
+        style = typography.labelSm,
+        color = colors.destructive,
         modifier = Modifier.testTag("entry_metric_error"),
       )
     }
@@ -215,29 +237,27 @@ fun SetMetricEditorModal(
         onValueTextChanged = { updated ->
           localError = null
           when (activeField) {
-            MetricTargetField.ANCHOR -> anchorText = updated
-            MetricTargetField.REACTIVE -> reactiveText = updated
-            MetricTargetField.LEFT_REACTIVE -> leftText = updated
-            MetricTargetField.RIGHT_REACTIVE -> rightText = updated
+            MetricTargetField.ANCHOR -> {
+              touchedAnchor = true
+              anchorText = updated
+            }
+            MetricTargetField.REACTIVE -> {
+              touchedReactive = true
+              reactiveText = updated
+            }
+            MetricTargetField.LEFT_REACTIVE -> {
+              touchedReactive = true
+              leftText = updated
+            }
+            MetricTargetField.RIGHT_REACTIVE -> {
+              touchedReactive = true
+              rightText = updated
+            }
           }
         },
-        onConfirm = { submitSave() },
+        onConfirm = { submitMetrics(forceCompletion = state.isCustomAchievedCompletion) },
         modifier = Modifier.testTag("entry_metric_numpad"),
       )
     }
-  }
-}
-
-@Composable
-private fun FieldSelectorButton(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  if (selected) {
-    Button(onClick = onClick, modifier = modifier) { Text(text = label) }
-  } else {
-    OutlinedButton(onClick = onClick, modifier = modifier) { Text(text = label) }
   }
 }

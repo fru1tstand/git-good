@@ -124,22 +124,27 @@ class StaleDraftViewModel @Inject constructor(
   }
 
   private suspend fun mapContent(aggregate: DraftAggregate): StaleDraftContent {
-    val allSets = aggregate.sections.flatMap { section ->
-      section.exercises.flatMap { it.sets }
-    }
+    val allExercises = aggregate.sections.flatMap { it.exercises }
+    val allSets = allExercises.flatMap { it.sets }
     val loggedSetsCount = allSets.count { it.isCompleted }
     val unloggedSetsCount = allSets.count { !it.isCompleted }
+    val loggedExerciseCount = allExercises.count { ex -> ex.sets.any { it.isCompleted } }
+    val unloggedExerciseCount = allExercises.count { ex -> ex.sets.any { !it.isCompleted } }
     val templateName = aggregate.draft.workoutTemplateId?.let { templateId ->
       branchTemplateStore.getTemplate(templateId)?.template?.name
     } ?: aggregate.draft.copiedFromTemplateName
 
     val formattedDate = DATE_FORMATTER.format(aggregate.draft.originLocalDate)
+    val shortDate = SHORT_DATE_FORMATTER.format(aggregate.draft.originLocalDate)
     return StaleDraftContent(
       draftId = aggregate.draft.id,
       originLocalDateLabel = "Draft from $formattedDate",
+      originShortLabel = shortDate,
       templateName = templateName,
       loggedSetsCount = loggedSetsCount,
       unloggedSetsCount = unloggedSetsCount,
+      loggedExerciseCount = loggedExerciseCount,
+      unloggedExerciseCount = unloggedExerciseCount,
       showCommitAndCopyRemaining = loggedSetsCount > 0 && unloggedSetsCount > 0,
       showCommitLoggedOnly = loggedSetsCount > 0,
       showCarryForwardPlan = loggedSetsCount == 0,
@@ -210,5 +215,6 @@ class StaleDraftViewModel @Inject constructor(
 
   private companion object {
     val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+    val SHORT_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
   }
 }

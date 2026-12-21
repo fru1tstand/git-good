@@ -4,6 +4,8 @@ import javax.inject.Inject
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.contracts.datalab.CapacityEngine
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
+import me.fru1t.gitgood.core.contracts.workout.CatalogExerciseInput
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.model.AnchorDimension
@@ -14,6 +16,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.XpEconomyConfig
+import me.fru1t.gitgood.engine.prediction.LocalWorkoutPlanner
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
 /** Helper computing synergist pre-fatigue alerts for [ObserveActiveDraftUseCaseImpl]. */
@@ -94,6 +97,38 @@ class ActiveDraftMapperHelper @Inject constructor(
         null
       }
     }
+  }
+
+  internal fun mapMuscleSlots(
+    draftAgg: DraftAggregate,
+    catalog: List<ExerciseWithActiveVersion>,
+    injuries: ActiveInjuryContext,
+  ): List<ActiveDraftMuscleSlotItem> {
+    if (draftAgg.muscleSlots.isEmpty()) return emptyList()
+    val catalogInputs = catalog.map { CatalogExerciseInput(it.exercise, it.activeVersion) }
+    val usedIds = draftAgg.sections
+      .flatMap { sec -> sec.exercises.map { it.exercise.exerciseId } }
+      .toMutableSet()
+
+    return draftAgg.muscleSlots
+      .sortedBy { it.sortOrder }
+      .map { slot ->
+        val suggested = LocalWorkoutPlanner.resolveMuscleSlot(
+          slotMajorMuscleId = slot.majorMuscleId,
+          catalog = catalogInputs,
+          injuredMuscles = injuries.injuredMuscles,
+          injuredExercises = injuries.injuredExercises,
+          alreadySelectedExerciseIds = usedIds,
+        )
+        if (suggested != null) usedIds.add(suggested.exercise.uuid)
+        ActiveDraftMuscleSlotItem(
+          slotId = slot.id,
+          majorMuscleId = slot.majorMuscleId,
+          targetWorkingSets = slot.targetWorkingSets,
+          suggestedExerciseId = suggested?.exercise?.uuid,
+          suggestedExerciseName = suggested?.exercise?.canonicalName,
+        )
+      }
   }
 
   fun defaultProfile(): MeasurementProfile = MeasurementProfile(

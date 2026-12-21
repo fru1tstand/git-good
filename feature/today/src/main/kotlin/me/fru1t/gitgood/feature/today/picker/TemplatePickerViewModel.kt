@@ -49,7 +49,8 @@ class TemplatePickerViewModel @Inject constructor(
 
   private var observeJob: Job? = null
   private var latestPickerState: TemplatePickerState? = null
-  private var currentEffortSlider: Int? = null
+  private var initializedDeckMode: Boolean = false
+  private var filters: PickerUiFilterState = PickerUiFilterState()
   private var isLaunching: Boolean = false
   private var launchError: String? = null
 
@@ -71,13 +72,66 @@ class TemplatePickerViewModel @Inject constructor(
         republishContent()
       }
 
-      is TemplatePickerUiEvent.EffortSliderChanged -> {
-        currentEffortSlider = event.value.coerceIn(0, 10)
+      is TemplatePickerUiEvent.DeckModeSelected -> {
+        filters = filters.copy(selectedMode = event.mode)
         republishContent()
       }
 
+      is TemplatePickerUiEvent.SearchQueryChanged -> {
+        filters = filters.copy(searchQuery = event.query)
+        republishContent()
+      }
+
+      is TemplatePickerUiEvent.FilterMuscleToggled -> {
+        val nextMuscles = if (event.muscle == null) {
+          emptySet()
+        } else if (event.muscle in filters.selectedFilterMuscles) {
+          filters.selectedFilterMuscles - event.muscle
+        } else {
+          filters.selectedFilterMuscles + event.muscle
+        }
+        filters = filters.copy(selectedFilterMuscles = nextMuscles)
+        republishContent()
+      }
+
+      is TemplatePickerUiEvent.SortBySelected -> {
+        filters = filters.copy(sortBy = event.sortBy)
+        republishContent()
+      }
+
+      is TemplatePickerUiEvent.SetRangeSelected -> {
+        filters = filters.copy(setRangeFilter = event.range)
+        republishContent()
+      }
+
+      is TemplatePickerUiEvent.VibeMuscleToggled -> {
+        val current = filters.selectedVibeMuscles
+        val next = if (event.muscle in current) {
+          current - event.muscle
+        } else {
+          current + event.muscle
+        }
+        filters = filters.copy(selectedVibeMuscles = next)
+        republishContent()
+      }
+
+      TemplatePickerUiEvent.ClearVibeMuscles -> {
+        filters = filters.copy(selectedVibeMuscles = emptyList())
+        republishContent()
+      }
+
+      TemplatePickerUiEvent.StageMuscleSlotsClicked -> {
+        val picked = filters.selectedVibeMuscles
+        if (picked.isEmpty()) {
+          startDraft(LaunchSource.BlankSlate)
+        } else {
+          startDraft(LaunchSource.FromMuscles(muscleIds = picked))
+        }
+      }
+
       is TemplatePickerUiEvent.TemplateSelected -> {
-        val branchId = if (event.isBranchTemplate) latestPickerState?.activeBranchId else null
+        val branchId = event.explicitBranchId
+          ?: if (event.isBranchTemplate) latestPickerState?.activeBranchId else null
         startDraft(LaunchSource.FromTemplate(templateId = event.templateId, branchId = branchId))
       }
 
@@ -86,9 +140,10 @@ class TemplatePickerViewModel @Inject constructor(
       }
 
       TemplatePickerUiEvent.PlanWithAiLocalClicked -> {
-        val effort = effectiveEffortSlider()
         _effects.tryEmit(
-          TemplatePickerUiEffect.Navigate(NavRoute.CompetingPlanner(initialEffortSlider = effort)),
+          TemplatePickerUiEffect.Navigate(
+            NavRoute.CompetingPlanner(initialEffortSlider = defaultEffortSlider()),
+          ),
         )
       }
 
@@ -105,6 +160,12 @@ class TemplatePickerViewModel @Inject constructor(
       TemplatePickerUiEvent.CreateTemplateClicked -> {
         _effects.tryEmit(
           TemplatePickerUiEffect.Navigate(NavRoute.ManualTemplateBuilder()),
+        )
+      }
+
+      TemplatePickerUiEvent.CreateRotationClicked -> {
+        _effects.tryEmit(
+          TemplatePickerUiEffect.Navigate(NavRoute.ManualBranchBuilder()),
         )
       }
     }
@@ -127,8 +188,9 @@ class TemplatePickerViewModel @Inject constructor(
         }
         .collect { pickerState ->
           latestPickerState = pickerState
-          if (currentEffortSlider == null) {
-            currentEffortSlider = pickerState.defaultEffortSlider.coerceIn(0, 10)
+          if (!initializedDeckMode) {
+            initializedDeckMode = true
+            filters = filters.copy(selectedMode = TemplatePickerUiMapper.defaultInitialMode(pickerState))
           }
           republishContent()
         }
@@ -154,7 +216,7 @@ class TemplatePickerViewModel @Inject constructor(
     launchError = null
     republishContent()
 
-    val effort = effectiveEffortSlider()
+    val effort = defaultEffortSlider()
     viewModelScope.launch(dispatchers.io) {
       when (val result = startDraftUseCase.start(source = source, effortSlider = effort)) {
         is AppResult.Ok -> {
@@ -176,7 +238,7 @@ class TemplatePickerViewModel @Inject constructor(
     val state = latestPickerState ?: return
     val content = TemplatePickerUiMapper.map(
       state = state,
-      effortSlider = effectiveEffortSlider(),
+      filters = filters,
       preselectedTemplateId = preselectedTemplateId,
       isLaunching = isLaunching,
       launchError = launchError,
@@ -184,7 +246,7 @@ class TemplatePickerViewModel @Inject constructor(
     if (TemplatePickerUiMapper.isEmptyTemplates(state)) {
       _uiState.value = TemplatePickerUiState(
         loadState = UiLoadState.Empty(
-          message = "No templates yet — start Blank Slate, plan a workout, or create a template.",
+          message = "No templates yet — pick muscles, start Blank Slate, or create a rotation.",
           actionLabel = "Blank Slate",
         ),
         emptyContent = content,
@@ -197,8 +259,8 @@ class TemplatePickerViewModel @Inject constructor(
     }
   }
 
-  private fun effectiveEffortSlider(): Int =
-    (currentEffortSlider ?: latestPickerState?.defaultEffortSlider ?: 5).coerceIn(0, 10)
+  private fun defaultEffortSlider(): Int =
+    (latestPickerState?.defaultEffortSlider ?: 5).coerceIn(0, 10)
 
   private fun formatError(error: AppError): String = when (error) {
     is AppError.ValidationError -> "${error.field}: ${error.reason}"

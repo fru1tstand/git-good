@@ -71,4 +71,5 @@ data class UserPreferences(
   val consecutiveMissedDays: Int = 0,
   @Serializable(with = LocalDateAsIsoStringSerializer::class)
   val layoffReentryStartLocalDate: LocalDate? = null,
+  val defaultWorkingSets: Int = 3,
 )

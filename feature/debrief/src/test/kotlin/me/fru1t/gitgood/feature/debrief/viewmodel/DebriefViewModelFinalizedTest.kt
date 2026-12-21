@@ -9,9 +9,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.contracts.debrief.DebriefSnapshot
+import me.fru1t.gitgood.core.contracts.debrief.MuscleLoadPercentItem
 import me.fru1t.gitgood.core.contracts.debrief.ObserveDebriefUseCase
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.ExerciseCalibration
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -194,5 +196,51 @@ class DebriefViewModelFinalizedTest {
     )
     advanceUntilIdle()
     assertTrue(vm.uiState.value.loadState is UiLoadState.Error)
+  }
+
+  @Test
+  fun finalizedMapping_populatesNonagonBeforeAfterSkillBadgesAndDeepDiveNavigation() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val snapshot = finalizedSnapshot(lootboxOpened = false).copy(
+      muscleLoadPercents = listOf(
+        MuscleLoadPercentItem(
+          muscleId = MajorMuscleGroup.CHEST,
+          sessionLoad = 1.35,
+          expectedLoad = 1.10,
+          percentOfExpected = 123.0,
+          isCapacityHigh = true,
+        ),
+      ),
+      capacityHighMuscles = listOf(MajorMuscleGroup.CHEST),
+    )
+    val observeUseCase = FakeObserveDebriefUseCase(snapshot)
+    val vm = createViewModel(
+      observeUseCase = observeUseCase,
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      val chestBefore = content.nonagonBeforeScores.getValue(MajorMuscleGroup.CHEST)
+      val chestAfter = content.nonagonAfterScores.getValue(MajorMuscleGroup.CHEST)
+      assertTrue(chestAfter > chestBefore)
+      assertEquals(1, content.trainedMuscleBadges.size)
+      assertEquals(MajorMuscleGroup.CHEST, content.trainedMuscleBadges.first().muscleId)
+      assertTrue(content.trainedMuscleBadges.first().isCapacityHigh)
+      assertEquals("+10.0%", content.calibrationDiffItems.first().keDeltaLabel)
+
+      vm.onEvent(DebriefUiEvent.TapMuscleRow(MajorMuscleGroup.CHEST))
+      assertEquals(
+        DebriefUiEffect.NavigateToMuscleDeepDive(MajorMuscleGroup.CHEST, null),
+        awaitItem(),
+      )
+
+      vm.onEvent(DebriefUiEvent.TapExerciseRow(MajorMuscleGroup.CHEST, "ex_press_1"))
+      assertEquals(
+        DebriefUiEffect.NavigateToMuscleDeepDive(MajorMuscleGroup.CHEST, "ex_press_1"),
+        awaitItem(),
+      )
+    }
   }
 }

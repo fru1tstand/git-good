@@ -36,6 +36,7 @@ data class QuickBodyweightContent(
 sealed interface QuickBodyweightUiEvent {
   data object RetryLoad : QuickBodyweightUiEvent
   data class WeightInputChanged(val input: String) : QuickBodyweightUiEvent
+  data class StepWeight(val delta: Double) : QuickBodyweightUiEvent
   data class UnitChanged(val unit: WeightUnit) : QuickBodyweightUiEvent
   data class DateInputChanged(val isoDateText: String) : QuickBodyweightUiEvent
   data class DateSelected(val date: LocalDate) : QuickBodyweightUiEvent

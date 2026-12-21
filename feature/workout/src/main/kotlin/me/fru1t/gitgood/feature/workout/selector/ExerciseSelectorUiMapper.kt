@@ -67,14 +67,14 @@ internal object ExerciseSelectorUiMapper {
       .sortedWith(relevanceComparator(needle))
       .map { item ->
         val primaryMuscles = item.activeVersion.majorSubregionRatios.primaryMuscles()
+        val primarySorted = primaryMuscles.sortedBy { it.ordinal }
         val hasActiveInjury = item.exercise.uuid in injuredExercises ||
           primaryMuscles.any { it in injuredMuscles }
         ExerciseSelectorRowUi(
           exerciseId = item.exercise.uuid,
           canonicalName = item.exercise.canonicalName,
           familyName = item.familyName,
-          primaryMusclesLabel = primaryMuscles
-            .sortedBy { it.ordinal }
+          primaryMusclesLabel = primarySorted
             .joinToString(", ") { formatEnumLabel(it.name) }
             .ifEmpty { "Unassigned" },
           movementVerbLabel = formatEnumLabel(item.exercise.movementVerb.name),
@@ -82,6 +82,7 @@ internal object ExerciseSelectorUiMapper {
           isHidden = item.exercise.isHidden,
           hasActiveInjury = hasActiveInjury,
           totalCommitsCount = item.totalCommitsCount,
+          primaryMuscle = primarySorted.firstOrNull(),
         )
       }
   }

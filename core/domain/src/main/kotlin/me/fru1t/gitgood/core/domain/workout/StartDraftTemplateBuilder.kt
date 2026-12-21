@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
@@ -57,13 +58,14 @@ class StartDraftTemplateBuilder @Inject constructor(
     val supersetIndices = LinkedHashMap<String, Int>()
     val selectedExerciseIds = LinkedHashSet<String>()
     val cumulativeStimulus = LinkedHashMap<MajorMuscleGroup, Double>()
+    val unresolvedSlots = mutableListOf<DraftMuscleSlot>()
 
     for (item in template.items.sortedBy { it.sortOrder }) {
       val resolved = when (item.itemType) {
         TemplateItemType.EXACT_EXERCISE -> item.exerciseId?.let { ctx.catalogById[it] }
         TemplateItemType.MUSCLE_SLOT -> {
           val major = item.slotMajorMuscleId ?: MajorMuscleGroup.CHEST
-          LocalWorkoutPlanner.resolveMuscleSlot(
+          val picked = LocalWorkoutPlanner.resolveMuscleSlot(
             slotMajorMuscleId = major,
             slotSubRegionId = item.slotSubRegionId,
             slotMovementVerb = item.slotMovementVerb,
@@ -72,6 +74,17 @@ class StartDraftTemplateBuilder @Inject constructor(
             injuredExercises = ctx.injuries.injuredExercises,
             alreadySelectedExerciseIds = selectedExerciseIds,
           )?.let { ctx.catalogById[it.exercise.uuid] }
+          if (picked == null) {
+            unresolvedSlots.add(
+              DraftMuscleSlot(
+                id = item.id,
+                majorMuscleId = major,
+                targetWorkingSets = item.targetSetCount.coerceAtLeast(1),
+                sortOrder = unresolvedSlots.size,
+              ),
+            )
+          }
+          picked
         }
       } ?: continue
 
@@ -150,6 +163,7 @@ class StartDraftTemplateBuilder @Inject constructor(
         lastActivityAtUtc = nowUtc,
       ),
       sections = DraftSectionBuilderSupport.finalizeSections(draftId, sectionBuilders),
+      muscleSlots = unresolvedSlots,
     )
   }
 

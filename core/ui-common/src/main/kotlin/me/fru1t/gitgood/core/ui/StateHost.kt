@@ -1,19 +1,26 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Structural async load state shared across feature screens. */
 @Immutable
@@ -36,7 +43,7 @@ sealed interface UiLoadState<out T> {
 }
 
 /**
- * Structural state host rendering `Loading`, `Empty`, `Error`, and `Success` branches with
+ * Obsidian Forge state host rendering `Loading`, `Empty`, `Error`, and `Success` branches with
  * deterministic `testTag` hooks (`state_loading`, `state_empty`, `state_error`, `state_error_retry`,
  * `state_success`).
  */
@@ -51,6 +58,9 @@ fun <T> StateHost(
   errorContent: (@Composable (UiLoadState.Error) -> Unit)? = null,
   content: @Composable (T) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   when (state) {
     UiLoadState.Loading -> {
       Box(
@@ -63,7 +73,10 @@ fun <T> StateHost(
         if (loadingContent != null) {
           loadingContent()
         } else {
-          CircularProgressIndicator()
+          CircularProgressIndicator(
+            color = colors.xp,
+            trackColor = colors.interactive,
+          )
         }
       }
     }
@@ -79,18 +92,35 @@ fun <T> StateHost(
         if (emptyContent != null) {
           emptyContent(state)
         } else {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.md),
+            color = colors.card,
+            border = BorderStroke(1.dp, colors.border),
           ) {
-            Text(text = state.message)
-            val actionLabel = state.actionLabel
-            if (actionLabel != null && onEmptyAction != null) {
-              Button(
-                onClick = onEmptyAction,
-                modifier = Modifier.testTag("state_empty_action"),
-              ) {
-                Text(text = actionLabel)
+            Column(
+              modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Text(
+                text = state.message,
+                style = typography.bodyMd,
+                color = colors.inkSecondary,
+                textAlign = TextAlign.Center,
+              )
+              val actionLabel = state.actionLabel
+              if (actionLabel != null && onEmptyAction != null) {
+                Button(
+                  onClick = onEmptyAction,
+                  shape = RoundedCornerShape(GitGoodRadii.sm),
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.xp,
+                    contentColor = colors.inkInverse,
+                  ),
+                  modifier = Modifier.testTag("state_empty_action"),
+                ) {
+                  Text(text = actionLabel, style = typography.labelSm)
+                }
               }
             }
           }
@@ -109,17 +139,34 @@ fun <T> StateHost(
         if (errorContent != null) {
           errorContent(state)
         } else {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.md),
+            color = colors.roughDaySurface,
+            border = BorderStroke(1.dp, colors.roughDayBorder.copy(alpha = 0.45f)),
           ) {
-            Text(text = state.message)
-            if (onRetry != null) {
-              Button(
-                onClick = onRetry,
-                modifier = Modifier.testTag("state_error_retry"),
-              ) {
-                Text(text = state.retryLabel ?: "Retry")
+            Column(
+              modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Text(
+                text = state.message,
+                style = typography.bodyMd,
+                color = colors.roughDayInk,
+                textAlign = TextAlign.Center,
+              )
+              if (onRetry != null) {
+                Button(
+                  onClick = onRetry,
+                  shape = RoundedCornerShape(GitGoodRadii.sm),
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.xp,
+                    contentColor = colors.inkInverse,
+                  ),
+                  modifier = Modifier.testTag("state_error_retry"),
+                ) {
+                  Text(text = state.retryLabel ?: "Retry", style = typography.labelSm)
+                }
               }
             }
           }

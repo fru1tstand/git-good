@@ -1,6 +1,9 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
 import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
@@ -18,6 +21,14 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 
 internal object TodayHubUiMapper {
+
+  private val HEADER_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE · MMM d", Locale.US)
+
+  fun formatSeasonCode(date: LocalDate): String {
+    val quarter = ((date.monthValue - 1) / 3) + 1
+    return "S${date.year}Q$quarter"
+  }
 
   fun isFirstLaunchEmpty(snapshot: TodayHubSnapshot): Boolean =
     snapshot.draftSummary == null &&
@@ -39,42 +50,47 @@ internal object TodayHubUiMapper {
     snapshot: TodayHubSnapshot,
     unitSystem: UnitSystem,
     timerSnapshot: TimerSnapshot,
-  ): TodayHubContent = TodayHubContent(
-    primaryAction = mapPrimaryAction(snapshot.draftSummary, timerSnapshot),
-    pendingLootbox = snapshot.pendingLootboxes.firstOrNull()?.let { first ->
-      PendingLootboxBannerUi(
-        count = snapshot.pendingLootboxes.size,
-        commitId = first.commitId,
-        segmentId = first.segmentId,
-        label = "${snapshot.pendingLootboxes.size} Pending Lootbox (+${first.xpDeltaTotal} XP)",
-      )
-    },
-    quarterlyRolloverSeasonId = snapshot.unviewedRewindSeasonId,
-    activeBranch = snapshot.activeBranchSummary?.let(::mapActiveBranch),
-    layoffReentryActive = snapshot.layoffReentryActive,
-    activeRecoveryWindows = snapshot.activeRecoveryWindows.map(::mapRecoveryWindow),
-    pendingInjuryCheckin = snapshot.pendingInjuryCheckins.firstOrNull()?.let { window ->
-      val targets = window.targetMuscleIds.joinToString(", ") { formatMuscleName(it) }
-        .ifEmpty { "Active Injury" }
-      InjuryCheckinBannerUi(
-        windowId = window.id,
-        summary = "14-day Injury Check-in due ($targets)",
-      )
-    },
-    characterSummary = mapCharacterSummary(snapshot.characterSummary),
-    bodyweightCard = mapBodyweightCard(snapshot.bodyweightSummary, unitSystem),
-    pinnedCharts = snapshot.pinnedCharts.map(::mapPinnedChart),
-    contributionDays = snapshot.contributionDays.map { day ->
-      ContributionDayUi(
-        localDate = day.localDate,
-        commitCount = day.commitCount,
-        xpAwarded = day.dailyXpAwarded,
-        recoveryModes = day.activeRecoveryModes,
-      )
-    },
-    hasArchivedRewinds = snapshot.hasArchivedRewinds,
-    isFirstLaunchEmpty = isFirstLaunchEmpty(snapshot),
-  )
+    todayDate: LocalDate = snapshot.contributionDays.lastOrNull()?.localDate ?: LocalDate.of(2026, 1, 15),
+  ): TodayHubContent {
+    val seasonCode = formatSeasonCode(todayDate)
+    return TodayHubContent(
+      headerDateLabel = "${HEADER_DATE_FORMATTER.format(todayDate)} · $seasonCode",
+      primaryAction = mapPrimaryAction(snapshot.draftSummary, timerSnapshot),
+      pendingLootbox = snapshot.pendingLootboxes.firstOrNull()?.let { first ->
+        PendingLootboxBannerUi(
+          count = snapshot.pendingLootboxes.size,
+          commitId = first.commitId,
+          segmentId = first.segmentId,
+          label = "${snapshot.pendingLootboxes.size} Pending Lootbox (+${first.xpDeltaTotal} XP)",
+        )
+      },
+      quarterlyRolloverSeasonId = snapshot.unviewedRewindSeasonId,
+      activeBranch = snapshot.activeBranchSummary?.let(::mapActiveBranch),
+      layoffReentryActive = snapshot.layoffReentryActive,
+      activeRecoveryWindows = snapshot.activeRecoveryWindows.map(::mapRecoveryWindow),
+      pendingInjuryCheckin = snapshot.pendingInjuryCheckins.firstOrNull()?.let { window ->
+        val targets = window.targetMuscleIds.joinToString(", ") { formatMuscleName(it) }
+          .ifEmpty { "Active Injury" }
+        InjuryCheckinBannerUi(
+          windowId = window.id,
+          summary = "14-day Injury Check-in due ($targets)",
+        )
+      },
+      characterSummary = mapCharacterSummary(snapshot.characterSummary, seasonCode),
+      bodyweightCard = mapBodyweightCard(snapshot.bodyweightSummary, unitSystem),
+      pinnedCharts = snapshot.pinnedCharts.map(::mapPinnedChart),
+      contributionDays = snapshot.contributionDays.map { day ->
+        ContributionDayUi(
+          localDate = day.localDate,
+          commitCount = day.commitCount,
+          xpAwarded = day.dailyXpAwarded,
+          recoveryModes = day.activeRecoveryModes,
+        )
+      },
+      hasArchivedRewinds = snapshot.hasArchivedRewinds,
+      isFirstLaunchEmpty = isFirstLaunchEmpty(snapshot),
+    )
+  }
 
   private fun mapPrimaryAction(
     draft: DraftSummary?,
@@ -93,22 +109,22 @@ internal object TodayHubUiMapper {
     return when (state) {
       DerivedDraftState.IDLE -> PrimaryWorkoutActionUi(
         derivedState = DerivedDraftState.IDLE,
-        buttonLabel = "Start Workout",
-        statusSubtitle = "Choose a template, planner, or blank slate",
+        buttonLabel = "Start",
+        statusSubtitle = "Choose a rotation, workout, or vibe",
       )
 
       DerivedDraftState.DRAFT -> PrimaryWorkoutActionUi(
         derivedState = DerivedDraftState.DRAFT,
         draftId = draft?.draftId,
-        buttonLabel = "Resume Draft",
-        statusSubtitle = "${draft?.templateName ?: "Blank Slate"} • ${draft?.completedSets ?: 0}/${draft?.totalSets ?: 0} sets",
-        timerReadout = timerLabel,
+        buttonLabel = "Resume",
+        statusSubtitle = "${draft?.templateName ?: "Draft"} • ${draft?.completedSets ?: 0}/${draft?.totalSets ?: 0} sets",
+        timerReadout = timerLabel ?: "Draft",
       )
 
       DerivedDraftState.ACTIVE -> PrimaryWorkoutActionUi(
         derivedState = DerivedDraftState.ACTIVE,
         draftId = draft?.draftId,
-        buttonLabel = "Resume Workout",
+        buttonLabel = "Resume",
         statusSubtitle = "${draft?.templateName ?: "Active Session"} • ${draft?.completedSets ?: 0}/${draft?.totalSets ?: 0} sets",
         timerReadout = timerLabel,
       )
@@ -116,7 +132,7 @@ internal object TodayHubUiMapper {
       DerivedDraftState.PAUSED -> PrimaryWorkoutActionUi(
         derivedState = DerivedDraftState.PAUSED,
         draftId = draft?.draftId,
-        buttonLabel = "Resume Paused Workout",
+        buttonLabel = "Resume",
         statusSubtitle = "${draft?.templateName ?: "Paused Session"} • ${draft?.completedSets ?: 0}/${draft?.totalSets ?: 0} sets",
         timerReadout = timerLabel,
       )
@@ -124,7 +140,7 @@ internal object TodayHubUiMapper {
       DerivedDraftState.STALE -> PrimaryWorkoutActionUi(
         derivedState = DerivedDraftState.STALE,
         draftId = draft?.draftId,
-        buttonLabel = "Resolve Stale Draft",
+        buttonLabel = "Fast-Forward",
         statusSubtitle = "Draft from ${draft?.originLocalDate} (>18h inactive)",
       )
     }
@@ -162,27 +178,54 @@ internal object TodayHubUiMapper {
     )
   }
 
-  private fun mapCharacterSummary(summary: CharacterHubSummary): CharacterSummaryCardUi =
-    CharacterSummaryCardUi(
+  private fun mapCharacterSummary(
+    summary: CharacterHubSummary,
+    seasonCode: String,
+  ): CharacterSummaryCardUi {
+    val activeMuscles = summary.muscleSummaries.filter { !it.isColdStart && it.nonagonNormalizedScore > 0.0 }
+    val balancePct = if (activeMuscles.isEmpty()) {
+      0
+    } else {
+      val avgCloseness = activeMuscles.map { m ->
+        val s = m.nonagonNormalizedScore.coerceIn(0.0, 2.0)
+        if (s <= 1.0) s else (1.0 / s)
+      }.average()
+      (avgCloseness * 100.0).roundToInt().coerceIn(0, 100)
+    }
+
+    return CharacterSummaryCardUi(
+      seasonLabel = seasonCode,
       seasonalLevel = summary.seasonalLevel,
       seasonalXp = summary.seasonalXp,
       seasonalXpToNext = summary.seasonalXpToNext,
       lifetimeLevel = summary.lifetimeLevel,
       streakLabel = String.format(Locale.US, "%.1fd streak", summary.effectiveStreakDisplay),
       freeRestLabel = "${summary.freeRestRemaining}/${summary.freeRestAllowed} free rest",
-      cardioStaminaLabel = "${(summary.cardioStaminaRatio * 100).toInt()}% cardio",
+      cardioStaminaLabel = "${(summary.cardioStaminaRatio * 100).roundToInt()}% cardio",
+      cardioHpPercent = (summary.cardioStaminaRatio * 100).roundToInt().coerceAtLeast(0),
+      balancePercent = balancePct,
       stickFigureMode = summary.stickFigureMode,
       muscles = summary.muscleSummaries.map { m ->
+        val freshPct = (m.freshness * 100.0).toFloat().coerceIn(0f, 100f)
+        val estimatedLv = if (m.isColdStart || m.capacity42d <= 0.0) {
+          1
+        } else {
+          ((m.capacity42d / 5.0).roundToInt() + 1).coerceIn(1, 99)
+        }
         MuscleNodeUi(
           muscleId = m.muscleId,
           label = formatMuscleName(m.muscleId),
+          nonagonScore = m.nonagonNormalizedScore.toFloat(),
           nonagonScoreLabel = String.format(Locale.US, "%.2fx", m.nonagonNormalizedScore),
-          freshnessLabel = "${(m.freshness * 100).toInt()}% fresh",
+          freshnessPct = freshPct,
+          freshnessLabel = "${freshPct.roundToInt()}% fresh",
+          seasonalLevel = estimatedLv,
           neglectState = m.neglectState,
           isColdStart = m.isColdStart,
         )
       },
     )
+  }
 
   private fun mapBodyweightCard(
     summary: BodyweightSummary,
@@ -215,6 +258,8 @@ internal object TodayHubUiMapper {
       timeframeLabel = chart.config.timeframe.name,
       latestValueLabel = latestLabel,
       pointCount = chart.primaryPoints.size,
+      sparklineValues = chart.primaryPoints.map { it.yValue.toFloat() },
+      sparklineLabels = chart.primaryPoints.map { it.label },
     )
   }
 

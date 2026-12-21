@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
@@ -45,6 +46,7 @@ class TodayHubViewModelTest {
     preferencesStore = FakePreferencesStore(),
     commitStore = FakeCommitStore(),
     timerServiceController = timer,
+    clockProvider = FakeClockProvider(),
     dispatchers = dispatcherProvider,
   )
 

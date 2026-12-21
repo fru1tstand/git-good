@@ -135,4 +135,31 @@ class DebriefViewModelTest {
     assertEquals("Transient failure", afterErr.finalizeError)
     assertEquals(FinalizationStatus.PENDING_DEBRIEF, afterErr.finalizationStatus)
   }
+
+  @Test
+  fun pendingMapping_populatesDataLabFactTemplateDiffAndRoughDayFlag() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val observeUseCase = FakeObserveDebriefUseCase(pendingSnapshot(canUpdateTemplate = true))
+    val vm = createViewModel(
+      observeUseCase = observeUseCase,
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(initial.dataLabFact.isNotBlank())
+    assertTrue(initial.templateDiffPreviewLines.size >= 3)
+    assertFalse(initial.isRoughOrLightSession)
+
+    // Selecting Rough / Drained toggles rough-day visual framing without punitive errors
+    vm.onEvent(DebriefUiEvent.SelectSentiment(WorkoutSentiment.DRAINED))
+    advanceUntilIdle()
+    val roughState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(roughState.isRoughOrLightSession)
+
+    vm.onEvent(DebriefUiEvent.SelectSentiment(WorkoutSentiment.GOOD))
+    advanceUntilIdle()
+    val solidState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertFalse(solidState.isRoughOrLightSession)
+  }
 }

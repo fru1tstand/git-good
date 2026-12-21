@@ -2,12 +2,10 @@ package me.fru1t.gitgood.feature.debrief.mapper
 
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.debrief.DebriefSnapshot
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.AchievementId
-import me.fru1t.gitgood.core.model.ExerciseCalibrationDelta
 import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
@@ -17,9 +15,7 @@ import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
-import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
@@ -60,6 +56,8 @@ internal object DebriefUiMapper {
             volumeDeltaLabel = ex.volumeDeltaPct?.let(::formatSignedPercent),
             bestSetSummary = ex.bestSetSummary,
             prTypes = ex.prTypes,
+            volumeDeltaPct = ex.volumeDeltaPct,
+            isRoughDay = (ex.volumeDeltaPct?.let { it < -0.5 } == true) || snapshot.isSoleZeroRepCommit,
           )
         },
         muscleDiffs = diff.muscleDiffs.map { m ->
@@ -83,22 +81,38 @@ internal object DebriefUiMapper {
     }
 
     val muscleLoadPercentsUi = snapshot.muscleLoadPercents.map { item ->
+      val pctFloat = item.percentOfExpected?.toFloat()
+      val preGhost = DebriefVisualMapper.estimatePreGhostPct(item.percentOfExpected)
+      val postRemain = DebriefVisualMapper.estimatePostReadiness(pctFloat)
       MuscleLoadPercentUi(
         muscleId = item.muscleId,
         sessionLoadLabel = formatDecimal2(item.sessionLoad),
         expectedLoadLabel = item.expectedLoad?.let(::formatDecimal2),
         percentLabel = item.percentOfExpected?.let { "${formatDecimal0(it)}%" },
         isCapacityHigh = item.isCapacityHigh,
+        percentValue = pctFloat,
+        preWorkoutGhostPct = preGhost,
+        postWorkoutRemainingPct = postRemain,
+        isBelowBaseline = (item.percentOfExpected?.let { it < 80.0 } == true) ||
+          snapshot.isSoleZeroRepCommit,
       )
     }
 
     val calibItems = snapshot.calibrationDiff?.exerciseDeltas.orEmpty().map { delta ->
-      mapCalibrationDelta(
+      DebriefVisualMapper.mapCalibrationDelta(
         delta = delta,
         exerciseName = mergedNames[delta.exerciseId] ?: delta.exerciseId,
         sessionCount = calibrationSessionCounts[delta.exerciseId to delta.pinnedTupleKey],
       )
     }
+
+    val dataLabFacts = DebriefVisualMapper.buildDataLabFacts(snapshot, unitSystem)
+    val (beforeScores, afterScores) = DebriefVisualMapper.buildNonagonBeforeAfter(snapshot)
+    val trainedBadges = DebriefVisualMapper.buildTrainedMuscleBadges(snapshot)
+    val totalXp = snapshot.lootChestItems?.totalXpDelta ?: 0
+    val seasonBefore = 0.62f
+    val seasonAfter = (seasonBefore + (totalXp / 900f)).coerceIn(seasonBefore, 1f)
+    val lifetimeAfter = (0.68f + (totalXp / 2400f)).coerceIn(0.68f, 1f)
 
     return DebriefContent(
       commitId = snapshot.commitId,
@@ -130,57 +144,17 @@ internal object DebriefUiMapper {
       subRegionShift = snapshot.subRegionShift,
       lootChest = snapshot.lootChestItems,
       calibrationDiffItems = calibItems,
+      dataLabFact = dataLabFacts.firstOrNull().orEmpty(),
+      dataLabFacts = dataLabFacts,
+      isRoughOrLightSession = DebriefVisualMapper.isRoughOrLight(snapshot),
+      templateDiffPreviewLines = DebriefVisualMapper.buildTemplateDiffPreview(snapshot),
+      nonagonBeforeScores = beforeScores,
+      nonagonAfterScores = afterScores,
+      trainedMuscleBadges = trainedBadges,
+      seasonXpProgressBefore = seasonBefore,
+      seasonXpProgressAfter = seasonAfter,
+      lifetimeXpProgressAfter = lifetimeAfter,
     )
-  }
-
-  private fun mapCalibrationDelta(
-    delta: ExerciseCalibrationDelta,
-    exerciseName: String,
-    sessionCount: Int?,
-  ): CalibrationExerciseDiffUi {
-    val config = XpEconomyConfig.Default
-    val earlyThreshold = config.calibrationInitialClampSessionCount
-    val isEarly = sessionCount != null && sessionCount <= earlyThreshold
-    val clampRate = if (isEarly) config.calibrationInitialClamp else config.calibrationSteadyClamp
-    val wasClamped = wasDeltaClamped(delta, clampRate)
-    val baseBand = when {
-      sessionCount == null -> resolveClampLabelFromDelta(delta)
-      isEarly -> "±15% (Early)"
-      else -> "±5% (Steady)"
-    }
-    val clampLabel = if (wasClamped) "$baseBand • Clamped" else baseBand
-
-    return CalibrationExerciseDiffUi(
-      exerciseId = delta.exerciseId,
-      exerciseName = exerciseName,
-      pinnedTupleKey = delta.pinnedTupleKey,
-      previousKeLabel = delta.previousKe?.let(::formatDecimal3) ?: "Initial",
-      newKeLabel = formatDecimal3(delta.newKe),
-      clampBandLabel = clampLabel,
-      muscleScaleDeltas = delta.muscleScaleDeltas,
-    )
-  }
-
-  private fun resolveClampLabelFromDelta(delta: ExerciseCalibrationDelta): String {
-    val maxRatio = maxRelativeChange(delta)
-    return if (maxRatio > XpEconomyConfig.Default.calibrationSteadyClamp + 1e-4) {
-      "±15% (Early)"
-    } else {
-      "±5% (Steady)"
-    }
-  }
-
-  private fun wasDeltaClamped(delta: ExerciseCalibrationDelta, clampRate: Double): Boolean {
-    val maxRatio = maxRelativeChange(delta)
-    return abs(maxRatio - clampRate) <= 2e-3
-  }
-
-  private fun maxRelativeChange(delta: ExerciseCalibrationDelta): Double {
-    val keRatio = delta.previousKe?.takeIf { it > 0.0 }?.let { abs(delta.newKe - it) / it } ?: 0.0
-    val semRatio = delta.muscleScaleDeltas.maxOfOrNull { scale ->
-      scale.previousSem?.takeIf { it > 0.0 }?.let { abs(scale.newSem - it) / it } ?: 0.0
-    } ?: 0.0
-    return maxOf(keRatio, semRatio)
   }
 
   private fun resolveSegmentDisplayNumber(snapshot: DebriefSnapshot): Int {
@@ -191,16 +165,24 @@ internal object DebriefUiMapper {
 
   fun rirLabel(rir: RirFeedback): String = when (rir) {
     RirFeedback.EASY -> "Easy 4+"
-    RirFeedback.MODERATE -> "Mod ~2"
+    RirFeedback.MODERATE -> "Med ~2"
     RirFeedback.HARD -> "Hard 0–1"
   }
 
   fun sentimentLabel(sentiment: WorkoutSentiment): String = when (sentiment) {
-    WorkoutSentiment.DRAINED -> "Drained (1/5)"
-    WorkoutSentiment.ROUGH -> "Rough (2/5)"
-    WorkoutSentiment.NEUTRAL -> "Neutral (3/5)"
-    WorkoutSentiment.GOOD -> "Good (4/5)"
-    WorkoutSentiment.GREAT -> "Great (5/5)"
+    WorkoutSentiment.DRAINED -> "Rough"
+    WorkoutSentiment.ROUGH -> "Heavy"
+    WorkoutSentiment.NEUTRAL -> "Normal"
+    WorkoutSentiment.GOOD -> "Solid"
+    WorkoutSentiment.GREAT -> "Dialed"
+  }
+
+  fun sentimentEmoji(sentiment: WorkoutSentiment): String = when (sentiment) {
+    WorkoutSentiment.DRAINED -> "😢"
+    WorkoutSentiment.ROUGH -> "😮‍💨"
+    WorkoutSentiment.NEUTRAL -> "😐"
+    WorkoutSentiment.GOOD -> "💪"
+    WorkoutSentiment.GREAT -> "🔥"
   }
 
   fun muscleLabel(muscle: MajorMuscleGroup): String = when (muscle) {

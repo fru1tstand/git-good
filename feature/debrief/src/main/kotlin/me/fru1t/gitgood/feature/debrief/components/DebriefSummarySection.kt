@@ -1,25 +1,32 @@
 package me.fru1t.gitgood.feature.debrief.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
+import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
-/** Finalized summary receipt, segment switcher, muscle loads, workout diff, and sub-region shift. */
+/** Finalized summary receipt, segment switcher, zero-rep notice, and template completion card. */
 @Composable
 internal fun DebriefSummarySection(
   content: DebriefContent,
@@ -48,66 +55,80 @@ internal fun DebriefSummarySection(
     content.templateCompletion?.let { tpl ->
       TemplateCompletionCard(result = tpl)
     }
-
-    if (content.muscleLoadPercents.isNotEmpty() ||
-      content.systemicRatioLabel != null ||
-      content.capacityHighMuscles.isNotEmpty()
-    ) {
-      MuscleCapacityCard(
-        systemicRatioLabel = content.systemicRatioLabel,
-        capacityHighLabels = content.capacityHighMuscles.map {
-          it to DebriefUiMapper.muscleLabel(it)
-        },
-        muscleLoads = content.muscleLoadPercents,
-        onTapMuscle = { onEvent(DebriefUiEvent.TapMuscleRow(it)) },
-      )
-    }
-
-    content.workoutDiff?.let { diff ->
-      WorkoutDiffCard(
-        diff = diff,
-        onTapExercise = { ex ->
-          onEvent(DebriefUiEvent.TapExerciseRow(ex.primaryMuscle, ex.exerciseId))
-        },
-        onTapMuscle = { m -> onEvent(DebriefUiEvent.TapMuscleRow(m)) },
-      )
-    }
-
-    content.subRegionShift?.let { shift ->
-      SubRegionShiftCard(shift = shift)
-    }
   }
 }
 
 @Composable
 private fun SummaryMetaCard(content: DebriefContent) {
-  Surface(
-    tonalElevation = 1.dp,
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val isRough = content.isSoleZeroRepCommit
+
+  ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("debrief_summary_header"),
+    containerColor = if (isRough) colors.roughDaySurface else colors.card,
+    borderColor = if (isRough) colors.roughDayBorder.copy(alpha = 0.5f) else colors.border,
+    cornerRadius = GitGoodRadii.lg,
+    contentPadding = PaddingValues(14.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(text = "${content.localDateLabel} • ${DebriefUiMapper.originLabel(content.originType)}")
-      content.workoutTemplateName?.let { Text(text = "Template: $it") }
-      Text(
-        text = "Duration: ${content.elapsedDurationLabel} • " +
-          "Working sets: ${content.workingSetsCount} • Reps: ${content.totalCompletedReps}",
-      )
-      if (content.segmentDisplayNumber > 1) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Text(
-          text = "Same-Day Appended Segment #${content.segmentDisplayNumber} of ${content.totalSegmentsInCommit}",
-          modifier = Modifier.testTag("debrief_appended_segment_badge"),
+          text = "${content.localDateLabel} · ${DebriefUiMapper.originLabel(content.originType)}",
+          style = typography.labelSm,
+          color = colors.inkPrimary,
         )
+        content.workoutTemplateName?.let { template ->
+          Text(
+            text = template,
+            style = typography.monoMicro,
+            color = colors.xpHi,
+          )
+        }
       }
+
+      Text(
+        text = "Elapsed ${content.elapsedDurationLabel} · ${content.workingSetsCount} sets · ${content.totalCompletedReps} reps",
+        style = typography.monoLabelSm,
+        color = colors.inkSecondary,
+      )
+
+      if (content.segmentDisplayNumber > 1) {
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = colors.xpSoftFill,
+          border = BorderStroke(1.dp, colors.xpSoftBorder),
+          modifier = Modifier.testTag("debrief_appended_segment_badge"),
+        ) {
+          Text(
+            text = "Same-Day Appended Segment #${content.segmentDisplayNumber} of ${content.totalSegmentsInCommit}",
+            style = typography.monoMicro,
+            color = colors.xpHi,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+
       if (content.isReadOnlyHistory) {
-        Text(
-          text = "History Replay (Read-Only XP)",
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = colors.elevated,
+          border = BorderStroke(1.dp, colors.borderStrong),
           modifier = Modifier.testTag("debrief_history_readonly_badge"),
-        )
+        ) {
+          Text(
+            text = "History Replay · Read-Only XP",
+            style = typography.monoMicro,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
       }
     }
   }
@@ -121,30 +142,41 @@ private fun SegmentSwitcherRow(
 ) {
   val segmentIds = content.availableSegmentIds
   if (segmentIds.size <= 1) return
-  Column(
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("debrief_segment_switcher"),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    cornerRadius = GitGoodRadii.md,
+    contentPadding = PaddingValues(12.dp),
   ) {
-    Text(text = "Same-Day Segments (${segmentIds.size})")
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      segmentIds.forEachIndexed { idx, segId ->
-        val isCurrent = segId == content.segmentId
-        val tag = "debrief_segment_tab_$segId"
-        if (isCurrent) {
-          Button(onClick = {}, modifier = Modifier.testTag(tag)) {
-            Text(text = "Segment ${idx + 1}")
-          }
-        } else {
-          OutlinedButton(
-            onClick = { onSelectSegment(segId) },
-            modifier = Modifier.testTag(tag),
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(
+        text = "SAME-DAY SEGMENTS (${segmentIds.size})",
+        style = typography.monoMicro,
+        color = colors.inkMuted,
+      )
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        segmentIds.forEachIndexed { idx, segId ->
+          val isCurrent = segId == content.segmentId
+          Surface(
+            onClick = { if (!isCurrent) onSelectSegment(segId) },
+            shape = RoundedCornerShape(GitGoodRadii.full),
+            color = if (isCurrent) colors.xp else colors.interactive,
+            border = BorderStroke(1.dp, if (isCurrent) colors.xp else colors.border),
+            modifier = Modifier.testTag("debrief_segment_tab_$segId"),
           ) {
-            Text(text = "Segment ${idx + 1}")
+            Text(
+              text = "Segment ${idx + 1}",
+              style = typography.monoLabelSm,
+              color = if (isCurrent) colors.inkInverse else colors.inkSecondary,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
           }
         }
       }
@@ -154,38 +186,75 @@ private fun SegmentSwitcherRow(
 
 @Composable
 private fun ZeroRepReceiptCard() {
-  Surface(
-    tonalElevation = 2.dp,
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("debrief_zero_rep_receipt"),
+    containerColor = colors.roughDaySurface,
+    borderColor = colors.roughDayBorder.copy(alpha = 0.55f),
+    cornerRadius = GitGoodRadii.md,
+    contentPadding = PaddingValues(12.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(text = "Zero-Rep Commit Receipt")
-      Text(text = "0 Stimulus • 0 XP • No Streak Credit • No Template Completion")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        text = "😢 Zero-Rep Commit Receipt",
+        style = typography.labelSm,
+        color = colors.roughDayInk,
+      )
+      Text(
+        text = "0 Stimulus · 0 XP · No Streak Credit · No Template Completion",
+        style = typography.monoMicro,
+        color = colors.inkSecondary,
+      )
     }
   }
 }
 
 @Composable
 private fun TemplateCompletionCard(result: TemplateCompletionResult) {
-  Surface(
-    tonalElevation = 1.dp,
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val isComplete = result.status == TemplateCompletionStatus.COMPLETE
+
+  ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("debrief_template_completion_card"),
+    borderColor = if (isComplete) colors.commitSoftBorder else colors.border,
+    cornerRadius = GitGoodRadii.md,
+    contentPadding = PaddingValues(12.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(
-        text = "Template: ${result.templateName} — " +
-          DebriefUiMapper.completionStatusLabel(result.status),
-      )
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = result.templateName,
+          style = typography.labelSm,
+          color = colors.inkPrimary,
+        )
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = if (isComplete) colors.commitSoftFill else colors.roughDaySurface,
+          border = BorderStroke(
+            1.dp,
+            if (isComplete) colors.commitSoftBorder else colors.roughDayBorder.copy(alpha = 0.45f),
+          ),
+        ) {
+          Text(
+            text = DebriefUiMapper.completionStatusLabel(result.status),
+            style = typography.monoMicro,
+            color = if (isComplete) colors.commitHi else colors.roughDayInk,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+          )
+        }
+      }
+
       result.cycleId?.let {
         val intactLabel = when (result.cycleSequenceIntact) {
           true -> "Sequence Intact"
@@ -193,10 +262,19 @@ private fun TemplateCompletionCard(result: TemplateCompletionResult) {
           null -> "Cycle Tracked"
         }
         val closedLabel = if (result.cycleClosed) "Cycle Complete" else "Cycle In Progress"
-        Text(text = "Branch Cycle: $closedLabel • $intactLabel")
+        Text(
+          text = "Branch Cycle: $closedLabel · $intactLabel",
+          style = typography.monoMicro,
+          color = colors.inkSecondary,
+        )
       }
+
       if (result.cycleCompletionBonusAwarded) {
-        Text(text = "Cycle Completion Bonus Awarded")
+        Text(
+          text = "★ Cycle Completion Bonus Awarded",
+          style = typography.monoLabelSm,
+          color = colors.legendaryHi,
+        )
       }
     }
   }

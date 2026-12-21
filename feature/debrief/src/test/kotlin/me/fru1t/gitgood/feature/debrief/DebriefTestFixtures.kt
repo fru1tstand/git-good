@@ -37,6 +37,9 @@ import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
 import me.fru1t.gitgood.feature.debrief.contract.ReferenceReanchorEventUi
+import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffKind
+import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffLineUi
+import me.fru1t.gitgood.feature.debrief.contract.TrainedMuscleBadgeUi
 import me.fru1t.gitgood.feature.debrief.contract.WorkoutDiffUi
 import me.fru1t.gitgood.feature.debrief.viewmodel.DebriefViewModel
 
@@ -139,12 +142,16 @@ internal object DebriefTestFixtures {
     dispatchers = dispatchers,
   )
 
-  fun uiPendingContent(canUpdateTemplate: Boolean): DebriefContent = DebriefContent(
+  fun uiPendingContent(
+    canUpdateTemplate: Boolean,
+    totalSegments: Int = 1,
+    isRoughOrLight: Boolean = false,
+  ): DebriefContent = DebriefContent(
     commitId = "commit_1",
     segmentId = "seg_1",
     segmentDisplayNumber = 1,
-    totalSegmentsInCommit = 1,
-    availableSegmentIds = listOf("seg_1"),
+    totalSegmentsInCommit = totalSegments,
+    availableSegmentIds = if (totalSegments > 1) listOf("seg_1", "seg_2") else listOf("seg_1"),
     localDateLabel = "Feb 10, 2026",
     originType = if (canUpdateTemplate) OriginType.TEMPLATE else OriginType.BLANK,
     launchMode = DebriefLaunchMode.LIVE,
@@ -152,14 +159,33 @@ internal object DebriefTestFixtures {
     finalizationStatus = FinalizationStatus.PENDING_DEBRIEF,
     lootboxOpened = false,
     elapsedDurationLabel = "30:00",
-    workingSetsCount = 3,
-    totalCompletedReps = 24,
-    isSoleZeroRepCommit = false,
+    workingSetsCount = if (isRoughOrLight) 0 else 3,
+    totalCompletedReps = if (isRoughOrLight) 0 else 24,
+    isSoleZeroRepCommit = isRoughOrLight,
     unansweredRirExercises = listOf(
       UnansweredRirItem("ce_1", "ex_press_1", "Synthetic Barbell Bench Press", workingSetsCount = 3),
     ),
     canUpdateTemplate = canUpdateTemplate,
     workoutTemplateName = if (canUpdateTemplate) "Synthetic Upper A" else null,
+    dataLabFact = if (isRoughOrLight) {
+      "Rough days happen — showing up and logging keeps your calibration honest."
+    } else {
+      "Data Lab: ~3.1 grand pianos moved across 3 sets (24 reps)."
+    },
+    dataLabFacts = if (isRoughOrLight) {
+      listOf("Rough days happen — showing up and logging keeps your calibration honest.")
+    } else {
+      listOf(
+        "Data Lab: ~3.1 grand pianos moved across 3 sets (24 reps).",
+        "Data Lab: 24 clean reps banked — prediction curve ready for calibration.",
+      )
+    },
+    isRoughOrLightSession = isRoughOrLight,
+    templateDiffPreviewLines = if (!canUpdateTemplate) emptyList() else listOf(
+      TemplateDiffLineUi(TemplateDiffKind.ADDED, "Sets: Synthetic Barbell Bench Press (3 sets synced)"),
+      TemplateDiffLineUi(TemplateDiffKind.MODIFIED, "Progression baseline refreshed from 24 reps"),
+      TemplateDiffLineUi(TemplateDiffKind.REMOVED, "Unused or skipped slots pruned on next launch"),
+    ),
   )
 
   fun uiFinalizedContent(
@@ -252,6 +278,22 @@ internal object DebriefTestFixtures {
         muscleId = MajorMuscleGroup.CHEST,
         oldReferenceName = "Synthetic Dumbbell Press",
         newReferenceName = "Synthetic Barbell Bench Press",
+      ),
+    ),
+    nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { if (it == MajorMuscleGroup.CHEST) 0.88f else 0.68f },
+    nonagonAfterScores = MajorMuscleGroup.entries.associateWith {
+      if (it == MajorMuscleGroup.CHEST && !isSoleZeroRep) 1.21f else 0.68f
+    },
+    trainedMuscleBadges = if (isSoleZeroRep) emptyList() else listOf(
+      TrainedMuscleBadgeUi(
+        muscleId = MajorMuscleGroup.CHEST,
+        seasonalLevel = 3,
+        xpGainLabel = "+140 XP",
+        scoreLabel = "Cap High",
+        readinessPct = 43f,
+        progressFraction = 0.85f,
+        isCapacityHigh = true,
+        leveledUp = true,
       ),
     ),
   )

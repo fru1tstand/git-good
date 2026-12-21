@@ -2,50 +2,48 @@ package me.fru1t.gitgood.feature.debrief.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
-import me.fru1t.gitgood.core.model.RirFeedback
-import me.fru1t.gitgood.core.model.WorkoutSentiment
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
-import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
-/** Debrief input phase (`finalizationStatus == PENDING_DEBRIEF`) with immediate per-answer persistence. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Debrief Phase A (`finalizationStatus == PENDING_DEBRIEF`) with Obsidian Forge styling. */
 @Composable
 internal fun DebriefInputPhase(
   content: DebriefContent,
   onEvent: (DebriefUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxWidth()
       .testTag("debrief_input_phase"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    ProvisionalWorkoutHeader(content = content)
+    ProvisionalRawReceiptCard(
+      content = content,
+      onSelectSegment = { onEvent(DebriefUiEvent.SelectSegment(it)) },
+    )
 
     content.finalizeError?.let { errorMsg ->
       DebriefInlineErrorBanner(
@@ -65,176 +63,46 @@ internal fun DebriefInputPhase(
       )
     }
 
-    if (content.unansweredRirExercises.isNotEmpty()) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("debrief_rir_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(text = "Effort / RIR Feedback (Optional)")
-        content.unansweredRirExercises.forEach { item ->
-          ExerciseRirRow(
-            item = item,
-            onSelectRir = { rir ->
-              onEvent(DebriefUiEvent.SelectExerciseRir(item.commitExerciseId, rir))
-            },
-          )
-        }
-      }
-      HorizontalDivider()
-    }
-
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("debrief_sentiment_section"),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Text(text = "Overall Session Sentiment (Optional)")
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        WorkoutSentiment.entries.forEach { sentiment ->
-          val isSelected = content.overallSentiment == sentiment
-          SelectablePill(
-            label = DebriefUiMapper.sentimentLabel(sentiment),
-            selected = isSelected,
-            testTag = "debrief_sentiment_${sentiment.name}",
-            onClick = { onEvent(DebriefUiEvent.SelectSentiment(sentiment)) },
-          )
-        }
-      }
-    }
-
-    OutlinedTextField(
-      value = content.debriefNote,
-      onValueChange = { onEvent(DebriefUiEvent.DebriefNoteChanged(it)) },
-      label = { Text(text = "Debrief Note (Optional)") },
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("debrief_note_input")
-        .onFocusChanged { focusState ->
-          if (!focusState.isFocused) {
-            onEvent(DebriefUiEvent.SaveDebriefNote)
-          }
-        },
-      minLines = 2,
-      maxLines = 4,
-    )
+    DebriefEffortCard(content = content, onEvent = onEvent)
 
     if (content.canUpdateTemplate) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("debrief_update_template_row"),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Checkbox(
-          checked = content.updateTemplateRequested,
-          onCheckedChange = { checked ->
-            onEvent(DebriefUiEvent.ToggleUpdateTemplate(checked))
-          },
-          modifier = Modifier.testTag("debrief_update_template_checkbox"),
-        )
-        Text(
-          text = content.workoutTemplateName?.let {
-            "Update Workout Template ($it)"
-          } ?: "Update Workout Template",
-        )
-      }
+      UpdateTemplateCard(
+        templateName = content.workoutTemplateName,
+        checked = content.updateTemplateRequested,
+        diffLines = content.templateDiffPreviewLines,
+        onToggle = { checked -> onEvent(DebriefUiEvent.ToggleUpdateTemplate(checked)) },
+      )
     }
 
     Button(
       onClick = { onEvent(DebriefUiEvent.CloseDebriefAndFinalize) },
       enabled = !content.isFinalizing,
+      shape = RoundedCornerShape(GitGoodRadii.lg),
+      colors = ButtonDefaults.buttonColors(
+        containerColor = colors.commit,
+        contentColor = colors.inkInverse,
+        disabledContainerColor = colors.interactive,
+        disabledContentColor = colors.inkMuted,
+      ),
       modifier = Modifier
         .fillMaxWidth()
+        .height(54.dp)
         .testTag("debrief_close_finalize_button"),
     ) {
       if (content.isFinalizing) {
         CircularProgressIndicator(
-          modifier = Modifier.testTag("debrief_finalizing_indicator"),
+          color = colors.inkPrimary,
+          strokeWidth = 2.dp,
+          modifier = Modifier
+            .size(20.dp)
+            .testTag("debrief_finalizing_indicator"),
         )
       } else {
-        Text(text = "Close Debrief / Continue")
-      }
-    }
-  }
-}
-
-@Composable
-private fun ProvisionalWorkoutHeader(content: DebriefContent) {
-  Surface(
-    tonalElevation = 1.dp,
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("debrief_provisional_summary"),
-  ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(text = "${content.localDateLabel} • ${DebriefUiMapper.originLabel(content.originType)}")
-      content.workoutTemplateName?.let { Text(text = "Template: $it") }
-      Text(
-        text = "Duration: ${content.elapsedDurationLabel} • " +
-          "Working sets: ${content.workingSetsCount} • Reps: ${content.totalCompletedReps}",
-      )
-    }
-  }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ExerciseRirRow(
-  item: UnansweredRirItem,
-  onSelectRir: (RirFeedback) -> Unit,
-) {
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("debrief_rir_row_${item.commitExerciseId}"),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    val title = item.customSectionTitle?.takeIf { it.isNotBlank() }
-      ?.let { "${item.canonicalName} ($it)" }
-      ?: item.canonicalName
-    Text(text = "$title • ${item.workingSetsCount} working sets")
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      RirFeedback.entries.forEach { rir ->
-        SelectablePill(
-          label = DebriefUiMapper.rirLabel(rir),
-          selected = item.selectedRir == rir,
-          testTag = "debrief_rir_${item.commitExerciseId}_${rir.name}",
-          onClick = { onSelectRir(rir) },
+        Text(
+          text = "Finalize & Open XP Loot Chest →",
+          style = typography.titleMd,
         )
       }
-    }
-  }
-}
-
-@Composable
-private fun SelectablePill(
-  label: String,
-  selected: Boolean,
-  testTag: String,
-  onClick: () -> Unit,
-) {
-  val modifier = Modifier
-    .testTag(testTag)
-    .semantics { this.selected = selected }
-  if (selected) {
-    Button(onClick = onClick, modifier = modifier) {
-      Text(text = "$label ✓")
-    }
-  } else {
-    OutlinedButton(onClick = onClick, modifier = modifier) {
-      Text(text = label)
     }
   }
 }
@@ -246,31 +114,47 @@ private fun DebriefInlineErrorBanner(
   onRetry: (() -> Unit)?,
   onDismiss: () -> Unit,
 ) {
-  Surface(
-    tonalElevation = 2.dp,
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
       .testTag(tag),
+    containerColor = colors.roughDaySurface,
+    borderColor = colors.legendarySoftBorder,
+    cornerRadius = GitGoodRadii.md,
+    contentPadding = PaddingValues(12.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Text(text = message)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(
+        text = message,
+        style = typography.bodyMd,
+        color = colors.inkPrimary,
+      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         if (onRetry != null) {
           Button(
             onClick = onRetry,
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.legendary,
+              contentColor = colors.inkInverse,
+            ),
             modifier = Modifier.testTag("${tag}_retry"),
           ) {
-            Text(text = "Retry Finalization")
+            Text(text = "Retry Finalization", style = typography.labelSm)
           }
         }
         TextButton(
           onClick = onDismiss,
+          colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
           modifier = Modifier.testTag("${tag}_dismiss"),
         ) {
-          Text(text = "Dismiss")
+          Text(text = "Dismiss", style = typography.labelSm)
         }
       }
     }

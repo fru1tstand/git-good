@@ -5,6 +5,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import me.fru1t.gitgood.core.model.BodyweightEffSource
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MetricDimension
@@ -48,6 +49,7 @@ class WorkoutContractsSerializationTest {
       LaunchSource.BlankSlate,
       LaunchSource.FromPlan(planProposal = proposal, originType = OriginType.LOCAL_PLAN),
       LaunchSource.FromCopyCommit(commitId = "c-9"),
+      LaunchSource.FromMuscles(muscleIds = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.BACK), targetWorkingSetsPerSlot = 4),
     )
 
     for (source in sources) {
@@ -156,5 +158,54 @@ class WorkoutContractsSerializationTest {
     )
     assertEquals(timer, json.decodeFromString<TimerSnapshot>(json.encodeToString(timer)))
     assertEquals(DraftState.ACTIVE, DraftState.ACTIVE)
+
+    val activeState = ActiveDraftState(
+      draftId = "d-slot",
+      state = DraftState.DRAFT,
+      originType = OriginType.BLANK,
+      originLocalDate = LocalDate.of(2026, 11, 29),
+      effortSlider = 5,
+      completedSetRowsCount = 0,
+      totalSetRowsCount = 0,
+      totalCompletedExercises = 0,
+      totalCompletedReps = 0,
+      sections = emptyList(),
+      setCountMode = DraftSetCountMode.AUTO,
+      hasManualPins = true,
+      muscleSlots = listOf(
+        ActiveDraftMuscleSlotItem(
+          slotId = "ms-1",
+          majorMuscleId = MajorMuscleGroup.CHEST,
+          targetWorkingSets = 3,
+          suggestedExerciseId = "ex-1",
+          suggestedExerciseName = "Bench Press",
+        ),
+      ),
+    )
+    assertEquals(activeState, json.decodeFromString<ActiveDraftState>(json.encodeToString(activeState)))
+
+    val pickerState = TemplatePickerState(
+      activeBranchId = "br-1",
+      activeBranchName = "Upper/Lower",
+      branchTemplates = listOf(
+        TemplatePickerItem(
+          templateId = "tpl-1",
+          name = "Upper A",
+          targetedMuscleIds = listOf(MajorMuscleGroup.CHEST),
+          exerciseCount = 1,
+          hasMuscleSlots = false,
+          estimatedDurationMinutes = 30,
+          muscleSetCounts = mapOf(MajorMuscleGroup.CHEST to 3),
+        ),
+      ),
+      inactiveBranches = listOf(
+        InactiveBranchPickerGroup(
+          branchId = "br-2",
+          branchName = "PPL",
+          templates = emptyList(),
+        ),
+      ),
+    )
+    assertEquals(pickerState, json.decodeFromString<TemplatePickerState>(json.encodeToString(pickerState)))
   }
 }

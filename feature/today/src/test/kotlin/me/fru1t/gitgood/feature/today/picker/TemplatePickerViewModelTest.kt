@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
@@ -28,15 +29,18 @@ class TemplatePickerViewModelTest {
   private fun sampleTemplate(
     id: String,
     name: String,
+    muscles: List<MajorMuscleGroup> = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.TRICEPS),
+    muscleSetCounts: Map<MajorMuscleGroup, Int> = mapOf(MajorMuscleGroup.CHEST to 6, MajorMuscleGroup.TRICEPS to 3),
     status: CycleTemplateStatus? = null,
   ): TemplatePickerItem = TemplatePickerItem(
     templateId = id,
     name = name,
-    targetedMuscleIds = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.TRICEPS),
-    exerciseCount = 5,
+    targetedMuscleIds = muscles,
+    exerciseCount = 4,
     hasMuscleSlots = true,
-    estimatedDurationMinutes = 50,
+    estimatedDurationMinutes = 45,
     cycleStatus = status,
+    muscleSetCounts = muscleSetCounts,
   )
 
   private fun createViewModel(
@@ -56,18 +60,34 @@ class TemplatePickerViewModelTest {
   }
 
   @Test
-  fun preselectedTemplateAndEffortSlider_areHonoredAndPassedToStartDraft() = runTest {
+  fun rotationsWorkoutsAndVibesDeck_filtersAndLaunchesTemplatesAndFromMuscles() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val tplUpper = sampleTemplate("tpl_upper", "Upper A", CycleTemplateStatus.PENDING)
-    val tplLower = sampleTemplate("tpl_lower", "Lower A", CycleTemplateStatus.PENDING)
+    val tplUpper = sampleTemplate("tpl_upper", "Upper A", status = CycleTemplateStatus.PENDING)
+    val tplLower = sampleTemplate(
+      id = "tpl_lower",
+      name = "Lower A",
+      muscles = listOf(MajorMuscleGroup.LEGS, MajorMuscleGroup.CORE),
+      muscleSetCounts = mapOf(MajorMuscleGroup.LEGS to 10, MajorMuscleGroup.CORE to 4),
+      status = CycleTemplateStatus.COMPLETE,
+    )
+    val tplPplPush = sampleTemplate(
+      id = "tpl_ppl_push",
+      name = "PPL Push",
+      muscles = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.SHOULDERS),
+      muscleSetCounts = mapOf(MajorMuscleGroup.CHEST to 9, MajorMuscleGroup.SHOULDERS to 6),
+    )
     val startDraft = FakeStartDraftUseCase()
     val (vm, _) = createViewModel(
       pickerState = TemplatePickerState(
         activeBranchId = "branch_1",
+        activeBranchName = "Upper / Lower",
         nextExpectedTemplate = tplUpper,
         bestFitTemplate = tplLower,
         branchTemplates = listOf(tplUpper, tplLower),
-        defaultEffortSlider = 5,
+        inactiveBranches = listOf(
+          InactiveBranchPickerGroup("branch_2", "PPL Split", listOf(tplPplPush)),
+        ),
+        defaultEffortSlider = 6,
         hasAnyCommitsForCopy = true,
       ),
       startDraft = startDraft,
@@ -78,34 +98,48 @@ class TemplatePickerViewModelTest {
     vm.effects.test {
       advanceUntilIdle()
       val content = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals("tpl_lower", content.preselectedTemplateId)
+      assertEquals(PickerDeckMode.ROTATIONS, content.selectedMode)
+      assertEquals("Upper / Lower", content.activeBranchName)
+      assertEquals(1, content.inactiveBranches.size)
       assertTrue(content.bestFitTemplate?.isPreselected == true)
-      assertTrue(content.effortTargetLabel.contains("+2.0% overload"))
-      assertTrue(content.effortTargetLabel.contains("1.5 RIR"))
 
-      vm.onEvent(TemplatePickerUiEvent.EffortSliderChanged(10))
-      val updated = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals(10, updated.effortSlider)
-      assertTrue(updated.effortTargetLabel.contains("+4.0% overload"))
-      assertTrue(updated.effortTargetLabel.contains("0.0 RIR"))
+      // Workouts multi-select AND muscle filtering
+      vm.onEvent(TemplatePickerUiEvent.DeckModeSelected(PickerDeckMode.WORKOUTS))
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(MajorMuscleGroup.CHEST))
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(MajorMuscleGroup.SHOULDERS))
+      val filtered = (vm.uiState.value.loadState as UiLoadState.Success).data.filteredWorkouts
+      assertEquals(listOf("tpl_ppl_push"), filtered.map { it.templateId })
 
-      vm.onEvent(TemplatePickerUiEvent.TemplateSelected("tpl_lower", isBranchTemplate = true))
+      // Launch inactive rotation template with explicit branchId
+      vm.onEvent(TemplatePickerUiEvent.TemplateSelected("tpl_ppl_push", isBranchTemplate = true, explicitBranchId = "branch_2"))
       advanceUntilIdle()
       assertEquals(
-        listOf(LaunchSource.FromTemplate("tpl_lower", "branch_1") to 10),
-        startDraft.recordedStarts,
+        LaunchSource.FromTemplate("tpl_ppl_push", "branch_2") to 6,
+        startDraft.recordedStarts.last(),
+      )
+      assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
+
+      // Vibes: Pick Muscles -> LaunchSource.FromMuscles
+      vm.onEvent(TemplatePickerUiEvent.DeckModeSelected(PickerDeckMode.VIBES))
+      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorMuscleGroup.BACK))
+      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorMuscleGroup.BICEPS))
+      vm.onEvent(TemplatePickerUiEvent.StageMuscleSlotsClicked)
+      advanceUntilIdle()
+      assertEquals(
+        LaunchSource.FromMuscles(listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS)) to 6,
+        startDraft.recordedStarts.last(),
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
     }
   }
 
   @Test
-  fun blankSlatePlanAndPickedCommitResult_launchCorrectRoutes() = runTest {
+  fun blankSlatePlanNewRotationAndPickedCommitResult_launchCorrectRoutes() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val startDraft = FakeStartDraftUseCase()
     val savedStateHandle = SavedStateHandle()
     val (vm, _) = createViewModel(
-      pickerState = TemplatePickerState(hasAnyCommitsForCopy = true),
+      pickerState = TemplatePickerState(defaultEffortSlider = 4, hasAnyCommitsForCopy = true),
       startDraft = startDraft,
       savedStateHandle = savedStateHandle,
       dispatcherProvider = FakeDispatcherProvider(dispatcher),
@@ -115,14 +149,15 @@ class TemplatePickerViewModelTest {
       advanceUntilIdle()
       assertTrue(vm.uiState.value.loadState is UiLoadState.Empty)
 
-      vm.onEvent(TemplatePickerUiEvent.EffortSliderChanged(0))
-      val emptyContent = vm.uiState.value.emptyContent!!
-      assertTrue(emptyContent.effortTargetLabel.contains("0.0% overload"))
-      assertTrue(emptyContent.effortTargetLabel.contains("3.0 RIR"))
-
       vm.onEvent(TemplatePickerUiEvent.PlanWithAiLocalClicked)
       assertEquals(
-        TemplatePickerUiEffect.Navigate(NavRoute.CompetingPlanner(initialEffortSlider = 0)),
+        TemplatePickerUiEffect.Navigate(NavRoute.CompetingPlanner(initialEffortSlider = 4)),
+        awaitItem(),
+      )
+
+      vm.onEvent(TemplatePickerUiEvent.CreateRotationClicked)
+      assertEquals(
+        TemplatePickerUiEffect.Navigate(NavRoute.ManualBranchBuilder()),
         awaitItem(),
       )
 
@@ -136,14 +171,14 @@ class TemplatePickerViewModelTest {
       advanceUntilIdle()
       assertNull(savedStateHandle.get<String>(NavResultKeys.RESULT_PICKED_COMMIT_ID))
       assertEquals(
-        LaunchSource.FromCopyCommit("commit_picked_42") to 0,
+        LaunchSource.FromCopyCommit("commit_picked_42") to 4,
         startDraft.recordedStarts.first(),
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
 
       vm.onEvent(TemplatePickerUiEvent.BlankSlateClicked)
       advanceUntilIdle()
-      assertEquals(LaunchSource.BlankSlate to 0, startDraft.recordedStarts[1])
+      assertEquals(LaunchSource.BlankSlate to 4, startDraft.recordedStarts[1])
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
     }
   }

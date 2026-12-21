@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.Branch
 import me.fru1t.gitgood.core.model.Commit
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
@@ -76,6 +77,7 @@ class FullDataSnapshotSerializationTest {
       stationPresets = listOf(StationPreset("st-1", "Standard Barbell")),
       branches = listOf(Branch("br-1", "Upper Lower", createdAtUtc = 1_700_000_000_000L, updatedAtUtc = 1_700_000_000_000L)),
       workoutTemplates = listOf(WorkoutTemplate("tpl-1", "Upper A", createdAtUtc = 1_700_000_000_000L, updatedAtUtc = 1_700_000_000_000L)),
+      draftMuscleSlots = listOf(DraftMuscleSlot(id = "ms-1", majorMuscleId = MajorMuscleGroup.BACK, targetWorkingSets = 3, sortOrder = 0)),
       commits = listOf(
         Commit(
           id = "c-1",

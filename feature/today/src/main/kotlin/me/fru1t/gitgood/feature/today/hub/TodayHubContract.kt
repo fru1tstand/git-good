@@ -22,6 +22,7 @@ data class TodayHubUiState(
 
 @Immutable
 data class TodayHubContent(
+  val headerDateLabel: String = "",
   val primaryAction: PrimaryWorkoutActionUi,
   val pendingLootbox: PendingLootboxBannerUi? = null,
   val quarterlyRolloverSeasonId: SeasonId? = null,
@@ -91,14 +92,18 @@ data class InjuryCheckinBannerUi(
 data class MuscleNodeUi(
   val muscleId: MajorMuscleGroup,
   val label: String,
+  val nonagonScore: Float = 0f,
   val nonagonScoreLabel: String,
+  val freshnessPct: Float = 100f,
   val freshnessLabel: String,
+  val seasonalLevel: Int = 1,
   val neglectState: NeglectState,
   val isColdStart: Boolean,
 )
 
 @Immutable
 data class CharacterSummaryCardUi(
+  val seasonLabel: String = "S2026Q1",
   val seasonalLevel: Int,
   val seasonalXp: Int,
   val seasonalXpToNext: Int,
@@ -106,6 +111,8 @@ data class CharacterSummaryCardUi(
   val streakLabel: String,
   val freeRestLabel: String,
   val cardioStaminaLabel: String,
+  val cardioHpPercent: Int = 0,
+  val balancePercent: Int = 0,
   val stickFigureMode: Boolean,
   val muscles: List<MuscleNodeUi>,
 )
@@ -125,6 +132,8 @@ data class PinnedChartCardUi(
   val timeframeLabel: String,
   val latestValueLabel: String,
   val pointCount: Int,
+  val sparklineValues: List<Float> = emptyList(),
+  val sparklineLabels: List<String> = emptyList(),
 )
 
 @Immutable

@@ -58,6 +58,22 @@ internal object QuickBodyweightUiMapper {
     )
   }
 
+  fun stepWeightInput(
+    currentInput: String,
+    unit: WeightUnit,
+    delta: Double,
+  ): String {
+    val parsed = currentInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val base = parsed ?: when (unit) {
+      WeightUnit.KG -> DEFAULT_STEP_BASE_KG
+      WeightUnit.LB -> DEFAULT_STEP_BASE_LB
+    }
+    val stepped = (BigDecimal.valueOf(base) + BigDecimal.valueOf(delta))
+      .setScale(1, RoundingMode.HALF_UP)
+      .coerceAtLeast(MIN_STEPPED_WEIGHT)
+    return stepped.toPlainString()
+  }
+
   fun formatBwEffLabels(summary: BodyweightSummary): Pair<String?, String?> {
     val unitSystem = when (summary.preferredWeightUnit) {
       WeightUnit.LB -> UnitSystem.IMPERIAL
@@ -108,4 +124,8 @@ internal object QuickBodyweightUiMapper {
       .stripTrailingZeros()
     return if (scaled.compareTo(BigDecimal.ZERO) == 0) "0" else scaled.toPlainString()
   }
+
+  private const val DEFAULT_STEP_BASE_KG: Double = 79.0
+  private const val DEFAULT_STEP_BASE_LB: Double = 174.0
+  private val MIN_STEPPED_WEIGHT: BigDecimal = BigDecimal("1.0")
 }

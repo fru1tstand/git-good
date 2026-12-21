@@ -13,11 +13,14 @@ import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -74,6 +77,11 @@ class DraftStoreImplTest {
         lastActivityAtUtc = 1_005_000L,
         firstSetTimestampUtc = 1_001_000L,
         elapsedMs = 300_000L,
+        setCountMode = DraftSetCountMode.AUTO,
+      ),
+      muscleSlots = listOf(
+        DraftMuscleSlot(id = "ms_2", majorMuscleId = MajorMuscleGroup.BACK, targetWorkingSets = 4, sortOrder = 1),
+        DraftMuscleSlot(id = "ms_1", majorMuscleId = MajorMuscleGroup.CHEST, targetWorkingSets = 3, sortOrder = 0),
       ),
       sections = listOf(
         // Intentionally provide section sortOrder 1 before 0 to assert ordering on read
@@ -89,6 +97,7 @@ class DraftStoreImplTest {
                 sortOrder = 1,
                 stationSnapshot = supersetStation,
                 rirFeedback = RirFeedback.MODERATE,
+                isSetCountManuallyEdited = true,
               ),
               sets = listOf(
                 DraftSet(
@@ -113,6 +122,12 @@ class DraftStoreImplTest {
                   wasSwapped = true,
                   predictionTier = 2,
                   note = "Slow eccentric",
+                  isAnchorPinned = true,
+                  isReactivePinned = true,
+                  basePlannedAnchor = 12.5,
+                  basePlannedReactive = 10,
+                  plannedReactiveLeft = 12,
+                  plannedReactiveRight = 11,
                 ),
                 DraftSet(
                   id = "set_b1",
@@ -173,9 +188,14 @@ class DraftStoreImplTest {
 
     assertEquals("draft_main", loaded.draft.id)
     assertEquals(8, loaded.draft.effortSlider)
+    assertEquals(DraftSetCountMode.AUTO, loaded.draft.setCountMode)
+    assertEquals(listOf("ms_1", "ms_2"), loaded.muscleSlots.map { it.id })
+    assertEquals(MajorMuscleGroup.CHEST, loaded.muscleSlots[0].majorMuscleId)
+    assertEquals(4, loaded.muscleSlots[1].targetWorkingSets)
     assertEquals(listOf("sec_single", "sec_ss"), loaded.sections.map { it.section.id })
     assertTrue(loaded.sections[1].section.isSupersetGroup)
     assertEquals(listOf("dex_a", "dex_b"), loaded.sections[1].exercises.map { it.exercise.id })
+    assertTrue(loaded.sections[1].exercises[1].exercise.isSetCountManuallyEdited)
     assertEquals(listOf("set_b1", "set_b2"), loaded.sections[1].exercises[1].sets.map { it.id })
 
     val setB2 = loaded.sections[1].exercises[1].sets[1]
@@ -185,6 +205,12 @@ class DraftStoreImplTest {
     assertEquals("Slow eccentric", setB2.note)
     assertTrue(setB2.wasSwapped)
     assertEquals(2, setB2.predictionTier)
+    assertTrue(setB2.isAnchorPinned)
+    assertTrue(setB2.isReactivePinned)
+    assertEquals(12.5, setB2.basePlannedAnchor!!, 1e-9)
+    assertEquals(10, setB2.basePlannedReactive)
+    assertEquals(12, setB2.plannedReactiveLeft)
+    assertEquals(11, setB2.plannedReactiveRight)
   }
 
   @Test

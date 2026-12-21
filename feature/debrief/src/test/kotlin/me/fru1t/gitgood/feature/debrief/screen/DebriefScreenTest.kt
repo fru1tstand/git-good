@@ -93,4 +93,39 @@ class DebriefScreenTest {
     state = DebriefUiState(loadState = UiLoadState.Success(uiPendingContent(canUpdateTemplate = false)))
     composeRule.onNodeWithTag("debrief_update_template_checkbox").assertDoesNotExist()
   }
+
+  @Test
+  fun inputPhase_rendersObsidianEffortCardDataLabFactGitDiffAndMultiSegmentPills() {
+    val events = mutableListOf<DebriefUiEvent>()
+    val state = DebriefUiState(
+      loadState = UiLoadState.Success(
+        uiPendingContent(canUpdateTemplate = true, totalSegments = 2, isRoughOrLight = false),
+      ),
+    )
+
+    composeRule.setContent {
+      DebriefScreen(state = state, onEvent = { events.add(it) })
+    }
+
+    composeRule.onNodeWithTag("debrief_provisional_summary").assertIsDisplayed()
+    composeRule.onNodeWithTag("debrief_input_segment_pills").assertIsDisplayed()
+    composeRule.onNodeWithTag("debrief_segment_tab_seg_2").performClick()
+    assertTrue(events.contains(DebriefUiEvent.SelectSegment("seg_2")))
+
+    composeRule.onNodeWithTag("debrief_data_lab_fact_banner").assertIsDisplayed()
+    composeRule.onNodeWithTag("debrief_data_lab_fact_banner").performClick()
+
+    composeRule.onNodeWithTag("debrief_effort_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Easy 4+").assertIsDisplayed()
+    composeRule.onNodeWithText("Med ~2").assertIsDisplayed()
+    composeRule.onNodeWithText("Hard 0–1").assertIsDisplayed()
+    composeRule.onNodeWithText("Rough").assertIsDisplayed()
+    composeRule.onNodeWithText("Dialed").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("debrief_sentiment_DRAINED").performScrollTo().performClick()
+    assertTrue(events.contains(DebriefUiEvent.SelectSentiment(WorkoutSentiment.DRAINED)))
+
+    composeRule.onNodeWithTag("debrief_template_diff_preview").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Finalize & Open XP Loot Chest →").performScrollTo().assertIsDisplayed()
+  }
 }

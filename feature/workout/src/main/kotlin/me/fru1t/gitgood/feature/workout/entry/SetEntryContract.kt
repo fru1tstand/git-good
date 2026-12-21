@@ -33,8 +33,11 @@ sealed interface SetEntryOverlayState {
   data class MetricEditor(
     val setId: String,
     val exerciseName: String,
+    val setNumber: Int = 1,
     val isCustomAchievedCompletion: Boolean,
     val isCompleted: Boolean,
+    val isWarmup: Boolean = false,
+    val isDropSet: Boolean = false,
     val isBodyweightRelative: Boolean,
     val allowNegativeAnchor: Boolean,
     val anchorDimension: AnchorDimension,
@@ -43,6 +46,10 @@ sealed interface SetEntryOverlayState {
     val reactiveDimension: ReactiveDimension,
     val reactiveUnitLabel: String,
     val isUnilateralSplit: Boolean,
+    val plannedAnchor: Double? = null,
+    val plannedReactive: Int? = null,
+    val plannedReactiveLeft: Int? = null,
+    val plannedReactiveRight: Int? = null,
     val initialField: MetricTargetField,
     val initialAnchorText: String,
     val initialReactiveText: String,
@@ -81,6 +88,17 @@ sealed interface SetEntryUiEvent {
     val leftReactive: Int?,
     val rightReactive: Int?,
     val pinnedValues: Map<MetricDimension, Double>?,
+  ) : SetEntryUiEvent
+
+  data class SavePlannedTarget(
+    val setId: String,
+    val anchorValue: Double?,
+    val reactiveValue: Int?,
+    val leftReactive: Int?,
+    val rightReactive: Int?,
+    val pinAnchor: Boolean,
+    val pinReactive: Boolean,
+    val pinnedValues: Map<MetricDimension, Double>? = null,
   ) : SetEntryUiEvent
 
   data class ToggleAttribute(

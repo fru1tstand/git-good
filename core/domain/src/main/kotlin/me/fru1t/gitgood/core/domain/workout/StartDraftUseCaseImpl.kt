@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.Draft
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.OriginType
 
@@ -77,6 +78,7 @@ class StartDraftUseCaseImpl @Inject constructor(
           )
         }
         is LaunchSource.FromCopyCommit -> buildFromCopyCommit(source.commitId, clampedEffort, today, nowUtc)
+        is LaunchSource.FromMuscles -> AppResult.Ok(buildFromMuscles(source, clampedEffort, today, nowUtc))
       }
 
       val newDraft = when (builtResult) {
@@ -107,6 +109,36 @@ class StartDraftUseCaseImpl @Inject constructor(
       ),
       sections = emptyList(),
     )
+
+  private fun buildFromMuscles(
+    source: LaunchSource.FromMuscles,
+    effort: Int,
+    today: LocalDate,
+    nowUtc: Long,
+  ): DraftAggregate {
+    val setsPerSlot = source.targetWorkingSetsPerSlot.coerceAtLeast(1)
+    val slots = source.muscleIds.mapIndexed { idx, muscle ->
+      DraftMuscleSlot(
+        id = "mslot_${UUID.randomUUID()}",
+        majorMuscleId = muscle,
+        targetWorkingSets = setsPerSlot,
+        sortOrder = idx,
+      )
+    }
+    return DraftAggregate(
+      draft = Draft(
+        id = "draft_${UUID.randomUUID()}",
+        state = DraftState.DRAFT,
+        originType = OriginType.BLANK,
+        originLocalDate = today,
+        effortSlider = effort,
+        startedAtUtc = nowUtc,
+        lastActivityAtUtc = nowUtc,
+      ),
+      sections = emptyList(),
+      muscleSlots = slots,
+    )
+  }
 
   private suspend fun buildFromTemplate(
     source: LaunchSource.FromTemplate,

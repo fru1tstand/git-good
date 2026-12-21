@@ -1,16 +1,27 @@
 package me.fru1t.gitgood.feature.today.stale
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -18,8 +29,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
-import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun StaleDraftRoute(
@@ -63,13 +76,46 @@ fun StaleDraftModalContent(
   onEvent: (StaleDraftUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  ModalScrimScaffold(
-    title = "Resolve Stale Draft",
-    onDismiss = { onEvent(StaleDraftUiEvent.DismissModal) },
-    modifier = modifier.testTag("stale_draft_modal"),
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  Column(
+    modifier = modifier
+      .fillMaxSize()
+      .background(colors.canvas)
+      .testTag("stale_draft_modal"),
   ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Surface(
+        onClick = { onEvent(StaleDraftUiEvent.DismissModal) },
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.borderStrong),
+        modifier = Modifier
+          .size(38.dp)
+          .testTag("scrim_dismiss"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text(text = "←", style = typography.titleMd, color = colors.inkPrimary)
+        }
+      }
+      Text(
+        text = "Fast-Forward",
+        style = typography.titleLg,
+        color = colors.inkPrimary,
+      )
+    }
+    HorizontalDivider(color = colors.border)
+
     StateHost(
       state = state.loadState,
+      modifier = Modifier.fillMaxSize(),
       onRetry = { onEvent(StaleDraftUiEvent.RetryLoad) },
       onEmptyAction = { onEvent(StaleDraftUiEvent.DismissModal) },
     ) { content ->
@@ -86,84 +132,62 @@ private fun StaleDraftBody(
   content: StaleDraftContent,
   onEvent: (StaleDraftUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = Modifier
-      .fillMaxWidth()
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(horizontal = 16.dp, vertical = 16.dp)
       .testTag("stale_draft_body"),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Text(
-      text = content.originLocalDateLabel,
-      modifier = Modifier.testTag("stale_draft_origin_date"),
-    )
-    Text(
-      text = content.templateName ?: "Standalone / Blank Slate Workout",
-      modifier = Modifier.testTag("stale_draft_template_name"),
-    )
-    Text(
-      text = "Logged sets: ${content.loggedSetsCount} • Unlogged sets: ${content.unloggedSetsCount}",
-      modifier = Modifier.testTag("stale_draft_set_counts"),
-    )
+    FastForwardSnapshotCard(content = content)
 
-    val inlineError = content.inlineError
-    if (inlineError != null) {
-      Text(
-        text = inlineError,
-        modifier = Modifier.testTag("stale_draft_inline_error"),
-      )
+    content.inlineError?.let { error ->
+      ObsidianCard(
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("stale_draft_inline_error"),
+        containerColor = colors.legendarySoftFill,
+        borderColor = colors.legendarySoftBorder,
+        cornerRadius = GitGoodRadii.md,
+        contentPadding = PaddingValues(12.dp),
+      ) {
+        Text(
+          text = "⚠ $error",
+          style = typography.labelSm,
+          color = colors.legendaryHi,
+        )
+      }
     }
 
     if (content.isResolving) {
-      CircularProgressIndicator(
-        modifier = Modifier.testTag("stale_draft_resolving_indicator"),
-      )
-    }
-
-    if (content.showCommitAndCopyRemaining) {
-      Button(
-        onClick = { onEvent(StaleDraftUiEvent.CommitLoggedAndCopyRemainingClicked) },
-        enabled = !content.isResolving,
+      Row(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("stale_action_commit_and_copy"),
+          .testTag("stale_draft_resolving_indicator"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(text = "Commit Logged Sets & Copy Remaining Plan to Today")
+        CircularProgressIndicator(
+          modifier = Modifier.size(18.dp),
+          strokeWidth = 2.dp,
+          color = colors.xp,
+        )
+        Text(
+          text = "Resolving draft atomically…",
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
+        )
       }
     }
 
-    if (content.showCommitLoggedOnly) {
-      OutlinedButton(
-        onClick = { onEvent(StaleDraftUiEvent.CommitLoggedOnlyClicked) },
-        enabled = !content.isResolving,
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("stale_action_commit_only"),
-      ) {
-        Text(text = "Commit Logged Sets Only")
-      }
-    }
-
-    if (content.showCarryForwardPlan) {
-      Button(
-        onClick = { onEvent(StaleDraftUiEvent.CarryForwardPlanClicked) },
-        enabled = !content.isResolving,
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("stale_action_carry_forward"),
-      ) {
-        Text(text = "Carry Forward Plan to Today")
-      }
-    }
-
-    TextButton(
-      onClick = { onEvent(StaleDraftUiEvent.DiscardClicked) },
-      enabled = !content.isResolving,
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("stale_action_discard"),
-    ) {
-      Text(text = "Discard Stale Draft")
-    }
+    FastForwardResolutionActions(
+      content = content,
+      onEvent = onEvent,
+    )
   }
 
   if (content.showDiscardConfirmation) {

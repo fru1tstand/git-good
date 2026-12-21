@@ -6,6 +6,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.OriginType
@@ -40,6 +42,10 @@ data class DraftEntity(
   val firstSetTimestampUtc: Long?,
   @ColumnInfo(name = "elapsed_ms")
   val elapsedMs: Long,
+  @ColumnInfo(name = "set_count_mode", defaultValue = "'FIXED_3'")
+  val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
+  @ColumnInfo(name = "muscle_slots_json", defaultValue = "'[]'")
+  val muscleSlots: List<DraftMuscleSlot> = emptyList(),
 )
 
 @Entity(
@@ -109,6 +115,8 @@ data class DraftExerciseEntity(
   val rirFeedback: RirFeedback?,
   @ColumnInfo(name = "auto_filled_from_muscle_slot_id")
   val autoFilledFromMuscleSlotId: String?,
+  @ColumnInfo(name = "is_set_count_manually_edited", defaultValue = "0")
+  val isSetCountManuallyEdited: Boolean = false,
 )
 
 @Entity(
@@ -170,4 +178,16 @@ data class DraftSetEntity(
   val predictionTier: Int,
   @ColumnInfo(name = "note")
   val note: String?,
+  @ColumnInfo(name = "is_anchor_pinned", defaultValue = "0")
+  val isAnchorPinned: Boolean = false,
+  @ColumnInfo(name = "is_reactive_pinned", defaultValue = "0")
+  val isReactivePinned: Boolean = false,
+  @ColumnInfo(name = "base_planned_anchor")
+  val basePlannedAnchor: Double? = null,
+  @ColumnInfo(name = "base_planned_reactive")
+  val basePlannedReactive: Int? = null,
+  @ColumnInfo(name = "planned_reactive_left")
+  val plannedReactiveLeft: Int? = null,
+  @ColumnInfo(name = "planned_reactive_right")
+  val plannedReactiveRight: Int? = null,
 )

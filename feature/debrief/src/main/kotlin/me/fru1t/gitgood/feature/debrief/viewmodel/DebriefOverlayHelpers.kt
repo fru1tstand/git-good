@@ -84,13 +84,20 @@ internal fun applyDebriefOverlay(
   } else {
     base.unansweredRirExercises
   }
+  val resolvedSentiment = if (isPending && overlay.hasSentimentOverride) {
+    overlay.sentimentOverride
+  } else {
+    base.overallSentiment
+  }
+  val resolvedRoughOrLight = base.isSoleZeroRepCommit ||
+    base.workingSetsCount == 0 ||
+    base.totalCompletedReps == 0 ||
+    resolvedSentiment == WorkoutSentiment.DRAINED ||
+    resolvedSentiment == WorkoutSentiment.ROUGH
   return base.copy(
     unansweredRirExercises = updatedRirs,
-    overallSentiment = if (isPending && overlay.hasSentimentOverride) {
-      overlay.sentimentOverride
-    } else {
-      base.overallSentiment
-    },
+    overallSentiment = resolvedSentiment,
+    isRoughOrLightSession = resolvedRoughOrLight,
     debriefNote = if (isPending && overlay.noteDraft != null) {
       overlay.noteDraft
     } else {

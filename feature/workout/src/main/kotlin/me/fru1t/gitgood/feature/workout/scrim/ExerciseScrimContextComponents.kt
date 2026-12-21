@@ -1,26 +1,42 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+private enum class ScrimContextTab(val label: String, val tagSuffix: String) {
+  CURVE("Curve", "curve"),
+  HISTORY("History", "history"),
+  PR_TABLE("PR Table", "prs"),
+  VERSIONS("Versions", "versions"),
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -28,45 +44,87 @@ internal fun ScrimLowerContextSection(
   content: ExerciseScrimContent,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  var activeTab by remember { mutableStateOf(ScrimContextTab.CURVE) }
+
   Column(
     modifier = Modifier.fillMaxWidth().testTag("scrim_lower_context"),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     if (content.availablePinnedTuples.size > 1) {
       Column(
         modifier = Modifier.fillMaxWidth().testTag("scrim_tuple_selector"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Text("Pinned Tuple Filter")
+        Text("PINNED TUPLE FILTER", style = typography.monoMicro, color = colors.inkSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           content.availablePinnedTuples.forEach { option ->
             val selected = option.key == content.selectedPinnedTupleKey
-            if (selected) {
-              Button(
-                onClick = { onEvent(ExerciseScrimUiEvent.PinnedTupleSelected(option.key)) },
-                modifier = Modifier.testTag("scrim_tuple_${option.key.ifEmpty { "default" }}"),
-              ) { Text(option.label) }
-            } else {
-              OutlinedButton(
-                onClick = { onEvent(ExerciseScrimUiEvent.PinnedTupleSelected(option.key)) },
-                modifier = Modifier.testTag("scrim_tuple_${option.key.ifEmpty { "default" }}"),
-              ) { Text(option.label) }
+            Surface(
+              onClick = { onEvent(ExerciseScrimUiEvent.PinnedTupleSelected(option.key)) },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              color = if (selected) colors.xpSoftFill else colors.interactive,
+              border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
+              modifier = Modifier.testTag("scrim_tuple_${option.key.ifEmpty { "default" }}"),
+            ) {
+              Text(
+                text = option.label,
+                style = typography.monoLabelSm,
+                color = if (selected) colors.xpHi else colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              )
             }
           }
         }
       }
     }
 
-    ScrimProjectionSection(content = content, onEvent = onEvent)
-    ScrimHistorySection(days = content.multiDayHistory, onEvent = onEvent)
-    ScrimPrTableSection(rows = content.prTable)
-    ScrimTrendsSection(est1Rm = content.est1RmTrend, volume = content.volumeTrend)
-    ScrimCalibrationCardSection(card = content.calibrationCard)
-    ScrimVersionHistorySection(
-      versions = content.versionHistory,
-      expanded = content.versionHistoryExpanded,
-      onToggle = { onEvent(ExerciseScrimUiEvent.ToggleVersionHistory) },
-    )
+    Row(
+      modifier = Modifier.fillMaxWidth().testTag("scrim_context_tabs"),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      ScrimContextTab.entries.forEach { tab ->
+        val selected = activeTab == tab
+        Surface(
+          onClick = { activeTab = tab },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = if (selected) colors.xpSoftFill else colors.card,
+          border = BorderStroke(1.dp, if (selected) colors.xpSoftBorder else colors.border),
+          modifier = Modifier
+            .weight(1f)
+            .testTag("scrim_tab_${tab.tagSuffix}"),
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(vertical = 8.dp),
+          ) {
+            Text(
+              text = tab.label,
+              style = typography.monoMicro,
+              color = if (selected) colors.xpHi else colors.inkSecondary,
+            )
+          }
+        }
+      }
+    }
+
+    when (activeTab) {
+      ScrimContextTab.CURVE -> {
+        ScrimProjectionSection(content = content, onEvent = onEvent)
+        ScrimCalibrationCardSection(card = content.calibrationCard)
+      }
+      ScrimContextTab.HISTORY -> ScrimHistorySection(days = content.multiDayHistory, onEvent = onEvent)
+      ScrimContextTab.PR_TABLE -> {
+        ScrimPrTableSection(rows = content.prTable)
+        ScrimTrendsSection(est1Rm = content.est1RmTrend, volume = content.volumeTrend)
+      }
+      ScrimContextTab.VERSIONS -> ScrimVersionHistorySection(
+        versions = content.versionHistory,
+        expanded = content.versionHistoryExpanded,
+        onToggle = { onEvent(ExerciseScrimUiEvent.ToggleVersionHistory) },
+      )
+    }
   }
 }
 
@@ -75,24 +133,47 @@ private fun ScrimProjectionSection(
   content: ExerciseScrimContent,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_projection_section")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  ObsidianCard(
+    containerColor = colors.card,
+    borderColor = colors.border,
+    contentPadding = PaddingValues(12.dp),
+    modifier = Modifier.fillMaxWidth().testTag("scrim_projection_section"),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text("Projection Curve (R ∈ [1, 30])")
+        Text("Projection Curve (1–30r)", style = typography.titleMd, color = colors.inkPrimary)
         if (content.projectionCurve.isNotEmpty()) {
           TextButton(
             onClick = { onEvent(ExerciseScrimUiEvent.ToggleProjectionExpanded) },
             modifier = Modifier.testTag("scrim_projection_toggle"),
-          ) { Text(if (content.showAllProjectionPoints) "Show Key" else "Show All 30") }
+          ) {
+            Text(
+              if (content.showAllProjectionPoints) "Key Pts" else "All 30",
+              style = typography.monoLabelSm,
+              color = colors.xpHi,
+            )
+          }
         }
       }
       if (content.projectionCurve.isEmpty()) {
-        Text("No projection baseline yet.", modifier = Modifier.testTag("scrim_projection_empty"))
+        Text(
+          "No projection baseline yet.",
+          style = typography.labelSm,
+          color = colors.inkSecondary,
+          modifier = Modifier.testTag("scrim_projection_empty"),
+        )
       } else {
+        ScrimProjectionCurveCanvas(
+          curvePoints = content.projectionCurve,
+          scatterPoints = content.todayScatterPoints,
+        )
+        HorizontalDivider(color = colors.border)
         val displayPoints = if (content.showAllProjectionPoints) {
           content.projectionCurve
         } else {
@@ -100,15 +181,11 @@ private fun ScrimProjectionSection(
           content.projectionCurve.filter { it.reactive in keyReps }
         }
         displayPoints.forEach { pt ->
-          Text("${pt.reactive}R → ${pt.projectedAnchorLabel}")
-        }
-      }
-      if (content.todayScatterPoints.isNotEmpty()) {
-        HorizontalDivider()
-        Text("Today's Scatter Points:")
-        content.todayScatterPoints.forEach { pt ->
-          val status = if (pt.isCompleted) "Done" else "Planned"
-          Text("Set #${pt.setNumber}: ${pt.anchorLabel} @ ${pt.reactive} ($status)")
+          Text(
+            "${pt.reactive}R → ${pt.projectedAnchorLabel}",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+          )
         }
       }
     }
@@ -120,11 +197,23 @@ private fun ScrimHistorySection(
   days: List<ScrimHistoryDayUi>,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
 ) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_history_section")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text("Multi-Day History (Tap to Copy)")
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  ObsidianCard(
+    containerColor = colors.card,
+    borderColor = colors.border,
+    contentPadding = PaddingValues(12.dp),
+    modifier = Modifier.fillMaxWidth().testTag("scrim_history_section"),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text("History (Tap to Copy)", style = typography.titleMd, color = colors.inkPrimary)
       if (days.isEmpty()) {
-        Text("No prior history for this tuple.", modifier = Modifier.testTag("scrim_history_empty"))
+        Text(
+          "No prior history for this tuple.",
+          style = typography.labelSm,
+          color = colors.inkSecondary,
+          modifier = Modifier.testTag("scrim_history_empty"),
+        )
       } else {
         days.forEach { day ->
           Column(
@@ -136,7 +225,7 @@ private fun ScrimHistorySection(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(day.dateLabel)
+              Text(day.dateLabel, style = typography.monoLabelSm, color = colors.xpHi)
               RowOverflowFallbackMenu(
                 actions = listOf(OverflowMenuAction("copy_day", "Copy All Sets from Day")),
                 onActionClick = { onEvent(ExerciseScrimUiEvent.CopyHistoryDay(day.commitId)) },
@@ -148,14 +237,18 @@ private fun ScrimHistorySection(
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { onEvent(ExerciseScrimUiEvent.CopyHistorySet(day.commitId, set.indexInDay)) }
-                  .padding(vertical = 2.dp)
+                  .padding(vertical = 3.dp)
                   .testTag("scrim_history_set_${day.commitId}_${set.indexInDay}"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Column(modifier = Modifier.weight(1f)) {
-                  Text("${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim())
-                  set.note?.let { Text("Note: $it") }
+                  Text(
+                    "${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim(),
+                    style = typography.monoBodyMd,
+                    color = colors.inkPrimary,
+                  )
+                  set.note?.let { Text("Note: $it", style = typography.labelSm, color = colors.inkSecondary) }
                 }
                 RowOverflowFallbackMenu(
                   actions = listOf(OverflowMenuAction("copy_set", "Copy Set to Today")),
@@ -164,89 +257,8 @@ private fun ScrimHistorySection(
                 )
               }
             }
-            HorizontalDivider()
+            HorizontalDivider(color = colors.border)
           }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ScrimPrTableSection(rows: List<ScrimPrRowUi>) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_pr_section")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text("Rep-Max PR Table (1RM–15RM & Exact R > 30)")
-      if (rows.isEmpty()) {
-        Text("No PRs recorded yet.", modifier = Modifier.testTag("scrim_pr_empty"))
-      } else {
-        rows.forEach { row ->
-          Text("${row.label}: ${row.bestAnchorLabel} (L_eff ${row.effectiveLoadLabel}) · ${row.achievedDateLabel}")
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ScrimTrendsSection(
-  est1Rm: List<ScrimTrendRowUi>,
-  volume: List<ScrimTrendRowUi>,
-) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_trends_section")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text("Est. 1RM & Volume Trends")
-      if (est1Rm.isEmpty() && volume.isEmpty()) {
-        Text("No trend data yet.", modifier = Modifier.testTag("scrim_trends_empty"))
-      } else {
-        if (est1Rm.isNotEmpty()) {
-          Text("Est. 1RM:")
-          est1Rm.forEach { pt -> Text("• ${pt.dateLabel}: ${pt.valueLabel}") }
-        }
-        if (volume.isNotEmpty()) {
-          Text("Volume:")
-          volume.forEach { pt -> Text("• ${pt.dateLabel}: ${pt.valueLabel}") }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ScrimCalibrationCardSection(card: ScrimCalibrationUi) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_calibration_card")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text("Calibration Card")
-      Text("Tier: ${card.tierLabel} · Sessions: ${card.sessionCount} · Clamp: ${card.clampBandLabel}")
-      Text("Primary s_em: ${card.primarySemLabel} · Decay k_e: ${card.decayKeLabel}")
-      Text("Muscle Scales: ${card.muscleScalesSummary}")
-      Text("MSI: ${card.msiSummary}")
-    }
-  }
-}
-
-@Composable
-private fun ScrimVersionHistorySection(
-  versions: List<ScrimVersionUi>,
-  expanded: Boolean,
-  onToggle: () -> Unit,
-) {
-  OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("scrim_version_history_section")) {
-    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Version History (${versions.size})")
-        TextButton(
-          onClick = onToggle,
-          modifier = Modifier.testTag("scrim_version_history_toggle"),
-        ) { Text(if (expanded) "Collapse" else "Expand") }
-      }
-      if (expanded) {
-        versions.forEach { ver ->
-          Text("v${ver.versionNum} · Cost ${ver.systemicCostFactor} · ${ver.muscleSummary}")
         }
       }
     }
