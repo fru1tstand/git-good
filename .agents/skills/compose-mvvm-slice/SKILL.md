@@ -42,8 +42,16 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 
 ## 4. Testing Checklist (`src/test/`)
 Write both unit and Robolectric Compose UI tests backed strictly by `:core:testing` fakes (zero Room, zero emulator):
+- **Pre-flight contract read:** Always read target theme tokens (`GitGoodTypography.kt`, `GitGoodColors.kt`) and domain/UI models before generating large Compose files so you don't invent missing tokens or constructor params.
 - **ViewModel tests (`*ViewModelTest.kt`):** Use `kotlinx-coroutines-test` (`runTest`, `StandardTestDispatcher`) + Turbine to verify initial load, every `UiEvent` transition, validation/error branches, debounces, and emitted `UiEffect`s.
 - **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity, and form guardrails.
+
+### Compose Robolectric Animation Testing Playbook (Avoid Known Traps)
+1. **Never read `rememberInfiniteTransition` values in composition scope:** Always defer reads into `graphicsLayer {}`, `drawBehind {}`, or `drawWithContent {}` so Robolectric `waitForIdle()` never hangs indefinitely.
+2. **Use `tween(delayMillis = ...)` over `delay()`** for visual choreography so animations advance cleanly on Compose's `MonotonicFrameClock`.
+3. **Order `mainClock.autoAdvance = false` carefully:** Call `setContent` + `waitForIdle()` *before* pausing `mainClock` (unless explicitly testing an auto-advancing intro `LaunchedEffect`). Never call `performScrollToNode` while `autoAdvance = false` or on a zero-scroll container.
+4. **Merged semantics on clickable cards:** Material 3 `Surface(onClick)` / `ObsidianCard(onClick)` merges child semantics — assert child `testTag`s with `useUnmergedTree = true`.
+5. **Preserve synchronous dismiss contracts:** On shared modals/scrims (`ModalScrimScaffold`), keep `onDismiss` synchronous or explicitly test-compatible so existing UI tests do not stall waiting on exit animations.
 
 ## 5. Final Verification
 Follow the `verify-module` skill before handing off.

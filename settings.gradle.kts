@@ -58,3 +58,6 @@ include(":feature:history")
 include(":feature:character")
 include(":feature:library")
 include(":feature:settings")
+
+// Pure-JVM Developer Tooling
+include(":tools:sim")

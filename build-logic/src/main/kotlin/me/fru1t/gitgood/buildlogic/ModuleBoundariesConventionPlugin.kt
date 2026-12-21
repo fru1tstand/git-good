@@ -81,7 +81,8 @@ class ModuleBoundariesConventionPlugin : Plugin<Project> {
   companion object {
     internal fun isPureJvmModule(path: String): Boolean =
       path in setOf(":core:model", ":core:contracts", ":core:domain", ":core:testing") ||
-        path.startsWith(":engine:")
+        path.startsWith(":engine:") ||
+        path.startsWith(":tools:")
   }
 }
 
@@ -190,6 +191,11 @@ abstract class CheckModuleBoundariesTask : DefaultTask() {
 
     modulePath == ":core:testing" -> {
       val allowed = setOf(":core:model", ":core:contracts") + engineModules + ":core:domain"
+      allowed to allowed
+    }
+
+    modulePath == ":tools:sim" -> {
+      val allowed = setOf(":core:model", ":core:contracts", ":core:domain", ":core:testing") + engineModules
       allowed to allowed
     }
 

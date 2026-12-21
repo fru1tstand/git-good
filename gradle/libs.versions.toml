@@ -24,6 +24,7 @@ androidxTestCore = "1.6.1"
 espressoCore = "3.7.0"
 turbine = "1.2.0"
 robolectric = "4.16"
+sqliteJdbc = "3.55.0.0"
 
 [libraries]
 # Gradle Plugin Classpath Artifacts (for build-logic)
@@ -92,6 +93,9 @@ androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref =
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+
+# Tooling (pure-JVM CLI)
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

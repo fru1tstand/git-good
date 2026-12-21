@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.buildlogic
 
+import java.time.Duration
 import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
@@ -51,6 +52,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
     val devKey = readRootSecretOrEmpty("GEMINI_DEV_API_KEY")
     tasks.withType<Test>().configureEach {
+      // Fail fast on infinite Compose animations or deadlocks instead of hanging 5+ minutes
+      timeout.set(Duration.ofMinutes(3))
       if (devKey.isNotEmpty()) {
         systemProperty("GEMINI_DEV_API_KEY", devKey)
       }

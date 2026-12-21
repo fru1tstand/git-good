@@ -1,6 +1,12 @@
 # Personal training data (PII — never commit or ship)
 training_data/
 
+# Local simulation reports (may contain personal FitNotes replay metrics)
+build/sim-reports/
+
+# Local design-review screenshots & feedback sessions (may contain personal phone data)
+.design-review/
+
 # Local developer secrets & machine-specific config
 secrets.properties
 local.properties

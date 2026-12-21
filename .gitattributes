@@ -1,0 +1,10 @@
+# Normalize line endings across Windows/Linux to avoid CRLF diff noise
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.webp binary
+*.jpg binary
+*.jar binary
+*.fitnotes binary
