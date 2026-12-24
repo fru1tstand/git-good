@@ -38,5 +38,6 @@ Do **not** rewrite superseded ADRs silently; mark the old entry `*(Superseded by
 
 ## 5. Final Checks
 - Confirm every relative link and file path in `docs/CODEBASE_MAP.md` exists on disk.
+- Refresh `docs/INDEX.md` if needed (`node tools/scripts/docs-index.mjs`; also auto-refreshed by `.agents/hooks.json` on `SessionStart`/`Stop`).
 - Confirm zero PII from `training_data/` appears in any doc or example.
 - Leave completed historical specs inside `docs/archive/` untouched.

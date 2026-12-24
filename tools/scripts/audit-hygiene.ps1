@@ -126,7 +126,19 @@ try {
     }
   }
 
-  # 4e. Keep always-on AGENTS.md lean (<= 130 lines)
+  # 4e. docs/INDEX.md freshness vs docs/**/*.md
+  if (Test-Path 'tools\scripts\docs-index.mjs') {
+    if (-not (Test-Path 'docs\INDEX.md')) {
+      $docWarnings += 'docs/INDEX.md missing (run node tools/scripts/docs-index.mjs).'
+    } elseif (Get-Command node -ErrorAction SilentlyContinue) {
+      $null = & node tools\scripts\docs-index.mjs --check 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        $docWarnings += 'docs/INDEX.md is out of date (run node tools/scripts/docs-index.mjs).'
+      }
+    }
+  }
+
+  # 4f. Keep always-on AGENTS.md lean (<= 130 lines)
   if (Test-Path 'AGENTS.md') {
     $agentsLines = (Get-Content -Path 'AGENTS.md').Count
     if ($agentsLines -gt 130) {
@@ -135,7 +147,7 @@ try {
   }
 
   if ($docWarnings.Count -eq 0) {
-    Write-Output 'PASS: CODEBASE_MAP.md routes/screens/links, design-prototype/INDEX.md, and AGENTS.md size are fresh.'
+    Write-Output 'PASS: CODEBASE_MAP.md routes/screens/links, docs/INDEX.md, design-prototype/INDEX.md, and AGENTS.md size are fresh.'
   } else {
     $docWarnings | ForEach-Object { Write-Output "WARN: $_" }
     if ($StrictDocs) { $hasHardFailure = $true }

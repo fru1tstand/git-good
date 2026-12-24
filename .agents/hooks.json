@@ -12,5 +12,21 @@
         ]
       }
     ]
+  },
+  "auto-refresh-docs": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node scripts/auto-refresh-docs.mjs",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node scripts/auto-refresh-docs.mjs",
+        "timeout": 10
+      }
+    ]
   }
 }
