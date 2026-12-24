@@ -13,7 +13,6 @@ import { createSessionStore } from './session-store.mjs';
 import { createAdbService } from './adb-service.mjs';
 
 const execFileAsync = promisify(execFile);
-const IS_WIN = process.platform === 'win32';
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'ascii');
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEVICE_SIM_DIR = '/sdcard/Android/data/me.fru1t.gitgood/files/sim';
@@ -108,10 +107,11 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
       const serial = await adb.resolveTargetSerial(device);
 
       fs.mkdirSync(paths.simDayTDir, { recursive: true });
-      const simCmd = IS_WIN ? 'powershell' : path.join(paths.repoRoot, 'gradlew');
-      const simArgs = IS_WIN
-        ? ['-NoProfile', '-File', path.join(paths.repoRoot, 'tools', 'scripts', 'sim.ps1'), 'export-snapshot', '--db', dbPath, '--date', date, '--out', paths.simDayTDir]
-        : [':tools:sim:run', `--args=export-snapshot --db "${dbPath}" --date ${date} --out "${paths.simDayTDir}"`];
+      const simCmd = process.execPath;
+      const simArgs = [
+        path.join(paths.repoRoot, 'tools', 'scripts', 'sim.mjs'),
+        'export-snapshot', '--db', dbPath, '--date', date, '--out', paths.simDayTDir,
+      ];
       await runExec(simCmd, simArgs, { cwd: paths.repoRoot, timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
 
       const snapshotJsonPath = path.join(paths.simDayTDir, 'snapshot.json');

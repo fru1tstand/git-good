@@ -2,7 +2,7 @@
   "name": "gitgood-lab",
   "displayName": "Git Good Lab",
   "version": "1.0.0",
-  "description": "Interactive Android beta-testing cockpit for Git Good: snap & drive connected phones, run FitNotes Time-Machine Day-T replays, drop testTag-anchored UI comments, and dispatch Swarm fixes.",
+  "description": "Interactive Android beta-testing cockpit for Git Good: snap & drive connected phones, run FitNotes Time-Machine Day-T replays, drop testTag-anchored UI comments, and dispatch Swarm Harder fixes.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Open Git Good Lab to inspect and annotate the current phone screen",

@@ -31,11 +31,14 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
   - Reserve `colors.destructive` (`#EF4444`) strictly for irreversible destructive actions; never use harsh red for rough-day diffs or `[F]` failure tags.
 - Keep touched `.kt` files under the `~250–300` line soft cap; split into `*Components.kt` proactively.
 
-## 3. Re-Render Previews & Verify
+## 3. Re-Render Previews, Verify, Deploy & Scoped Commit
 1. Update or add `@Preview` cases in the screen's `*Previews.kt` file covering the feedback's `viewport` (`344dp`, `390dp`, `674dp`) and `stateSnapshot` (using synthetic placeholder names only — zero PII from `training_data/`).
 2. Re-render previews with `compose-preview` (when available in your environment) and inspect the updated screenshot/bounds against the original `comment`.
-3. Follow the `verify-module` skill:
-   - `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :checkModuleBoundaries :<feature-module>:testDebugUnitTest`
-   - Audit diff scope, file line counts, compiler warnings, and PII hygiene (`tools/scripts/audit-hygiene.ps1`).
-4. **Deploy to connected device (conditional):** Check `adb devices`; if any online `device` is connected, install the updated debug build via `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :app:installDebug` and launch `adb shell am start -S -W -n me.fru1t.gitgood/.MainActivity` so the user can immediately verify and snap feedback on-device. Skip cleanly if no device is attached.
-5. Report each resolved feedback item with the edited file link, before/after note, preview check, test result, and device-install status. Do **not** commit `.design-review/` artifacts.
+3. Follow the `verify-module` skill and check `adb devices` up front so verification and deployment share **one** Gradle pass:
+   - Run `node tools/scripts/audit-hygiene.mjs` (line counts, pure-JVM boundaries, PII/secrets, index freshness).
+   - If an online ADB `device` is connected, run **one** combined Gradle command:
+     `node tools/scripts/gradle.mjs :checkModuleBoundaries :<feature-module>:testDebugUnitTest :app:installDebug`
+   - If no device is connected, run `:checkModuleBoundaries :<feature-module>:testDebugUnitTest :app:assembleDebug` instead.
+4. **On-device visual verification (when an online device is connected):** Launch the target route and capture a post-fix screenshot via `node tools/scripts/adb-snap.mjs --route <Route> --out-dir "<scratch dir>" --name "after_<route>"` (omit `--route` if unknown) and inspect it (`read_file`) against the original annotated feedback screenshot.
+5. **Scoped auto-commit (when requested by the feedback batch / `swarm-harder` Step 5):** After tests, hygiene, and review pass (and any scratch plan file like `.swarm-harder-plan.md` is removed), stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, never `git add -A`), verify `git diff --cached --name-only` contains zero `.design-review/`, `training_data/`, `build/sim-reports/`, or scratch files, and commit on the current branch with a concise conventional summary of the addressed feedback items.
+6. Report each resolved feedback item with the edited file link, before/after note, preview/visual check, test result, device-install status, and commit SHA (if committed). Do **not** commit `.design-review/` artifacts.

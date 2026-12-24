@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createSourceResolver } from '../source-resolver.mjs';
+import { VALID_ROUTE_IDS } from './route-catalog.mjs';
 import {
   assertSafeId,
   createCodedError,
@@ -45,6 +46,25 @@ export function resolveAgentApiInvocation() {
   return { cmd: 'agentapi', prefixArgs: [] };
 }
 
+function formatViewportDesc(snap) {
+  const parts = [];
+  if (snap?.deviceModel || snap?.deviceSerial) parts.push(snap.deviceModel || snap.deviceSerial);
+  const w = Number(snap?.screenSize?.width || 0);
+  const h = Number(snap?.screenSize?.height || 0);
+  const density = Number(snap?.density || 0);
+  if (w > 0 && h > 0) {
+    if (density > 0) {
+      const wDp = Math.round(w / density);
+      const hDp = Math.round(h / density);
+      const posture = wDp >= 580 ? 'unfolded' : wDp <= 360 ? 'folded-compact' : 'phone/folded';
+      parts.push(`${w}×${h}px (${wDp}×${hDp}dp · ${density}x · ${posture})`);
+    } else {
+      parts.push(`${w}×${h}px`);
+    }
+  }
+  return parts.join(' · ');
+}
+
 export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
   const paths = getPaths(repoRoot);
   const batchesRootDir = path.join(paths.reviewDir, 'batches');
@@ -53,6 +73,11 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
 
   function safeResolve(target) {
     try { return sourceResolver.resolveTarget(target) || {}; }
+    catch { return {}; }
+  }
+
+  function safeResolveRoute(routeName) {
+    try { return sourceResolver.resolveRoute(routeName) || {}; }
     catch { return {}; }
   }
 
@@ -100,17 +125,26 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
     }
 
     const lines = [
-      '/swarm Address the following Git Good on-device UI feedback comments.',
+      'Run the `swarm-harder` skill (`.agents/skills/swarm-harder/SKILL.md`) to address the Git Good on-device UI feedback batch below.',
       '',
-      'All feedback items and screen context for this batch are pasted inline below.',
+      'All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths for this batch are inline below.',
       'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
       '',
-      'Workflow & Guardrails:',
-      '1. Read `docs/CODEBASE_MAP.md` and inspect any annotated screenshots referenced below (`read_file`) to see numbered callouts (`#1`, `#2`, ...).',
-      '2. Follow `.agents/skills/iterate-feedback/SKILL.md`, `.agents/skills/compose-mvvm-slice/SKILL.md`, and `.agents/skills/verify-module/SKILL.md`.',
-      '3. Shard fixes cleanly by `:feature:*` module with non-overlapping file ownership, apply Obsidian Forge tokens strictly from `:core:ui-common`, update `@Preview`s (`344dp`/`390dp`/`674dp`), and verify with `tools/scripts/gradle-safe.ps1` + `tools/scripts/audit-hygiene.ps1`.',
-      '4. If an online ADB device is connected, deploy via `tools/scripts/gradle-safe.ps1 :app:installDebug` and launch `me.fru1t.gitgood/.MainActivity`.',
-      '5. Never commit `.design-review/`, `training_data/`, or `build/sim-reports/`.',
+      '## Feedback Loop Rules (Overlay on `swarm-harder`)',
+      '- **Coordinator hygiene:** Follow `swarm-harder` strictly — stay a pure pipeline orchestrator (never read repo files, docs, screenshots, or run builds yourself; delegate all repo work to workers). Keep `architect`/`reviewer` on `Gemini Neon (High)` and `impl` workers on `Gemini Hydrogen (High)`.',
+      '- **Step 1 Smart LGTM Gate:** Have `@architect` inspect the inline comments, annotated screenshot(s), and code/docs (following `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`) and classify the batch:',
+      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + mock/spec/code (no creative direction guesswork, doc conflicts, or cross-layer tradeoffs). Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
+      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, conflicts with docs/prototype, or requires domain/UX tradeoffs. Relay `@architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
+      '- **Step 3 Build, Verify & On-Device Visual Proof (final `inherit` worker):**',
+      '  - Enforce Obsidian Forge tokens from `:core:ui-common`, `< 300`-line Kotlin files, and `@Preview`s (`344dp`/`390dp`/`674dp`).',
+      '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs` and check `adb devices` (retry with `BypassSandbox: true` if sandbox-blocked).',
+      '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: if an online device is attached, run `:checkModuleBoundaries <affected test tasks> :app:installDebug`; otherwise run `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
+      '  - If an online device is attached, launch the target screen and capture a post-fix verification screenshot for `@reviewer` using the `adb-snap.mjs` command listed under the screen below (saving to the worker\'s `<appData>/brain/<conversation id>/` folder) and post it on the board as `Screenshot: <absolute path> | <short summary>` so it appears in the Swarm UI timeline.',
+      '- **Step 4 Visual + Code Review (`@reviewer`):** Inspect **both** the `git diff` + test/hygiene evidence AND the post-fix on-device screenshot (when captured) against the before-screenshot(s), Step 1 intent, and `.swarm-harder-plan.md`.',
+      '- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after `@reviewer` posts `PASS` / `PASS WITH NITS` and `.swarm-harder-plan.md` is deleted, have the waiting `inherit` `impl` worker:',
+      '  1. Stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A` or `git add .`) so any pre-existing unrelated edits stay untouched.',
+      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, `build/sim-reports/`, or `.swarm-harder-plan.md` paths.',
+      '  3. Create a conventional git commit on the current branch summarizing the addressed feedback items (e.g. `fix(<scope>): <summary>` with bullet points per item) and report the commit SHA.',
       '',
       '---',
       '',
@@ -125,17 +159,39 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
       const items = groups.get(snapId);
       const routeName = snap.activeRoute || items[0]?.routeName || 'UnknownScreen';
       routesSet.add(routeName);
-      const deviceDesc = [
-        snap.deviceModel || snap.deviceSerial || '',
-        snap.screenSize?.width && snap.screenSize?.height ? `${snap.screenSize.width}×${snap.screenSize.height}` : '',
-        snap.density ? `${snap.density}x` : '',
-      ].filter(Boolean).join(' · ');
+      const routeCtx = safeResolveRoute(routeName);
+      const deviceDesc = formatViewportDesc(snap);
 
-      lines.push(`## Screen: \`${routeName}\`${deviceDesc ? ` (${deviceDesc})` : ''}`);
+      lines.push(`## Screen: \`${routeName}\`${routeCtx.title ? ` — ${routeCtx.title}` : ''}${deviceDesc ? ` (${deviceDesc})` : ''}`);
       if (annotatedPaths[snapId]) {
         lines.push(`- **Annotated Screenshot:** \`${annotatedPaths[snapId]}\``);
       }
       const sc = snap.stateContext;
+      const validRoute = VALID_ROUTE_IDS.has(routeName) ? routeName : null;
+      if (validRoute || sc?.pinnedClockDate) {
+        const snapArgs = [
+          validRoute ? `--route ${validRoute}` : '',
+          sc?.pinnedClockDate ? `--clock-date ${sc.pinnedClockDate}` : '',
+          `--out-dir "<worker brain dir>"`,
+          `--name "after_${batchId}"`,
+        ].filter(Boolean).join(' ');
+        lines.push(`- **Verify Launch Command:** \`node tools/scripts/adb-snap.mjs ${snapArgs}\``);
+      }
+      if (routeCtx.module) {
+        lines.push(`- **Module:** \`${routeCtx.module}\``);
+      }
+      if (Array.isArray(routeCtx.screenFiles) && routeCtx.screenFiles.length > 0) {
+        lines.push(`- **Screen Files:** ${routeCtx.screenFiles.map((f) => `\`${f}\``).join(', ')}`);
+      }
+      if (Array.isArray(routeCtx.previewsFiles) && routeCtx.previewsFiles.length > 0) {
+        lines.push(`- **Previews:** ${routeCtx.previewsFiles.map((f) => `\`${f}\``).join(', ')}`);
+      }
+      if (routeCtx.prototypeRef) {
+        lines.push(`- **Prototype Ref:** \`${routeCtx.prototypeRef}\``);
+      }
+      if (Array.isArray(routeCtx.docRefs) && routeCtx.docRefs.length > 0) {
+        lines.push(`- **Relevant Docs:** ${routeCtx.docRefs.map((d) => `\`${d}\``).join(', ')}`);
+      }
       if (sc?.pinnedClockDate || sc?.scenario || sc?.uiStateHint) {
         const parts = [];
         if (sc.pinnedClockDate) parts.push(`Day T: \`${sc.pinnedClockDate}\``);
@@ -171,12 +227,14 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
         }
         if (resolved.sourceLocation) {
           lines.push(`- **Likely Source:** \`${resolved.sourceLocation}\`${resolved.module ? ` (\`${resolved.module}\`)` : ''}`);
-        } else if (resolved.module) {
+        } else if (resolved.module && resolved.module !== routeCtx.module) {
           lines.push(`- **Likely Module:** \`${resolved.module}\``);
         }
-        if (resolved.prototypeRef) lines.push(`- **Prototype Ref:** \`${resolved.prototypeRef}\``);
-        if (Array.isArray(resolved.docs) && resolved.docs.length > 0) {
-          lines.push(`- **Relevant Docs:** ${resolved.docs.map((d) => `\`${d}\``).join(', ')}`);
+        if (resolved.prototypeRef && resolved.prototypeRef !== routeCtx.prototypeRef) {
+          lines.push(`- **Prototype Ref:** \`${resolved.prototypeRef}\``);
+        }
+        if (Array.isArray(resolved.docRefs) && resolved.docRefs.length > 0 && cRoute !== routeName) {
+          lines.push(`- **Relevant Docs:** ${resolved.docRefs.map((d) => `\`${d}\``).join(', ')}`);
         }
         lines.push('');
       }

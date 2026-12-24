@@ -12,14 +12,14 @@ description: >-
 Use this skill to exercise real screens, gestures, responsive breakpoints, and Day-T Time-Machine replays on a connected Android device or emulator.
 
 ## 1. Install Debug Build
-```powershell
-powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :app:installDebug
+```bash
+node tools/scripts/gradle.mjs :app:installDebug
 ```
 Debug builds enable two debug-only hooks stripped to no-ops in release:
 - `Modifier.debugDesignReviewRoot(routeTag)` (`testTagsAsResourceId = true` + `gg_route:<Route>`).
 - `app/src/debug/java/me/fru1t/gitgood/debug/` Time-Machine clock override, synthetic scenario seeder, `FullDataSnapshot` loader, and `day_workout.json` queue player.
 
-Prefer **Android CLI** (`android layout --diff`, `android screen capture`, `android-device-hub`) or `tools/scripts/adb-snap.ps1` over raw `adb exec-out` redirects. Run `node tools/design-reviewer/server.mjs` for interactive Snap & Annotate.
+Prefer **Android CLI** (`android layout --diff`, `android screen capture`, `android-device-hub`) or `node tools/scripts/adb-snap.mjs` over raw `adb exec-out` redirects. Run `node tools/design-reviewer/server.mjs` for interactive Snap & Annotate.
 
 ## 2. Supported `adb` Launch Extras
 Target `me.fru1t.gitgood/.MainActivity` with **`am start -S -W`** (required so an already-running `MainActivity` cold-restarts and applies new extras):
@@ -32,11 +32,11 @@ Target `me.fru1t.gitgood/.MainActivity` with **`am start -S -W`** (required so a
 | `debug_snapshot_path` | **Replaces DB!** | Device path inside app-specific external files (`/sdcard/Android/data/me.fru1t.gitgood/files/...`) to a `FullDataSnapshot` JSON (`snapshot.json` from `:tools:sim export-snapshot`). |
 | `debug_workout_queue_path` | Queue load | Device path inside `/sdcard/Android/data/me.fru1t.gitgood/files/...` to a Day-T `day_workout.json` (`schemaVersion = 1`). |
 
-### Foldable-Safe Quick Launch & Screenshot (`tools/scripts/adb-snap.ps1`)
-On multi-display foldables (e.g., Galaxy Z Fold `SM-F966Q`), always pass `-d <active-display-id>` to `screencap` (and never use PowerShell `>` on binary stdout). `tools/scripts/adb-snap.ps1` handles `am start -S -W`, active display detection, and safe pull automatically:
-```powershell
-powershell -NoProfile -File tools/scripts/adb-snap.ps1 -Route TemplatePicker -Name template_picker
-powershell -NoProfile -File tools/scripts/adb-snap.ps1 -Scenario mid_workout_pr -Route ActiveWorkout -Name active_pr
+### Foldable-Safe Quick Launch & Screenshot (`tools/scripts/adb-snap.mjs`)
+On multi-display foldables (e.g., Galaxy Z Fold `SM-F966Q`), always pass `-d <active-display-id>` to `screencap` (and never redirect binary stdout with shell `>`). `tools/scripts/adb-snap.mjs` handles `am start -S -W`, active display detection, and binary-safe PNG capture automatically:
+```bash
+node tools/scripts/adb-snap.mjs --route TemplatePicker --name template_picker
+node tools/scripts/adb-snap.mjs --scenario mid_workout_pr --route ActiveWorkout --name active_pr
 ```
 
 ### Day-T FitNotes Time-Machine Replay (Scoped-Storage Safe for API 30–36)

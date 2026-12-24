@@ -148,7 +148,7 @@ export function initFeedbackDrawer(ctx) {
       state.dispatching = false;
       ctx.clearInMemoryFeedback?.();
       showToast(
-        `Started Swarm for ${count} comment${count === 1 ? '' : 's'}${convId ? ` (${convId.slice(0, 8)})` : ''} — ready for new feedback`,
+        `Started Swarm Harder for ${count} comment${count === 1 ? '' : 's'}${convId ? ` (${convId.slice(0, 8)})` : ''} — ready for new feedback`,
         'ok',
       );
     } catch (err) {

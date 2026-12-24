@@ -26,19 +26,19 @@ git-good/
 
 - **Start Here:** Read [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) first to locate Views 1–30, `*UseCase`s, `:engine:*` entrypoints, Room/DataStore/Tink files, `XpEconomyConfig`, Obsidian Forge tokens, `:tools:sim`, and `app/src/debug/` hooks.
 - **Specs, Archive & Infra:** Treat `docs/` product specs as read-only during implementation unless explicitly asked to revise them. Check the active Architecture Decision Records (`docs/v1 impl DECISIONS.md` or latest ADR log) before making structural or library choices. Completed greenfield build-out specs live in `docs/archive/` for historical reference only. Feedback-bundle, simulation, and Time-Machine integration contracts live in [docs/ITERATION_INFRA.md](docs/ITERATION_INFRA.md).
-- **Workspace Skills (`.agents/skills/`):** `project-docs`, `compose-mvvm-slice`, `verify-module`, `iterate-feedback`, `simulate-fitnotes`, `device-dogfood`, `maintain-codebase-map`, `retro-conversations`, and `swarm-harder`.
+- **Workspace Skills (`.agents/skills/`):** `setup-env`, `project-docs`, `compose-mvvm-slice`, `verify-module`, `iterate-feedback`, `simulate-fitnotes`, `device-dogfood`, `maintain-codebase-map`, `retro-conversations`, and `swarm-harder`.
 
 ## Toolchain & Platform Baseline
 
 - **Android & Gradle:** `minSdk 28`, `compileSdk`/`targetSdk 36`, Gradle `9.4.1`, AGP `9.2.1`, **Java 11** target across ALL Android and pure-JVM modules (even when the Gradle daemon toolchain is JDK 21).
 - **AGP 9 Built-In Kotlin:** Android modules MUST NOT apply `org.jetbrains.kotlin.android`. Pure-JVM modules apply `org.jetbrains.kotlin.jvm` aligned to AGP's bundled KGP version.
-- **Windows Shell & Scripts:** Prefer `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 <tasks>` (mutex-serialized, `--console=plain`, filtered `UP-TO-DATE` spam) over raw `.\gradlew.bat`, `tools/scripts/sim.ps1` for `:tools:sim`, `tools/scripts/audit-hygiene.ps1` for size/boundary checks, and `tools/scripts/adb-snap.ps1` for foldable-safe ADB captures.
-- **Debug Device Deployment (`:app:installDebug`):** Always install the **debug** variant via `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :app:installDebug` (never release, never raw `.\gradlew.bat`) so `debugDesignReviewRoot` (`testTagsAsResourceId`, `gg_route:*`) and Time-Machine debug hooks stay active. After finishing any UI or `:app` change (`:feature:*`, `:core:ui-common`, `:app`), run `adb devices` — if an online `device` is connected, install via `:app:installDebug` and launch `me.fru1t.gitgood/.MainActivity` (skip cleanly when no device is connected or on pure-JVM/docs-only edits).
+- **Cross-Platform Helper Scripts (`tools/scripts/`):** Prefer `node tools/scripts/gradle.mjs <tasks>` (lockfile-serialized, `--console=plain`, filtered `UP-TO-DATE` spam) over raw `gradlew`, `node tools/scripts/sim.mjs` for `:tools:sim`, `node tools/scripts/audit-hygiene.mjs` for size/boundary/doc checks, `node tools/scripts/adb-snap.mjs` for foldable-safe ADB captures, and `node tools/scripts/doctor.mjs` for workstation preflight.
+- **Debug Device Deployment (`:app:installDebug`):** Always install the **debug** variant via `node tools/scripts/gradle.mjs :app:installDebug` (never release, never raw `gradlew`) so `debugDesignReviewRoot` (`testTagsAsResourceId`, `gg_route:*`) and Time-Machine debug hooks stay active. After finishing any UI or `:app` change (`:feature:*`, `:core:ui-common`, `:app`), run `adb devices` — if an online `device` is connected, install via `:app:installDebug` and launch `me.fru1t.gitgood/.MainActivity` (skip cleanly when no device is connected or on pure-JVM/docs-only edits).
 - **PowerShell 5.1 Traps:** Never use `**` globs or `-Recurse` on `Select-String` (use `Get-ChildItem -Recurse -File` excluding `\build\` and `\.gradle\`); never pipe search hits to default `Select-Object Path,LineNumber,Line` tables (format with `Resolve-Path -Relative`); never redirect binary `adb exec-out screencap` with `>`; pass `-Encoding UTF8` to `Get-Content` for XML; avoid `python` inside the sandbox (use PowerShell or `node`).
 - **Sandbox & Local HTTP:** On Windows, `.\gradlew.bat` (`.lck`), `adb`, `android`, and `ConversationService` (`localhost:$ANTIGRAVITY_LS_ADDRESS`) require `BypassSandbox: true` after sandbox block; for local HTTP use `curl.exe --max-time 5` directly (never `Invoke-RestMethod` without timeout or unsandboxed `.ps1` wrapper scripts).
 - **Swarm & Token Hygiene:**
   - **Never read all of `design-prototype/index.html`** — look up exact line ranges in [design-prototype/INDEX.md](design-prototype/INDEX.md).
-  - **Thin Coordinator:** `/swarm` coordinators read only `docs/CODEBASE_MAP.md`, active specs, and public `:core:contracts` — never deep `*Impl.kt` or test files workers will read. Start `/swarm` from a clean/committed tree so workers can use `workspace: "share"`; when using `workspace: "inherit"` on Windows, **never** let parallel workers run Gradle concurrently (use `gradle-safe.ps1` or serialize through the coordinator).
+  - **Thin Coordinator:** `/swarm` coordinators read only `docs/CODEBASE_MAP.md`, active specs, and public `:core:contracts` — never deep `*Impl.kt` or test files workers will read. Start `/swarm` from a clean/committed tree so workers can use `workspace: "share"`; when using `workspace: "inherit"`, **never** let parallel workers run Gradle concurrently (use `gradle.mjs` or serialize through the coordinator).
   - **Tail Build Logs:** Never `read_file(StartLine=1)` on Gradle logs; grep `FAILED|e: file:|AssertionError` or read the tail of `build/logs/gradle-last.log`.
   - **Motion Fidelity Tiers:** In UI specs/briefs, explicitly separate *Tier-A Signature Animations* (must match mock choreography) from *Tier-B Deferrable* polish.
 - **Dependency Catalog:** Centralize all library & plugin versions in `gradle/libs.versions.toml` and shared module config in `build-logic/`. During parallel multi-agent work, do NOT edit `settings.gradle.kts` or `gradle/libs.versions.toml` directly—stop and request catalog changes from the orchestrator.
@@ -70,9 +70,9 @@ git-good/
 
 ## Verification Commands
 
-```powershell
-powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :checkModuleBoundaries :<jvm-module>:test
-powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :checkModuleBoundaries :<android-module>:testDebugUnitTest
-powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :app:assembleDebug
-powershell -NoProfile -File tools/scripts/audit-hygiene.ps1
+```bash
+node tools/scripts/gradle.mjs :checkModuleBoundaries :<jvm-module>:test
+node tools/scripts/gradle.mjs :checkModuleBoundaries :<android-module>:testDebugUnitTest
+node tools/scripts/gradle.mjs :app:assembleDebug
+node tools/scripts/audit-hygiene.mjs
 ```

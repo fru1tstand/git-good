@@ -486,6 +486,29 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
     assert.equal(fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${statelessId}.png`)), false);
 
     const batchDirRepo = createTempRepo();
+    fs.mkdirSync(path.join(batchDirRepo, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(batchDirRepo, 'docs', 'CODEBASE_MAP.md'),
+      '| 1 | Today Hub | `TodayHub` | `:feature:today` | `hub/TodayHubScreen.kt` |\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(batchDirRepo, 'docs', 'v1 UI_DESIGN_HANDOFF.md'),
+      '# UI Design Handoff\n\n### Group A — `:feature:today` (Views 1–4)\n\nToday Hub spec.\n',
+      'utf8',
+    );
+    const todayHubDir = path.join(batchDirRepo, 'feature', 'today', 'src', 'main', 'kotlin', 'me', 'fru1t', 'gitgood', 'feature', 'today', 'hub');
+    fs.mkdirSync(todayHubDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(todayHubDir, 'TodayHubScreen.kt'),
+      'package me.fru1t.gitgood.feature.today.hub\nval tag = Modifier.testTag("today_start_cta")\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(todayHubDir, 'TodayHubPreviews.kt'),
+      'package me.fru1t.gitgood.feature.today.hub\n',
+      'utf8',
+    );
     const { runner: batchRunner, calls: batchCalls } = createMockExecRunner(batchDirRepo);
     const batchConn = await connectInMemoryClient({
       repoRoot: batchDirRepo,
@@ -503,6 +526,7 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
               deviceModel: 'SM F966Q',
               screenSize: { width: 1080, height: 2520 },
               density: 2.625,
+              stateContext: { pinnedClockDate: '2026-10-14' },
             },
           ],
           comments: [
@@ -524,10 +548,24 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       });
       assert.notEqual(prepared.isError, true);
       assert.equal(prepared.structuredContent.commentCount, 1);
-      assert.match(prepared.structuredContent.prompt, /^\/swarm /);
-      assert.match(prepared.structuredContent.prompt, /Add breathing room below CTA\./);
-      assert.match(prepared.structuredContent.prompt, /today_start_cta/);
-      assert.match(prepared.structuredContent.prompt, /Do NOT read `\.design-review\/feedback\.json`/);
+      const batchPrompt = prepared.structuredContent.prompt;
+      assert.match(batchPrompt, /^Run the `swarm-harder` skill/);
+      assert.match(batchPrompt, /Step 1 Smart LGTM Gate/);
+      assert.match(batchPrompt, /CLEAR/);
+      assert.match(batchPrompt, /NEEDS_ALIGNMENT/);
+      assert.match(batchPrompt, /:app:installDebug/);
+      assert.match(batchPrompt, /adb-snap\.mjs --route TodayHub --clock-date 2026-10-14/);
+      assert.match(batchPrompt, /Screenshot: <absolute path>/);
+      assert.match(batchPrompt, /Scoped Auto-Commit/);
+      assert.match(batchPrompt, /git add --/);
+      assert.match(batchPrompt, /411×960dp · 2\.625x · phone\/folded/);
+      assert.match(batchPrompt, /Screen Files.*TodayHubScreen\.kt/);
+      assert.match(batchPrompt, /Previews.*TodayHubPreviews\.kt/);
+      assert.match(batchPrompt, /Relevant Docs.*v1 UI_DESIGN_HANDOFF\.md/);
+      assert.match(batchPrompt, /Likely Source.*TodayHubScreen\.kt:2/);
+      assert.match(batchPrompt, /Add breathing room below CTA\./);
+      assert.match(batchPrompt, /today_start_cta/);
+      assert.match(batchPrompt, /Do NOT read `\.design-review\/feedback\.json`/);
       assert.equal(fs.existsSync(path.join(batchDirRepo, '.design-review', 'session.json')), false);
       assert.equal(fs.existsSync(path.join(batchDirRepo, '.design-review', 'feedback.json')), false);
       const batchPngRel = prepared.structuredContent.annotatedPaths[statelessId];
@@ -691,6 +729,43 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
   } finally {
     await client.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLUGIN_ROOT} and launches over stdio', async () => {
+  const repoRoot = path.resolve(__dirname, '../..');
+  const pluginDir = path.join(repoRoot, '.agents', 'plugins', 'gitgood-lab');
+  const pluginJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
+  assert.equal(pluginJson.name, 'gitgood-lab');
+  assert.equal(fs.existsSync(path.join(pluginDir, 'skills', 'gitgood-beta-loop', 'SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(pluginDir, 'assets', 'logo.svg')), true);
+
+  const mcpConfig = JSON.parse(fs.readFileSync(path.join(pluginDir, 'mcp_config.json'), 'utf8'));
+  const srv = mcpConfig.mcpServers['gitgood-lab'];
+  assert.equal(srv.command, 'node');
+  assert.deepEqual(srv.args, ['${PLUGIN_ROOT}/launch.mjs']);
+  assert.equal(srv.env, undefined);
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(pluginDir, 'launch.mjs')],
+    env: {
+      PATH: '',
+      LOCALAPPDATA: '',
+      ANDROID_HOME: '',
+      ANDROID_SDK_ROOT: '',
+      GITGOOD_REPO_ROOT: repoRoot,
+    },
+    stderr: 'pipe',
+  });
+  const client = new Client({ name: 'launcher-test-client', version: '1.0.0' });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerVersion().name, 'gitgood-lab');
+    const tools = await client.listTools();
+    assert.equal(tools.tools.length, 29);
+  } finally {
+    await client.close();
   }
 });
 

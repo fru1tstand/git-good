@@ -2,20 +2,35 @@
 
 Interactive Android beta-testing cockpit (`gitgood-lab`) for **Git Good**: snap and drive connected Android/Z Fold devices, run PII-safe FitNotes Time-Machine Day-T replays, inspect Compose `testTag` trees, drop anchored UI feedback (`gitgood-feedback/v1`), and dispatch Swarm fixes directly inside Antigravity.
 
-## 1. Install & Build
+## 1. Workspace Plugin & Build (Portable Across Workstations)
+
+The Antigravity plugin bundle lives directly inside the repository at `.agents/plugins/gitgood-lab/` (`plugin.json`, `mcp_config.json`, `launch.mjs`, `assets/logo.svg`, and `skills/gitgood-beta-loop/SKILL.md`), with zero hardcoded machine paths.
+
+On first launch (or whenever `ui/*` changes), `.agents/plugins/gitgood-lab/launch.mjs` resolves the repo root through symlinks (`fs.realpathSync`), automatically runs `npm ci` (if `node_modules/` is missing), and builds `dist/app.html` (if missing or stale) before starting `mcp-server.mjs`.
+
+Antigravity auto-discovers `.agents/plugins/gitgood-lab/` (skills & manifest) automatically on any clone. Because Antigravity's MCP server manager currently only auto-boots MCP servers present under `~/.gemini/config/plugins/`, link the workspace plugin once per new workstation (zero file duplication — edits in `.agents/plugins/gitgood-lab/` apply live):
 
 ```powershell
-# Install MCP SDK, ext-apps, and esbuild (from tools/design-reviewer/)
+# Windows (PowerShell)
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\gitgood-lab" -Target "$PWD\.agents\plugins\gitgood-lab"
+```
+
+```bash
+# macOS / Linux
+ln -s "$PWD/.agents/plugins/gitgood-lab" "$HOME/.gemini/config/plugins/gitgood-lab"
+```
+
+To build or test manually:
+
+```powershell
 Push-Location tools/design-reviewer
 npm install
 npm run build:ui
-
-# Sync plugin bundle + resolved mcp_config.json into %USERPROFILE%\.gemini\config\plugins\gitgood-lab\
-powershell -NoProfile -File scripts/install-plugin.ps1
+npm test
 Pop-Location
 ```
 
-Manage or toggle the installed plugin via `[gitgood-lab](customization://gitgood-lab)`. Antigravity discovers new directories under `~/.gemini/config/plugins/gitgood-lab/` automatically.
+Manage or toggle the plugin via `[gitgood-lab](customization://gitgood-lab)`.
 
 ## 2. Launching Git Good Lab
 
@@ -37,11 +52,11 @@ Manage or toggle the installed plugin via `[gitgood-lab](customization://gitgood
   - Cancelling or closing the popover without adding a comment discards the ephemeral snapshot (nothing written to disk) and returns immediately to the live view. Saving a comment commits the snapshot to `.design-review/snapshots/`, renders amber numbered pins onto `<id>.annotated.png`, and stays on the snapshot so you can add more comments or click **Back to Live** (`Esc`).
 - **FitNotes Time-Machine & Scenario Bar (`ui/timemachine-bar.js`):**
   - Lists `.fitnotes` backups in `training_data/` and aggregates **only** workout dates + exercise/set counts via read-only `node:sqlite` (`ZERO` exercise names or comments).
-  - `◀ Prev Day` / `Next Day ▶` stepper + 1-click **Load Day T on Phone** (`tools/scripts/sim.ps1 export-snapshot` -> `adb push` -> `am start -S -W`).
+  - `◀ Prev Day` / `Next Day ▶` stepper + 1-click **Load Day T on Phone** (`node tools/scripts/sim.mjs export-snapshot` -> `adb push` -> `am start -S -W`).
   - Non-destructive Route Jumper (`TodayHub`, `ActiveWorkout`, etc.), DB-wipe-guarded Scenario Launcher (`empty`, `mid_workout_pr`, `stale_draft`, `pending_debrief`), **Rebuild & Install (`:app:installDebug`)**, and **Clear Sim**.
 - **In-Memory Feedback Drawer (`ui/feedback-drawer.js`):**
   - Comments and right-click snapshots stay purely in memory (pins default to hidden; toggle with `P`).
-  - Clicking **Address comments** resolves Kotlin source locations, writes immutable per-batch annotated screenshots under `.design-review/batches/<batchId>/`, pastes all comments and context inline into a new Jetski `/swarm` conversation, and immediately clears memory so you can continue queuing new feedback batches without clashing with running Swarm sessions.
+  - Clicking **Address comments** resolves Kotlin source locations, screen/preview files, prototype refs, and docs, writes immutable per-batch annotated screenshots under `.design-review/batches/<batchId>/`, launches a new Jetski **`swarm-harder`** conversation (smart LGTM gate, Neon `architect`/`reviewer` + Hydrogen `impl`, single-pass Gradle verify + `:app:installDebug` + `adb-snap.mjs` visual proof for `@reviewer`, and scoped auto-commit on the current branch), and immediately clears memory so you can continue queuing new feedback batches without clashing with running sessions.
 - **Keyboard Shortcuts:** `Esc` (Cancel comment / Return to Live), `B` (Boxes in snapshot mode), `P` (Pins in snapshot mode, off by default).
 
 ## 4. MCP Tool Surface (`mcp-server.mjs`)

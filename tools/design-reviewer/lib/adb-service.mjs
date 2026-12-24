@@ -386,10 +386,8 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
     deployInProgress = true;
     try {
       const chosen = await resolveTargetDevice(device);
-      const deployCmd = IS_WIN ? 'powershell' : path.join(paths.repoRoot, 'gradlew');
-      const deployArgs = IS_WIN
-        ? ['-NoProfile', '-File', path.join(paths.repoRoot, 'tools', 'scripts', 'gradle-safe.ps1'), ':app:installDebug']
-        : [':app:installDebug'];
+      const deployCmd = process.execPath;
+      const deployArgs = [path.join(paths.repoRoot, 'tools', 'scripts', 'gradle.mjs'), ':app:installDebug'];
       const { stdout, stderr } = await runExec(deployCmd, deployArgs, {
         cwd: paths.repoRoot,
         env: { ...process.env, ANDROID_SERIAL: chosen.serial },

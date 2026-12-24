@@ -203,7 +203,7 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
   appTool('save_annotated_png', 'Save composited annotated PNG for a snapshot and sync feedback files.', { snapshotId: str(), dataUrl: str() }, async (args) => okResult(store.saveAnnotatedPng(args)), ['snapshotId', 'dataUrl']),
   appTool(
     'prepare_feedback_batch',
-    'Build a self-contained inline Swarm prompt from in-memory comments/snapshots without touching shared feedback.json or session.json.',
+    'Build a self-contained inline swarm-harder prompt (with pre-resolved source/doc/prototype context, on-device visual verification, and scoped auto-commit) from in-memory comments/snapshots without touching shared feedback.json or session.json.',
     {
       snapshots: { type: 'array', items: { type: 'object' } },
       comments: { type: 'array', items: { type: 'object' } },

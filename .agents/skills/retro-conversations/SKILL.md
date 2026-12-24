@@ -33,8 +33,8 @@ Have each auditor report:
 
 ## 3. Cross-Check Against Live Repo Hygiene
 Run the deterministic hygiene and doc-drift check:
-```powershell
-powershell -NoProfile -File tools/scripts/audit-hygiene.ps1
+```bash
+node tools/scripts/audit-hygiene.mjs
 ```
 Also check `git status --short`, `gradle.properties`, and whether `AGENTS.md` is staying lean (`<= 120` lines — push verbose playbooks into on-demand `.agents/skills/*/SKILL.md` files).
 
@@ -43,7 +43,7 @@ Write a concise report artifact linking every reviewed conversation (`[Title](co
 1. **Verified bugs / config fixes** (scripts, hooks, Gradle, Scoped Storage, timeouts).
 2. **Token & speed wins** (cache-miss causes, context bloat, index refreshes, model/slice balance).
 3. **Rule & skill updates** (keep `AGENTS.md` crisp; fold new gotchas into skills).
-4. **Oversized files or stale docs** flagged by `audit-hygiene.ps1`.
+4. **Oversized files or stale docs** flagged by `audit-hygiene.mjs`.
 
 ## 5. Archive Reviewed Conversations (Optional, Ask First)
 Once the user approves and fixes land, offer to archive the reviewed conversations via `ConversationService/UpdateConversation` (`"annotations": {"archived": true}`) so the next milestone retro only inspects fresh conversations.
