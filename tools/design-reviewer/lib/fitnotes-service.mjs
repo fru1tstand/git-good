@@ -1,0 +1,216 @@
+/**
+ * PII-safe FitNotes backup date lister and on-device Time-Machine / scenario service.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { DatabaseSync } from 'node:sqlite';
+import { createCodedError, FITNOTES_FILENAME_RE, getPaths, resolveJailedFitnotesPath } from './paths.mjs';
+import { assertValidRoute, assertValidScenario } from './route-catalog.mjs';
+import { createSessionStore } from './session-store.mjs';
+import { createAdbService } from './adb-service.mjs';
+
+const execFileAsync = promisify(execFile);
+const IS_WIN = process.platform === 'win32';
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'ascii');
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DEVICE_SIM_DIR = '/sdcard/Android/data/me.fru1t.gitgood/files/sim';
+const MAIN_ACTIVITY = 'me.fru1t.gitgood/.MainActivity';
+const DEFAULT_SLEEP = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function assertIsoDate(value, label = 'date') {
+  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) {
+    throw createCodedError(`Invalid ${label} '${value}': expected YYYY-MM-DD`, 'INVALID_DATE');
+  }
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
+    throw createCodedError(`Invalid calendar ${label}: '${value}'`, 'INVALID_DATE');
+  }
+  return value;
+}
+
+function assertSqliteHeader(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const header = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, header, 0, 16, 0);
+    if (bytesRead < 16 || !header.equals(SQLITE_MAGIC)) {
+      throw createCodedError('Selected file is not a valid SQLite 3 .fitnotes backup', 'INVALID_SQLITE');
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function createFitnotesService({ repoRoot, sessionStore, adbService, execRunner, sleepFn } = {}) {
+  const paths = getPaths(repoRoot);
+  const store = sessionStore || createSessionStore({ repoRoot: paths.repoRoot });
+  const sleep = sleepFn || DEFAULT_SLEEP;
+  const runExec = execRunner || (async (cmd, args, opts = {}) => execFileAsync(cmd, args, { windowsHide: true, ...opts }));
+  const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner: runExec, sleepFn: sleep });
+  const runAdb = adb.runAdb || ((args, opts) => runExec('adb', args, opts));
+  let timeMachineInProgress = false;
+
+  function listFitnotesBackups() {
+    if (!fs.existsSync(paths.trainingDataDir)) return { backups: [] };
+    const backups = [];
+    for (const entry of fs.readdirSync(paths.trainingDataDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !FITNOTES_FILENAME_RE.test(entry.name) || entry.name.includes('..')) continue;
+      const stat = fs.statSync(path.join(paths.trainingDataDir, entry.name));
+      backups.push({ fileName: entry.name, sizeBytes: stat.size, modifiedAt: stat.mtime.toISOString() });
+    }
+    backups.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    return { backups };
+  }
+
+  function listFitnotesDates({ backupName } = {}) {
+    const dbPath = resolveJailedFitnotesPath(backupName, paths.trainingDataDir);
+    assertSqliteHeader(dbPath);
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const hasLog = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='training_log'").get();
+      if (!hasLog) throw createCodedError('Missing required FitNotes table: training_log', 'INVALID_SCHEMA');
+
+      // Query strictly aggregate date + counts — NEVER exercise names, weights, reps, or comments.
+      const rows = db.prepare(
+        `SELECT substr(trim(date), 1, 10) AS date, COUNT(*) AS setCount, COUNT(DISTINCT exercise_id) AS exerciseCount
+         FROM training_log
+         WHERE date IS NOT NULL AND length(trim(date)) >= 10
+         GROUP BY substr(trim(date), 1, 10)
+         ORDER BY date DESC`,
+      ).all();
+
+      const dates = rows
+        .filter((r) => typeof r.date === 'string' && ISO_DATE_RE.test(r.date))
+        .map((r) => ({ date: r.date, setCount: Number(r.setCount || 0), exerciseCount: Number(r.exerciseCount || 0) }));
+      return {
+        backupName,
+        totalDays: dates.length,
+        minDate: dates.length > 0 ? dates[dates.length - 1].date : null,
+        maxDate: dates.length > 0 ? dates[0].date : null,
+        dates,
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  async function loadFitnotesDay({ backupName, date, device, route = 'TodayHub', autoSnap = true } = {}) {
+    if (timeMachineInProgress) throw createCodedError('A Time-Machine load is already running.', 'BUSY');
+    timeMachineInProgress = true;
+    try {
+      const dbPath = resolveJailedFitnotesPath(backupName, paths.trainingDataDir);
+      assertIsoDate(date, 'date');
+      assertValidRoute(route);
+      const serial = await adb.resolveTargetSerial(device);
+
+      fs.mkdirSync(paths.simDayTDir, { recursive: true });
+      const simCmd = IS_WIN ? 'powershell' : path.join(paths.repoRoot, 'gradlew');
+      const simArgs = IS_WIN
+        ? ['-NoProfile', '-File', path.join(paths.repoRoot, 'tools', 'scripts', 'sim.ps1'), 'export-snapshot', '--db', dbPath, '--date', date, '--out', paths.simDayTDir]
+        : [':tools:sim:run', `--args=export-snapshot --db "${dbPath}" --date ${date} --out "${paths.simDayTDir}"`];
+      await runExec(simCmd, simArgs, { cwd: paths.repoRoot, timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+
+      const snapshotJsonPath = path.join(paths.simDayTDir, 'snapshot.json');
+      const dayWorkoutJsonPath = path.join(paths.simDayTDir, 'day_workout.json');
+      if (!fs.existsSync(snapshotJsonPath) || !fs.statSync(snapshotJsonPath).size || !fs.existsSync(dayWorkoutJsonPath) || !fs.statSync(dayWorkoutJsonPath).size) {
+        throw createCodedError('sim export-snapshot did not produce snapshot.json and day_workout.json', 'EXPORT_FAILED');
+      }
+
+      // Extract strictly aggregate counts — never echo exercise names or workout notes.
+      const snapshotData = JSON.parse(fs.readFileSync(snapshotJsonPath, 'utf8'));
+      const dayWorkoutData = JSON.parse(fs.readFileSync(dayWorkoutJsonPath, 'utf8'));
+      const exportSummary = {
+        commitCount: Array.isArray(snapshotData.commits) ? snapshotData.commits.length : 0,
+        daySetCount: Array.isArray(dayWorkoutData.sets) ? dayWorkoutData.sets.length : 0,
+        dayExerciseCount: Array.isArray(dayWorkoutData.exercises) ? dayWorkoutData.exercises.length : 0,
+      };
+
+      const deviceSnapshotPath = `${DEVICE_SIM_DIR}/gg_snapshot.json`;
+      const deviceQueuePath = `${DEVICE_SIM_DIR}/gg_day_workout.json`;
+      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      await runAdb(['-s', serial, 'push', snapshotJsonPath, deviceSnapshotPath], { timeout: 30000 });
+      await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
+      await runAdb([
+        '-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY,
+        '--es', 'debug_clock_date', date,
+        '--es', 'debug_snapshot_path', deviceSnapshotPath,
+        '--es', 'debug_workout_queue_path', deviceQueuePath,
+        '--es', 'debug_route', route,
+      ], { timeout: 20000 });
+
+      const stateContext = { mode: 'fitnotes_time_machine', backupName, pinnedClockDate: date, route, uiStateHint: `Time-Machine Day-T (${date})` };
+      store.setLastTimeMachine(stateContext);
+      if (autoSnap !== false) {
+        await sleep(1800);
+        const snapRes = await adb.snapScreen({ device: serial, stateContext });
+        return { ok: true, backupName, date, route, serial, exportSummary, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+      }
+      return { ok: true, backupName, date, route, serial, exportSummary };
+    } finally {
+      timeMachineInProgress = false;
+    }
+  }
+
+  async function jumpRouteOrScenario({ device, route, scenario, clockDate, confirmWipe = false, autoSnap = true } = {}) {
+    const hasScenario = typeof scenario === 'string' && scenario.trim().length > 0;
+    const hasRoute = typeof route === 'string' && route.trim().length > 0;
+    const hasClock = typeof clockDate === 'string' && clockDate.trim().length > 0;
+    if (hasScenario) {
+      assertValidScenario(scenario);
+      if (confirmWipe !== true) {
+        throw createCodedError(
+          `Seeding debug scenario '${scenario}' wipes the debug app Room database. Re-run with confirmWipe: true to confirm.`,
+          'SCENARIO_WIPE_CONFIRMATION_REQUIRED',
+        );
+      }
+    }
+    if (hasRoute) assertValidRoute(route);
+    if (hasClock) assertIsoDate(clockDate, 'clockDate');
+    if (!hasScenario && !hasRoute && !hasClock) throw createCodedError('At least one of route, scenario, or clockDate is required', 'INVALID_ARGUMENT');
+
+    const serial = await adb.resolveTargetSerial(device);
+    const amArgs = ['-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY];
+    if (hasScenario) amArgs.push('--es', 'debug_scenario', scenario);
+    if (hasClock) amArgs.push('--es', 'debug_clock_date', clockDate);
+    if (hasRoute) amArgs.push('--es', 'debug_route', route);
+    await runAdb(amArgs, { timeout: 20000 });
+
+    const stateContext = hasScenario || hasClock
+      ? {
+          mode: hasScenario ? 'debug_scenario' : 'route_jump',
+          ...(hasScenario ? { scenario } : {}),
+          ...(hasClock ? { pinnedClockDate: clockDate } : {}),
+          ...(hasRoute ? { route } : {}),
+          uiStateHint: hasScenario ? `Scenario: ${scenario}` : `Clock pinned: ${clockDate}`,
+        }
+      : { mode: 'route_jump', route, uiStateHint: `Launched ${route}` };
+    store.setLastTimeMachine(stateContext);
+
+    const baseResult = { ok: true, serial, route: hasRoute ? route : null, scenario: hasScenario ? scenario : null, clockDate: hasClock ? clockDate : null };
+    if (autoSnap !== false) {
+      await sleep(1400);
+      const snapRes = await adb.snapScreen({ device: serial, stateContext });
+      return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+    }
+    return baseResult;
+  }
+
+  async function clearDeviceSimData({ device, resetApp = true, clearLocalExport = false } = {}) {
+    const serial = await adb.resolveTargetSerial(device);
+    await runAdb(['-s', serial, 'shell', 'rm', '-rf', DEVICE_SIM_DIR], { timeout: 10000 });
+    if (resetApp) await runAdb(['-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY], { timeout: 20000 });
+    if (clearLocalExport) {
+      const simReportsParent = path.resolve(paths.repoRoot, 'build', 'sim-reports');
+      const target = path.resolve(paths.simDayTDir);
+      if (target.startsWith(simReportsParent + path.sep) && fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
+    }
+    store.setLastTimeMachine(null);
+    return { ok: true, serial, clearedDeviceDir: true, resetApp: Boolean(resetApp), clearedLocalExport: Boolean(clearLocalExport) };
+  }
+
+  return { listFitnotesBackups, listFitnotesDates, loadFitnotesDay, jumpRouteOrScenario, clearDeviceSimData };
+}

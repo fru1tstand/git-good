@@ -3,78 +3,768 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { handleRpcRequest } from './mcp-server.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import {
+  APP_MIME_TYPE,
+  APP_RESOURCE_URI,
+  createGitGoodLabMcpServer,
+} from './mcp-server.mjs';
+import { createServer as createHttpServer } from './server.mjs';
+import { ALL_ROUTES, SCENARIOS } from './lib/route-catalog.mjs';
 import { evaluateHookPayload } from '../../.agents/scripts/guard-git-stage.mjs';
 
-test('design-reviewer MCP server lists open comments, snapshot info, and resolves comments', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-mcp-'));
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Valid 1x1 transparent PNG (67 bytes)
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG_BASE64}`;
+const TINY_PNG_BUFFER = Buffer.from(TINY_PNG_BASE64, 'base64');
+
+const EXPECTED_MODEL_TOOLS = [
+  'open_beta_lab',
+  'list_open_comments',
+  'get_snapshot_info',
+  'mark_comment_resolved',
+];
+
+const EXPECTED_APP_ONLY_TOOLS = [
+  'get_session_state',
+  'get_live_mirror_info',
+  'get_live_frame',
+  'get_snapshot_image',
+  'discard_ephemeral_snapshot',
+  'delete_snapshot',
+  'list_devices',
+  'snap_screen',
+  'send_tap',
+  'send_swipe',
+  'send_text',
+  'send_key',
+  'save_comment',
+  'update_comment',
+  'delete_comment',
+  'clear_comments',
+  'save_annotated_png',
+  'prepare_feedback_batch',
+  'spawn_swarm_conversation',
+  'deploy_debug',
+  'list_fitnotes_backups',
+  'list_fitnotes_dates',
+  'load_fitnotes_day',
+  'jump_route_or_scenario',
+  'clear_device_sim_data',
+];
+
+function createTempRepo() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'gg-mcp-lab-'));
+}
+
+function seedSyntheticFitnotesDb(dbPath) {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
   try {
-    fs.writeFileSync(
-      path.join(tmpDir, 'session.json'),
-      JSON.stringify({
-        snapshots: [
-          {
-            id: 'snap_1',
-            activeRoute: 'ActiveWorkout',
-            deviceModel: 'SM F966Q',
-            screenSize: { width: 1080, height: 2520 },
-            imageRelPath: '.design-review/snapshots/snap_1.png',
-            nodes: [],
-          },
-        ],
-        comments: [
-          {
-            uid: 'c_1',
-            snapshotId: 'snap_1',
-            routeName: 'ActiveWorkout',
-            designId: 'workout_complete_box_0',
-            testTag: 'workout_complete_box_0',
-            text: 'Widen completion box slightly.',
-          },
-        ],
-      }),
-      'utf8',
-    );
+    db.exec(`
+      CREATE TABLE exercise (
+        _id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL
+      );
+      CREATE TABLE training_log (
+        _id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exercise_id INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        metric_weight REAL,
+        reps INTEGER,
+        Comment TEXT
+      );
+      INSERT INTO exercise (_id, name) VALUES (1, 'TOP_SECRET_EXERCISE_BARBELL');
+      INSERT INTO exercise (_id, name) VALUES (2, 'PRIVATE_DUMBBELL_ROW');
+      INSERT INTO training_log (exercise_id, date, metric_weight, reps, Comment)
+        VALUES (1, '2026-04-10', 100.0, 5, 'PII_SECRET_NOTE_SHOULD_NEVER_LEAK');
+      INSERT INTO training_log (exercise_id, date, metric_weight, reps, Comment)
+        VALUES (2, '2026-04-10 08:15:00', 40.0, 8, 'ANOTHER_PRIVATE_COMMENT');
+      INSERT INTO training_log (exercise_id, date, metric_weight, reps, Comment)
+        VALUES (1, '2026-04-08', 95.0, 5, NULL);
+    `);
+  } finally {
+    db.close();
+  }
+}
 
-    const init = handleRpcRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' }, { reviewDir: tmpDir });
-    assert.equal(init.result.serverInfo.name, 'gitgood-design-reviewer');
+function createMockExecRunner(repoRoot) {
+  const calls = [];
+  const runner = async (cmd, args = []) => {
+    calls.push({ cmd, args: [...args] });
+    const joined = args.join(' ');
+    if (cmd.endsWith('adb') || cmd === 'adb') {
+      if (args[0] === 'devices') {
+        return {
+          stdout: 'List of devices attached\nR5CX123456\tdevice product:q6q model:SM_F966Q device:q6q\n',
+          stderr: '',
+        };
+      }
+      if (joined.includes('dumpsys display')) {
+        return {
+          stdout: 'Display Device Info\n  state ON\n  uniqueId "local:4630946446083123200"\nLogicalDisplay{mDisplayId=0, mState=ON}',
+          stderr: '',
+        };
+      }
+      if (joined.includes('wm density')) return { stdout: 'Physical density: 440\n', stderr: '' };
+      if (joined.includes('screencap')) return { stdout: TINY_PNG_BUFFER, stderr: '' };
+      return { stdout: 'Starting: Intent { cmp=me.fru1t.gitgood/.MainActivity }\nStatus: ok', stderr: '' };
+    }
+    if (cmd.endsWith('android') || cmd === 'android') {
+      const outIdx = args.indexOf('--output');
+      if (args[0] === 'screen' && outIdx !== -1) {
+        fs.writeFileSync(args[outIdx + 1], TINY_PNG_BUFFER);
+        return { stdout: '', stderr: '' };
+      }
+      if (args[0] === 'layout' && outIdx !== -1) {
+        fs.writeFileSync(
+          args[outIdx + 1],
+          JSON.stringify([
+            {
+              package: 'me.fru1t.gitgood',
+              type: 'APPLICATION',
+              layer: 1,
+              bounds: '[0,0][1080,2520]',
+              content: [
+                {
+                  class: 'android.view.View',
+                  'resource-id': 'gg_route:TodayHub',
+                  bounds: '[0,0][1080,2520]',
+                  children: [
+                    {
+                      class: 'android.widget.Button',
+                      'resource-id': 'today_start_cta',
+                      text: 'START WORKOUT',
+                      bounds: '[80,620][1000,720]',
+                    },
+                  ],
+                },
+              ],
+            },
+          ]),
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+    }
+    if (joined.includes('export-snapshot')) {
+      const outDir = path.join(repoRoot, 'build', 'sim-reports', 'day-t');
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, 'snapshot.json'), JSON.stringify({ commits: [{ id: 'c1' }] }));
+      fs.writeFileSync(
+        path.join(outDir, 'day_workout.json'),
+        JSON.stringify({ exercises: [{ name: 'HIDDEN_EX' }], sets: [{ reps: 5 }, { reps: 5 }] }),
+      );
+      return { stdout: 'Export complete', stderr: '' };
+    }
+    return { stdout: 'BUILD SUCCESSFUL', stderr: '' };
+  };
+  return { runner, calls };
+}
 
-    const listed = handleRpcRequest(
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_open_comments', arguments: {} } },
-      { reviewDir: tmpDir },
-    );
-    const bundle = JSON.parse(listed.result.content[0].text);
+async function connectInMemoryClient(serverOptions) {
+  const server = createGitGoodLabMcpServer(serverOptions);
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  return {
+    client,
+    server,
+    close: async () => {
+      await client.close();
+      await server.close();
+    },
+  };
+}
+
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 25 app-only tools, and valid HTML bundle', async () => {
+  const tmpDir = createTempRepo();
+  const customHtmlPath = path.join(tmpDir, 'custom-app.html');
+  fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
+
+  try {
+    // Verify using real dist/app.html bundle + GITGOOD_LAB_APP_HTML + fallback tests
+    const distAppHtml = path.join(__dirname, 'dist', 'app.html');
+    assert.ok(fs.existsSync(distAppHtml), 'Expected dist/app.html to be built before running integrated MCP tests');
+    const conn = await connectInMemoryClient({
+      repoRoot: tmpDir,
+      appHtmlPath: distAppHtml,
+      sleepFn: async () => {},
+    });
+    try {
+      const info = conn.client.getServerVersion();
+      assert.equal(info.name, 'gitgood-lab');
+
+      const listedTools = await conn.client.listTools();
+      assert.equal(listedTools.tools.length, 29);
+
+      const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
+      for (const name of EXPECTED_MODEL_TOOLS) {
+        const tool = byName.get(name);
+        assert.ok(tool, `Missing model-visible tool ${name}`);
+        assert.notDeepEqual(tool._meta?.ui?.visibility, ['app'], `${name} must remain model-visible`);
+      }
+
+      const openLab = byName.get('open_beta_lab');
+      assert.deepEqual(openLab._meta, {
+        ui: { resourceUri: APP_RESOURCE_URI },
+        'com.google.antigravity/ui': {
+          entrypoints: [
+            { type: 'aux_pane', title: 'Git Good Lab', hideFloatingComposer: true },
+            { type: 'global', title: 'Git Good Lab' },
+          ],
+        },
+      });
+      assert.deepEqual(openLab.inputSchema.required || [], []);
+
+      for (const name of EXPECTED_APP_ONLY_TOOLS) {
+        const tool = byName.get(name);
+        assert.ok(tool, `Missing app-only tool ${name}`);
+        assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, `${name} must have app-only visibility`);
+      }
+
+      const listedRes = await conn.client.listResources();
+      assert.equal(listedRes.resources.length, 1);
+      assert.equal(listedRes.resources[0].uri, APP_RESOURCE_URI);
+      assert.equal(listedRes.resources[0].mimeType, APP_MIME_TYPE);
+      assert.deepEqual(listedRes.resources[0]._meta, { ui: { prefersBorder: false } });
+
+      const readRes = await conn.client.readResource({ uri: APP_RESOURCE_URI });
+      assert.equal(readRes.contents.length, 1);
+      assert.equal(readRes.contents[0].mimeType, APP_MIME_TYPE);
+      assert.deepEqual(readRes.contents[0]._meta, { ui: { prefersBorder: false } });
+      const htmlText = readRes.contents[0].text;
+      assert.ok(htmlText.length > 1000 && Buffer.byteLength(htmlText, 'utf8') < 10 * 1024 * 1024);
+      assert.doesNotMatch(htmlText, /<script[^>]+src=/i);
+      assert.doesNotMatch(htmlText, /<link[^>]+rel=["']stylesheet["']/i);
+    } finally {
+      await conn.close();
+    }
+
+    // Verify fresh read from disk when appHtmlPath is mutated between reads
+    const customConn = await connectInMemoryClient({
+      repoRoot: tmpDir,
+      appHtmlPath: customHtmlPath,
+      sleepFn: async () => {},
+    });
+    try {
+      const first = await customConn.client.readResource({ uri: APP_RESOURCE_URI });
+      assert.match(first.contents[0].text, /Custom v1/);
+      fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v2</div></body></html>', 'utf8');
+      const second = await customConn.client.readResource({ uri: APP_RESOURCE_URI });
+      assert.match(second.contents[0].text, /Custom v2/);
+    } finally {
+      await customConn.close();
+    }
+
+    // Verify graceful fallback HTML when appHtmlPath does not exist
+    const missingConn = await connectInMemoryClient({
+      repoRoot: tmpDir,
+      appHtmlPath: path.join(tmpDir, 'does-not-exist.html'),
+      sleepFn: async () => {},
+    });
+    try {
+      const fallback = await missingConn.client.readResource({ uri: APP_RESOURCE_URI });
+      assert.equal(fallback.contents[0].mimeType, APP_MIME_TYPE);
+      assert.match(fallback.contents[0].text, /npm run build:ui/);
+    } finally {
+      await missingConn.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('open_beta_lab with {} succeeds without adb, stays compact (< 30 KB), and omits raw PNG base64', async () => {
+  const tmpDir = createTempRepo();
+  const failingAdbRunner = async () => {
+    const err = new Error('spawn adb ENOENT');
+    err.code = 'ENOENT';
+    throw err;
+  };
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpDir,
+    execRunner: failingAdbRunner,
+    sleepFn: async () => {},
+  });
+  try {
+    const res = await conn.client.callTool({ name: 'open_beta_lab', arguments: {} });
+    assert.notEqual(res.isError, true);
+    const jsonSize = Buffer.byteLength(JSON.stringify(res), 'utf8');
+    assert.ok(jsonSize < 30 * 1024, `open_beta_lab payload too large: ${jsonSize}`);
+    assert.doesNotMatch(JSON.stringify(res), /data:image\/png;base64,/);
+
+    assert.equal(res.structuredContent.initialTab, 'viewport');
+    assert.equal(res.structuredContent.openCommentCount, 0);
+    assert.equal(res.structuredContent.snapshotCount, 0);
+    assert.deepEqual(res.structuredContent.devices, []);
+    assert.equal(res.structuredContent.availableRoutes.length, ALL_ROUTES.length);
+    assert.equal(res.structuredContent.availableScenarios.length, SCENARIOS.length);
+  } finally {
+    await conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feedback.json and feedback.md', async () => {
+  const tmpDir = createTempRepo();
+  const { runner } = createMockExecRunner(tmpDir);
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpDir,
+    execRunner: runner,
+    sleepFn: async () => {},
+  });
+  try {
+    const snapped = await conn.client.callTool({ name: 'snap_screen', arguments: {} });
+    assert.notEqual(snapped.isError, true);
+    const snapId = snapped.structuredContent.snapshot.id;
+    assert.equal(snapped.structuredContent.snapshot.activeRoute, 'TodayHub');
+    assert.ok(snapped.structuredContent.imageDataUrl.startsWith('data:image/png;base64,'));
+
+    const snapInfo = await conn.client.callTool({
+      name: 'get_snapshot_info',
+      arguments: { snapshotId: snapId },
+    });
+    assert.equal(snapInfo.structuredContent.snapshots.length, 1);
+    assert.equal(snapInfo.structuredContent.snapshots[0].activeRoute, 'TodayHub');
+    assert.equal(snapInfo.structuredContent.snapshots[0].nodeCount, 1);
+
+    const saved = await conn.client.callTool({
+      name: 'save_comment',
+      arguments: {
+        snapshotId: snapId,
+        routeName: 'TodayHub',
+        designId: 'today_start_cta',
+        testTag: 'today_start_cta',
+        ancestorTags: ['today_hero_card'],
+        component: 'Button [today_start_cta]',
+        label: 'Button: "START WORKOUT"',
+        bounds: { left: 80, top: 620, right: 1000, bottom: 720, width: 920, height: 100 },
+        text: 'Increase vertical padding slightly.',
+      },
+    });
+    const uid = saved.structuredContent.comment.uid;
+    assert.ok(uid);
+
+    const listed = await conn.client.callTool({ name: 'list_open_comments', arguments: {} });
+    const bundle = JSON.parse(listed.content[0].text);
     assert.equal(bundle.schema, 'gitgood-feedback/v1');
     assert.equal(bundle.items.length, 1);
+    assert.equal(bundle.items[0].testTag, 'today_start_cta');
 
-    const snap = handleRpcRequest(
-      {
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'tools/call',
-        params: { name: 'get_snapshot_info', arguments: { snapshotId: 'snap_1' } },
-      },
-      { reviewDir: tmpDir },
+    const updated = await conn.client.callTool({
+      name: 'update_comment',
+      arguments: { uid, text: 'Increase vertical padding to 16dp.' },
+    });
+    assert.equal(updated.structuredContent.comment.text, 'Increase vertical padding to 16dp.');
+
+    const annotated = await conn.client.callTool({
+      name: 'save_annotated_png',
+      arguments: { snapshotId: snapId, dataUrl: TINY_PNG_DATA_URL },
+    });
+    assert.equal(annotated.structuredContent.ok, true);
+    assert.ok(fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${snapId}.annotated.png`)));
+
+    const img = await conn.client.callTool({
+      name: 'get_snapshot_image',
+      arguments: { snapshotId: snapId, variant: 'annotated' },
+    });
+    assert.equal(img.structuredContent.mimeType, 'image/png');
+    assert.ok(img.structuredContent.dataUrl.startsWith('data:image/png;base64,'));
+
+    const resolved = await conn.client.callTool({
+      name: 'mark_comment_resolved',
+      arguments: { uid, resolutionNote: 'Updated padding to 16dp' },
+    });
+    assert.equal(resolved.structuredContent.resolved, true);
+
+    const openAfter = await conn.client.callTool({ name: 'list_open_comments', arguments: {} });
+    assert.equal(openAfter.structuredContent.items.length, 0);
+    const allAfter = await conn.client.callTool({
+      name: 'list_open_comments',
+      arguments: { includeResolved: true },
+    });
+    assert.equal(allAfter.structuredContent.items.length, 1);
+
+    // Verify reopening with resolved: false, plus resolvedOnly clear_comments and missing-uid error
+    const reopened = await conn.client.callTool({
+      name: 'mark_comment_resolved',
+      arguments: { uid, resolved: false },
+    });
+    assert.equal(reopened.structuredContent.resolved, false);
+
+    const second = await conn.client.callTool({
+      name: 'save_comment',
+      arguments: { snapshotId: snapId, designId: 'today_header', text: 'Header spacing' },
+    });
+    const secondUid = second.structuredContent.comment.uid;
+    await conn.client.callTool({ name: 'mark_comment_resolved', arguments: { uid: secondUid } });
+    const clearedResolved = await conn.client.callTool({
+      name: 'clear_comments',
+      arguments: { resolvedOnly: true },
+    });
+    assert.equal(clearedResolved.structuredContent.removedCount, 1);
+
+    const missingErr = await conn.client.callTool({
+      name: 'mark_comment_resolved',
+      arguments: { uid: 'c_does_not_exist' },
+    });
+    assert.equal(missingErr.isError, true);
+    assert.equal(missingErr.structuredContent.code, 'NOT_FOUND');
+
+    // Resolve remaining comment and verify disk feedback.json/feedback.md sync
+    await conn.client.callTool({ name: 'mark_comment_resolved', arguments: { uid } });
+
+    const feedbackJsonDisk = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, '.design-review', 'feedback.json'), 'utf8'),
     );
-    assert.equal(JSON.parse(snap.result.content[0].text).snapshots[0].activeRoute, 'ActiveWorkout');
+    assert.equal(feedbackJsonDisk.items.length, 0);
+    const feedbackMdDisk = fs.readFileSync(path.join(tmpDir, '.design-review', 'feedback.md'), 'utf8');
+    assert.match(feedbackMdDisk, /No Android design comments yet/);
 
-    const resolved = handleRpcRequest(
-      {
-        jsonrpc: '2.0',
-        id: 4,
-        method: 'tools/call',
-        params: {
-          name: 'mark_comment_resolved',
-          arguments: { uid: 'c_1', resolutionNote: 'Increased box width to 52dp' },
+    const del = await conn.client.callTool({ name: 'delete_comment', arguments: { uid } });
+    assert.equal(del.structuredContent.ok, true);
+
+    const cleared = await conn.client.callTool({ name: 'clear_comments', arguments: {} });
+    assert.equal(cleared.structuredContent.ok, true);
+
+    // Verify includeNodes: false strips nodes in snap_screen response while keeping disk nodeCount
+    const noNodesSnap = await conn.client.callTool({
+      name: 'snap_screen',
+      arguments: { includeNodes: false },
+    });
+    assert.equal(noNodesSnap.structuredContent.snapshot.nodes, undefined);
+    const noNodesInfo = await conn.client.callTool({
+      name: 'get_snapshot_info',
+      arguments: { snapshotId: noNodesSnap.structuredContent.snapshot.id },
+    });
+    assert.equal(noNodesInfo.structuredContent.snapshots[0].nodeCount, 1);
+    await conn.client.callTool({
+      name: 'delete_snapshot',
+      arguments: { snapshotId: noNodesSnap.structuredContent.snapshot.id },
+    });
+
+    const delSnap = await conn.client.callTool({ name: 'delete_snapshot', arguments: { snapshotId: snapId } });
+    assert.equal(delSnap.structuredContent.ok, true);
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${snapId}.png`)),
+      false,
+    );
+
+    // Verify ephemeral right-click snapshot lifecycle via MCP tools: discard vs commit-on-comment
+    const eph1 = await conn.client.callTool({ name: 'snap_screen', arguments: { ephemeral: true } });
+    assert.equal(eph1.structuredContent.ephemeral, true);
+    const eph1Id = eph1.structuredContent.snapshot.id;
+    assert.equal(fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${eph1Id}.png`)), false);
+    const disc = await conn.client.callTool({ name: 'discard_ephemeral_snapshot', arguments: { snapshotId: eph1Id } });
+    assert.equal(disc.structuredContent.discarded, true);
+
+    const eph2 = await conn.client.callTool({ name: 'snap_screen', arguments: { ephemeral: true } });
+    const eph2Id = eph2.structuredContent.snapshot.id;
+    const committed = await conn.client.callTool({
+      name: 'save_comment',
+      arguments: { snapshotId: eph2Id, designId: 'today_start_cta', text: 'Persist on comment' },
+    });
+    assert.equal(committed.structuredContent.committedSnapshot.id, eph2Id);
+    assert.equal(fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${eph2Id}.png`)), true);
+
+    const liveFrame = await conn.client.callTool({ name: 'get_live_frame', arguments: {} });
+    assert.ok(liveFrame.structuredContent.dataUrl.startsWith('data:image/png;base64,'));
+
+    // Verify stateless snapshot + prepare_feedback_batch writes zero shared session/feedback files
+    const statelessSnap = await conn.client.callTool({ name: 'snap_screen', arguments: { stateless: true } });
+    assert.equal(statelessSnap.structuredContent.stateless, true);
+    const statelessId = statelessSnap.structuredContent.snapshot.id;
+    assert.equal(fs.existsSync(path.join(tmpDir, '.design-review', 'snapshots', `${statelessId}.png`)), false);
+
+    const batchDirRepo = createTempRepo();
+    const { runner: batchRunner, calls: batchCalls } = createMockExecRunner(batchDirRepo);
+    const batchConn = await connectInMemoryClient({
+      repoRoot: batchDirRepo,
+      execRunner: batchRunner,
+      sleepFn: async () => {},
+    });
+    try {
+      const prepared = await batchConn.client.callTool({
+        name: 'prepare_feedback_batch',
+        arguments: {
+          snapshots: [
+            {
+              id: statelessId,
+              activeRoute: 'TodayHub',
+              deviceModel: 'SM F966Q',
+              screenSize: { width: 1080, height: 2520 },
+              density: 2.625,
+            },
+          ],
+          comments: [
+            {
+              uid: 'c_mem_1',
+              snapshotId: statelessId,
+              routeName: 'TodayHub',
+              designId: 'today_start_cta',
+              testTag: 'today_start_cta',
+              ancestorTags: ['today_hero_card'],
+              component: 'Button',
+              label: 'START WORKOUT',
+              bounds: { left: 80, top: 620, right: 1000, bottom: 720, width: 920, height: 100 },
+              text: 'Add breathing room below CTA.',
+            },
+          ],
+          annotatedPngs: { [statelessId]: TINY_PNG_DATA_URL },
         },
-      },
-      { reviewDir: tmpDir },
-    );
-    assert.equal(JSON.parse(resolved.result.content[0].text).resolved, true);
+      });
+      assert.notEqual(prepared.isError, true);
+      assert.equal(prepared.structuredContent.commentCount, 1);
+      assert.match(prepared.structuredContent.prompt, /^\/swarm /);
+      assert.match(prepared.structuredContent.prompt, /Add breathing room below CTA\./);
+      assert.match(prepared.structuredContent.prompt, /today_start_cta/);
+      assert.match(prepared.structuredContent.prompt, /Do NOT read `\.design-review\/feedback\.json`/);
+      assert.equal(fs.existsSync(path.join(batchDirRepo, '.design-review', 'session.json')), false);
+      assert.equal(fs.existsSync(path.join(batchDirRepo, '.design-review', 'feedback.json')), false);
+      const batchPngRel = prepared.structuredContent.annotatedPaths[statelessId];
+      assert.ok(batchPngRel && fs.existsSync(path.join(batchDirRepo, batchPngRel)));
 
-    const after = JSON.parse(fs.readFileSync(path.join(tmpDir, 'feedback.json'), 'utf8'));
-    assert.equal(after.items.length, 0);
+      const spawned = await batchConn.client.callTool({
+        name: 'spawn_swarm_conversation',
+        arguments: { title: prepared.structuredContent.title, prompt: prepared.structuredContent.prompt },
+      });
+      assert.equal(spawned.structuredContent.ok, true);
+      assert.ok(batchCalls.some((c) => c.args.includes('new-conversation') && c.args.includes(prepared.structuredContent.prompt)));
+    } finally {
+      await batchConn.close();
+      fs.rmSync(batchDirRepo, { recursive: true, force: true });
+    }
   } finally {
+    await conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('FitNotes backups, PII-safe SQLite dates, scenario confirmWipe guard, Time-Machine, and error handling work cleanly', async () => {
+  const tmpDir = createTempRepo();
+  const dbPath = path.join(tmpDir, 'training_data', 'synthetic_test.fitnotes');
+  seedSyntheticFitnotesDb(dbPath);
+  const { runner, calls } = createMockExecRunner(tmpDir);
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpDir,
+    execRunner: runner,
+    sleepFn: async () => {},
+  });
+  try {
+    const backups = await conn.client.callTool({ name: 'list_fitnotes_backups', arguments: {} });
+    assert.equal(backups.structuredContent.backups.length, 1);
+    assert.equal(backups.structuredContent.backups[0].fileName, 'synthetic_test.fitnotes');
+
+    const dates = await conn.client.callTool({
+      name: 'list_fitnotes_dates',
+      arguments: { backupName: 'synthetic_test.fitnotes' },
+    });
+    assert.equal(dates.structuredContent.totalDays, 2);
+    assert.deepEqual(dates.structuredContent.dates, [
+      { date: '2026-04-10', setCount: 2, exerciseCount: 2 },
+      { date: '2026-04-08', setCount: 1, exerciseCount: 1 },
+    ]);
+    const serialized = JSON.stringify(dates);
+    assert.doesNotMatch(serialized, /TOP_SECRET_EXERCISE_BARBELL|PRIVATE_DUMBBELL_ROW|PII_SECRET_NOTE/);
+
+    // Traversal rejected cleanly with isError: true
+    const badPath = await conn.client.callTool({
+      name: 'list_fitnotes_dates',
+      arguments: { backupName: '../secret.fitnotes' },
+    });
+    assert.equal(badPath.isError, true);
+    assert.equal(badPath.structuredContent.code, 'INVALID_PATH');
+
+    // Scenario confirmWipe guard
+    const unconfirmed = await conn.client.callTool({
+      name: 'jump_route_or_scenario',
+      arguments: { scenario: 'mid_workout_pr' },
+    });
+    assert.equal(unconfirmed.isError, true);
+    assert.equal(unconfirmed.structuredContent.code, 'SCENARIO_WIPE_CONFIRMATION_REQUIRED');
+
+    const confirmed = await conn.client.callTool({
+      name: 'jump_route_or_scenario',
+      arguments: { scenario: 'mid_workout_pr', route: 'ActiveWorkout', confirmWipe: true, autoSnap: false },
+    });
+    assert.equal(confirmed.structuredContent.ok, true);
+    assert.ok(calls.some((c) => c.args.includes('debug_scenario') && c.args.includes('mid_workout_pr')));
+
+    // load_fitnotes_day + clear_device_sim_data
+    const loaded = await conn.client.callTool({
+      name: 'load_fitnotes_day',
+      arguments: { backupName: 'synthetic_test.fitnotes', date: '2026-04-10', route: 'TodayHub', autoSnap: true },
+    });
+    assert.equal(loaded.structuredContent.ok, true);
+    assert.deepEqual(loaded.structuredContent.exportSummary, {
+      commitCount: 1,
+      daySetCount: 2,
+      dayExerciseCount: 1,
+    });
+    assert.doesNotMatch(JSON.stringify(loaded), /HIDDEN_EX/);
+
+    // Comment saved on Time-Machine snapshot propagates pinnedClockDate to feedback.json
+    await conn.client.callTool({
+      name: 'save_comment',
+      arguments: {
+        snapshotId: loaded.structuredContent.snapshot.id,
+        designId: 'today_start_cta',
+        text: 'Check Time-Machine date badge.',
+      },
+    });
+    const tmFeedback = await conn.client.callTool({ name: 'list_open_comments', arguments: {} });
+    assert.equal(tmFeedback.structuredContent.items[0].stateSnapshot.pinnedClockDate, '2026-04-10');
+
+    const sessionState = await conn.client.callTool({ name: 'get_session_state', arguments: {} });
+    assert.equal(sessionState.structuredContent.lastTimeMachine.pinnedClockDate, '2026-04-10');
+
+    const clearedSim = await conn.client.callTool({
+      name: 'clear_device_sim_data',
+      arguments: { resetApp: true, clearLocalExport: true },
+    });
+    assert.equal(clearedSim.structuredContent.ok, true);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'build', 'sim-reports', 'day-t')), false);
+
+    // Interactive controls & deploy
+    assert.equal((await conn.client.callTool({ name: 'send_tap', arguments: { x: 120, y: 240 } })).structuredContent.ok, true);
+    assert.equal((await conn.client.callTool({ name: 'send_swipe', arguments: { x1: 100, y1: 500, x2: 100, y2: 100 } })).structuredContent.ok, true);
+    assert.equal((await conn.client.callTool({ name: 'send_text', arguments: { text: 'Bench Press' } })).structuredContent.ok, true);
+    assert.equal((await conn.client.callTool({ name: 'send_key', arguments: { keycode: 'KEYCODE_BACK' } })).structuredContent.ok, true);
+    assert.equal((await conn.client.callTool({ name: 'deploy_debug', arguments: { autoSnap: false } })).structuredContent.ok, true);
+  } finally {
+    await conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('stdio subprocess round-trip completes initialize, tools/list, resources/read, and open_beta_lab', async () => {
+  const tmpDir = createTempRepo();
+  const customHtml = path.join(tmpDir, 'app.html');
+  fs.writeFileSync(customHtml, '<!DOCTYPE html><html><body>Stdio OK</body></html>', 'utf8');
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(__dirname, 'mcp-server.mjs')],
+    env: {
+      PATH: '',
+      LOCALAPPDATA: '',
+      ANDROID_HOME: '',
+      ANDROID_SDK_ROOT: '',
+      USERPROFILE: tmpDir,
+      GITGOOD_REPO_ROOT: tmpDir,
+      GITGOOD_LAB_APP_HTML: customHtml,
+    },
+    stderr: 'pipe',
+  });
+  const client = new Client({ name: 'stdio-test-client', version: '1.0.0' });
+
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerVersion().name, 'gitgood-lab');
+
+    const tools = await client.listTools();
+    assert.equal(tools.tools.length, 29);
+    assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
+
+    const res = await client.readResource({ uri: APP_RESOURCE_URI });
+    assert.equal(res.contents[0].mimeType, APP_MIME_TYPE);
+    assert.match(res.contents[0].text, /Stdio OK/);
+    assert.ok(Array.isArray(res.contents[0]._meta?.ui?.csp?.connectDomains));
+    assert.match(res.contents[0]._meta.ui.csp.connectDomains[0], /^ws:\/\/127\.0\.0\.1:\d+$/);
+
+    const mirrorInfo = await client.callTool({ name: 'get_live_mirror_info', arguments: {} });
+    assert.equal(mirrorInfo.structuredContent.available, true);
+    assert.match(mirrorInfo.structuredContent.wsUrl, /^ws:\/\/127\.0\.0\.1:\d+\/mirror$/);
+
+    const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
+    assert.notEqual(lab.isError, true);
+    assert.equal(lab.structuredContent.openCommentCount, 0);
+  } finally {
+    await client.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('fallback HTTP server.mjs preserves static assets, session CRUD, snapshots, and ADB endpoints', async () => {
+  const tmpDir = createTempRepo();
+  const { runner } = createMockExecRunner(tmpDir);
+  const httpServer = createHttpServer({ repoRoot: tmpDir, execRunner: runner, sleepFn: async () => {} });
+
+  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  const { port } = httpServer.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await (await fetch(`${base}/api/health`)).json();
+    assert.equal(health.ok, true);
+
+    const staticRes = await fetch(`${base}/`);
+    assert.equal(staticRes.status, 200);
+    assert.match(await staticRes.text(), /Android Design Reviewer/);
+
+    const devicesRes = await (await fetch(`${base}/api/devices`)).json();
+    assert.equal(devicesRes.devices[0].serial, 'R5CX123456');
+
+    const snapRes = await (
+      await fetch(`${base}/api/snap`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+    ).json();
+    const snapId = snapRes.snapshot.id;
+    assert.equal(snapRes.snapshot.activeRoute, 'TodayHub');
+
+    const imgRes = await fetch(`${base}/api/snapshots/${snapId}/image`);
+    assert.equal(imgRes.status, 200);
+    assert.equal(imgRes.headers.get('content-type'), 'image/png');
+
+    const createComment = await fetch(`${base}/api/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        snapshotId: snapId,
+        designId: 'today_start_cta',
+        testTag: 'today_start_cta',
+        text: 'Align button.',
+      }),
+    });
+    assert.equal(createComment.status, 201);
+    const { comment } = await createComment.json();
+
+    const patchComment = await fetch(`${base}/api/comments/${comment.uid}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Align button left.' }),
+    });
+    assert.equal(patchComment.status, 200);
+
+    const annRes = await fetch(`${base}/api/snapshots/${snapId}/annotated-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: TINY_PNG_DATA_URL }),
+    });
+    assert.equal(annRes.status, 200);
+
+    const session = await (await fetch(`${base}/api/session`)).json();
+    assert.equal(session.comments[0].text, 'Align button left.');
+
+    const delComment = await fetch(`${base}/api/comments/${comment.uid}`, { method: 'DELETE' });
+    assert.equal(delComment.status, 200);
+
+    const delSnap = await fetch(`${base}/api/snapshots/${snapId}`, { method: 'DELETE' });
+    assert.equal(delSnap.status, 200);
+  } finally {
+    await new Promise((resolve) => httpServer.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

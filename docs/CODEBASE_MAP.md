@@ -1,7 +1,7 @@
 # Git Good — Codebase Map (`docs/CODEBASE_MAP.md`)
 
 > Fast-navigation index for agents and humans. Check this first before grepping the repo.
-> Root package: `me.fru1t.gitgood` · Active ADRs: [v1 impl DECISIONS.md](v1%20impl%20DECISIONS.md) · Design tokens: [DESIGN_TOKENS.md](../design-prototype/DESIGN_TOKENS.md) · Iteration loop: [ITERATION_INFRA.md](ITERATION_INFRA.md)
+> Root package: `me.fru1t.gitgood` · Docs index: [INDEX.md](INDEX.md) · Active ADRs: [v1 impl DECISIONS.md](v1%20impl%20DECISIONS.md) · Design tokens: [DESIGN_TOKENS.md](../design-prototype/DESIGN_TOKENS.md) · Iteration loop: [ITERATION_INFRA.md](ITERATION_INFRA.md)
 
 ## 1. Navigation Shell & Cross-Feature Contracts
 
@@ -103,5 +103,5 @@ All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/
   - `app/src/debug/java/me/fru1t/gitgood/nav/DebugDesignReviewModifier.kt` — exposes Compose `testTag` as Android `resource-id` and stamps `gg_route:<Route>` on the root node (no-op in release).
   - `app/src/debug/java/me/fru1t/gitgood/NavTestActivity.kt` — debug host activity for Compose nav tests.
   - `app/src/debug/java/me/fru1t/gitgood/debug/` *(Time-Machine & adb launch extras, release no-ops in `app/src/release/.../debug/`)* — handles `debug_route`, `debug_scenario` (`empty`, `mid_workout_pr`, `stale_draft`, `pending_debrief`), `debug_snapshot_path`, `debug_clock_date`, and `debug_workout_queue_path`.
-- **Local Snap & Annotate tool & MCP server:** `tools/design-reviewer/` (`node tools/design-reviewer/server.mjs`, writes gitignored `.design-review/feedback.md` + `.design-review/feedback.json`; stdio MCP server: `tools/design-reviewer/mcp-server.mjs`).
-- **Windows developer helper scripts (`tools/scripts/`):** `gradle-safe.ps1` (mutex-locked Gradle + filtered output), `audit-hygiene.ps1` (line-cap / pure-JVM / PII check), `sim.ps1` (`:tools:sim:installDist` runner), `adb-snap.ps1` (Z Fold display-aware ADB snap), `generate-prototype-index.mjs`.
+- **Git Good Lab & Design Reviewer (`tools/design-reviewer/`):** Antigravity MCP App plugin (`tools/design-reviewer/mcp-server.mjs`, single-file UI built from `ui/*` via `tools/design-reviewer/scripts/build-app.mjs`, installed to `~/.gemini/config/plugins/gitgood-lab/` via `tools/design-reviewer/scripts/install-plugin.ps1`), plus standalone HTTP fallback `tools/design-reviewer/server.mjs` — shares `lib/*` services to drive ADB devices, run PII-safe FitNotes Time-Machine Day-T replays, and write gitignored `.design-review/feedback.md` + `.design-review/feedback.json`.
+- **Windows developer helper scripts (`tools/scripts/`):** `gradle-safe.ps1` (mutex-locked Gradle + filtered output), `audit-hygiene.ps1` (line-cap / pure-JVM / PII / doc-index check), `sim.ps1` (`:tools:sim:installDist` runner), `adb-snap.ps1` (Z Fold display-aware ADB snap), `docs-index.mjs` (local `docs/INDEX.md` generator + BM25 query CLI), `generate-prototype-index.mjs`.

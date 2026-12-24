@@ -96,88 +96,228 @@ test('parseLayoutDump strips preamble, picks Git Good window, extracts route & a
   assert.deepEqual(labelNode.ancestorTags, ['today_start_cta', 'today_hero_card']);
 });
 
-test('hitTestLayout returns tightest leaf first followed by enclosing testTag containers', () => {
+test('hitTestLayout promotes enclosing tagged control over untagged inner TextView while keeping leaf in chips', () => {
   const parsed = parseLayoutDump(SAMPLE_LAYOUT_WITH_PREAMBLE);
   const hits = hitTestLayout(parsed, 500, 670);
   assert.equal(hits.length, 3);
-  assert.equal(hits[0].className, 'TextView');
-  assert.equal(hits[0].designId, 'today_start_cta.textview:start-workout');
-  assert.equal(hits[1].designId, 'today_start_cta');
-  assert.equal(hits[1].testTag, 'today_start_cta');
+  assert.equal(hits[0].designId, 'today_start_cta');
+  assert.equal(hits[0].testTag, 'today_start_cta');
+  assert.equal(hits[1].className, 'TextView');
+  assert.equal(hits[1].designId, 'today_start_cta.textview:start-workout');
   assert.equal(hits[2].designId, 'today_hero_card');
 });
 
-test('buildFeedbackMarkdown formats anchored comments with testTag, route, bounds, and screenshot path', () => {
-  const md = buildFeedbackMarkdown({
-    snapshots: [
-      {
-        id: 'snap_1',
-        activeRoute: 'TodayHub',
-        deviceModel: 'SM F966Q',
-        screenSize: { width: 1080, height: 2520 },
-        imageRelPath: '.design-review/snapshots/snap_1.png',
-        annotatedImageRelPath: '.design-review/snapshots/snap_1.annotated.png',
-      },
-    ],
-    comments: [
-      {
-        uid: 'c_1',
-        snapshotId: 'snap_1',
-        routeName: 'TodayHub',
-        designId: 'today_start_cta',
-        testTag: 'today_start_cta',
-        ancestorTags: ['today_hero_card'],
-        component: 'Button [today_start_cta]',
-        label: 'Button: "START WORKOUT"',
-        textSnippet: 'START WORKOUT',
-        bounds: { left: 80, top: 620, right: 1000, bottom: 720, width: 920, height: 100 },
-        text: 'Make this CTA button taller and add a subtle emerald glow.',
-      },
-    ],
+test('parseLayoutDump extracts Time-Machine debugState and hitTestLayout demotes debug_overlay_* nodes', () => {
+  const dumpWithDebugOverlay = [
+    {
+      package: 'me.fru1t.gitgood',
+      type: 'APPLICATION',
+      layer: 1,
+      bounds: '[0,0][1080,2520]',
+      content: [
+        {
+          class: 'android.view.View',
+          'resource-id': 'gg_route:ActiveWorkout',
+          bounds: '[0,0][1080,2520]',
+          children: [
+            {
+              class: 'android.widget.Button',
+              'resource-id': 'workout_finish_btn',
+              text: 'FINISH',
+              bounds: '[700,100][1040,220]',
+            },
+            {
+              class: 'android.view.View',
+              'resource-id': 'debug_overlay_pill',
+              bounds: '[720,120][1020,200]',
+              children: [
+                {
+                  class: 'android.widget.TextView',
+                  text: 'TM 2026-10-14 · 12 left',
+                  bounds: '[730,130][1010,190]',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const parsed = parseLayoutDump(dumpWithDebugOverlay);
+  assert.deepEqual(parsed.debugState, {
+    pinnedClockDate: '2026-10-14',
+    queueRemaining: 12,
+    overlayText: 'TM 2026-10-14 · 12 left',
   });
 
+  // Clicking where debug overlay overlaps an app button still targets the app button first
+  const hits = hitTestLayout(parsed, 850, 160);
+  assert.equal(hits[0].designId, 'workout_finish_btn');
+});
+
+test('buildFeedbackMarkdown groups by snapshot and includes resolved source/prototype/doc pointers', () => {
+  const resolveTarget = () => ({
+    title: 'Today Hub',
+    module: ':feature:today',
+    screenFiles: ['feature/today/.../TodayHubScreen.kt', 'feature/today/.../TodayHubViewModel.kt'],
+    previewsFiles: ['feature/today/.../TodayHubPreviews.kt'],
+    prototypeRef: 'design-prototype/index.html#L6351-L7230 (TodayHubView)',
+    docRefs: ['docs/v1 UI_DESIGN_HANDOFF.md#L75-L83 (Group A — :feature:today (Views 1–4))'],
+    sourceLocation: 'feature/today/.../TodayHubComponents.kt:112',
+    sourceMatchKind: 'exact',
+    matchedTag: 'today_start_cta',
+  });
+
+  const md = buildFeedbackMarkdown(
+    {
+      snapshots: [
+        {
+          id: 'snap_1',
+          activeRoute: 'TodayHub',
+          deviceModel: 'SM F966Q',
+          screenSize: { width: 1080, height: 2520 },
+          density: 2.75,
+          debugState: { pinnedClockDate: '2026-10-14', queueRemaining: 8 },
+          imageRelPath: '.design-review/snapshots/snap_1.png',
+          annotatedImageRelPath: '.design-review/snapshots/snap_1.annotated.png',
+        },
+      ],
+      comments: [
+        {
+          uid: 'c_1',
+          snapshotId: 'snap_1',
+          routeName: 'TodayHub',
+          designId: 'today_start_cta',
+          testTag: 'today_start_cta',
+          ancestorTags: ['today_hero_card'],
+          component: 'Button [today_start_cta]',
+          label: 'Button: "START WORKOUT"',
+          textSnippet: 'START WORKOUT',
+          bounds: { left: 80, top: 620, right: 1000, bottom: 720, width: 920, height: 100 },
+          text: 'Make this CTA button taller and add a subtle emerald glow.',
+        },
+      ],
+    },
+    { resolveTarget },
+  );
+
+  assert.match(md, /#### Screen: `TodayHub — Today Hub`/);
+  assert.match(md, /Time-Machine State:\*\* `2026-10-14` · 8 sets remaining/);
+  assert.match(md, /Screen Files:\*\* `:feature:today`/);
+  assert.match(md, /Previews:\*\* `feature\/today\/\.\.\.\/TodayHubPreviews\.kt`/);
+  assert.match(md, /Prototype:\*\* `design-prototype\/index\.html#L6351-L7230/);
+  assert.match(md, /Correlated Specs:\*\* `docs\/v1 UI_DESIGN_HANDOFF\.md#L75-L83/);
   assert.match(md, /\[ID: `today_start_cta`\]/);
+  assert.match(md, /Source:\*\* `feature\/today\/\.\.\.\/TodayHubComponents\.kt:112`/);
   assert.match(md, /Compose testTag:\*\* `today_start_cta`/);
   assert.match(md, /Ancestor testTags:\*\* `today_hero_card`/);
   assert.match(md, /\.design-review\/snapshots\/snap_1\.annotated\.png/);
   assert.match(md, /Make this CTA button taller/);
 });
 
-test('buildFeedbackJson emits gitgood-feedback/v1 bundle and omits resolved items by default', () => {
-  const bundle = buildFeedbackJson({
-    snapshots: [
-      {
-        id: 'snap_1',
-        activeRoute: 'TodayHub',
-        deviceModel: 'SM F966Q',
-        screenSize: { width: 1080, height: 2520 },
-        annotatedImageRelPath: '.design-review/snapshots/snap_1.annotated.png',
-      },
-    ],
-    comments: [
-      {
-        uid: 'c_open',
-        snapshotId: 'snap_1',
-        routeName: 'TodayHub',
-        designId: 'today_start_cta',
-        testTag: 'today_start_cta',
-        text: 'Increase padding.',
-      },
-      {
-        uid: 'c_done',
-        snapshotId: 'snap_1',
-        routeName: 'TodayHub',
-        designId: 'today_header',
-        testTag: 'today_header',
-        text: 'Already fixed.',
-        resolved: true,
-      },
-    ],
-  });
+test('buildFeedbackJson emits gitgood-feedback/v1 bundle with resolved sourceLocation, debugState, and omits resolved items', () => {
+  const bundle = buildFeedbackJson(
+    {
+      snapshots: [
+        {
+          id: 'snap_1',
+          activeRoute: 'TodayHub',
+          deviceModel: 'SM F966Q',
+          screenSize: { width: 1080, height: 2520 },
+          density: 3.0,
+          debugState: { pinnedClockDate: '2026-10-14', queueRemaining: 5 },
+          annotatedImageRelPath: '.design-review/snapshots/snap_1.annotated.png',
+        },
+      ],
+      comments: [
+        {
+          uid: 'c_open',
+          snapshotId: 'snap_1',
+          routeName: 'TodayHub',
+          designId: 'today_start_cta',
+          testTag: 'today_start_cta',
+          text: 'Increase padding.',
+        },
+        {
+          uid: 'c_done',
+          snapshotId: 'snap_1',
+          routeName: 'TodayHub',
+          designId: 'today_header',
+          testTag: 'today_header',
+          text: 'Already fixed.',
+          resolved: true,
+        },
+      ],
+    },
+    {
+      resolveTarget: () => ({
+        module: ':feature:today',
+        screenFiles: ['feature/today/.../TodayHubScreen.kt'],
+        previewsFiles: [],
+        prototypeRef: 'design-prototype/index.html#L6351-L7230 (TodayHubView)',
+        docRefs: ['docs/v1 UI_DESIGN_HANDOFF.md#L75-L83'],
+        sourceLocation: 'feature/today/.../TodayHubScreen.kt:99',
+        sourceMatchKind: 'exact',
+      }),
+    },
+  );
 
   assert.equal(bundle.schema, 'gitgood-feedback/v1');
   assert.equal(bundle.items.length, 1);
   assert.equal(bundle.items[0].uid, 'c_open');
   assert.equal(bundle.items[0].route, 'gg_route:TodayHub');
   assert.equal(bundle.items[0].viewport.foldPosture, 'folded');
+  assert.equal(bundle.items[0].viewport.density, 3);
+  assert.equal(bundle.items[0].viewport.widthDp, 360);
+  assert.equal(bundle.items[0].stateSnapshot.pinnedClockDate, '2026-10-14');
+  assert.equal(bundle.items[0].stateSnapshot.queueRemaining, 5);
+  assert.equal(bundle.items[0].sourceLocation, 'feature/today/.../TodayHubScreen.kt:99');
+  assert.equal(bundle.items[0].module, ':feature:today');
+});
+
+test('buildFeedbackJson enriches stateSnapshot by merging stateContext and debugState', () => {
+  const bundle = buildFeedbackJson({
+    snapshots: [
+      {
+        id: 'snap_tm',
+        activeRoute: 'ActiveWorkout',
+        deviceModel: 'SM F966Q',
+        screenSize: { width: 1080, height: 2424 },
+        stateContext: {
+          backupName: 'synthetic.fitnotes',
+          pinnedClockDate: '2026-10-14',
+          scenario: 'mid_workout_pr',
+          route: 'ActiveWorkout',
+          uiStateHint: 'Time-Machine Day-T replay',
+        },
+        debugState: {
+          pinnedClockDate: '2026-10-14',
+          queueRemaining: 7,
+          overlayText: 'TM 2026-10-14 · 7 left',
+        },
+      },
+    ],
+    comments: [
+      {
+        uid: 'c_tm',
+        snapshotId: 'snap_tm',
+        routeName: 'ActiveWorkout',
+        designId: 'workout_complete_box_0',
+        testTag: 'workout_complete_box_0',
+        text: 'Align checkmark inside box.',
+      },
+    ],
+  });
+
+  assert.equal(bundle.items.length, 1);
+  assert.deepEqual(bundle.items[0].stateSnapshot, {
+    scenario: 'mid_workout_pr',
+    pinnedClockDate: '2026-10-14',
+    backupName: 'synthetic.fitnotes',
+    route: 'ActiveWorkout',
+    uiStateHint: 'Time-Machine Day-T replay',
+    queueRemaining: 7,
+    debugOverlay: 'TM 2026-10-14 · 7 left',
+  });
 });

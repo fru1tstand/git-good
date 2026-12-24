@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Git Good Lab</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div id="appShell" class="app-shell" data-compact-tab="phone" data-tm-open="true" data-view-mode="live">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">Git Good Lab</span>
+        <span class="brand-badge">MCP</span>
+      </div>
+
+      <div class="toolbar-group toolbar-device">
+        <select id="deviceSelect" class="select-input" title="Target ADB device" aria-label="Target ADB device"></select>
+        <button id="refreshDevicesBtn" class="btn btn-ghost btn-icon" title="Refresh ADB devices" aria-label="Refresh ADB devices">↻</button>
+        <button id="liveViewBtn" class="btn btn-live active" type="button" title="Live device mirror (Esc from snapshot)">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveViewBtnLabel">Live</span>
+        </button>
+      </div>
+
+      <div class="toolbar-group toolbar-modes wide-only">
+        <button id="toggleBoxesBtn" class="btn btn-toggle" title="Toggle detected Compose element boxes in snapshot mode (B)">
+          Boxes <kbd>B</kbd>
+        </button>
+        <button id="togglePinsBtn" class="btn btn-toggle" title="Toggle floating comment pins in snapshot mode (P)">
+          Pins <kbd>P</kbd>
+        </button>
+        <button id="toggleTmStripBtn" class="btn btn-toggle active" title="Collapse or expand Time-Machine & Route bar">
+          Time-Machine
+        </button>
+      </div>
+
+      <div class="toolbar-group toolbar-actions">
+        <button id="deployBtn" class="btn btn-xp" title="Build & installDebug + launch MainActivity">
+          ⚡ <span class="btn-label-full">Rebuild &amp; Install</span><span class="btn-label-short">Deploy</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-blocking Status / Error Banner -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite">
+      <span id="statusBannerText" class="status-banner-text"></span>
+      <button id="statusBannerClose" class="btn btn-ghost btn-sm" type="button" aria-label="Dismiss status">✕</button>
+    </div>
+
+    <!-- Compact Mode Segmented Tabs (< 960px aux_pane) -->
+    <nav id="compactTabs" class="compact-tabs" aria-label="Lab panels">
+      <button type="button" class="compact-tab active" data-tab="phone">Phone</button>
+      <button type="button" class="compact-tab" data-tab="timemachine">
+        Time-Machine <span id="compactSnapBadge" class="pill-count tabular">0</span>
+      </button>
+      <button type="button" class="compact-tab" data-tab="feedback">
+        Feedback <span id="compactFeedbackBadge" class="pill-count tabular">0</span>
+      </button>
+    </nav>
+
+    <!-- Time-Machine, Route Jumper & Scenario Strip -->
+    <section id="timeMachineStrip" class="tm-strip" aria-label="Time-Machine and Navigation Controls">
+      <div class="tm-group tm-fitnotes">
+        <span class="tm-label">Time-Machine</span>
+        <select id="tmBackupSelect" class="select-input select-sm" title="FitNotes .fitnotes backup in training_data/" aria-label="FitNotes backup"></select>
+        <button id="tmPrevDayBtn" class="btn btn-ghost btn-sm" type="button" title="Previous (older) workout date">◀ Prev Day</button>
+        <select id="tmDateSelect" class="select-input select-sm tabular" title="Workout date (YYYY-MM-DD)" aria-label="Workout date"></select>
+        <button id="tmNextDayBtn" class="btn btn-ghost btn-sm" type="button" title="Next (newer) workout date">Next Day ▶</button>
+        <button id="tmLoadDayBtn" class="btn btn-commit btn-sm" type="button" title="Export Day T-1 snapshot, push to device, and launch Day T">
+          Load Day T on Phone
+        </button>
+      </div>
+
+      <div class="tm-group tm-nav">
+        <select id="routeSelect" class="select-input select-sm" title="Debug NavRoute deep-link" aria-label="Debug NavRoute"></select>
+        <button id="jumpRouteBtn" class="btn btn-xp btn-sm" type="button" title="Launch MainActivity directly to selected route">Jump</button>
+        <select id="scenarioSelect" class="select-input select-sm" title="Debug synthetic DB scenario" aria-label="Debug scenario"></select>
+        <button id="seedScenarioBtn" class="btn btn-resume btn-sm" type="button" title="Wipe Room DB and seed synthetic scenario">Seed Scenario</button>
+        <button id="clearSimBtn" class="btn btn-ghost btn-sm" type="button" title="Remove device sim files and reset app without debug extras">Clear Sim</button>
+      </div>
+
+      <div id="tmProgressBar" class="tm-progress hidden">
+        <span class="tm-spinner" aria-hidden="true"></span>
+        <span id="tmProgressText" class="mono">Working…</span>
+      </div>
+    </section>
+
+    <!-- Main 3-Column Workspace (wide) / Tabbed Body (compact) -->
+    <div class="workspace">
+      <!-- Left Filmstrip -->
+      <aside id="filmstripPanel" class="filmstrip" aria-label="Live device and commented snapshots">
+        <div class="panel-header">
+          <span>Snapshots</span>
+          <span id="snapCountLabel" class="mono muted tabular">0</span>
+        </div>
+        <div id="filmstripList" class="filmstrip-list">
+          <div class="empty-hint">
+            <strong>Right-click</strong> on the live device screen to snapshot and add comments.
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Phone Stage -->
+      <main id="stage" class="stage">
+        <div id="stageEmpty" class="stage-empty">
+          <div class="stage-empty-card">
+            <div class="stage-empty-icon">📱</div>
+            <h2>No Online Android Device</h2>
+            <p>
+              Connect your phone via USB/ADB and unlock it to mirror the live screen automatically.
+            </p>
+            <p class="muted">
+              Once live: left-click taps, drag swipes, wheel scrolls. <strong>Right-click</strong> any element to
+              capture the Compose hierarchy and anchor a <code>testTag</code> comment.
+            </p>
+            <div class="stage-empty-actions">
+              <button id="heroRefreshBtn" class="btn btn-commit btn-lg" type="button">↻ Refresh Devices</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="stageCanvasWrap" class="stage-canvas-wrap hidden">
+          <div id="snapMetaBar" class="snap-meta-bar">
+            <button id="backToLiveBtn" class="btn btn-commit btn-sm hidden" type="button" title="Return to live mirrored screen (Esc)">
+              ◀ Back to Live
+            </button>
+            <span id="metaLivePill" class="live-pill hidden">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="metaLiveText">LIVE</span>
+            </span>
+            <span id="metaEphemeralPill" class="ephemeral-pill hidden">UNSAVED SNAPSHOT</span>
+            <span id="metaRoute" class="route-pill hidden">TodayHub</span>
+            <span id="metaDevice" class="mono muted tabular"></span>
+            <span id="metaNodeCount" class="mono muted tabular hidden"></span>
+            <span id="metaStateBadge" class="state-pill hidden tabular"></span>
+            <span id="metaWarning" class="warn-pill hidden"></span>
+          </div>
+
+          <div id="stageFrameSlot" class="stage-frame-slot">
+            <div id="screenFrame" class="screen-frame live-mode">
+              <canvas id="liveCanvas" class="screen-canvas" aria-label="Live Android device mirror"></canvas>
+              <img id="screenImg" class="screen-img hidden" alt="Captured Android screen" draggable="false" />
+              <div id="liveConnectingOverlay" class="capture-overlay hidden">
+                <div class="capture-pill">
+                  <span class="tm-spinner" aria-hidden="true"></span>
+                  <span id="liveConnectingText" class="mono">Connecting live mirror…</span>
+                </div>
+              </div>
+              <div id="captureOverlay" class="capture-overlay hidden">
+                <div id="captureReticle" class="capture-reticle hidden"></div>
+                <div class="capture-pill">
+                  <span class="tm-spinner" aria-hidden="true"></span>
+                  <span class="mono">Capturing Compose hierarchy…</span>
+                </div>
+              </div>
+              <div id="boxesLayer" class="overlay-layer hidden"></div>
+              <div id="hoverBox" class="hover-box hidden"></div>
+              <div id="selectedBox" class="selected-box hidden"></div>
+              <div id="gestureLayer" class="overlay-layer gesture-layer"></div>
+              <div id="pinsLayer" class="overlay-layer pins-layer"></div>
+            </div>
+          </div>
+
+          <!-- Quick Hardware & Keyboard Bar -->
+          <div class="hw-bar">
+            <div class="hw-keys">
+              <button type="button" class="btn btn-ghost btn-sm hw-key-btn" data-keycode="KEYCODE_BACK" title="Android Back">◀ Back</button>
+              <button type="button" class="btn btn-ghost btn-sm hw-key-btn" data-keycode="KEYCODE_HOME" title="Android Home">● Home</button>
+              <button type="button" class="btn btn-ghost btn-sm hw-key-btn" data-keycode="KEYCODE_APP_SWITCH" title="Android Recents">▢ Recents</button>
+              <button type="button" class="btn btn-ghost btn-sm hw-key-btn" data-keycode="KEYCODE_ENTER" title="Send Enter">↵ Enter</button>
+              <button type="button" class="btn btn-ghost btn-sm hw-key-btn" data-keycode="KEYCODE_DEL" title="Send Backspace">⌫ Del</button>
+            </div>
+            <form id="sendTextForm" class="hw-text-form">
+              <input id="sendTextInput" class="text-input" type="text" maxlength="256" placeholder="Type text to device…" aria-label="Send text to device" />
+              <button id="sendTextBtn" class="btn btn-xp btn-sm" type="submit">Send</button>
+            </form>
+            <div class="hw-mode-mini compact-only">
+              <button id="compactBoxesBtn" class="btn btn-toggle btn-sm" type="button" title="Toggle Boxes">Boxes</button>
+              <button id="compactPinsBtn" class="btn btn-toggle btn-sm" type="button" title="Toggle Pins">Pins</button>
+            </div>
+          </div>
+
+          <!-- Hover testTag Inspector / Live Hint Bar -->
+          <div id="inspectorBar" class="inspector-bar">
+            <span class="muted">Left-click tap · Drag swipe · Scroll · <strong>Right-click</strong> to snapshot &amp; comment</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Feedback Drawer -->
+      <aside id="feedbackDrawer" class="drawer" aria-label="Design feedback drawer">
+        <div class="panel-header drawer-header">
+          <div class="drawer-title">
+            💬 Feedback
+            <span id="drawerOpenBadge" class="pill-count tabular">0</span>
+          </div>
+        </div>
+
+        <div id="commentsList" class="comments-list"></div>
+
+        <div class="drawer-footer">
+          <button id="addressCommentsBtn" class="btn btn-commit btn-block" type="button" disabled>
+            Address comments
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Right-Click Comment Popover -->
+  <div id="popoverBackdrop" class="popover-backdrop hidden"></div>
+  <div id="commentPopover" class="popover hidden" role="dialog" aria-label="Anchor design comment">
+    <div class="popover-header">
+      <div class="popover-target-meta">
+        <div id="popoverDesignId" class="mono accent-xp"></div>
+        <div id="popoverLabel" class="popover-label"></div>
+      </div>
+      <button id="popoverCloseBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close popover">✕</button>
+    </div>
+
+    <div id="popoverChips" class="popover-chips" aria-label="Leaf-to-parent testTag chips"></div>
+    <div id="popoverExisting" class="popover-existing"></div>
+
+    <form id="popoverForm" class="popover-form">
+      <textarea
+        id="popoverInput"
+        class="popover-textarea"
+        rows="3"
+        placeholder="Write UI critique or tweak request..."
+      ></textarea>
+      <div class="popover-actions">
+        <span class="mono muted tiny">Ctrl+Enter save · Esc cancel</span>
+        <div class="popover-btns">
+          <button type="button" id="popoverCancelBtn" class="btn btn-ghost btn-sm">Cancel</button>
+          <button type="submit" id="popoverSaveBtn" class="btn btn-legendary btn-sm">Save</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Destructive Confirmation Modal (Scenario DB Wipe / Clear Comments) -->
+  <div id="confirmModalBackdrop" class="modal-backdrop hidden">
+    <div id="confirmModal" class="modal modal-destructive" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-header">
+        <span id="confirmModalTitle" class="modal-title">Confirm Action</span>
+        <button id="confirmModalCloseBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <p id="confirmModalBody" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="confirmModalCancelBtn" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="confirmModalConfirmBtn" class="btn btn-destructive" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

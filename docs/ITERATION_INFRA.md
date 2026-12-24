@@ -73,13 +73,13 @@ A feedback bundle is either a single JSON object or an array of objects under `i
 | `appVersion` | No | Installed debug build version string. |
 | `deviceModel` | No | Hardware/AVD model label for breakpoint triage. |
 
-> **Compatibility with `tools/design-reviewer/`:** `tools/design-reviewer/server.mjs` auto-syncs **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) on every save, and `tools/design-reviewer/mcp-server.mjs` exposes `list_open_comments`, `get_snapshot_info`, and `mark_comment_resolved` over stdio MCP.
+> **Compatibility with `tools/design-reviewer/` (`Git Good Lab`):** `tools/design-reviewer/mcp-server.mjs` and fallback `tools/design-reviewer/server.mjs` auto-sync **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) on every save via `lib/session-store.mjs`. The `gitgood-lab` Antigravity plugin (`ui://gitgood-lab/app.html`) exposes `open_beta_lab` (`aux_pane` + `global` entrypoints), `list_open_comments`, `get_snapshot_info`, and `mark_comment_resolved` to agents alongside app-only device control, annotated PNG export, and FitNotes Time-Machine tools.
 
 ---
 
 ## 2. Offline Simulation (`:tools:sim`) ↔ Device Time-Machine Loop
 
-`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection:
+`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection (either via CLI or directly from **Git Good Lab**'s `load_fitnotes_day`, `jump_route_or_scenario`, and `clear_device_sim_data` tools):
 
 ```text
   .fitnotes backup (or synthetic test DB)

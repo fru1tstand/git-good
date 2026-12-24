@@ -1,0 +1,15 @@
+{
+  "name": "gitgood-lab",
+  "displayName": "Git Good Lab",
+  "version": "1.0.0",
+  "description": "Interactive Android beta-testing cockpit for Git Good: snap & drive connected phones, run FitNotes Time-Machine Day-T replays, drop testTag-anchored UI comments, and dispatch Swarm fixes.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open Git Good Lab to inspect and annotate the current phone screen",
+    "List open Git Good UI feedback comments and dispatch fixes with iterate-feedback",
+    "Load a FitNotes Time-Machine Day-T workout onto my connected phone"
+  ],
+  "author": {
+    "name": "Git Good"
+  }
+}

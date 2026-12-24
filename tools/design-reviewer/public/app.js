@@ -87,6 +87,10 @@ function activeSnapshot() {
   return state.snapshots.find((s) => s.id === state.activeSnapshotId) || null;
 }
 
+function openComments() {
+  return (state.comments || []).filter((c) => !c.resolved);
+}
+
 function getScaleMetrics() {
   const snap = activeSnapshot();
   const rect = el.screenImg.getBoundingClientRect();
@@ -152,7 +156,7 @@ function renderFilmstrip() {
 
   el.filmstripList.innerHTML = '';
   for (const snap of state.snapshots) {
-    const count = state.comments.filter((c) => c.snapshotId === snap.id).length;
+    const count = openComments().filter((c) => c.snapshotId === snap.id).length;
     const card = document.createElement('div');
     card.className = `snap-card ${snap.id === state.activeSnapshotId ? 'active' : ''}`;
     card.innerHTML = `
@@ -239,9 +243,9 @@ function renderOverlays() {
     el.selectedBox.classList.add('hidden');
   }
 
-  // Floating amber pins grouped by designId on this snapshot
+  // Floating amber pins grouped by designId on this snapshot (open comments only so numbers match feedback.md)
   if (!state.showPins) return;
-  const snapComments = state.comments
+  const snapComments = openComments()
     .map((c, globalIdx) => ({ c, num: globalIdx + 1 }))
     .filter(({ c }) => c.snapshotId === snap.id);
 
@@ -315,7 +319,8 @@ function renderStage() {
 }
 
 function renderDrawer() {
-  const count = state.comments.length;
+  const open = openComments();
+  const count = open.length;
   el.commentCountBadge.textContent = String(count);
   el.drawerCountBadge.textContent = String(count);
   el.feedbackDrawer.classList.toggle('hidden', !state.drawerOpen);
@@ -330,9 +335,12 @@ function renderDrawer() {
   }
 
   el.commentsList.innerHTML = '';
-  state.comments.forEach((c, idx) => {
+  open.forEach((c, idx) => {
     const card = document.createElement('div');
     card.className = 'comment-card';
+    const metaParts = [];
+    if (c.sourceLocation) metaParts.push(c.sourceLocation);
+    if (c.bounds) metaParts.push(`[${c.bounds.left},${c.bounds.top}][${c.bounds.right},${c.bounds.bottom}]`);
     card.innerHTML = `
       <div class="comment-card-head">
         <button type="button" class="comment-jump">
@@ -348,7 +356,7 @@ function renderDrawer() {
         </div>
       </div>
       <p class="comment-body">${escapeHtml(c.text)}</p>
-      ${c.bounds ? `<div class="comment-meta-line">[${c.bounds.left},${c.bounds.top}][${c.bounds.right},${c.bounds.bottom}]</div>` : ''}
+      ${metaParts.length > 0 ? `<div class="comment-meta-line">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
     `;
 
     card.querySelector('.comment-jump').addEventListener('click', () => {
@@ -399,10 +407,16 @@ function renderAll() {
 async function syncAnnotatedPng(snapshotId) {
   const snap = state.snapshots.find((s) => s.id === snapshotId);
   if (!snap) return;
-  const indexed = state.comments
+  const indexed = openComments()
     .map((c, i) => ({ c, num: i + 1 }))
     .filter(({ c }) => c.snapshotId === snapshotId);
-  if (indexed.length === 0) return;
+  if (indexed.length === 0) {
+    if (snap.annotatedImageRelPath) {
+      await api(`/api/snapshots/${snapshotId}/annotated-image`, { method: 'DELETE' }).catch(() => {});
+      snap.annotatedImageRelPath = null;
+    }
+    return;
+  }
 
   const img = new Image();
   img.src = `/api/snapshots/${snapshotId}/image?t=${Date.now()}`;
@@ -495,8 +509,8 @@ function renderPopover() {
     });
   }
 
-  // Existing comments on this target in this snapshot
-  const existing = state.comments.filter(
+  // Existing open comments on this target in this snapshot
+  const existing = openComments().filter(
     (c) => c.snapshotId === state.activeSnapshotId && c.designId === target.designId,
   );
   el.popoverExisting.innerHTML = '';

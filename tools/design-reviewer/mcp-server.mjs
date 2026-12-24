@@ -1,194 +1,326 @@
 #!/usr/bin/env node
 /**
- * Git Good — Zero-Dependency Stdio MCP Server for Android Design Reviewer
+ * Git Good Lab — Official `@modelcontextprotocol/sdk` Stdio MCP App Server
  *
- * Exposes `.design-review/session.json` directly to Antigravity so agents can
- * list open comments, inspect snapshot paths, and mark items resolved without
- * manual copy-paste.
+ * Exposes `ui://gitgood-lab/app.html`, 4 model-visible tools (`open_beta_lab`,
+ * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`), and 20
+ * app-only tools (`visibility: ["app"]`) backed by shared `./lib/*` services.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { buildFeedbackJson, buildFeedbackMarkdown } from './layout-parser.mjs';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListResourcesRequestSchema,
+  ListToolsRequestSchema,
+  McpError,
+  ReadResourceRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
+import { getPaths, resolveRepoRoot } from './lib/paths.mjs';
+import { ALL_ROUTES, ALLOWED_KEYCODES, SCENARIOS } from './lib/route-catalog.mjs';
+import { createSessionStore } from './lib/session-store.mjs';
+import { createAdbService } from './lib/adb-service.mjs';
+import { createFitnotesService } from './lib/fitnotes-service.mjs';
+import { createLiveMirrorServer } from './lib/live-mirror-server.mjs';
+import { createFeedbackBatchService } from './lib/feedback-batch.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DEFAULT_REPO_ROOT = path.resolve(__dirname, '../..');
+export const APP_RESOURCE_URI = 'ui://gitgood-lab/app.html';
+export const APP_MIME_TYPE = 'text/html;profile=mcp-app';
+export const RESOURCE_META = { ui: { prefersBorder: false } };
+export const APP_ONLY_META = { ui: { visibility: ['app'] } };
+export const OPEN_BETA_LAB_META = {
+  ui: { resourceUri: APP_RESOURCE_URI },
+  'com.google.antigravity/ui': {
+    entrypoints: [
+      { type: 'aux_pane', title: 'Git Good Lab', hideFloatingComposer: true },
+      { type: 'global', title: 'Git Good Lab' },
+    ],
+  },
+};
 
-function resolvePaths(reviewDirOverride) {
-  const reviewDir = reviewDirOverride || path.join(DEFAULT_REPO_ROOT, '.design-review');
+const str = (description) => (description ? { type: 'string', description } : { type: 'string' });
+const num = () => ({ type: 'number' });
+const bool = (description) => (description ? { type: 'boolean', description } : { type: 'boolean' });
+
+function buildFallbackAppHtml(targetPath) {
+  const safePath = String(targetPath || '').replace(/</g, '&lt;');
+  return [
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>Git Good Lab</title>',
+    '<style>body{margin:0;padding:24px;background:#0B0E14;color:#F1F5F9;font-family:system-ui,sans-serif}',
+    '.card{max-width:520px;margin:24px auto;padding:20px;background:#121721;border:1px solid #334158;border-radius:10px}',
+    'code{color:#38BDF8;font-family:ui-monospace,monospace}</style></head>',
+    '<body><div class="card"><h2>Git Good Lab UI bundle not built yet</h2>',
+    `<p>Expected bundled MCP App HTML at <code>${safePath}</code>.</p>`,
+    '<p>Run <code>npm run build:ui</code> inside <code>tools/design-reviewer</code>, then reopen this view.</p>',
+    '</div></body></html>',
+  ].join('');
+}
+
+const okResult = (structuredContent, text) => ({
+  content: [{ type: 'text', text: text ?? JSON.stringify(structuredContent) }],
+  structuredContent,
+});
+
+function errResult(err) {
+  const message = err?.stderr?.toString?.().trim() || err?.message || String(err);
   return {
-    reviewDir,
-    sessionFile: path.join(reviewDir, 'session.json'),
-    feedbackMdFile: path.join(reviewDir, 'feedback.md'),
-    feedbackJsonFile: path.join(reviewDir, 'feedback.json'),
+    isError: true,
+    content: [{ type: 'text', text: message }],
+    structuredContent: { error: message, code: err?.code || 'ERROR' },
   };
 }
 
-function loadSession(paths) {
-  if (!fs.existsSync(paths.sessionFile)) {
-    return { snapshots: [], comments: [] };
-  }
-  const parsed = JSON.parse(fs.readFileSync(paths.sessionFile, 'utf8'));
-  return {
-    snapshots: Array.isArray(parsed.snapshots) ? parsed.snapshots : [],
-    comments: Array.isArray(parsed.comments) ? parsed.comments : [],
-  };
-}
-
-function persistSession(paths, session) {
-  fs.mkdirSync(paths.reviewDir, { recursive: true });
-  fs.writeFileSync(paths.sessionFile, JSON.stringify(session, null, 2), 'utf8');
-  fs.writeFileSync(paths.feedbackMdFile, buildFeedbackMarkdown(session), 'utf8');
-  fs.writeFileSync(paths.feedbackJsonFile, JSON.stringify(buildFeedbackJson(session), null, 2), 'utf8');
-}
-
-const TOOLS = [
-  {
-    name: 'list_open_comments',
-    description: 'Return open (unresolved) gitgood-feedback/v1 comments from .design-review/session.json.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        includeResolved: { type: 'boolean', description: 'Include resolved comments as well (default false).' },
-      },
-    },
+const defineTool = (name, description, properties, handler, { required = [], meta } = {}) => ({
+  definition: {
+    name,
+    description,
+    inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}) },
+    ...(meta ? { _meta: meta } : {}),
   },
-  {
-    name: 'get_snapshot_info',
-    description: 'Return device, route, resolution, and PNG paths for a captured design-review snapshot.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        snapshotId: { type: 'string', description: 'Snapshot ID (e.g. snap_...). Omit to list all snapshots.' },
-      },
-    },
-  },
-  {
-    name: 'mark_comment_resolved',
-    description: 'Mark a design-review comment resolved and re-sync .design-review/feedback.md and feedback.json.',
-    inputSchema: {
-      type: 'object',
-      required: ['uid'],
-      properties: {
-        uid: { type: 'string', description: 'Comment uid to resolve.' },
-        resolutionNote: { type: 'string', description: 'Short summary of the fix applied.' },
-      },
-    },
-  },
-];
+  handler,
+});
 
-export function handleRpcRequest(msg, { reviewDir } = {}) {
-  const paths = resolvePaths(reviewDir);
-  if (!msg || typeof msg !== 'object') return null;
+const appTool = (name, description, properties, handler, required = []) =>
+  defineTool(name, description, properties, handler, { required, meta: APP_ONLY_META });
 
-  if (msg.method === 'initialize') {
-    return {
-      jsonrpc: '2.0',
-      id: msg.id,
-      result: {
-        protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
-        serverInfo: { name: 'gitgood-design-reviewer', version: '1.0.0' },
-      },
-    };
-  }
-
-  if (msg.method === 'notifications/initialized') {
-    return null;
-  }
-
-  if (msg.method === 'tools/list') {
-    return { jsonrpc: '2.0', id: msg.id, result: { tools: TOOLS } };
-  }
-
-  if (msg.method === 'tools/call') {
-    const toolName = msg.params?.name;
-    const args = msg.params?.arguments || {};
-    const session = loadSession(paths);
-
-    if (toolName === 'list_open_comments') {
-      const bundle = buildFeedbackJson(session, { includeResolved: Boolean(args.includeResolved) });
-      return {
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: { content: [{ type: 'text', text: JSON.stringify(bundle, null, 2) }] },
-      };
-    }
-
-    if (toolName === 'get_snapshot_info') {
-      const snaps = args.snapshotId
-        ? session.snapshots.filter((s) => s.id === args.snapshotId)
-        : session.snapshots;
-      const summary = snaps.map((s) => ({
-        id: s.id,
-        activeRoute: s.activeRoute,
-        deviceModel: s.deviceModel || s.deviceSerial || '',
-        screenSize: s.screenSize,
-        imageRelPath: s.imageRelPath || '',
-        annotatedImageRelPath: s.annotatedImageRelPath || '',
-        nodeCount: Array.isArray(s.nodes) ? s.nodes.length : 0,
-      }));
-      return {
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: { content: [{ type: 'text', text: JSON.stringify({ snapshots: summary }, null, 2) }] },
-      };
-    }
-
-    if (toolName === 'mark_comment_resolved') {
-      const target = session.comments.find((c) => c.uid === args.uid);
-      if (!target) {
-        return {
-          jsonrpc: '2.0',
-          id: msg.id,
-          result: { isError: true, content: [{ type: 'text', text: `Comment uid '${args.uid}' not found.` }] },
-        };
-      }
-      target.resolved = true;
-      target.resolvedAt = new Date().toISOString();
-      if (args.resolutionNote) target.resolutionNote = String(args.resolutionNote);
-      persistSession(paths, session);
-      return {
-        jsonrpc: '2.0',
-        id: msg.id,
-        result: {
-          content: [{ type: 'text', text: JSON.stringify({ ok: true, uid: target.uid, resolved: true }) }],
-        },
-      };
-    }
-
-    return {
-      jsonrpc: '2.0',
-      id: msg.id,
-      error: { code: -32601, message: `Unknown tool: ${toolName}` },
-    };
-  }
-
-  return {
-    jsonrpc: '2.0',
-    id: msg.id ?? null,
-    error: { code: -32601, message: `Unknown method: ${msg.method}` },
-  };
-}
-
-const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'));
-if (isMain) {
-  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on('line', (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
+function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchService }) {
+  const safeDevices = async () => {
     try {
-      const msg = JSON.parse(trimmed);
-      const reply = handleRpcRequest(msg);
-      if (reply) process.stdout.write(JSON.stringify(reply) + '\n');
-    } catch (err) {
-      process.stdout.write(
-        JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: String(err.message || err) } }) +
-          '\n',
+      return (await adb.listDevices()).devices || [];
+    } catch {
+      return [];
+    }
+  };
+  const safeBackups = () => {
+    try {
+      return fitnotes.listFitnotesBackups().backups || [];
+    } catch {
+      return [];
+    }
+  };
+  const getLiveMirrorPayload = () => {
+    const info = mirrorServer?.getInfo?.();
+    return info ? { available: true, wsUrl: info.wsUrl, token: info.token, port: info.port } : { available: false };
+  };
+
+  return [
+  // Model-visible tools (4)
+  defineTool(
+    'open_beta_lab',
+    'Open the Git Good Lab interactive Android beta-testing cockpit (device viewport, FitNotes Time-Machine, and feedback drawer).',
+    { initialTab: { type: 'string', enum: ['viewport', 'timemachine', 'feedback'] }, device: str('Optional ADB device serial.'), route: str('Optional NavRoute hint.') },
+    async (args) => {
+      const summary = store.getSessionSummary();
+      const devices = await safeDevices();
+      const backups = safeBackups();
+      const openCommentCount = summary.comments.filter((c) => !c.resolved).length;
+      const totalCommentCount = summary.comments.length;
+      const snapshotCount = summary.snapshots.length;
+      const onlineDevices = devices.filter((d) => d.state === 'device');
+      return okResult(
+        {
+          initialTab: args.initialTab || 'viewport',
+          device: args.device || onlineDevices[0]?.serial || '',
+          route: args.route || null,
+          repoName: path.basename(paths.repoRoot) || 'git-good',
+          openCommentCount,
+          totalCommentCount,
+          snapshotCount,
+          latestSnapshotId: summary.snapshots[0]?.id || null,
+          devices,
+          devicesSummary: `${onlineDevices.length} online (${devices.length} total)`,
+          backupCount: backups.length,
+          availableRoutes: ALL_ROUTES,
+          availableScenarios: SCENARIOS,
+        },
+        `Git Good Lab ready: ${openCommentCount} open comments (${totalCommentCount} total), ${snapshotCount} snapshots, ${onlineDevices.length} online device(s), ${backups.length} FitNotes backup(s).`,
       );
+    },
+    { meta: OPEN_BETA_LAB_META },
+  ),
+  defineTool(
+    'list_open_comments',
+    'Return open (or all) gitgood-feedback/v1 comments from .design-review/session.json.',
+    { includeResolved: bool('Include resolved comments (default false).') },
+    async (args) => {
+      const { feedbackJson } = store.listComments({ includeResolved: Boolean(args.includeResolved) });
+      return okResult(feedbackJson, JSON.stringify(feedbackJson, null, 2));
+    },
+  ),
+  defineTool(
+    'get_snapshot_info',
+    'Return device, route, resolution, stateContext, and PNG paths for captured design-review snapshots.',
+    { snapshotId: str('Optional snapshot ID. Omit to list all.') },
+    async (args) => {
+      const info = store.getSnapshotInfo({ snapshotId: args.snapshotId });
+      return okResult(info, JSON.stringify(info, null, 2));
+    },
+  ),
+  defineTool(
+    'mark_comment_resolved',
+    'Mark a design-review comment resolved (or reopen it) and re-sync feedback.md and feedback.json.',
+    { uid: str('Comment uid to update.'), resolved: bool('Resolved state (default true).'), resolutionNote: str('Summary of fix.') },
+    async (args) => okResult(store.markCommentResolved({ uid: args.uid, resolved: args.resolved !== undefined ? Boolean(args.resolved) : true, resolutionNote: args.resolutionNote })),
+    { required: ['uid'] },
+  ),
+  // App-only session, snapshot & device inspection tools (8)
+  appTool('get_session_state', 'Return full session state, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () =>
+    okResult({ ...store.getSessionSummary(), feedbackJsonPath: '.design-review/feedback.json', feedbackMdPath: '.design-review/feedback.md', devices: await safeDevices(), backups: safeBackups(), routes: ALL_ROUTES, scenarios: SCENARIOS, liveMirror: getLiveMirrorPayload() }),
+  ),
+  appTool('get_live_mirror_info', 'Return loopback WebSocket mirror connection info for live device streaming.', {}, async () =>
+    okResult(getLiveMirrorPayload()),
+  ),
+  appTool('get_live_frame', 'Capture a single lightweight live device PNG frame in memory without saving a snapshot or layout.', { device: str() }, async (args) =>
+    okResult(await adb.captureLiveFrame({ device: args.device })),
+  ),
+  appTool('get_snapshot_image', 'Return base64 PNG data URL for a snapshot (raw or annotated).', { snapshotId: str(), variant: { type: 'string', enum: ['raw', 'annotated'] } }, async (args) => okResult(store.getSnapshotImage({ snapshotId: args.snapshotId, variant: args.variant })), ['snapshotId']),
+  appTool('discard_ephemeral_snapshot', 'Discard an unsaved in-memory right-click snapshot without touching disk.', { snapshotId: str() }, async (args) => okResult(store.discardPendingSnapshot({ snapshotId: args.snapshotId })), ['snapshotId']),
+  appTool('delete_snapshot', 'Delete a snapshot, its files, and its comments.', { snapshotId: str() }, async (args) => okResult(store.deleteSnapshot({ snapshotId: args.snapshotId })), ['snapshotId']),
+  appTool('list_devices', 'List connected ADB devices.', {}, async () => okResult(await adb.listDevices())),
+  appTool('snap_screen', 'Capture active device screenshot (foldable-aware) and Compose layout tree.', { device: str(), includeNodes: bool(), ephemeral: bool('Stage in memory until a comment is saved.'), stateless: bool('Return snapshot purely in memory with zero backend state or disk writes.') }, async (args) =>
+    okResult(await adb.snapScreen({ device: args.device, includeNodes: args.includeNodes ?? true, ephemeral: Boolean(args.ephemeral), stateless: Boolean(args.stateless), stateContext: store.readSession().lastTimeMachine ?? null })),
+  ),
+  // App-only interactive device controls (4)
+  appTool('send_tap', 'Send a tap gesture to the active logical display.', { device: str(), x: num(), y: num() }, async (args) => okResult(await adb.sendTap(args)), ['x', 'y']),
+  appTool('send_swipe', 'Send a swipe gesture to the active logical display.', { device: str(), x1: num(), y1: num(), x2: num(), y2: num(), durationMs: num() }, async (args) => okResult(await adb.sendSwipe(args)), ['x1', 'y1', 'x2', 'y2']),
+  appTool('send_text', 'Send escaped ASCII text input to the device.', { device: str(), text: str() }, async (args) => okResult(await adb.sendText(args)), ['text']),
+  appTool('send_key', 'Send an allowlisted Android keyevent.', { device: str(), keycode: { type: 'string', enum: [...ALLOWED_KEYCODES] } }, async (args) => okResult(await adb.sendKey(args)), ['keycode']),
+  // App-only feedback CRUD & annotated PNG tools (5)
+  appTool(
+    'save_comment',
+    'Save a new testTag-anchored comment and re-sync feedback files.',
+    { snapshotId: str(), routeName: str(), designId: str(), testTag: { type: ['string', 'null'] }, ancestorTags: { type: 'array', items: { type: 'string' } }, component: str(), label: str(), textSnippet: str(), bounds: { type: ['object', 'null'] }, text: str() },
+    async (args) => okResult(store.saveComment(args)),
+    ['snapshotId', 'designId', 'text'],
+  ),
+  appTool('update_comment', 'Update comment text or resolution status.', { uid: str(), text: str(), resolved: bool(), resolutionNote: str() }, async (args) => okResult(store.updateComment(args)), ['uid']),
+  appTool('delete_comment', 'Delete a single comment by uid.', { uid: str() }, async (args) => okResult(store.deleteComment(args)), ['uid']),
+  appTool('clear_comments', 'Clear all comments or only resolved comments.', { resolvedOnly: bool() }, async (args) => okResult(store.clearComments({ resolvedOnly: Boolean(args.resolvedOnly) }))),
+  appTool('save_annotated_png', 'Save composited annotated PNG for a snapshot and sync feedback files.', { snapshotId: str(), dataUrl: str() }, async (args) => okResult(store.saveAnnotatedPng(args)), ['snapshotId', 'dataUrl']),
+  appTool(
+    'prepare_feedback_batch',
+    'Build a self-contained inline Swarm prompt from in-memory comments/snapshots without touching shared feedback.json or session.json.',
+    {
+      snapshots: { type: 'array', items: { type: 'object' } },
+      comments: { type: 'array', items: { type: 'object' } },
+      annotatedPngs: { type: 'object' },
+    },
+    async (args) => okResult(batchService.prepareFeedbackBatch(args)),
+    ['comments'],
+  ),
+  appTool(
+    'spawn_swarm_conversation',
+    'Spawn a new top-level Antigravity/Jetski Swarm conversation via agentapi new-conversation.',
+    { title: str(), prompt: str(), model: str() },
+    async (args) => okResult(await batchService.spawnSwarmConversation(args)),
+    ['prompt'],
+  ),
+  // App-only debug deploy, FitNotes Time-Machine & scenario tools (6)
+  appTool('deploy_debug', 'Build and install :app:installDebug on the target device and launch MainActivity.', { device: str(), autoSnap: bool() }, async (args) => okResult(await adb.deployDebug(args))),
+  appTool('list_fitnotes_backups', 'List .fitnotes backup filenames in training_data/ (zero file contents).', {}, async () => okResult(fitnotes.listFitnotesBackups())),
+  appTool('list_fitnotes_dates', 'List aggregate workout dates and set/exercise counts from a FitNotes backup (zero PII).', { backupName: str() }, async (args) => okResult(fitnotes.listFitnotesDates(args)), ['backupName']),
+  appTool('load_fitnotes_day', 'Export Day T-1 snapshot + Day T queue via :tools:sim and launch Time-Machine on device.', { backupName: str(), date: str(), device: str(), route: str(), autoSnap: bool() }, async (args) => okResult(await fitnotes.loadFitnotesDay(args)), ['backupName', 'date']),
+  appTool('jump_route_or_scenario', 'Launch a DebugLaunchExtras route, clockDate, or DB-wiping scenario (requires confirmWipe: true for scenarios).', { device: str(), route: str(), scenario: { type: 'string', enum: SCENARIOS.map((s) => s.id) }, clockDate: str(), confirmWipe: bool(), autoSnap: bool() }, async (args) => okResult(await fitnotes.jumpRouteOrScenario(args))),
+  appTool('clear_device_sim_data', 'Remove /sdcard/Android/data/me.fru1t.gitgood/files/sim on device and optionally reset app.', { device: str(), resetApp: bool(), clearLocalExport: bool() }, async (args) => okResult(await fitnotes.clearDeviceSimData(args))),
+  ];
+}
+
+export function createGitGoodLabMcpServer({
+  repoRoot,
+  reviewDir,
+  sessionStore,
+  adbService,
+  fitnotesService,
+  mirrorServer,
+  appHtmlPath,
+  execRunner,
+  sleepFn,
+} = {}) {
+  const paths = getPaths(resolveRepoRoot(repoRoot));
+  const store = sessionStore || createSessionStore({ repoRoot: paths.repoRoot, reviewDir });
+  const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner, sleepFn });
+  const fitnotes = fitnotesService || createFitnotesService({ repoRoot: paths.repoRoot, sessionStore: store, adbService: adb, execRunner, sleepFn });
+  const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner });
+
+  const entries = buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchService });
+  const toolDefinitions = entries.map((e) => e.definition);
+  const toolsByName = new Map(entries.map((e) => [e.definition.name, e]));
+
+  const getResourceMeta = () => {
+    const info = mirrorServer?.getInfo?.();
+    if (!info) return RESOURCE_META;
+    return {
+      ui: {
+        prefersBorder: false,
+        csp: { connectDomains: [info.wsOrigin, info.httpOrigin] },
+      },
+    };
+  };
+
+  const server = new Server({ name: 'gitgood-lab', version: '1.0.0' }, { capabilities: { tools: {}, resources: {} } });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolDefinitions }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const entry = toolsByName.get(request.params?.name);
+    if (!entry) throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${request.params?.name}`);
+    const args = request.params?.arguments && typeof request.params.arguments === 'object' ? request.params.arguments : {};
+    try {
+      return await entry.handler(args);
+    } catch (err) {
+      return errResult(err);
     }
   });
+
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+    resources: [{ uri: APP_RESOURCE_URI, name: 'Git Good Lab', description: 'Interactive Obsidian Forge Android beta-testing cockpit for Git Good.', mimeType: APP_MIME_TYPE, _meta: getResourceMeta() }],
+  }));
+
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    if (request.params?.uri !== APP_RESOURCE_URI) {
+      throw new McpError(ErrorCode.InvalidParams, `Unknown resource URI: ${request.params?.uri}`);
+    }
+    const targetPath = appHtmlPath || process.env.GITGOOD_LAB_APP_HTML || paths.distAppHtml;
+    let html = targetPath && fs.existsSync(targetPath) && fs.statSync(targetPath).isFile() ? fs.readFileSync(targetPath, 'utf8') : '';
+    if (!html.trim()) html = buildFallbackAppHtml(targetPath || paths.distAppHtml);
+    return { contents: [{ uri: APP_RESOURCE_URI, mimeType: APP_MIME_TYPE, text: html, _meta: getResourceMeta() }] };
+  });
+
+  return server;
+}
+
+function isEntrypoint(importMetaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    const entry = fs.realpathSync(path.resolve(process.argv[1]));
+    const self = fs.realpathSync(fileURLToPath(importMetaUrl));
+    return process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self;
+  } catch {
+    return false;
+  }
+}
+
+if (isEntrypoint(import.meta.url)) {
+  const paths = getPaths(resolveRepoRoot());
+  const store = createSessionStore({ repoRoot: paths.repoRoot });
+  const adb = createAdbService({ repoRoot: paths.repoRoot, sessionStore: store });
+  const mirrorServer = createLiveMirrorServer({ adbService: adb });
+  try {
+    await mirrorServer.start();
+  } catch (err) {
+    process.stderr.write(`[gitgood-lab mirror warning] ${err?.message || err}\n`);
+  }
+  const server = createGitGoodLabMcpServer({ repoRoot: paths.repoRoot, sessionStore: store, adbService: adb, mirrorServer });
+  server.onerror = (err) => process.stderr.write(`[gitgood-lab mcp error] ${err?.message || err}\n`);
+  const shutdown = () => {
+    void mirrorServer.stop().catch(() => {});
+    void server.close().catch(() => {});
+  };
+  process.stdin.once('end', shutdown);
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  await server.connect(new StdioServerTransport());
 }
