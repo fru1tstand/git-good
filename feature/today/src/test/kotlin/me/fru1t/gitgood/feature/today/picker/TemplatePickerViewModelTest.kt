@@ -18,6 +18,8 @@ import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,7 +62,7 @@ class TemplatePickerViewModelTest {
   }
 
   @Test
-  fun rotationsWorkoutsAndVibesDeck_filtersAndLaunchesTemplatesAndFromMuscles() = runTest {
+  fun rotationsWorkoutsAndVibesDeck_filtersArmsAndExpandsArmsStageSlots() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val tplUpper = sampleTemplate("tpl_upper", "Upper A", status = CycleTemplateStatus.PENDING)
     val tplLower = sampleTemplate(
@@ -76,6 +78,12 @@ class TemplatePickerViewModelTest {
       muscles = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.SHOULDERS),
       muscleSetCounts = mapOf(MajorMuscleGroup.CHEST to 9, MajorMuscleGroup.SHOULDERS to 6),
     )
+    val tplArms = sampleTemplate(
+      id = "tpl_arms_day",
+      name = "Gun Show",
+      muscles = listOf(MajorMuscleGroup.BICEPS, MajorMuscleGroup.FOREARMS),
+      muscleSetCounts = mapOf(MajorMuscleGroup.BICEPS to 6, MajorMuscleGroup.FOREARMS to 4),
+    )
     val startDraft = FakeStartDraftUseCase()
     val (vm, _) = createViewModel(
       pickerState = TemplatePickerState(
@@ -87,8 +95,14 @@ class TemplatePickerViewModelTest {
         inactiveBranches = listOf(
           InactiveBranchPickerGroup("branch_2", "PPL Split", listOf(tplPplPush)),
         ),
+        standaloneTemplates = listOf(tplArms),
         defaultEffortSlider = 6,
         hasAnyCommitsForCopy = true,
+        muscleReadinessPct = mapOf(
+          MajorMuscleGroup.BICEPS to 40,
+          MajorMuscleGroup.TRICEPS to 80,
+          MajorMuscleGroup.FOREARMS to 90,
+        ),
       ),
       startDraft = startDraft,
       savedStateHandle = SavedStateHandle(mapOf("preselectedTemplateId" to "tpl_lower")),
@@ -102,11 +116,18 @@ class TemplatePickerViewModelTest {
       assertEquals("Upper / Lower", content.activeBranchName)
       assertEquals(1, content.inactiveBranches.size)
       assertTrue(content.bestFitTemplate?.isPreselected == true)
+      assertEquals(100, content.vibeMuscleReadinessPct[MajorLiftingMuscle.CHEST])
+      assertEquals(70, content.vibeMuscleReadinessPct[MajorLiftingMuscle.ARMS])
 
-      // Workouts multi-select AND muscle filtering
+      // Workouts multi-select AND muscle filtering via WorkoutFilterMuscle
       vm.onEvent(TemplatePickerUiEvent.DeckModeSelected(PickerDeckMode.WORKOUTS))
-      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(MajorMuscleGroup.CHEST))
-      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(MajorMuscleGroup.SHOULDERS))
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(WorkoutFilterMuscle.ARMS))
+      val armsFiltered = (vm.uiState.value.loadState as UiLoadState.Success).data.filteredWorkouts
+      assertEquals(listOf("tpl_arms_day", "tpl_upper"), armsFiltered.map { it.templateId })
+
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(null))
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(WorkoutFilterMuscle.CHEST))
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(WorkoutFilterMuscle.SHOULDERS))
       val filtered = (vm.uiState.value.loadState as UiLoadState.Success).data.filteredWorkouts
       assertEquals(listOf("tpl_ppl_push"), filtered.map { it.templateId })
 
@@ -119,14 +140,16 @@ class TemplatePickerViewModelTest {
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
 
-      // Vibes: Pick Muscles -> LaunchSource.FromMuscles
+      // Vibes: Pick Muscles (BACK + ARMS) -> expands ARMS into [BICEPS, TRICEPS]
       vm.onEvent(TemplatePickerUiEvent.DeckModeSelected(PickerDeckMode.VIBES))
-      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorMuscleGroup.BACK))
-      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorMuscleGroup.BICEPS))
+      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorLiftingMuscle.BACK))
+      vm.onEvent(TemplatePickerUiEvent.VibeMuscleToggled(MajorLiftingMuscle.ARMS))
       vm.onEvent(TemplatePickerUiEvent.StageMuscleSlotsClicked)
       advanceUntilIdle()
       assertEquals(
-        LaunchSource.FromMuscles(listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS)) to 6,
+        LaunchSource.FromMuscles(
+          listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS),
+        ) to 6,
         startDraft.recordedStarts.last(),
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())

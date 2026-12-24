@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -49,11 +52,16 @@ internal fun PickerTopHeader(
         color = colors.card,
         border = BorderStroke(1.dp, colors.borderStrong),
         modifier = Modifier
-          .size(36.dp)
+          .size(44.dp)
           .testTag("picker_close_button"),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Text(text = "←", style = typography.titleMd, color = colors.inkPrimary)
+          GitGoodIcon(
+            icon = GitGoodIconType.ARROW_BACK,
+            contentDescription = "Back",
+            tint = colors.inkPrimary,
+            size = 20.dp,
+          )
         }
       }
       Text(
@@ -78,9 +86,9 @@ internal fun PickerTopHeader(
         ) {
           Text(
             text = "Deload",
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.xpHi,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }
       }
@@ -93,9 +101,9 @@ internal fun PickerTopHeader(
         ) {
           Text(
             text = "Guard",
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.legendaryHi,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }
       }
@@ -106,14 +114,28 @@ internal fun PickerTopHeader(
           shape = RoundedCornerShape(GitGoodRadii.sm),
           color = colors.card,
           border = BorderStroke(1.dp, colors.borderStrong),
-          modifier = Modifier.testTag("picker_copy_commit_button"),
+          modifier = Modifier
+            .heightIn(min = 44.dp)
+            .testTag("picker_copy_commit_button"),
         ) {
-          Text(
-            text = "⧉ Copy Past",
-            style = typography.monoMicro,
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.COPY,
+              contentDescription = null,
+              tint = colors.inkSecondary,
+              size = 15.dp,
+            )
+            Text(
+              text = "Copy Past",
+              style = typography.monoLabelSm,
+              color = colors.inkSecondary,
+              maxLines = 1,
+            )
+          }
         }
       }
     }

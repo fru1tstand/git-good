@@ -30,13 +30,14 @@ import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 /**
  * Obsidian Forge body / stick-figure Canvas silhouette colored per muscle group via
- * [ReadinessStyle.from], with a pulsing Iron Man target reticle ping on [selectedMuscle].
+ * [ReadinessStyle.from], with a pulsing Iron Man target reticle ping on [reticleAnchor].
  */
 @Composable
 internal fun TodayHubBodySilhouette(
   muscles: Map<MajorMuscleGroup, MuscleNodeUi>,
   stickFigureMode: Boolean,
-  selectedMuscle: MajorMuscleGroup?,
+  selectedMuscles: Set<MajorMuscleGroup> = emptySet(),
+  reticleAnchor: MajorMuscleGroup? = null,
   modifier: Modifier = Modifier,
   width: Dp = 104.dp,
   height: Dp = 186.dp,
@@ -56,14 +57,14 @@ internal fun TodayHubBodySilhouette(
   val coreStyle = styleFor(MajorMuscleGroup.CORE)
   val legsStyle = styleFor(MajorMuscleGroup.LEGS)
   val armsStyle = styleFor(
-    if (selectedMuscle == MajorMuscleGroup.TRICEPS) {
+    if (MajorMuscleGroup.TRICEPS in selectedMuscles && MajorMuscleGroup.BICEPS !in selectedMuscles) {
       MajorMuscleGroup.TRICEPS
     } else {
       MajorMuscleGroup.BICEPS
     },
   )
   val forearmsStyle = styleFor(MajorMuscleGroup.FOREARMS)
-  val selectedStyle = selectedMuscle?.let(::styleFor)
+  val selectedStyle = reticleAnchor?.let(::styleFor)
 
   val pingTransition = rememberInfiniteTransition(label = "hud_reticle_ping")
   val pingProgressState = pingTransition.animateFloat(
@@ -118,13 +119,13 @@ internal fun TodayHubBodySilhouette(
         arms = armsStyle,
         forearms = forearmsStyle,
         legs = legsStyle,
-        selected = selectedMuscle,
+        selectedMuscles = selectedMuscles,
       )
     }
 
-    if (selectedMuscle != null && selectedStyle != null) {
+    if (reticleAnchor != null && selectedStyle != null) {
       val pingProgress = pingProgressState.value
-      val anchor = reticleCenterFor(selectedMuscle, w, h)
+      val anchor = reticleCenterFor(reticleAnchor, w, h)
       val pingRadius = (7f + pingProgress * 15f).dp.toPx()
       val pingAlpha = (1f - pingProgress).coerceIn(0f, 1f) * 0.85f
       drawCircle(
@@ -202,14 +203,14 @@ private fun DrawScope.drawArmoredBody(
   arms: ReadinessStyle,
   forearms: ReadinessStyle,
   legs: ReadinessStyle,
-  selected: MajorMuscleGroup?,
+  selectedMuscles: Set<MajorMuscleGroup>,
 ) {
   fun zoneStroke(vararg groups: MajorMuscleGroup) = Stroke(
-    width = if (selected != null && selected in groups) 2.4.dp.toPx() else 1.2.dp.toPx(),
+    width = if (groups.any { it in selectedMuscles }) 2.4.dp.toPx() else 1.2.dp.toPx(),
   )
 
   fun zoneAlpha(vararg groups: MajorMuscleGroup): Float =
-    if (selected == null || selected in groups) 1f else 0.42f
+    if (selectedMuscles.isEmpty() || groups.any { it in selectedMuscles }) 1f else 0.42f
 
   drawCircle(color = colors.elevated, radius = w * 0.12f, center = Offset(cx, h * 0.10f))
   drawCircle(

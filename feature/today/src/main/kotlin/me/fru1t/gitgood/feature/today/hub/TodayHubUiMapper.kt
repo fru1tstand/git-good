@@ -3,11 +3,9 @@ package me.fru1t.gitgood.feature.today.hub
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
 import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
-import me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.PinnedChartData
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
@@ -76,7 +74,7 @@ internal object TodayHubUiMapper {
           summary = "14-day Injury Check-in due ($targets)",
         )
       },
-      characterSummary = mapCharacterSummary(snapshot.characterSummary, seasonCode),
+      characterSummary = TodayHubMuscleMapper.mapCharacterSummary(snapshot.characterSummary, seasonCode),
       bodyweightCard = mapBodyweightCard(snapshot.bodyweightSummary, unitSystem),
       pinnedCharts = snapshot.pinnedCharts.map(::mapPinnedChart),
       contributionDays = snapshot.contributionDays.map { day ->
@@ -176,58 +174,6 @@ internal object TodayHubUiMapper {
       windowId = window.id,
       type = window.type,
       summary = "${window.type.name}: ${window.startLocalDate} to $endLabel$targets",
-    )
-  }
-
-  private fun mapCharacterSummary(
-    summary: CharacterHubSummary,
-    seasonCode: String,
-  ): CharacterSummaryCardUi {
-    val activeMuscles = summary.muscleSummaries.filter { !it.isColdStart && it.nonagonNormalizedScore > 0.0 }
-    val balancePct = if (activeMuscles.isEmpty()) {
-      0
-    } else {
-      val avgCloseness = activeMuscles.map { m ->
-        val s = m.nonagonNormalizedScore.coerceIn(0.0, 2.0)
-        if (s <= 1.0) s else (1.0 / s)
-      }.average()
-      (avgCloseness * 100.0).roundToInt().coerceIn(0, 100)
-    }
-
-    return CharacterSummaryCardUi(
-      seasonLabel = seasonCode,
-      seasonalLevel = summary.seasonalLevel,
-      seasonalXp = summary.seasonalXp,
-      seasonalXpToNext = summary.seasonalXpToNext,
-      lifetimeLevel = summary.lifetimeLevel,
-      lifetimeXp = summary.lifetimeXp,
-      lifetimeXpToNext = summary.lifetimeXpToNext,
-      consecutiveWorkoutDays = summary.consecutiveWorkoutDays,
-      streakLabel = "${summary.consecutiveWorkoutDays}d streak",
-      freeRestLabel = "${summary.freeRestRemaining}/${summary.freeRestAllowed} free rest",
-      cardioStaminaLabel = "${(summary.cardioStaminaRatio * 100).roundToInt()}% cardio",
-      cardioHpPercent = (summary.cardioStaminaRatio * 100).roundToInt().coerceAtLeast(0),
-      balancePercent = balancePct,
-      stickFigureMode = summary.stickFigureMode,
-      muscles = summary.muscleSummaries.map { m ->
-        val freshPct = (m.freshness * 100.0).toFloat().coerceIn(0f, 100f)
-        val estimatedLv = if (m.isColdStart || m.capacity42d <= 0.0) {
-          1
-        } else {
-          ((m.capacity42d / 5.0).roundToInt() + 1).coerceIn(1, 99)
-        }
-        MuscleNodeUi(
-          muscleId = m.muscleId,
-          label = formatMuscleName(m.muscleId),
-          nonagonScore = m.nonagonNormalizedScore.toFloat(),
-          nonagonScoreLabel = String.format(Locale.US, "%.2fx", m.nonagonNormalizedScore),
-          freshnessPct = freshPct,
-          freshnessLabel = "${freshPct.roundToInt()}% fresh",
-          seasonalLevel = estimatedLv,
-          neglectState = m.neglectState,
-          isColdStart = m.isColdStart,
-        )
-      },
     )
   }
 

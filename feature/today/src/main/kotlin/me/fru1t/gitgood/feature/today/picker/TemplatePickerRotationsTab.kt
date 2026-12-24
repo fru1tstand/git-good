@@ -1,22 +1,33 @@
 package me.fru1t.gitgood.feature.today.picker
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleSetChips
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -25,54 +36,77 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 @Composable
 internal fun PickerRotationsTab(
   content: TemplatePickerContent,
-  emptyNotice: String?,
   expandedBranchIds: Map<String, Boolean>,
   onToggleBranch: (String) -> Unit,
   onEvent: (TemplatePickerUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val hasAnyRotations = content.activeBranchId != null || content.inactiveBranches.isNotEmpty()
+  val buttonShape = RoundedCornerShape(GitGoodRadii.md)
 
   Column(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("picker_rotations_tab"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (content.activeBranchId != null && content.branchTemplates.isNotEmpty()) {
       ActiveRotationCard(content = content, onEvent = onEvent)
     } else {
-      NoActiveRotationCard(emptyNotice = emptyNotice)
+      NoActiveRotationCard(hasAnyRotations = hasAnyRotations)
+    }
+
+    if (hasAnyRotations) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderStrong)
+        Text(text = "ALL ROTATIONS", style = typography.monoLabelSm, color = colors.inkMuted)
+        HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderStrong)
+      }
     }
 
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .testTag("picker_rotations_tab"),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderStrong)
-      Text(text = "ALL ROTATIONS", style = GitGoodTheme.typography.monoMicro, color = colors.inkMuted)
-      HorizontalDivider(modifier = Modifier.weight(1f), color = colors.borderStrong)
-    }
-
-    Surface(
-      onClick = { onEvent(TemplatePickerUiEvent.CreateRotationClicked) },
-      enabled = !content.isLaunching,
-      shape = RoundedCornerShape(GitGoodRadii.md),
-      color = colors.card,
-      border = BorderStroke(1.dp, colors.commitSoftBorder),
-      modifier = Modifier
-        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .clip(buttonShape)
+        .background(colors.card)
+        .drawBehind {
+          val strokePx = 1.3.dp.toPx()
+          val inset = strokePx / 2f
+          val radius = GitGoodRadii.md.toPx()
+          drawRoundRect(
+            color = colors.commitSoftBorder,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - strokePx, size.height - strokePx),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(
+              width = strokePx,
+              pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
+            ),
+          )
+        }
+        .clickable(
+          enabled = !content.isLaunching,
+          role = Role.Button,
+          onClick = { onEvent(TemplatePickerUiEvent.CreateRotationClicked) },
+        )
+        .padding(vertical = 12.dp, horizontal = 16.dp)
         .testTag("picker_new_rotation_button"),
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 12.dp, horizontal = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(text = "New rotation  +", style = GitGoodTheme.typography.titleMd, color = colors.commitHi)
-      }
+      Text(text = "New rotation", style = typography.titleMd, color = colors.commitHi)
+      GitGoodIcon(
+        icon = GitGoodIconType.ADD,
+        contentDescription = null,
+        tint = colors.commitHi,
+        size = 16.dp,
+      )
     }
 
     content.inactiveBranches.forEach { branch ->

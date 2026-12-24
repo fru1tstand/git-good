@@ -47,7 +47,7 @@ internal fun FastForwardSnapshotCard(content: StaleDraftContent) {
         ) {
           Text(
             text = "» STALE DRAFT · >18H INACTIVE",
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.xp,
           )
           Text(
@@ -74,9 +74,9 @@ internal fun FastForwardSnapshotCard(content: StaleDraftContent) {
         ) {
           Text(
             text = "⏸ HALTED",
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }
       }
@@ -125,10 +125,10 @@ private fun SnapshotCountTile(
     containerColor = colors.canvas,
     borderColor = borderColor,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = PaddingValues(14.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(text = label, style = typography.monoMicro, color = accent)
+      Text(text = label, style = typography.monoLabelSm, color = accent)
       Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.Bottom,

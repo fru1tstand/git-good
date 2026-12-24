@@ -3,6 +3,7 @@ package me.fru1t.gitgood.core.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,11 +59,18 @@ fun SkillBadge(
     label = "skill_badge_progress_${muscle.name}",
   )
 
+  val containerColor = if (isNeglected) colors.canvas else Color(0xFF121824)
+  val borderColor = when {
+    isExpanded -> colors.xp
+    isNeglected -> colors.neglectedStroke
+    else -> style.stroke.copy(alpha = 0.45f)
+  }
+
   ObsidianCard(
     modifier = modifier.testTag(tagPrefix),
     onClick = onClick,
-    containerColor = style.fill,
-    borderColor = if (isExpanded) colors.xp else style.stroke.copy(alpha = 0.65f),
+    containerColor = containerColor,
+    borderColor = borderColor,
     borderWidth = if (isExpanded) 1.5.dp else 1.dp,
     cornerRadius = GitGoodRadii.md,
     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -72,14 +82,24 @@ fun SkillBadge(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f, fill = false),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          MuscleIcon(
-            muscle = muscle,
-            tint = if (isNeglected) colors.neglectedInk else style.stroke,
-            size = 18.dp,
-          )
+          Box(
+            modifier = Modifier
+              .size(24.dp)
+              .clip(RoundedCornerShape(GitGoodRadii.xs))
+              .background(style.fill)
+              .border(1.dp, style.stroke, RoundedCornerShape(GitGoodRadii.xs)),
+            contentAlignment = Alignment.Center,
+          ) {
+            MuscleIcon(
+              muscle = muscle,
+              tint = if (isNeglected) colors.neglectedInk else style.stroke,
+              size = 14.dp,
+            )
+          }
           Text(
             text = muscle.displayName,
             style = typography.labelSm,
@@ -91,7 +111,7 @@ fun SkillBadge(
         if (deltaXpLabel != null) {
           Text(
             text = deltaXpLabel,
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.xpHi,
             modifier = Modifier.testTag("${tagPrefix}_delta"),
           )
@@ -99,51 +119,51 @@ fun SkillBadge(
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
       ) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(2.dp),
-          verticalAlignment = Alignment.Bottom,
-        ) {
-          Text(
-            text = "Lv.$seasonalLevel",
-            style = typography.monoTitleMd,
-            color = if (isNeglected) colors.neglectedInk else colors.inkPrimary,
-            modifier = Modifier.testTag("${tagPrefix}_level"),
-          )
-          if (lifetimeLevel != null) {
-            Text(
-              text = "/$lifetimeLevel",
-              style = typography.monoLabelSm,
-              color = colors.inkSecondary,
-              modifier = Modifier.testTag("${tagPrefix}_lifetime"),
-            )
-          }
-        }
-
         Text(
-          text = scoreLabel ?: style.bandLabel,
-          style = typography.monoMicro,
-          color = style.ink,
-          modifier = Modifier.testTag("${tagPrefix}_status"),
+          text = "Lv.$seasonalLevel",
+          style = typography.monoTitleMd,
+          color = if (isNeglected) colors.neglectedInk else colors.inkPrimary,
+          modifier = Modifier.testTag("${tagPrefix}_level"),
         )
+        if (lifetimeLevel != null) {
+          Text(
+            text = "/$lifetimeLevel",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+            modifier = Modifier.testTag("${tagPrefix}_lifetime"),
+          )
+        }
       }
 
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(4.dp)
-          .clip(RoundedCornerShape(GitGoodRadii.full))
-          .background(colors.canvas),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Box(
           modifier = Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(animatedProgress)
+            .weight(1f)
+            .height(5.dp)
             .clip(RoundedCornerShape(GitGoodRadii.full))
-            .background(style.stroke),
+            .background(colors.elevated),
+        ) {
+          val fillFraction = if (isNeglected) 0f else animatedProgress.coerceAtLeast(0.04f)
+          Box(
+            modifier = Modifier
+              .fillMaxHeight()
+              .fillMaxWidth(fillFraction)
+              .clip(RoundedCornerShape(GitGoodRadii.full))
+              .background(style.stroke),
+          )
+        }
+        Text(
+          text = scoreLabel ?: style.bandLabel,
+          style = typography.monoLabelSm,
+          color = style.ink,
+          modifier = Modifier.testTag("${tagPrefix}_status"),
         )
       }
     }

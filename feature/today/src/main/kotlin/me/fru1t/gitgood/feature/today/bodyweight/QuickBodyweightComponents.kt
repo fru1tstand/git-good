@@ -88,12 +88,12 @@ internal fun WeightInputWellWithRibbon(
           .clip(RoundedCornerShape(GitGoodRadii.full))
           .background(Brush.horizontalGradient(listOf(colors.commit, colors.legendaryHi)))
           .border(1.dp, colors.inkPrimary.copy(alpha = 0.65f), RoundedCornerShape(GitGoodRadii.full))
-          .padding(horizontal = 10.dp, vertical = 3.dp)
+          .padding(horizontal = 10.dp, vertical = 4.dp)
           .testTag("bodyweight_xp_ribbon"),
       ) {
         Text(
           text = "+20 XP!",
-          style = typography.monoMicro,
+          style = typography.monoLabelSm,
           color = colors.inkInverse,
         )
       }
@@ -171,7 +171,7 @@ internal fun UnitToggleRow(
         border = if (selected) BorderStroke(1.dp, colors.xpSoftBorder) else null,
         modifier = Modifier
           .weight(1f)
-          .height(38.dp)
+          .height(44.dp)
           .testTag("bodyweight_unit_${unit.name}"),
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -219,7 +219,7 @@ internal fun DateControlRow(
     OutlinedTextField(
       value = content.dateInputText,
       onValueChange = { onEvent(QuickBodyweightUiEvent.DateInputChanged(it)) },
-      label = { Text(text = "Date", style = typography.monoMicro) },
+      label = { Text(text = "Date", style = typography.monoLabelSm) },
       textStyle = typography.monoBodyMd.copy(color = colors.inkPrimary),
       singleLine = true,
       isError = content.dateError != null,

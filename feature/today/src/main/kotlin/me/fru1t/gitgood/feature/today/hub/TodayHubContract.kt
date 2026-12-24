@@ -100,6 +100,11 @@ data class MuscleNodeUi(
   val seasonalLevel: Int = 1,
   val neglectState: NeglectState,
   val isColdStart: Boolean,
+  val lifetimeLevel: Int = 1,
+  val seasonalXp: Int = 0,
+  val seasonalXpToNext: Int = 120,
+  val lifetimeXp: Int = 0,
+  val lifetimeXpToNext: Int = 150,
 )
 
 @Immutable

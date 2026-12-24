@@ -5,18 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,7 +101,7 @@ fun MuscleSlotCard(
               ) {
                 Text(
                   text = "×${targetWorkingSets.coerceAtLeast(1)} sets",
-                  style = typography.monoMicro,
+                  style = typography.monoLabelSm,
                   color = colors.xpHi,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
@@ -118,15 +118,19 @@ fun MuscleSlotCard(
           }
         }
 
-        TextButton(
+        IconButton(
           onClick = onRemove,
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-          colors = ButtonDefaults.textButtonColors(contentColor = colors.inkMuted),
           modifier = Modifier
+            .size(44.dp)
             .testTag("${tagPrefix}_remove")
             .semantics { contentDescription = "Remove ${muscle.displayName} slot" },
         ) {
-          Text(text = "✕", style = typography.titleMd)
+          GitGoodIcon(
+            icon = GitGoodIconType.CLOSE,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            size = 18.dp,
+          )
         }
       }
 
@@ -142,7 +146,7 @@ fun MuscleSlotCard(
             containerColor = colors.interactive,
             contentColor = colors.inkPrimary,
           ),
-          modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("${tagPrefix}_pick"),
+          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("${tagPrefix}_pick"),
         ) {
           Text(text = "Pick Exercise", style = typography.labelSm)
         }
@@ -154,7 +158,7 @@ fun MuscleSlotCard(
             containerColor = colors.xp,
             contentColor = colors.inkInverse,
           ),
-          modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("${tagPrefix}_autofill"),
+          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("${tagPrefix}_autofill"),
         ) {
           Text(text = "✦ Auto-Fill", style = typography.labelSm)
         }

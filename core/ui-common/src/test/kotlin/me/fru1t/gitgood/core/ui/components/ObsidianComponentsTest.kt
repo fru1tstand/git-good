@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -245,6 +246,8 @@ class ObsidianComponentsTest {
       .assertTextContains("Lv.12")
     composeRule.onNodeWithTag("skill_badge_legs_lifetime", useUnmergedTree = true)
       .assertTextContains("/48")
+    composeRule.onNodeWithTag("skill_badge_legs_status", useUnmergedTree = true)
+      .assertTextContains("Fresh")
     composeRule.onNodeWithTag("skill_badge_legs_delta", useUnmergedTree = true)
       .assertTextContains("+60 XP")
     composeRule.onNodeWithTag("skill_badge_legs").performClick()
@@ -256,5 +259,26 @@ class ObsidianComponentsTest {
     composeRule.onNodeWithTag("muscle_set_chip_chest").performClick()
     composeRule.onNodeWithTag("muscle_set_chip_overflow").assertTextContains("+1")
     assertEquals(listOf(MajorMuscleGroup.CHEST), chipClicks)
+  }
+
+  @Test
+  fun gitGoodIcon_rendersAllVectorDrawableTypes() {
+    composeRule.setContent {
+      GitGoodTheme {
+        Row {
+          GitGoodIconType.entries.forEach { iconType ->
+            GitGoodIcon(
+              icon = iconType,
+              contentDescription = iconType.name,
+              modifier = Modifier.testTag("icon_${iconType.name.lowercase()}"),
+            )
+          }
+        }
+      }
+    }
+
+    GitGoodIconType.entries.forEach { iconType ->
+      composeRule.onNodeWithTag("icon_${iconType.name.lowercase()}").assertIsDisplayed()
+    }
   }
 }

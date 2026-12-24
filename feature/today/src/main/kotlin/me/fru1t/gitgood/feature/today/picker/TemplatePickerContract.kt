@@ -5,7 +5,9 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 
 enum class PickerDeckMode {
   ROTATIONS,
@@ -55,10 +57,11 @@ data class TemplatePickerContent(
   val filteredWorkouts: List<TemplateCardUi> = emptyList(),
   val totalWorkoutsCount: Int = 0,
   val searchQuery: String = "",
-  val selectedFilterMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val selectedFilterMuscles: Set<WorkoutFilterMuscle> = emptySet(),
   val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
   val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
-  val selectedVibeMuscles: List<MajorMuscleGroup> = emptyList(),
+  val selectedVibeMuscles: List<MajorLiftingMuscle> = emptyList(),
+  val vibeMuscleReadinessPct: Map<MajorLiftingMuscle, Int> = emptyMap(),
   val activeDeload: Boolean = false,
   val injuredMuscleLabels: List<String> = emptyList(),
   val hasAnyCommitsForCopy: Boolean = false,
@@ -90,10 +93,10 @@ sealed interface TemplatePickerUiEvent {
   data object DismissLaunchError : TemplatePickerUiEvent
   data class DeckModeSelected(val mode: PickerDeckMode) : TemplatePickerUiEvent
   data class SearchQueryChanged(val query: String) : TemplatePickerUiEvent
-  data class FilterMuscleToggled(val muscle: MajorMuscleGroup?) : TemplatePickerUiEvent
+  data class FilterMuscleToggled(val muscle: WorkoutFilterMuscle?) : TemplatePickerUiEvent
   data class SortBySelected(val sortBy: WorkoutSortBy) : TemplatePickerUiEvent
   data class SetRangeSelected(val range: WorkoutSetRange) : TemplatePickerUiEvent
-  data class VibeMuscleToggled(val muscle: MajorMuscleGroup) : TemplatePickerUiEvent
+  data class VibeMuscleToggled(val muscle: MajorLiftingMuscle) : TemplatePickerUiEvent
   data object ClearVibeMuscles : TemplatePickerUiEvent
   data object StageMuscleSlotsClicked : TemplatePickerUiEvent
   data class TemplateSelected(

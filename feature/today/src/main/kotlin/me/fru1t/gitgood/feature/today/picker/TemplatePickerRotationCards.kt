@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,8 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,9 +27,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleSetChips
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -58,34 +69,55 @@ internal fun PulsingActiveRotationLabel() {
     )
     Text(
       text = "ACTIVE ROTATION",
-      style = GitGoodTheme.typography.monoMicro,
+      style = GitGoodTheme.typography.monoLabelSm,
       color = colors.commitHi,
     )
   }
 }
 
 @Composable
-internal fun NoActiveRotationCard(emptyNotice: String?) {
+internal fun NoActiveRotationCard(hasAnyRotations: Boolean) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  ObsidianCard(
+  val shape = RoundedCornerShape(GitGoodRadii.lg)
+  val title = if (hasAnyRotations) "No Active Rotation" else "No Rotations Yet"
+  val body = if (hasAnyRotations) {
+    "Activate a rotation below or create a new one."
+  } else {
+    "Rotations let you plan a series of workouts. Bonus XP is rewarded for completing balanced rotations!"
+  }
+
+  Column(
     modifier = Modifier
       .fillMaxWidth()
+      .clip(shape)
+      .background(colors.card)
+      .drawBehind {
+        val strokePx = 1.4.dp.toPx()
+        val inset = strokePx / 2f
+        val radius = GitGoodRadii.lg.toPx()
+        drawRoundRect(
+          color = colors.borderStrong,
+          topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+          size = androidx.compose.ui.geometry.Size(size.width - strokePx, size.height - strokePx),
+          cornerRadius = CornerRadius(radius, radius),
+          style = Stroke(
+            width = strokePx,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
+          ),
+        )
+      }
+      .padding(16.dp)
       .testTag("picker_no_rotations_card"),
-    containerColor = colors.card,
-    borderColor = colors.borderStrong,
-    cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(text = "No Active Rotation", style = typography.titleMd, color = colors.inkPrimary)
-      Text(
-        text = emptyNotice ?: "Plan a repeating cycle of workouts to track balance & bonus XP.",
-        style = typography.bodyMd,
-        color = colors.inkSecondary,
-        modifier = Modifier.testTag("picker_empty_notice"),
-      )
-    }
+    Text(text = title, style = typography.titleMd, color = colors.inkPrimary)
+    Text(
+      text = body,
+      style = typography.bodyMd,
+      color = colors.inkSecondary,
+      modifier = Modifier.testTag("picker_empty_notice"),
+    )
   }
 }
 
@@ -99,6 +131,11 @@ internal fun InactiveRotationCard(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = tween(durationMillis = 220),
+    label = "inactive_rotation_chevron_${branch.branchId}",
+  )
 
   ObsidianCard(
     modifier = Modifier
@@ -115,6 +152,7 @@ internal fun InactiveRotationCard(
         color = colors.card,
         modifier = Modifier
           .fillMaxWidth()
+          .heightIn(min = 48.dp)
           .testTag("picker_inactive_rotation_toggle_${branch.branchId}"),
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,15 +165,22 @@ internal fun InactiveRotationCard(
               Text(text = branch.branchName, style = typography.titleMd, color = colors.inkPrimary)
               Text(
                 text = "${branch.templates.size} workouts · Inactive",
-                style = typography.monoMicro,
+                style = typography.monoLabelSm,
                 color = colors.inkSecondary,
               )
             }
-            Text(
-              text = if (expanded) "▴" else "▾",
-              style = typography.monoTitleMd,
-              color = if (expanded) colors.xp else colors.inkSecondary,
-            )
+            Box(
+              modifier = Modifier.size(36.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              GitGoodIcon(
+                icon = GitGoodIconType.CHEVRON_DOWN,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = if (expanded) colors.xp else colors.inkSecondary,
+                size = 18.dp,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+              )
+            }
           }
           if (branch.aggregatedMuscleCounts.isNotEmpty()) {
             MuscleSetChips(

@@ -72,10 +72,13 @@ class TemplatePickerPolishTest {
       }
     }
 
+    composeRule.onNodeWithTag("picker_mode_deck").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_rotations_tab").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rotation_dot", useUnmergedTree = true).assertIsDisplayed()
 
     // Switch to Workouts tab -> long rotation badge renders with marquee enabled.
     composeRule.onNodeWithTag("picker_tab_workouts").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithText(longBranchName, useUnmergedTree = true).assertIsDisplayed()
 
     // Switch to Vibes tab first so AnimatedContent settles cleanly, then pause mainClock to assert prompt rotation.

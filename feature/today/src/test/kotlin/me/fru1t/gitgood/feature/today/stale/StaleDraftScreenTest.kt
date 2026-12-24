@@ -54,7 +54,8 @@ class StaleDraftScreenTest {
       }
     }
 
-    // Snapshot & halted status + disabled rebase card
+    // Back button, snapshot & halted status + disabled rebase card
+    composeRule.onNodeWithTag("scrim_dismiss").assertIsDisplayed()
     composeRule.onNodeWithTag("stale_draft_snapshot_card").assertIsDisplayed()
     composeRule.onNodeWithTag("stale_draft_halted_badge").assertIsDisplayed()
     composeRule.onNodeWithTag("stale_action_rebase_disabled").performScrollTo().assertIsDisplayed()
@@ -135,5 +136,21 @@ class StaleDraftScreenTest {
     composeRule.onNodeWithTag("stale_discard_dialog").assertIsDisplayed()
     composeRule.onNodeWithTag("stale_discard_dialog_confirm").performClick()
     assertTrue(events.contains(StaleDraftUiEvent.ConfirmDiscardClicked))
+  }
+
+  @Test
+  fun backButton_emitsDismissModal() {
+    val events = mutableListOf<StaleDraftUiEvent>()
+    composeRule.setContent {
+      GitGoodTheme {
+        StaleDraftModalContent(
+          state = StaleDraftUiState(loadState = UiLoadState.Loading),
+          onEvent = { events += it },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    assertTrue(events.contains(StaleDraftUiEvent.DismissModal))
   }
 }

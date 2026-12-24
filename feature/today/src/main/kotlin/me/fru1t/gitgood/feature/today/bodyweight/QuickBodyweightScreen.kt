@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,7 +108,7 @@ private fun QuickBodyweightForm(
   ) {
     Text(
       text = content.callerContextNote,
-      style = typography.labelSm,
+      style = typography.bodyMd,
       color = colors.inkSecondary,
       modifier = Modifier.testTag("bodyweight_context_note"),
     )
@@ -129,7 +130,7 @@ private fun QuickBodyweightForm(
         ) {
           Text(
             text = "BW EFF · ${content.bwEffSourceLabel}",
-            style = typography.monoMicro,
+            style = typography.monoLabelSm,
             color = colors.inkSecondary,
           )
           Text(
@@ -221,9 +222,10 @@ private fun QuickBodyweightForm(
       colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(min = 44.dp)
         .testTag("bodyweight_cancel_button"),
     ) {
-      Text(text = "Cancel", style = typography.labelSm)
+      Text(text = "Cancel", style = typography.bodyMd)
     }
   }
 }

@@ -7,7 +7,9 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val CANVAS_BG = 0xFF0B0E14
@@ -28,6 +30,14 @@ private fun TemplatePickerStatesPhonePreview(
 ) {
   GitGoodTheme {
     TemplatePickerScreenContent(state = state, onEvent = {})
+  }
+}
+
+@Preview(name = "Template Picker Empty Rotations (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplatePickerEmptyFoldedPreview() {
+  GitGoodTheme {
+    TemplatePickerScreenContent(state = pickerEmptyState(), onEvent = {})
   }
 }
 
@@ -147,7 +157,7 @@ private fun pickerDenseWorkoutsState(): TemplatePickerUiState {
         filteredWorkouts = cards,
         totalWorkoutsCount = cards.size,
         searchQuery = "",
-        selectedFilterMuscles = setOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.BACK),
+        selectedFilterMuscles = setOf(WorkoutFilterMuscle.CHEST, WorkoutFilterMuscle.BACK),
         sortBy = WorkoutSortBy.SETS_DESC,
         setRangeFilter = WorkoutSetRange.STANDARD_13_18,
         activeDeload = true,
@@ -173,7 +183,19 @@ private fun pickerVibesState(): TemplatePickerUiState {
       TemplatePickerContent(
         selectedMode = PickerDeckMode.VIBES,
         bestFitTemplate = bestFit,
-        selectedVibeMuscles = listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS, MajorMuscleGroup.CORE),
+        selectedVibeMuscles = listOf(
+          MajorLiftingMuscle.BACK,
+          MajorLiftingMuscle.ARMS,
+          MajorLiftingMuscle.CORE,
+        ),
+        vibeMuscleReadinessPct = mapOf(
+          MajorLiftingMuscle.CHEST to 100,
+          MajorLiftingMuscle.BACK to 85,
+          MajorLiftingMuscle.LEGS to 55,
+          MajorLiftingMuscle.SHOULDERS to 100,
+          MajorLiftingMuscle.ARMS to 35,
+          MajorLiftingMuscle.CORE to 100,
+        ),
         totalWorkoutsCount = 6,
         hasAnyCommitsForCopy = true,
       ),

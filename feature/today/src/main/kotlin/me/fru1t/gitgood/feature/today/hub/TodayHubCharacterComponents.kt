@@ -45,18 +45,6 @@ import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-internal enum class HudFocusMode {
-  OVERVIEW,
-  NONAGON,
-  SKILL,
-}
-
-internal val LEFT_FLANK_MUSCLES = listOf(
-  MajorMuscleGroup.CHEST,
-  MajorMuscleGroup.SHOULDERS,
-  MajorMuscleGroup.LEGS,
-)
-
 @Composable
 internal fun UnifiedCharacterCard(
   summary: CharacterSummaryCardUi,
@@ -67,24 +55,32 @@ internal fun UnifiedCharacterCard(
 ) {
   val colors = GitGoodTheme.colors
   var hudMode by remember { mutableStateOf(HudFocusMode.OVERVIEW) }
-  var activeMuscle by remember { mutableStateOf(MajorMuscleGroup.CHEST) }
+  var activeSelection by remember {
+    mutableStateOf<HudSelection>(HudSelection.Single(MajorMuscleGroup.CHEST))
+  }
 
   val isSkillOpen = hudMode == HudFocusMode.SKILL
   val isNonagonOpen = hudMode == HudFocusMode.NONAGON
-  val isLeftSide = activeMuscle in LEFT_FLANK_MUSCLES
+  val currentSelection = activeSelection
+  val isLeftSide = currentSelection is HudSelection.Single && currentSelection.muscle in LEFT_FLANK_MUSCLES
 
   val musclesById = remember(summary.muscles) { summary.muscles.associateBy { it.muscleId } }
+  val armsNode = remember(musclesById) { TodayHubMuscleMapper.aggregateArmsNode(musclesById) }
+  val activeNode = when (currentSelection) {
+    HudSelection.Arms -> armsNode
+    is HudSelection.Single -> musclesById[currentSelection.muscle]
+  }
   val scoresMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.nonagonScore } }
   val readinessMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.freshnessPct } }
   val neglectedSet = remember(summary.muscles) {
     summary.muscles.filter { it.neglectState == NeglectState.NEGLECTED }.map { it.muscleId }.toSet()
   }
 
-  fun openSkill(group: MajorMuscleGroup) {
-    if (hudMode == HudFocusMode.SKILL && activeMuscle == group) {
+  fun openSelection(selection: HudSelection) {
+    if (hudMode == HudFocusMode.SKILL && activeSelection == selection) {
       hudMode = HudFocusMode.OVERVIEW
     } else {
-      activeMuscle = group
+      activeSelection = selection
       hudMode = HudFocusMode.SKILL
     }
   }
@@ -147,7 +143,7 @@ internal fun UnifiedCharacterCard(
             onToggle = {
               hudMode = if (isNonagonOpen) HudFocusMode.OVERVIEW else HudFocusMode.NONAGON
             },
-            onAxisClick = { muscle -> openSkill(muscle) },
+            onAxisClick = { muscle -> openSelection(HudSelection.Single(muscle)) },
           )
 
           // Reversible Expanded Level Badge Rail above body stage
@@ -159,8 +155,8 @@ internal fun UnifiedCharacterCard(
               fadeOut(tween(240)),
           ) {
             ExpandedSkillLevelHeaderCard(
-              group = activeMuscle,
-              node = musclesById[activeMuscle],
+              selection = currentSelection,
+              node = activeNode,
               seasonLabel = summary.seasonLabel,
               isLeftSide = isLeftSide,
               visible = isSkillOpen,
@@ -170,11 +166,13 @@ internal fun UnifiedCharacterCard(
 
           CharacterBodyStage(
             hudMode = hudMode,
-            activeMuscle = activeMuscle,
+            activeSelection = currentSelection,
+            activeNode = activeNode,
+            armsNode = armsNode,
             isLeftSide = isLeftSide,
             stickFigureMode = summary.stickFigureMode,
             musclesById = musclesById,
-            onOpenSkill = { openSkill(it) },
+            onOpenSelection = { openSelection(it) },
             onResetOverview = { hudMode = HudFocusMode.OVERVIEW },
             onMuscleClick = onMuscleClick,
           )
@@ -210,11 +208,7 @@ private fun CardioHpCornerWidget(
   } else {
     Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio))
   }
-  val labelStyle = if (compact) {
-    typography.monoLabelSm.copy(fontWeight = FontWeight.Bold)
-  } else {
-    typography.monoBodyMd.copy(fontWeight = FontWeight.Bold)
-  }
+  val labelStyle = if (compact) typography.monoLabelSm.copy(fontWeight = FontWeight.Bold) else typography.monoBodyMd.copy(fontWeight = FontWeight.Bold)
   val trackShape = RoundedCornerShape(GitGoodRadii.xs)
 
   Column(
@@ -226,61 +220,18 @@ private fun CardioHpCornerWidget(
       .testTag(tagPrefix),
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = "♥ HP Lv.$seasonalLevel",
-        style = labelStyle,
-        color = colors.cardio,
-        maxLines = 1,
-        modifier = Modifier.testTag("${tagPrefix}_level"),
-      )
-      Text(
-        text = "$clampedPct%",
-        style = labelStyle,
-        color = colors.roughDayInk,
-        maxLines = 1,
-        modifier = Modifier.testTag("${tagPrefix}_pct"),
-      )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Text(text = "♥ HP Lv.$seasonalLevel", style = labelStyle, color = colors.cardio, maxLines = 1, modifier = Modifier.testTag("${tagPrefix}_level"))
+      Text(text = "$clampedPct%", style = labelStyle, color = colors.roughDayInk, maxLines = 1, modifier = Modifier.testTag("${tagPrefix}_pct"))
     }
-
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(11.dp)
-        .clip(trackShape)
-        .background(colors.canvas)
-        .border(1.dp, colors.cardioSoftBorder, trackShape)
-        .padding(1.5.dp),
-    ) {
-      Box(
-        modifier = Modifier
-          .fillMaxHeight()
-          .fillMaxWidth(visualFraction)
-          .clip(RoundedCornerShape(2.dp))
-          .background(fillBrush),
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.4f)
-            .background(colors.inkPrimary.copy(alpha = 0.18f)),
-        )
+    Box(modifier = Modifier.fillMaxWidth().height(11.dp).clip(trackShape).background(colors.canvas).border(1.dp, colors.cardioSoftBorder, trackShape).padding(1.5.dp)) {
+      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(visualFraction).clip(RoundedCornerShape(2.dp)).background(fillBrush)) {
+        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.4f).background(colors.inkPrimary.copy(alpha = 0.18f)))
       }
       Row(modifier = Modifier.fillMaxSize()) {
         for (i in 0 until 4) {
           Spacer(modifier = Modifier.weight(1f))
-          if (i < 3) {
-            Box(
-              modifier = Modifier
-                .width(1.dp)
-                .fillMaxHeight()
-                .background(colors.canvas.copy(alpha = 0.55f)),
-            )
-          }
+          if (i < 3) Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.canvas.copy(alpha = 0.55f)))
         }
       }
     }

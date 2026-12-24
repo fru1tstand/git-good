@@ -25,12 +25,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-
-private val RIGHT_FLANK_MUSCLES = listOf(
-  MajorMuscleGroup.BACK,
-  MajorMuscleGroup.BICEPS,
-  MajorMuscleGroup.CORE,
-)
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
+import me.fru1t.gitgood.core.ui.components.displayName
 
 private val OVERVIEW_STAGE_HEIGHT = 268.dp
 private val SKILL_STAGE_HEIGHT = 292.dp
@@ -41,11 +37,13 @@ private const val SILHOUETTE_ASPECT_RATIO = 186f / 104f
 @Composable
 internal fun CharacterBodyStage(
   hudMode: HudFocusMode,
-  activeMuscle: MajorMuscleGroup,
+  activeSelection: HudSelection,
+  activeNode: MuscleNodeUi?,
+  armsNode: MuscleNodeUi,
   isLeftSide: Boolean,
   stickFigureMode: Boolean,
   musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
-  onOpenSkill: (MajorMuscleGroup) -> Unit,
+  onOpenSelection: (HudSelection) -> Unit,
   onResetOverview: () -> Unit,
   onMuscleClick: (MajorMuscleGroup) -> Unit,
 ) {
@@ -158,6 +156,7 @@ internal fun CharacterBodyStage(
     if (connectorsAlpha > 0.02f) {
       HudConnectorLines(
         musclesById = musclesById,
+        armsNode = armsNode,
         silhouetteWidth = silhouetteWidth,
         silhouetteHeight = silhouetteHeight,
         modifier = Modifier
@@ -189,7 +188,8 @@ internal fun CharacterBodyStage(
       TodayHubBodySilhouette(
         muscles = musclesById,
         stickFigureMode = stickFigureMode,
-        selectedMuscle = if (isSkillOpen) activeMuscle else null,
+        selectedMuscles = if (isSkillOpen) activeSelection.selectedBodyMuscles() else emptySet(),
+        reticleAnchor = if (isSkillOpen) activeSelection.reticleAnchor() else null,
         width = silhouetteWidth,
         height = silhouetteHeight,
       )
@@ -211,18 +211,26 @@ internal fun CharacterBodyStage(
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
       LEFT_FLANK_MUSCLES.forEach { group ->
+        val selection = HudSelection.Single(group)
         FlankSkillBadge(
-          group = group,
+          iconMuscle = group,
+          label = group.displayName,
+          tagPrefix = "today_muscle_${group.name}",
           node = musclesById[group],
-          isSelected = isSkillOpen && activeMuscle == group,
+          isSelected = isSkillOpen && activeSelection == selection,
           enabled = !isSkillOpen,
           compact = compactBadges,
-          onClick = { onOpenSkill(group) },
+          onClick = { onOpenSelection(selection) },
         )
       }
     }
 
-    // Right Skill Badges Column (lay out at full overview height so scale(0.72) fits cleanly inside NONAGON mode)
+    // Right Skill Badges Column (Back, Arms rollup, Core)
+    val rightBadges = listOf(
+      Triple(MajorMuscleGroup.BACK, MajorMuscleGroup.BACK.displayName, HudSelection.Single(MajorMuscleGroup.BACK) to musclesById[MajorMuscleGroup.BACK]),
+      Triple(MajorLiftingMuscle.ARMS.iconMuscle, MajorLiftingMuscle.ARMS.displayName, HudSelection.Arms to armsNode),
+      Triple(MajorMuscleGroup.CORE, MajorMuscleGroup.CORE.displayName, HudSelection.Single(MajorMuscleGroup.CORE) to musclesById[MajorMuscleGroup.CORE]),
+    )
     Column(
       modifier = Modifier
         .align(Alignment.CenterEnd)
@@ -237,14 +245,18 @@ internal fun CharacterBodyStage(
         },
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      RIGHT_FLANK_MUSCLES.forEach { group ->
+      rightBadges.forEach { (iconMuscle, label, selAndNode) ->
+        val (selection, node) = selAndNode
+        val tagPrefix = if (selection is HudSelection.Arms) "today_muscle_ARMS" else "today_muscle_${iconMuscle.name}"
         FlankSkillBadge(
-          group = group,
-          node = musclesById[group],
-          isSelected = isSkillOpen && activeMuscle == group,
+          iconMuscle = iconMuscle,
+          label = label,
+          tagPrefix = tagPrefix,
+          node = node,
+          isSelected = isSkillOpen && activeSelection == selection,
           enabled = !isSkillOpen,
           compact = compactBadges,
-          onClick = { onOpenSkill(group) },
+          onClick = { onOpenSelection(selection) },
         )
       }
     }
@@ -252,9 +264,10 @@ internal fun CharacterBodyStage(
     // Holographic Inline Stats Panel sliding beside shifted body
     if (isSkillOpen || statsAlpha > 0.02f) {
       InlineSkillStatsHudPanel(
-        group = activeMuscle,
-        node = musclesById[activeMuscle],
-        onDeepDiveClick = { onMuscleClick(activeMuscle) },
+        selection = activeSelection,
+        node = activeNode,
+        musclesById = musclesById,
+        onMuscleClick = onMuscleClick,
         onBackClick = onResetOverview,
         modifier = Modifier
           .align(if (isLeftSide) Alignment.CenterStart else Alignment.CenterEnd)

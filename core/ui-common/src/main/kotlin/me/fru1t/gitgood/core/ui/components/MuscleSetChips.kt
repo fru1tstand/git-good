@@ -61,11 +61,11 @@ fun MuscleSetChips(
 
       val chipContent: @Composable () -> Unit = {
         Row(
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
           horizontalArrangement = Arrangement.spacedBy(5.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          MuscleIcon(muscle = entry.muscle, tint = iconTint, size = 14.dp)
+          MuscleIcon(muscle = entry.muscle, tint = iconTint, size = 15.dp)
           Text(
             text = entry.muscle.shortLabel,
             style = typography.labelSm,
@@ -114,7 +114,7 @@ fun MuscleSetChips(
           text = "+$overflowCount",
           style = typography.monoLabelSm,
           color = colors.inkSecondary,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
         )
       }
     }

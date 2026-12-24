@@ -30,6 +30,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -123,7 +125,12 @@ internal fun ScrimHeaderControlsSection(
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
         )
-        Text(text = "⚙", style = typography.bodyMd, color = colors.xpHi)
+        GitGoodIcon(
+          icon = GitGoodIconType.SETTINGS,
+          contentDescription = null,
+          size = 18.dp,
+          tint = colors.xpHi,
+        )
       }
 
       HorizontalDivider(color = colors.border)

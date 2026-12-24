@@ -1,20 +1,23 @@
 package me.fru1t.gitgood.feature.today.picker
 
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.feature.today.hub.TodayHubUiMapper
 
 internal data class PickerUiFilterState(
   val selectedMode: PickerDeckMode = PickerDeckMode.ROTATIONS,
   val searchQuery: String = "",
-  val selectedFilterMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val selectedFilterMuscles: Set<WorkoutFilterMuscle> = emptySet(),
   val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
   val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
-  val selectedVibeMuscles: List<MajorMuscleGroup> = emptyList(),
+  val selectedVibeMuscles: List<MajorLiftingMuscle> = emptyList(),
 )
 
 internal object TemplatePickerUiMapper {
@@ -117,6 +120,7 @@ internal object TemplatePickerUiMapper {
       sortBy = filters.sortBy,
       setRangeFilter = filters.setRangeFilter,
       selectedVibeMuscles = filters.selectedVibeMuscles,
+      vibeMuscleReadinessPct = buildVibeReadinessMap(state.muscleReadinessPct),
       activeDeload = state.activeDeload,
       injuredMuscleLabels = state.injuredMuscleIds.map { TodayHubUiMapper.formatMuscleName(it) },
       hasAnyCommitsForCopy = state.hasAnyCommitsForCopy,
@@ -206,6 +210,17 @@ internal object TemplatePickerUiMapper {
       .map { MuscleSetCount(muscle = it.key, setCount = it.value) }
   }
 
+  private fun buildVibeReadinessMap(
+    muscleReadinessPct: Map<MajorMuscleGroup, Int>,
+  ): Map<MajorLiftingMuscle, Int> =
+    MajorLiftingMuscle.entries.associateWith { liftingMuscle ->
+      liftingMuscle.memberMuscles
+        .map { member -> muscleReadinessPct[member] ?: 100 }
+        .average()
+        .roundToInt()
+        .coerceIn(0, 100)
+    }
+
   private fun applyWorkoutsFilterAndSort(
     items: List<TemplateCardUi>,
     filters: PickerUiFilterState,
@@ -220,7 +235,10 @@ internal object TemplatePickerUiMapper {
         }
         if (filters.selectedFilterMuscles.isNotEmpty()) {
           val cardMuscles = (card.targetedMuscles + card.muscleSetCounts.map { it.muscle }).toSet()
-          if (!filters.selectedFilterMuscles.all { it in cardMuscles }) return@filter false
+          val matchesAll = filters.selectedFilterMuscles.all { filter ->
+            filter.matchingMuscles.any { it in cardMuscles }
+          }
+          if (!matchesAll) return@filter false
         }
         when (filters.setRangeFilter) {
           WorkoutSetRange.ANY -> true

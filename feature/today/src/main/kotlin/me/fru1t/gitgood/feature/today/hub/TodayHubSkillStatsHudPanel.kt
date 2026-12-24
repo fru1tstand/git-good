@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,17 +36,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
+import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 @Composable
 internal fun InlineSkillStatsHudPanel(
-  group: MajorMuscleGroup,
+  selection: HudSelection,
   node: MuscleNodeUi?,
-  onDeepDiveClick: () -> Unit,
+  musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
+  onMuscleClick: (MajorMuscleGroup) -> Unit,
   onBackClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -53,163 +59,44 @@ internal fun InlineSkillStatsHudPanel(
   val freshnessPct = node?.freshnessPct ?: 100f
   val isNeglected = node?.neglectState == NeglectState.NEGLECTED
   val style = ReadinessStyle.from(readinessPct = freshnessPct, isNeglected = isNeglected)
-  var selectedWindow by remember(group) { mutableStateOf("42d") }
-
-  val subRegions = remember(group) { subRegionEstimatesFor(group) }
+  var selectedWindow by remember(selection) { mutableStateOf("42d") }
   val shape = RoundedCornerShape(GitGoodRadii.lg)
+  val primaryMuscle = when (selection) {
+    HudSelection.Arms -> TodayHubMuscleMapper.lowestReadinessArmMuscle(musclesById)
+    is HudSelection.Single -> selection.muscle
+  }
 
   Box(
     modifier = modifier
       .clip(shape)
-      .background(
-        Brush.linearGradient(
-          listOf(colors.elevated.copy(alpha = 0.94f), colors.canvas.copy(alpha = 0.97f)),
-        ),
-      )
+      .background(Brush.linearGradient(listOf(colors.elevated.copy(alpha = 0.94f), colors.canvas.copy(alpha = 0.97f))))
       .border(1.dp, if (isNeglected) colors.borderStrong else style.stroke.copy(alpha = 0.55f), shape)
       .testTag("today_muscle_detail_panel"),
   ) {
-    HudCornerReticles(
-      color = colors.xp.copy(alpha = 0.45f),
-      modifier = Modifier.matchParentSize(),
-    )
-
+    HudCornerReticles(color = colors.xp.copy(alpha = 0.45f), modifier = Modifier.matchParentSize())
     Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(12.dp),
+      modifier = Modifier.fillMaxSize().padding(12.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(
-          modifier = Modifier
-            .clip(RoundedCornerShape(GitGoodRadii.sm))
-            .background(colors.canvas)
-            .border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.sm))
-            .padding(3.dp),
-          horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          listOf("7d", "42d", "Season").forEach { tab ->
-            val active = selectedWindow == tab
-            Box(
-              modifier = Modifier
-                .defaultMinSize(minHeight = 36.dp)
-                .clip(RoundedCornerShape(GitGoodRadii.xs))
-                .background(if (active) colors.interactive else Color.Transparent)
-                .clickable { selectedWindow = tab }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = tab,
-                style = typography.monoLabelSm,
-                color = if (active) colors.inkPrimary else colors.inkMuted,
-                maxLines = 1,
-              )
-            }
-          }
-        }
-        Text(
-          text = "Sub-Regions",
-          style = typography.monoLabelSm,
-          color = colors.inkMuted,
-          textAlign = TextAlign.End,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
+      when (selection) {
+        is HudSelection.Single -> SingleMuscleHudBody(
+          group = selection.muscle,
+          selectedWindow = selectedWindow,
+          onWindowSelect = { selectedWindow = it },
+          accentStroke = style.stroke,
         )
+        HudSelection.Arms -> ArmsHudBreakdownBody(musclesById = musclesById, onMuscleClick = onMuscleClick)
       }
-
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        subRegions.forEach { sr ->
-          val shift = when (selectedWindow) {
-            "7d" -> if (sr.isGap) -4 else 3
-            "Season" -> 1
-            else -> 0
-          }
-          val actual = (sr.actualPct + shift).coerceIn(6, 86)
-          val animatedFill by animateFloatAsState(
-            targetValue = actual / 100f,
-            animationSpec = tween(420, easing = HUD_EASE),
-            label = "subregion_${sr.name}",
-          )
-
-          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = sr.name,
-                style = typography.bodyMd,
-                color = colors.inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                  .weight(1f)
-                  .padding(end = 6.dp),
-              )
-              Text(
-                text = "$actual%/${sr.targetPct}%",
-                style = typography.monoLabelSm,
-                color = if (sr.isGap) colors.legendaryHi else colors.inkSecondary,
-                maxLines = 1,
-              )
-            }
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(9.dp)
-                .clip(RoundedCornerShape(GitGoodRadii.xs))
-                .background(colors.canvas)
-                .border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.xs)),
-            ) {
-              Box(
-                modifier = Modifier
-                  .fillMaxHeight()
-                  .fillMaxWidth((sr.targetPct / 100f).coerceIn(0.05f, 1f))
-                  .background(colors.inkMuted.copy(alpha = 0.2f)),
-              )
-              Box(
-                modifier = Modifier
-                  .fillMaxHeight()
-                  .fillMaxWidth(animatedFill)
-                  .background(if (sr.isGap) colors.legendary else style.stroke),
-              )
-            }
-          }
-        }
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
-          onClick = onDeepDiveClick,
+          onClick = { onMuscleClick(primaryMuscle) },
           shape = RoundedCornerShape(GitGoodRadii.sm),
           color = colors.xpSoftFill,
           border = BorderStroke(1.dp, colors.xpSoftBorder),
-          modifier = Modifier
-            .weight(1f)
-            .defaultMinSize(minHeight = 44.dp)
-            .testTag("today_muscle_detail_open"),
+          modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).testTag("today_muscle_detail_open"),
         ) {
-          Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "Deep-Dive →",
-              style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-              color = colors.xpHi,
-              maxLines = 1,
-            )
+          Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(text = "Deep-Dive →", style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold), color = colors.xpHi, maxLines = 1)
           }
         }
         Surface(
@@ -217,20 +104,10 @@ internal fun InlineSkillStatsHudPanel(
           shape = RoundedCornerShape(GitGoodRadii.sm),
           color = colors.interactive,
           border = BorderStroke(1.dp, colors.border),
-          modifier = Modifier
-            .defaultMinSize(minHeight = 44.dp)
-            .testTag("today_muscle_detail_back"),
+          modifier = Modifier.defaultMinSize(minHeight = 44.dp).testTag("today_muscle_detail_back"),
         ) {
-          Box(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "Back",
-              style = typography.monoBodyMd,
-              color = colors.inkSecondary,
-              maxLines = 1,
-            )
+          Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(text = "Back", style = typography.monoBodyMd, color = colors.inkSecondary, maxLines = 1)
           }
         }
       }
@@ -238,56 +115,121 @@ internal fun InlineSkillStatsHudPanel(
   }
 }
 
-private data class HudSubRegionEstimate(
-  val name: String,
-  val targetPct: Int,
-  val actualPct: Int,
-  val isGap: Boolean = false,
-)
+@Composable
+private fun SingleMuscleHudBody(
+  group: MajorMuscleGroup,
+  selectedWindow: String,
+  onWindowSelect: (String) -> Unit,
+  accentStroke: Color,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val subRegions = remember(group) { subRegionEstimatesFor(group) }
 
-private fun subRegionEstimatesFor(group: MajorMuscleGroup): List<HudSubRegionEstimate> = when (group) {
-  MajorMuscleGroup.CHEST -> listOf(
-    HudSubRegionEstimate("Mid / Sternal", 50, 54),
-    HudSubRegionEstimate("Upper Chest", 35, 28, isGap = true),
-    HudSubRegionEstimate("Lower Chest", 15, 18),
-  )
-  MajorMuscleGroup.BACK -> listOf(
-    HudSubRegionEstimate("Lats", 45, 48),
-    HudSubRegionEstimate("Mid-Back", 35, 34),
-    HudSubRegionEstimate("Upper Traps", 20, 18),
-  )
-  MajorMuscleGroup.SHOULDERS -> listOf(
-    HudSubRegionEstimate("Side Delts", 45, 37, isGap = true),
-    HudSubRegionEstimate("Front Delts", 25, 38),
-    HudSubRegionEstimate("Rear Delts", 30, 25),
-  )
-  MajorMuscleGroup.LEGS -> listOf(
-    HudSubRegionEstimate("Quads", 45, 47),
-    HudSubRegionEstimate("Hamstrings", 30, 26, isGap = true),
-    HudSubRegionEstimate("Glutes / Calves", 25, 27),
-  )
-  MajorMuscleGroup.BICEPS -> listOf(
-    HudSubRegionEstimate("Long Head", 45, 46),
-    HudSubRegionEstimate("Short Head", 35, 34),
-    HudSubRegionEstimate("Brachialis", 20, 20),
-  )
-  MajorMuscleGroup.TRICEPS -> listOf(
-    HudSubRegionEstimate("Long Head", 45, 40, isGap = true),
-    HudSubRegionEstimate("Lateral Head", 35, 39),
-    HudSubRegionEstimate("Medial Head", 20, 21),
-  )
-  MajorMuscleGroup.CORE -> listOf(
-    HudSubRegionEstimate("Upper Abs", 45, 48),
-    HudSubRegionEstimate("Lower Abs", 35, 31, isGap = true),
-    HudSubRegionEstimate("Obliques", 20, 21),
-  )
-  MajorMuscleGroup.FOREARMS -> listOf(
-    HudSubRegionEstimate("Flexors", 55, 58),
-    HudSubRegionEstimate("Extensors", 45, 42),
-  )
-  MajorMuscleGroup.CARDIO -> listOf(
-    HudSubRegionEstimate("Zone 2 Base", 65, 68),
-    HudSubRegionEstimate("Threshold Z4", 25, 22),
-    HudSubRegionEstimate("VO2 Max Z5", 10, 10),
-  )
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        modifier = Modifier.clip(RoundedCornerShape(GitGoodRadii.sm)).background(colors.canvas).border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.sm)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        listOf("7d", "42d", "Season").forEach { tab ->
+          val active = selectedWindow == tab
+          Box(
+            modifier = Modifier.defaultMinSize(minHeight = 36.dp).clip(RoundedCornerShape(GitGoodRadii.xs)).background(if (active) colors.interactive else Color.Transparent).clickable { onWindowSelect(tab) }.padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(text = tab, style = typography.monoLabelSm, color = if (active) colors.inkPrimary else colors.inkMuted, maxLines = 1)
+          }
+        }
+      }
+      Text(text = "Sub-Regions", style = typography.monoLabelSm, color = colors.inkMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      subRegions.forEach { sr ->
+        val shift = when (selectedWindow) {
+          "7d" -> if (sr.isGap) -4 else 3
+          "Season" -> 1
+          else -> 0
+        }
+        val actual = (sr.actualPct + shift).coerceIn(6, 86)
+        val animatedFill by animateFloatAsState(targetValue = actual / 100f, animationSpec = tween(420, easing = HUD_EASE), label = "subregion_${sr.name}")
+        HudStatBarRow(
+          title = sr.name,
+          valueLabel = "$actual%/${sr.targetPct}%",
+          valueColor = if (sr.isGap) colors.legendaryHi else colors.inkSecondary,
+          fillFraction = animatedFill,
+          fillColor = if (sr.isGap) colors.legendary else accentStroke,
+          targetTrackFraction = (sr.targetPct / 100f).coerceIn(0.05f, 1f),
+        )
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ArmsHudBreakdownBody(
+  musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
+  onMuscleClick: (MajorMuscleGroup) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Text(text = "ARM BREAKDOWN", style = typography.monoLabelSm, color = colors.xp)
+      Text(text = "3 Muscles", style = typography.monoLabelSm, color = colors.inkMuted)
+    }
+    MajorLiftingMuscle.ARMS.memberMuscles.forEach { member ->
+      val mNode = musclesById[member]
+      val pct = mNode?.freshnessPct ?: 100f
+      val neglected = mNode?.neglectState == NeglectState.NEGLECTED
+      val mStyle = ReadinessStyle.from(readinessPct = pct, isNeglected = neglected)
+      val animFill by animateFloatAsState(targetValue = if (neglected) 0f else (pct / 100f).coerceIn(0.04f, 1f), animationSpec = tween(420, easing = HUD_EASE), label = "arms_member_${member.name}")
+      HudStatBarRow(
+        title = "${member.displayName} Lv.${mNode?.seasonalLevel ?: 1}/${mNode?.lifetimeLevel ?: 1}",
+        valueLabel = if (neglected) "—" else "${pct.roundToInt()}%",
+        valueColor = mStyle.ink,
+        fillFraction = animFill,
+        fillColor = mStyle.stroke,
+      )
+    }
+    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      MajorLiftingMuscle.ARMS.memberMuscles.forEach { member ->
+        Surface(
+          onClick = { onMuscleClick(member) },
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = colors.canvas,
+          border = BorderStroke(1.dp, colors.borderStrong),
+          modifier = Modifier.defaultMinSize(minHeight = 32.dp).testTag("today_arms_deepdive_${member.name}"),
+        ) {
+          Text(text = "${member.displayName} →", style = typography.monoLabelSm, color = colors.xpHi, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HudStatBarRow(
+  title: String,
+  valueLabel: String,
+  valueColor: Color,
+  fillFraction: Float,
+  fillColor: Color,
+  targetTrackFraction: Float? = null,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Text(text = title, style = typography.labelSm, color = colors.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 6.dp))
+      Text(text = valueLabel, style = typography.monoLabelSm, color = valueColor, maxLines = 1)
+    }
+    Box(modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(GitGoodRadii.xs)).background(colors.canvas).border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.xs))) {
+      if (targetTrackFraction != null) Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(targetTrackFraction).background(colors.inkMuted.copy(alpha = 0.2f)))
+      Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(fillFraction.coerceIn(0f, 1f)).background(fillColor))
+    }
+  }
 }

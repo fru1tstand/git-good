@@ -103,7 +103,6 @@ fun TemplatePickerScreenContent(
         if (content != null) {
           TemplatePickerBody(
             content = content,
-            emptyNotice = emptyState.message,
             onEvent = onEvent,
           )
         } else {
@@ -126,7 +125,6 @@ fun TemplatePickerScreenContent(
     ) { content ->
       TemplatePickerBody(
         content = content,
-        emptyNotice = null,
         onEvent = onEvent,
       )
     }
@@ -136,7 +134,6 @@ fun TemplatePickerScreenContent(
 @Composable
 internal fun TemplatePickerBody(
   content: TemplatePickerContent,
-  emptyNotice: String?,
   onEvent: (TemplatePickerUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -238,7 +235,6 @@ internal fun TemplatePickerBody(
             PickerDeckMode.ROTATIONS -> {
               PickerRotationsTab(
                 content = content,
-                emptyNotice = emptyNotice,
                 expandedBranchIds = expandedBranchIds,
                 onToggleBranch = { id -> expandedBranchIds[id] = expandedBranchIds[id] != true },
                 onEvent = onEvent,

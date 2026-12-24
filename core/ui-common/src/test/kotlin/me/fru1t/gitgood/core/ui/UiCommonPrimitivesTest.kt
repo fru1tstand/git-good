@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -105,6 +106,24 @@ class UiCommonPrimitivesTest {
 
     composeRule.onNodeWithTag("scrim_backdrop").performClick()
     assertEquals(2, dismissCount)
+  }
+
+  @Test
+  fun modalScrimScaffold_crossDismissLabelRendersIconAndTriggersOnDismiss() {
+    var dismissCount = 0
+    composeRule.setContent {
+      ModalScrimScaffold(
+        title = "Bodyweight",
+        dismissLabel = "✕",
+        onDismiss = { dismissCount++ },
+      ) {
+        Text(text = "Bodyweight Body")
+      }
+    }
+
+    composeRule.onNodeWithContentDescription("✕").assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    assertEquals(1, dismissCount)
   }
 
   @Test

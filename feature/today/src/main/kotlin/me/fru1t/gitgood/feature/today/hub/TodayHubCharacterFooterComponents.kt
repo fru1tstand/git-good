@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Locale
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -119,7 +121,12 @@ internal fun BodyweightCornerChip(
         modifier = Modifier.size(if (compact) 32.dp else 36.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Text(text = "+", style = typography.monoTitleMd.copy(fontWeight = FontWeight.Bold), color = colors.commitHi)
+          GitGoodIcon(
+            icon = GitGoodIconType.ADD,
+            contentDescription = "Log bodyweight",
+            tint = colors.commitHi,
+            size = 18.dp,
+          )
         }
       }
     }

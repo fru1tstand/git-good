@@ -2,16 +2,19 @@ package me.fru1t.gitgood.feature.today.picker
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -24,11 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
-import me.fru1t.gitgood.core.ui.components.shortLabel
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -66,6 +71,14 @@ internal fun PickerWorkoutsTab(
             color = colors.inkMuted,
           )
         },
+        leadingIcon = {
+          GitGoodIcon(
+            icon = GitGoodIconType.SEARCH,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            size = 18.dp,
+          )
+        },
         singleLine = true,
         textStyle = typography.bodyMd.copy(color = colors.inkPrimary),
         shape = RoundedCornerShape(GitGoodRadii.md),
@@ -77,6 +90,7 @@ internal fun PickerWorkoutsTab(
         ),
         modifier = Modifier
           .weight(1f)
+          .heightIn(min = 48.dp)
           .testTag("picker_workouts_search"),
       )
 
@@ -91,7 +105,12 @@ internal fun PickerWorkoutsTab(
           .testTag("picker_create_template_button"),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Text(text = "+", style = typography.monoTitleLg, color = colors.commitHi)
+          GitGoodIcon(
+            icon = GitGoodIconType.ADD,
+            contentDescription = "Create workout",
+            tint = colors.commitHi,
+            size = 20.dp,
+          )
         }
       }
     }
@@ -113,32 +132,55 @@ internal fun PickerWorkoutsTab(
             onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(null)) },
           )
         }
-        items(MajorMuscleGroup.entries, key = { it.name }) { muscle ->
+        items(WorkoutFilterMuscle.entries, key = { it.name }) { filter ->
           FilterPillChip(
-            label = muscle.shortLabel,
-            selected = muscle in content.selectedFilterMuscles,
-            tag = "picker_filter_muscle_${muscle.name}",
-            onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(muscle)) },
+            label = filter.displayName,
+            selected = filter in content.selectedFilterMuscles,
+            tag = "picker_filter_muscle_${filter.name}",
+            onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(filter)) },
           )
         }
       }
 
-      Surface(
-        onClick = { filtersOpen = !filtersOpen },
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = if (filtersOpen || activeFilterCount > 0) colors.xpSoftFill else colors.card,
-        border = BorderStroke(
-          1.dp,
-          if (filtersOpen || activeFilterCount > 0) colors.xpSoftBorder else colors.borderStrong,
-        ),
-        modifier = Modifier.testTag("picker_filters_toggle"),
-      ) {
-        Text(
-          text = if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter",
-          style = typography.monoMicro,
-          color = if (filtersOpen || activeFilterCount > 0) colors.xpHi else colors.inkSecondary,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-        )
+      Box {
+        Surface(
+          onClick = { filtersOpen = !filtersOpen },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = if (filtersOpen || activeFilterCount > 0) colors.xpSoftFill else colors.card,
+          border = BorderStroke(
+            1.dp,
+            if (filtersOpen || activeFilterCount > 0) colors.xpSoftBorder else colors.borderStrong,
+          ),
+          modifier = Modifier
+            .size(40.dp)
+            .testTag("picker_filters_toggle"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            GitGoodIcon(
+              icon = GitGoodIconType.FILTER,
+              contentDescription = "Toggle sort and filters",
+              tint = if (filtersOpen || activeFilterCount > 0) colors.xpHi else colors.inkSecondary,
+              size = 16.dp,
+            )
+          }
+        }
+        if (activeFilterCount > 0) {
+          Box(
+            modifier = Modifier
+              .align(Alignment.TopEnd)
+              .offset(x = 3.dp, y = (-3).dp)
+              .size(16.dp)
+              .clip(CircleShape)
+              .background(colors.xp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "$activeFilterCount",
+              style = typography.monoMicro,
+              color = colors.inkInverse,
+            )
+          }
+        }
       }
     }
 
@@ -187,7 +229,7 @@ internal fun PickerWorkoutsTab(
                   containerColor = if (isActive) colors.commitSoftFill else colors.interactive,
                   borderColor = if (isActive) colors.commitSoftBorder else colors.borderStrong,
                   textColor = if (isActive) colors.commitHi else colors.inkSecondary,
-                  maxWidth = 96.dp,
+                  maxWidth = 104.dp,
                   enableMarquee = true,
                 )
               } else {

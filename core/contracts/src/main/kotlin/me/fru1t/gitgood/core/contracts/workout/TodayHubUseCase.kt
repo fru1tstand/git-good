@@ -66,6 +66,13 @@ data class MuscleHubSummary(
   val freshness: Double,
   val neglectState: NeglectState,
   val isColdStart: Boolean,
+  val seasonalLevel: Int = 1,
+  val seasonalXp: Int = 0,
+  val seasonalXpToNext: Int = 120,
+  val lifetimeLevel: Int = 1,
+  val lifetimeXp: Int = 0,
+  val lifetimeXpToNext: Int = 150,
+  val readinessPct: Float? = null,
 )
 
 /** Athlete level, streak, and 9-muscle summary displayed on Today Hub (`View 1`). */

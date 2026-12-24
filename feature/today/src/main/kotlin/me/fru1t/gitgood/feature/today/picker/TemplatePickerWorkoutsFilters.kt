@@ -2,10 +2,13 @@ package me.fru1t.gitgood.feature.today.picker
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -37,17 +40,24 @@ internal fun FilterPillChip(
     shape = RoundedCornerShape(GitGoodRadii.full),
     color = if (selected) colors.xp else colors.card,
     border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
-    modifier = Modifier.testTag(tag),
+    modifier = Modifier
+      .heightIn(min = 40.dp)
+      .testTag(tag),
   ) {
-    Text(
-      text = label,
-      style = GitGoodTheme.typography.monoMicro,
-      color = if (selected) colors.inkInverse else colors.inkSecondary,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-    )
+    Box(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = label,
+        style = GitGoodTheme.typography.monoLabelSm,
+        color = if (selected) colors.inkInverse else colors.inkSecondary,
+      )
+    }
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkoutsFilterDrawer(
   sortBy: WorkoutSortBy,
@@ -65,16 +75,15 @@ internal fun WorkoutsFilterDrawer(
     containerColor = colors.card,
     borderColor = colors.borderStrong,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = PaddingValues(14.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(text = "SORT BY", style = typography.monoMicro, color = colors.inkMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = "SORT BY", style = typography.monoLabelSm, color = colors.inkMuted)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
           listOf(
             WorkoutSortBy.NAME_AZ to "A-Z",
             WorkoutSortBy.SETS_DESC to "Sets",
@@ -90,13 +99,12 @@ internal fun WorkoutsFilterDrawer(
         }
       }
       HorizontalDivider(color = colors.border)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(text = "SETS", style = typography.monoMicro, color = colors.inkMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = "SETS", style = typography.monoLabelSm, color = colors.inkMuted)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
           listOf(
             WorkoutSetRange.ANY to "Any",
             WorkoutSetRange.QUICK_LE_12 to "≤12",
@@ -145,6 +153,7 @@ internal fun RotationChoiceOverlay(
       shape = RoundedCornerShape(GitGoodRadii.md),
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(min = 48.dp)
         .testTag("picker_choice_rotation"),
     ) {
       Text(text = "Launch in Rotation", style = typography.titleMd)
@@ -155,9 +164,10 @@ internal fun RotationChoiceOverlay(
       shape = RoundedCornerShape(GitGoodRadii.md),
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(min = 48.dp)
         .testTag("picker_choice_standalone"),
     ) {
-      Text(text = "Launch as 1-Off Workout", style = typography.labelSm, color = colors.inkPrimary)
+      Text(text = "Launch as 1-Off Workout", style = typography.bodyMd, color = colors.inkPrimary)
     }
   }
 }

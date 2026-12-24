@@ -30,18 +30,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
-import me.fru1t.gitgood.core.ui.components.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 @Composable
 internal fun ExpandedSkillLevelHeaderCard(
-  group: MajorMuscleGroup,
+  selection: HudSelection,
   node: MuscleNodeUi?,
   seasonLabel: String,
   isLeftSide: Boolean,
@@ -54,14 +55,18 @@ internal fun ExpandedSkillLevelHeaderCard(
   val isNeglected = node?.neglectState == NeglectState.NEGLECTED
   val style = ReadinessStyle.from(readinessPct = freshnessPct, isNeglected = isNeglected)
   val seasonalLv = node?.seasonalLevel ?: 1
-  val lifetimeLv = (seasonalLv * 5 + 4).coerceAtLeast(seasonalLv)
-  val targetSeasonFrac = ((node?.nonagonScore ?: 0.65f) / 1.8f).coerceIn(0.12f, 0.96f)
-  val targetLifeFrac = (0.35f + (seasonalLv % 10) * 0.06f).coerceIn(0.16f, 0.94f)
+  val lifetimeLv = node?.lifetimeLevel ?: 1
+  val seasonalXp = node?.seasonalXp ?: 0
+  val seasonalXpToNext = (node?.seasonalXpToNext ?: 120).coerceAtLeast(1)
+  val lifetimeXp = node?.lifetimeXp ?: 0
+  val lifetimeXpToNext = (node?.lifetimeXpToNext ?: 150).coerceAtLeast(1)
+  val targetSeasonFrac = (seasonalXp.toFloat() / seasonalXpToNext.toFloat()).coerceIn(0.04f, 1f)
+  val targetLifeFrac = (lifetimeXp.toFloat() / lifetimeXpToNext.toFloat()).coerceIn(0.04f, 1f)
 
   val seasonBar = remember { Animatable(0f) }
   val lifetimeBar = remember { Animatable(0f) }
 
-  LaunchedEffect(visible, group) {
+  LaunchedEffect(visible, selection) {
     if (!visible) {
       seasonBar.snapTo(0f)
       lifetimeBar.snapTo(0f)
@@ -110,10 +115,10 @@ internal fun ExpandedSkillLevelHeaderCard(
               .border(1.dp, style.stroke, RoundedCornerShape(GitGoodRadii.sm)),
             contentAlignment = Alignment.Center,
           ) {
-            MuscleIcon(muscle = group, tint = style.stroke, size = 20.dp)
+            MuscleIcon(muscle = selection.iconMuscle(), tint = style.stroke, size = 20.dp)
           }
           Text(
-            text = (node?.label ?: group.shortLabel).uppercase(),
+            text = selection.displayLabel(node).uppercase(),
             style = typography.titleLg,
             color = colors.inkPrimary,
             maxLines = 1,
@@ -128,7 +133,7 @@ internal fun ExpandedSkillLevelHeaderCard(
           border = BorderStroke(1.dp, style.stroke.copy(alpha = 0.7f)),
         ) {
           Text(
-            text = if (isNeglected) "NEGLECTED" else "${freshnessPct.toInt()}% · ${style.bandLabel.uppercase()}",
+            text = if (isNeglected) "NEGLECTED" else "${freshnessPct.roundToInt()}% · ${style.bandLabel.uppercase()}",
             style = typography.monoLabelSm,
             color = style.ink,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -152,6 +157,7 @@ internal fun ExpandedSkillLevelHeaderCard(
       SkillMiniXpTrack(
         label = seasonLabel,
         levelText = "Lv.$seasonalLv",
+        xpMeta = "${formatHeaderXp(seasonalXp)} / ${formatHeaderXp(seasonalXpToNext)} XP",
         fillFraction = seasonBar.value,
         brush = Brush.horizontalGradient(listOf(colors.xp, colors.commitHi)),
         labelColor = colors.xp,
@@ -160,6 +166,7 @@ internal fun ExpandedSkillLevelHeaderCard(
       SkillMiniXpTrack(
         label = "LIFETIME",
         levelText = "Lv.$lifetimeLv",
+        xpMeta = "${formatHeaderXp(lifetimeXp)} / ${formatHeaderXp(lifetimeXpToNext)} XP",
         fillFraction = lifetimeBar.value,
         brush = Brush.horizontalGradient(listOf(style.stroke, style.stroke.copy(alpha = 0.7f))),
         labelColor = colors.inkSecondary,
@@ -173,6 +180,7 @@ internal fun ExpandedSkillLevelHeaderCard(
 private fun SkillMiniXpTrack(
   label: String,
   levelText: String,
+  xpMeta: String,
   fillFraction: Float,
   brush: Brush,
   labelColor: Color,
@@ -180,7 +188,7 @@ private fun SkillMiniXpTrack(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -208,5 +216,14 @@ private fun SkillMiniXpTrack(
           .background(brush),
       )
     }
+    Text(
+      text = xpMeta,
+      style = typography.monoLabelSm,
+      color = colors.inkMuted,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
+
+private fun formatHeaderXp(xp: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(xp)

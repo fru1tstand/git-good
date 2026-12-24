@@ -12,9 +12,12 @@ import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.datalab.CatchUpSummary
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
+import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -194,5 +197,47 @@ class TodayHubViewModelTest {
     assertEquals(2400, summary.lifetimeXpToNext)
     assertEquals(19, summary.consecutiveWorkoutDays)
     assertEquals("19d streak", summary.streakLabel)
+  }
+
+  @Test
+  fun muscleMapper_mapsPerMuscleLevelsXpColdStart100AndAggregatesArms() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val base = FakeObserveTodayHubUseCase.defaultSnapshot()
+    val customMuscles = MajorMuscleGroup.entries.map { group ->
+      when (group) {
+        MajorMuscleGroup.CHEST -> MuscleHubSummary(group, 0.0, 0.0, 0.0, 0.0, NeglectState.NONE, isColdStart = true)
+        MajorMuscleGroup.BACK -> MuscleHubSummary(group, 0.0, 0.0, 0.0, 0.75, NeglectState.NONE, isColdStart = false)
+        MajorMuscleGroup.BICEPS -> MuscleHubSummary(group, 20.0, 1.0, 5.0, 0.0, NeglectState.NONE, false, 8, 60, 200, 18, 120, 400, 80f)
+        MajorMuscleGroup.TRICEPS -> MuscleHubSummary(group, 20.0, 1.0, 8.0, 0.0, NeglectState.NONE, false, 10, 90, 220, 22, 180, 420, 60f)
+        MajorMuscleGroup.FOREARMS -> MuscleHubSummary(group, 10.0, 0.8, 2.0, 0.0, NeglectState.WARNING, false, 6, 30, 180, 14, 90, 380, 70f)
+        else -> MuscleHubSummary(group, 15.0, 0.9, 0.0, 0.0, NeglectState.NONE, false, 4, 20, 120, 9, 50, 150, 100f)
+      }
+    }
+    val hub = FakeObserveTodayHubUseCase(
+      base.copy(
+        characterSummary = base.characterSummary.copy(
+          seasonalLevel = 2,
+          seasonalXp = 120,
+          muscleSummaries = customMuscles,
+        ),
+      ),
+    )
+    val vm = createViewModel(observeTodayHub = hub, dispatcherProvider = FakeDispatcherProvider(dispatcher))
+
+    advanceUntilIdle()
+    val byId = (vm.uiState.value.loadState as UiLoadState.Success).data.characterSummary.muscles.associateBy { it.muscleId }
+    assertEquals(100f, byId.getValue(MajorMuscleGroup.CHEST).freshnessPct)
+    assertEquals(75f, byId.getValue(MajorMuscleGroup.BACK).freshnessPct)
+    assertEquals(8, byId.getValue(MajorMuscleGroup.BICEPS).seasonalLevel)
+    assertEquals(18, byId.getValue(MajorMuscleGroup.BICEPS).lifetimeLevel)
+
+    val arms = TodayHubMuscleMapper.aggregateArmsNode(byId)
+    assertEquals("Arms", arms.label)
+    assertEquals(8, arms.seasonalLevel)
+    assertEquals(18, arms.lifetimeLevel)
+    assertEquals(180, arms.seasonalXp)
+    assertEquals(600, arms.seasonalXpToNext)
+    assertEquals(NeglectState.WARNING, arms.neglectState)
+    assertEquals(70f, arms.freshnessPct)
   }
 }

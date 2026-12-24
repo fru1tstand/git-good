@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -98,11 +100,16 @@ fun StaleDraftModalContent(
         color = colors.card,
         border = BorderStroke(1.dp, colors.borderStrong),
         modifier = Modifier
-          .size(38.dp)
+          .size(44.dp)
           .testTag("scrim_dismiss"),
       ) {
         Box(contentAlignment = Alignment.Center) {
-          Text(text = "←", style = typography.titleMd, color = colors.inkPrimary)
+          GitGoodIcon(
+            icon = GitGoodIconType.ARROW_BACK,
+            contentDescription = "Back",
+            tint = colors.inkPrimary,
+            size = 20.dp,
+          )
         }
       }
       Text(

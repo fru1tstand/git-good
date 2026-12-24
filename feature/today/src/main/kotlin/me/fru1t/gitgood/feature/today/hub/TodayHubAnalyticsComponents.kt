@@ -37,6 +37,8 @@ import androidx.compose.ui.zIndex
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -123,7 +125,6 @@ internal fun ContributionGraphSection(
           StatusLegendItem(label = "Deload", color = colors.deload)
           StatusLegendItem(label = "Injury", color = colors.injury)
           StatusLegendItem(label = "Vacation", color = colors.vacation)
-          StatusLegendItem(label = "None", color = colors.commitEmpty)
         }
       }
 
@@ -245,9 +246,15 @@ internal fun ContributionTooltipCard(
           modifier = Modifier
             .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
             .clip(RoundedCornerShape(GitGoodRadii.sm))
-            .clickable(role = Role.Button, onClick = onDismiss),
+            .clickable(role = Role.Button, onClick = onDismiss)
+            .testTag("today_contrib_tooltip_dismiss"),
         ) {
-          Text(text = "×", style = typography.titleLg, color = colors.inkSecondary)
+          GitGoodIcon(
+            icon = GitGoodIconType.CLOSE,
+            contentDescription = "Dismiss tooltip",
+            tint = colors.inkSecondary,
+            size = 18.dp,
+          )
         }
       }
     }

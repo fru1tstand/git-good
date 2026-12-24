@@ -60,7 +60,7 @@ internal fun AiLocalPlannerCard(
     cornerRadius = GitGoodRadii.lg,
     contentPadding = PaddingValues(14.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       StatusPillBadge(
         label = "◈ AI / LOCAL PLAN",
         containerColor = colors.softFill(colors.failure, 0.20f),
@@ -101,7 +101,7 @@ internal fun AiLocalPlannerCard(
         }
         Text(
           text = "✦ Go",
-          style = typography.monoMicro,
+          style = typography.monoLabelSm,
           color = colors.xpHi,
           modifier = Modifier.padding(start = 8.dp),
         )

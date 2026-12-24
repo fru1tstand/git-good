@@ -226,4 +226,52 @@ class TodayHubCharacterRecoveryTest {
     hYesterday.commitStore.upsertCommitAggregate(hYesterday.buildCommit("c_y1", today.minusDays(1)))
     assertEquals(2, hYesterday.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
   }
+
+  @Test
+  fun todayHubPopulatesPerMuscleLevelsAndReadinessPercent() = runTest {
+    val h = AnalyticsTestHarness(testScheduler)
+    h.seedCatalog()
+
+    val today = LocalDate.of(2026, 3, 20)
+    h.clock.setDateTime(today, hour = 12)
+    h.ledgerStore.appendEntries(
+      listOf(
+        SyntheticFixtures.ledgerEntry(
+          id = "m_chest_prior",
+          localDate = LocalDate.of(2025, 11, 10),
+          xpDelta = 400,
+          muscleId = MajorMuscleGroup.CHEST,
+        ),
+        SyntheticFixtures.ledgerEntry(
+          id = "m_chest_curr",
+          localDate = today,
+          xpDelta = 250,
+          muscleId = MajorMuscleGroup.CHEST,
+        ),
+      ),
+    )
+    h.derivedCacheStore.replaceSnapshotsFrom(
+      today,
+      listOf(
+        DerivedDailySnapshot(today, MajorMuscleGroup.CHEST, capacity42d = 10.0, acute7d = 0.0, freshness = 0.0),
+        DerivedDailySnapshot(today, MajorMuscleGroup.BACK, capacity42d = 10.0, acute7d = 10.0, freshness = 0.0),
+        DerivedDailySnapshot(today, MajorMuscleGroup.LEGS, capacity42d = 10.0, acute7d = 14.0, freshness = -4.0),
+      ),
+    )
+
+    val byMuscle = h.observeTodayHubUseCase.observe().first().characterSummary.muscleSummaries.associateBy { it.muscleId }
+    val chest = byMuscle.getValue(MajorMuscleGroup.CHEST)
+    val expectedSeasonal = h.xpLedgerEngine.computeLevelFromXp(250, LevelTrack.SEASONAL_MUSCLE)
+    val expectedLifetime = h.xpLedgerEngine.computeLevelFromXp(650, LevelTrack.LIFETIME_MUSCLE)
+    assertEquals(expectedSeasonal.level, chest.seasonalLevel)
+    assertEquals(expectedSeasonal.xpIntoCurrentLevel, chest.seasonalXp)
+    assertEquals(expectedSeasonal.xpToNextLevel, chest.seasonalXpToNext)
+    assertEquals(expectedLifetime.level, chest.lifetimeLevel)
+    assertEquals(expectedLifetime.xpIntoCurrentLevel, chest.lifetimeXp)
+    assertEquals(expectedLifetime.xpToNextLevel, chest.lifetimeXpToNext)
+    assertEquals(100f, chest.readinessPct!!, 0.01f)
+    assertEquals(50f, byMuscle.getValue(MajorMuscleGroup.BACK).readinessPct!!, 0.01f)
+    assertEquals(30f, byMuscle.getValue(MajorMuscleGroup.LEGS).readinessPct!!, 0.01f)
+    assertEquals(100f, byMuscle.getValue(MajorMuscleGroup.CORE).readinessPct!!, 0.01f)
+  }
 }

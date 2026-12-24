@@ -125,7 +125,7 @@ class TemplatePickerViewModel @Inject constructor(
         if (picked.isEmpty()) {
           startDraft(LaunchSource.BlankSlate)
         } else {
-          startDraft(LaunchSource.FromMuscles(muscleIds = picked))
+          startDraft(LaunchSource.FromMuscles(muscleIds = picked.flatMap { it.stageSlots }))
         }
       }
 

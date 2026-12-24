@@ -31,7 +31,6 @@ import me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
-import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
@@ -179,25 +178,11 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
       MajorMuscleGroup.entries.associateWith { capacityEngine.computePopulationFloor(it, prefs.age, prefs.sex, config) }
     } else emptyMap()
     val nonagon = capacityEngine.computeNonagon(capacities, prefs.nonagonTargetSharesMap, floors, coldStartFlags, config)
-    val muscleSummaries = nonagon.vertices.map { v ->
-      val snap = snapByMuscle[v.muscleId]
-      val cap = snap?.capacity42d ?: 0.0
-      val acute = snap?.acute7d ?: 0.0
-      MuscleHubSummary(
-        muscleId = v.muscleId,
-        capacity42d = cap,
-        nonagonNormalizedScore = v.nonagonNormalizedScore,
-        acute7d = acute,
-        freshness = snap?.freshness ?: 0.0,
-        neglectState = AnalyticsSharedHelpers.evaluateNeglectState(
-          cap, acute, coldStartByMuscle[v.muscleId] ?: 0, v.muscleId in injuredMuscles, config,
-        ),
-        isColdStart = coldStartFlags[v.muscleId] == true,
-      )
-    }
-
     val currentSeason = SeasonId.fromLocalDate(today)
     val totals = ledgerStore.getTotalsByMuscleAndSeason(currentSeason)
+    val muscleSummaries = TodayHubMuscleSummaryBuilder.build(
+      nonagon.vertices, snapByMuscle, coldStartByMuscle, injuredMuscles, totals, xpLedgerEngine, config,
+    )
     val seasonalLevel = xpLedgerEngine.computeLevelFromXp(
       totals.athleteSeasonalXp.coerceAtLeast(0), LevelTrack.SEASONAL_ATHLETE, config,
     )

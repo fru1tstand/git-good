@@ -253,6 +253,7 @@ private fun sampleMuscles(
     group == MajorMuscleGroup.CORE -> NeglectState.WARNING
     else -> NeglectState.NONE
   }
+  val sLv = if (coldStart) 1 else 6 + (idx % 7)
   MuscleNodeUi(
     muscleId = group,
     label = group.name.lowercase().replaceFirstChar { it.uppercase() },
@@ -260,9 +261,14 @@ private fun sampleMuscles(
     nonagonScoreLabel = if (coldStart) "—" else "${baseScore.toInt()}",
     freshnessPct = fresh,
     freshnessLabel = "${fresh.toInt()}%",
-    seasonalLevel = if (coldStart) 1 else 6 + (idx % 7),
+    seasonalLevel = sLv,
     neglectState = neglect,
     isColdStart = coldStart,
+    lifetimeLevel = if (coldStart) 1 else sLv + 12 + idx,
+    seasonalXp = if (coldStart) 0 else 80 + idx * 24,
+    seasonalXpToNext = if (coldStart) 120 else 280 + idx * 20,
+    lifetimeXp = if (coldStart) 0 else 210 + idx * 45,
+    lifetimeXpToNext = if (coldStart) 150 else 500 + idx * 30,
   )
 }
 
@@ -271,21 +277,12 @@ private enum class PreviewCommitDensity { EMPTY, SPARSE, POPULATED }
 private fun sampleContributionDays(density: PreviewCommitDensity): List<ContributionDayUi> {
   val end = LocalDate.of(2026, 3, 18)
   return (0 until 84).map { offset ->
-    val date = end.minusDays((83 - offset).toLong())
     val commits = when (density) {
       PreviewCommitDensity.EMPTY -> 0
       PreviewCommitDensity.SPARSE -> if (offset in setOf(71, 76, 81)) 1 else 0
       PreviewCommitDensity.POPULATED -> if (offset % 3 != 0 && offset % 7 != 0) 1 else 0
     }
-    ContributionDayUi(
-      localDate = date,
-      commitCount = commits,
-      xpAwarded = commits * (110 + (offset % 5) * 35),
-      recoveryModes = if (density == PreviewCommitDensity.POPULATED && offset in 70..73) {
-        listOf(EffectiveRecoveryMode.DELOAD)
-      } else {
-        emptyList()
-      },
-    )
+    val modes = if (density == PreviewCommitDensity.POPULATED && offset in 70..73) listOf(EffectiveRecoveryMode.DELOAD) else emptyList()
+    ContributionDayUi(end.minusDays((83 - offset).toLong()), commits, commits * (110 + (offset % 5) * 35), modes)
   }
 }

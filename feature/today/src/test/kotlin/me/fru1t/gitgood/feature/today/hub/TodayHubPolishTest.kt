@@ -219,23 +219,36 @@ class TodayHubPolishTest {
       }
     }
 
-    // 6 major flanking badges are present; bottom Triceps/Forearms/Cardio strip is absent.
-    val leftGroups = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.SHOULDERS, MajorMuscleGroup.LEGS)
-    val rightGroups = listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS, MajorMuscleGroup.CORE)
-    (leftGroups + rightGroups).forEach { group ->
-      composeRule.onNodeWithTag("today_muscle_${group.name}").assertIsDisplayed()
+    // 6 major flanking badges are present (with Arms replacing Biceps); bottom Triceps/Forearms/Cardio strip is absent.
+    val leftTags = listOf("today_muscle_CHEST", "today_muscle_SHOULDERS", "today_muscle_LEGS")
+    val rightTags = listOf("today_muscle_BACK", "today_muscle_ARMS", "today_muscle_CORE")
+    (leftTags + rightTags).forEach { tag ->
+      composeRule.onNodeWithTag(tag).assertIsDisplayed()
     }
-    listOf(MajorMuscleGroup.TRICEPS, MajorMuscleGroup.FOREARMS, MajorMuscleGroup.CARDIO).forEach { group ->
+    listOf(
+      MajorMuscleGroup.BICEPS,
+      MajorMuscleGroup.TRICEPS,
+      MajorMuscleGroup.FOREARMS,
+      MajorMuscleGroup.CARDIO,
+    ).forEach { group ->
       composeRule.onNodeWithTag("today_muscle_${group.name}").assertDoesNotExist()
     }
     composeRule.onNodeWithTag("today_cardio_hp").assertIsDisplayed()
 
     // Verify canonical column placement & top-to-bottom order.
-    val leftBounds = leftGroups.map { composeRule.onNodeWithTag("today_muscle_${it.name}").getBoundsInRoot() }
-    val rightBounds = rightGroups.map { composeRule.onNodeWithTag("today_muscle_${it.name}").getBoundsInRoot() }
+    val leftBounds = leftTags.map { composeRule.onNodeWithTag(it).getBoundsInRoot() }
+    val rightBounds = rightTags.map { composeRule.onNodeWithTag(it).getBoundsInRoot() }
     assertTrue(leftBounds[0].top < leftBounds[1].top && leftBounds[1].top < leftBounds[2].top)
     assertTrue(rightBounds[0].top < rightBounds[1].top && rightBounds[1].top < rightBounds[2].top)
     assertTrue(leftBounds.all { l -> rightBounds.all { r -> l.right < r.left } })
+
+    // Tapping Arms opens the 3-muscle breakdown with individual Deep-Dive chips.
+    composeRule.onNodeWithTag("today_muscle_ARMS").performClick()
+    composeRule.onNodeWithTag("today_muscle_detail_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_arms_deepdive_BICEPS").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_arms_deepdive_TRICEPS").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_arms_deepdive_FOREARMS").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_muscle_detail_back").performClick()
 
     // All 9 muscles remain inspectable via the expandable Nonagon radar (e.g. Triceps).
     composeRule.onNodeWithTag("today_muscle_balance_card").performClick()

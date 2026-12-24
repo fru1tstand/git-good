@@ -26,8 +26,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -66,7 +67,7 @@ internal fun FloatingTopRightControls(
       action.derivedState == DerivedDraftState.PAUSED -> FloatingCtaStyle(
       bg = colors.resume,
       border = colors.resumeHi,
-      prefix = "▶",
+      icon = GitGoodIconType.PLAY,
       title = "Resume",
       subtitle = action.timerReadout ?: "In Progress",
       subtitleTag = "today_primary_timer",
@@ -84,7 +85,7 @@ internal fun FloatingTopRightControls(
     else -> FloatingCtaStyle(
       bg = colors.commit,
       border = colors.commitHi,
-      prefix = "▶",
+      icon = GitGoodIconType.PLAY,
       title = "Start",
       subtitle = null,
       subtitleTag = "today_primary_subtitle",
@@ -107,10 +108,11 @@ internal fun FloatingTopRightControls(
         .testTag("today_spoke_settings"),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Text(
-          text = "⚙",
-          style = typography.titleLg.copy(fontSize = 22.sp, lineHeight = 24.sp),
-          color = colors.inkPrimary,
+        GitGoodIcon(
+          icon = GitGoodIconType.SETTINGS,
+          contentDescription = "Settings",
+          tint = colors.inkPrimary,
+          size = 22.dp,
         )
       }
     }
@@ -138,11 +140,20 @@ internal fun FloatingTopRightControls(
         horizontalArrangement = Arrangement.spacedBy(contentSpacing),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = style.prefix,
-          style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-          color = colors.inkInverse,
-        )
+        if (style.icon != null) {
+          GitGoodIcon(
+            icon = style.icon,
+            contentDescription = null,
+            tint = colors.inkInverse,
+            size = 14.dp,
+          )
+        } else if (style.prefix != null) {
+          Text(
+            text = style.prefix,
+            style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+            color = colors.inkInverse,
+          )
+        }
         Column(verticalArrangement = Arrangement.Center) {
           Text(
             text = style.title,
@@ -173,8 +184,9 @@ internal fun FloatingTopRightControls(
 private data class FloatingCtaStyle(
   val bg: Color,
   val border: Color,
-  val prefix: String,
   val title: String,
   val subtitle: String?,
   val subtitleTag: String,
+  val icon: GitGoodIconType? = null,
+  val prefix: String? = null,
 )

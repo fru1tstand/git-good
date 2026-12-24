@@ -116,10 +116,14 @@ class QuickBodyweightScreenTest {
     composeRule.onNodeWithTag("bodyweight_xp_ribbon").assertDoesNotExist()
     composeRule.onNodeWithTag("bodyweight_eff_summary", useUnmergedTree = true)
       .assertIsDisplayed()
+    composeRule.onNodeWithTag("bodyweight_unit_KG").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("bodyweight_unit_LB").performScrollTo().performClick()
     assertTrue(events.contains(QuickBodyweightUiEvent.UnitChanged(WeightUnit.LB)))
 
     composeRule.onNodeWithTag("bodyweight_save_button").performScrollTo().performClick()
     assertTrue(events.contains(QuickBodyweightUiEvent.SaveClicked))
+
+    composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    assertTrue(events.contains(QuickBodyweightUiEvent.DismissClicked))
   }
 }

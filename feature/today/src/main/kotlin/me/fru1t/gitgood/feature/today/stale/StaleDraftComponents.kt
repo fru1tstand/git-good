@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -32,7 +33,7 @@ internal fun FastForwardResolutionActions(
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Text(
       text = "CHOOSE RESOLUTION",
-      style = typography.monoMicro,
+      style = typography.monoLabelSm,
       color = colors.inkMuted,
     )
 
@@ -75,13 +76,14 @@ internal fun FastForwardResolutionActions(
     ObsidianCard(
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(min = 52.dp)
         .testTag("stale_action_rebase_disabled"),
       containerColor = colors.completed,
       borderColor = colors.border,
       cornerRadius = GitGoodRadii.md,
-      contentPadding = PaddingValues(14.dp),
+      contentPadding = PaddingValues(16.dp),
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,9 +99,9 @@ internal fun FastForwardResolutionActions(
             ) {
               Text(
                 text = "rebase",
-                style = typography.monoMicro.copy(textDecoration = TextDecoration.LineThrough),
+                style = typography.monoLabelSm.copy(textDecoration = TextDecoration.LineThrough),
                 color = colors.inkMuted,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               )
             }
             Text(
@@ -108,11 +110,11 @@ internal fun FastForwardResolutionActions(
               color = colors.inkMuted,
             )
           }
-          Text(text = "✕ >18h", style = typography.monoMicro, color = colors.inkMuted)
+          Text(text = "✕ >18h", style = typography.monoLabelSm, color = colors.inkMuted)
         }
         Text(
           text = "Past 18h stale cutoff — drop, stash, or discard instead.",
-          style = typography.monoMicro,
+          style = typography.monoLabelSm,
           color = colors.legendary.copy(alpha = 0.85f),
         )
       }
@@ -126,12 +128,13 @@ internal fun FastForwardResolutionActions(
       border = BorderStroke(1.dp, colors.destructiveSoftBorder),
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(min = 52.dp)
         .testTag("stale_action_discard"),
     ) {
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(vertical = 14.dp, horizontal = 16.dp),
+          .padding(16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -172,10 +175,11 @@ private fun ResolutionActionCard(
     border = BorderStroke(1.dp, border),
     modifier = Modifier
       .fillMaxWidth()
+      .heightIn(min = 52.dp)
       .testTag(tag),
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
+      modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Row(
@@ -194,9 +198,9 @@ private fun ResolutionActionCard(
           ) {
             Text(
               text = badge,
-              style = typography.monoMicro,
+              style = typography.monoLabelSm,
               color = badgeInk,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             )
           }
           Text(text = title, style = typography.titleMd, color = titleColor)

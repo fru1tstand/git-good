@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +53,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -93,13 +97,8 @@ fun ModalScrimScaffold(
   val maxDismissDragPx = remember(density) { with(density) { 110.dp.toPx() } }
 
   LaunchedEffect(Unit) {
-    launch { scrimAlpha.animateTo(1f, tween(durationMillis = SCRIM_FADE_MS)) }
-    launch {
-      sheetProgress.animateTo(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = SHEET_SLIDE_MS, easing = ScrimSlideEase),
-      )
-    }
+    launch { scrimAlpha.animateTo(1f, tween(SCRIM_FADE_MS)) }
+    launch { sheetProgress.animateTo(1f, tween(SHEET_SLIDE_MS, easing = ScrimSlideEase)) }
   }
 
   val animatedDismiss: () -> Unit = {
@@ -107,13 +106,8 @@ fun ModalScrimScaffold(
       isDismissing = true
       scope.launch {
         try {
-          val fadeJob = launch { scrimAlpha.animateTo(0f, tween(durationMillis = SHEET_EXIT_MS)) }
-          val slideJob = launch {
-            sheetProgress.animateTo(
-              targetValue = 0f,
-              animationSpec = tween(durationMillis = SHEET_EXIT_MS, easing = ScrimSlideEase),
-            )
-          }
+          val fadeJob = launch { scrimAlpha.animateTo(0f, tween(SHEET_EXIT_MS)) }
+          val slideJob = launch { sheetProgress.animateTo(0f, tween(SHEET_EXIT_MS, easing = ScrimSlideEase)) }
           fadeJob.join()
           slideJob.join()
           currentOnDismiss()
@@ -132,6 +126,13 @@ fun ModalScrimScaffold(
     ?.coerceAtMost(maxDismissDragPx)
     ?: with(density) { 72.dp.toPx() }
   val dragScrimFactor = (1f - (dragOffsetY.value / (dismissThresholdPx * 2.2f))).coerceIn(0.25f, 1f)
+  val snapBack: () -> Unit = {
+    if (!isDismissing) {
+      scope.launch {
+        dragOffsetY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+      }
+    }
+  }
 
   Box(
     modifier = modifier.fillMaxSize(),
@@ -181,49 +182,21 @@ fun ModalScrimScaffold(
             .pointerInput(dismissThresholdPx) {
               val velocityTracker = VelocityTracker()
               detectVerticalDragGestures(
-                onDragStart = {
-                  velocityTracker.resetTracking()
-                },
+                onDragStart = { velocityTracker.resetTracking() },
                 onVerticalDrag = { change, dragAmount ->
                   if (isDismissing) return@detectVerticalDragGestures
                   velocityTracker.addPosition(change.uptimeMillis, change.position)
                   val nextOffset = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                  if (nextOffset > 0f || dragOffsetY.value > 0f) {
-                    change.consume()
-                  }
+                  if (nextOffset > 0f || dragOffsetY.value > 0f) change.consume()
                   scope.launch { dragOffsetY.snapTo(nextOffset) }
                 },
-                onDragCancel = {
-                  if (!isDismissing) {
-                    scope.launch {
-                      dragOffsetY.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                          dampingRatio = Spring.DampingRatioMediumBouncy,
-                          stiffness = Spring.StiffnessMedium,
-                        ),
-                      )
-                    }
-                  }
-                },
+                onDragCancel = snapBack,
                 onDragEnd = {
                   if (isDismissing) return@detectVerticalDragGestures
                   val velocityY = velocityTracker.calculateVelocity().y
                   val shouldDismiss = dragOffsetY.value >= dismissThresholdPx ||
                     (velocityY >= DISMISS_VELOCITY_THRESHOLD_PX_PER_SEC && dragOffsetY.value > 12f)
-                  if (shouldDismiss) {
-                    animatedDismiss()
-                  } else {
-                    scope.launch {
-                      dragOffsetY.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                          dampingRatio = Spring.DampingRatioMediumBouncy,
-                          stiffness = Spring.StiffnessMedium,
-                        ),
-                      )
-                    }
-                  }
+                  if (shouldDismiss) animatedDismiss() else snapBack()
                 },
               )
             }
@@ -243,17 +216,21 @@ fun ModalScrimScaffold(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Box(modifier = Modifier.weight(1f)) {
-            header()
-          }
+          Box(modifier = Modifier.weight(1f)) { header() }
           TextButton(
             onClick = { if (!isDismissing) currentOnDismiss() },
             colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
+              .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
               .testTag("scrim_dismiss")
               .semantics { contentDescription = dismissLabel },
           ) {
-            Text(text = dismissLabel, style = typography.labelSm)
+            if (dismissLabel == "✕") {
+              GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 18.dp)
+            } else {
+              Text(text = dismissLabel, style = typography.labelSm)
+            }
           }
         }
         HorizontalDivider(color = colors.border)
@@ -289,13 +266,7 @@ fun ModalScrimScaffold(
     onDismiss = onDismiss,
     modifier = modifier,
     dismissLabel = dismissLabel,
-    header = {
-      Text(
-        text = title,
-        style = GitGoodTheme.typography.titleLg,
-        color = GitGoodTheme.colors.inkPrimary,
-      )
-    },
+    header = { Text(text = title, style = GitGoodTheme.typography.titleLg, color = GitGoodTheme.colors.inkPrimary) },
     footer = footer,
     content = content,
   )

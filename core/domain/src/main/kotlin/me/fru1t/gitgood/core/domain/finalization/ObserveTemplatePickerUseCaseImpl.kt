@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.domain.finalization
 
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -23,6 +24,7 @@ import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.ObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
+import me.fru1t.gitgood.core.domain.analytics.ReadinessCalculator
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -69,8 +71,17 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
       val today = clockProvider.currentLocalDate()
       val recovery = FinalizationEvaluators.resolveActiveRecovery(today, inputs.windows)
       val snapshots = derivedCacheStore.getLatestSnapshots()
+      val snapByMuscle = snapshots.associateBy { it.muscleId }
       val freshnessByMuscle = snapshots.associate { it.muscleId to it.freshness }
       val neglectByMuscle = snapshots.associate { it.muscleId to it.neglectRatio }
+      val muscleReadinessPct = MajorMuscleGroup.entries.associateWith { muscle ->
+        val snap = snapByMuscle[muscle]
+        if (snap == null) {
+          100
+        } else {
+          ReadinessCalculator.computeReadinessPercent(snap.capacity42d, snap.acute7d).roundToInt()
+        }
+      }
       val hasAnyCommits = commitStore.getCommitsPage(limit = 1).items.isNotEmpty()
 
       val exercisesById = catalog.associate { item ->
@@ -153,6 +164,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         hasAnyCommitsForCopy = hasAnyCommits,
         activeBranchName = activeBranch?.branch?.name,
         inactiveBranches = inactiveBranches,
+        muscleReadinessPct = muscleReadinessPct,
       )
     }.flowOn(dispatchers.default)
   }
