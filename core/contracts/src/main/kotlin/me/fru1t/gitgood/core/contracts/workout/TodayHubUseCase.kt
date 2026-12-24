@@ -81,6 +81,9 @@ data class CharacterHubSummary(
   val muscleSummaries: List<MuscleHubSummary>,
   val cardioStaminaRatio: Double,
   val stickFigureMode: Boolean,
+  val lifetimeXp: Int = 0,
+  val lifetimeXpToNext: Int = 500,
+  val consecutiveWorkoutDays: Int = 0,
 )
 
 /** Single day cell in the Today Hub Exercise Contribution Graph. */

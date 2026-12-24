@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates
 import me.fru1t.gitgood.core.contracts.character.BodyweightStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
+import me.fru1t.gitgood.core.contracts.character.QuarterlyRewindSummary
 import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
@@ -27,18 +28,24 @@ import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
 import me.fru1t.gitgood.core.contracts.workout.BranchCycleTemplateItem
 import me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary
+import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
+import me.fru1t.gitgood.core.model.BodyweightRecord
+import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.model.deriveDraftState
 import me.fru1t.gitgood.engine.xp.bucketb.StreakCalculator
@@ -69,15 +76,8 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val today = clockProvider.currentLocalDate()
     val branchCycleFlow: Flow<Pair<List<BranchWithTemplates>, BranchCycleWithStates?>> =
       preferencesStore.observePreferences().flatMapLatest { prefs ->
-        val activeId = prefs.activeBranchId
-        val cycleFlow = if (activeId != null) {
-          branchTemplateStore.observeOpenCycle(activeId)
-        } else {
-          flowOf(null)
-        }
-        combine(branchTemplateStore.observeBranches(), cycleFlow) { branches, cycle ->
-          branches to cycle
-        }
+        val cycleFlow = prefs.activeBranchId?.let(branchTemplateStore::observeOpenCycle) ?: flowOf(null)
+        combine(branchTemplateStore.observeBranches(), cycleFlow) { branches, cycle -> branches to cycle }
       }
 
     val coreFlow = combine(
@@ -104,11 +104,7 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     }.flowOn(dispatchers.default)
   }
 
-  private suspend fun buildSnapshot(
-    today: LocalDate,
-    core: CoreHubInputs,
-    analytics: AnalyticsHubInputs,
-  ): TodayHubSnapshot {
+  private suspend fun buildSnapshot(today: LocalDate, core: CoreHubInputs, analytics: AnalyticsHubInputs): TodayHubSnapshot {
     val prefs = core.prefs
     val nowUtc = clockProvider.nowUtcMillis()
 
@@ -127,12 +123,8 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     }
 
     val enrichedLootboxes = core.lootboxes.map { ref ->
-      if (ref.xpDeltaTotal != 0) {
-        ref
-      } else {
-        val segXp = ledgerStore.getEntriesForCommit(ref.commitId)
-          .filter { it.segmentId == ref.segmentId }
-          .sumOf { it.xpDelta }
+      if (ref.xpDeltaTotal != 0) ref else {
+        val segXp = ledgerStore.getEntriesForCommit(ref.commitId).filter { it.segmentId == ref.segmentId }.sumOf { it.xpDelta }
         ref.copy(xpDeltaTotal = segXp)
       }
     }
@@ -169,11 +161,7 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val latestSnaps = derivedCacheStore.getLatestSnapshots()
     val snapByMuscle = latestSnaps.associateBy { it.muscleId }
     val layoffActive = AnalyticsSharedHelpers.isLayoffReentryActive(
-      prefs.layoffReentryStartLocalDate,
-      prefs.consecutiveMissedDays,
-      latestSnaps,
-      today,
-      config,
+      prefs.layoffReentryStartLocalDate, prefs.consecutiveMissedDays, latestSnaps, today, config,
     )
 
     val allCommits = commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1))
@@ -183,25 +171,14 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val allExercises = exerciseStore.getAllExercises()
     val exercisesById = allExercises.associateBy { it.exercise.uuid }
     val versionsById = AnalyticsSharedHelpers.resolveVersionsById(exerciseStore, allExercises, finalizedCommits)
-
-    val coldStartByMuscle = AnalyticsSharedHelpers.buildColdStartSessionsByMuscle(
-      finalizedCommits, versionsById, exercisesById, today,
-    )
+    val coldStartByMuscle = AnalyticsSharedHelpers.buildColdStartSessionsByMuscle(finalizedCommits, versionsById, exercisesById, today)
     val capacities = MajorMuscleGroup.entries.associateWith { snapByMuscle[it]?.capacity42d ?: 0.0 }
     val acutes = MajorMuscleGroup.entries.associateWith { snapByMuscle[it]?.acute7d ?: 0.0 }
-    val coldStartFlags = MajorMuscleGroup.entries.associateWith {
-      (coldStartByMuscle[it] ?: 0) < config.coldStartSessionThreshold
-    }
+    val coldStartFlags = MajorMuscleGroup.entries.associateWith { (coldStartByMuscle[it] ?: 0) < config.coldStartSessionThreshold }
     val floors = if (prefs.age != null || prefs.sex != null) {
-      MajorMuscleGroup.entries.associateWith {
-        capacityEngine.computePopulationFloor(it, prefs.age, prefs.sex, config)
-      }
-    } else {
-      emptyMap()
-    }
-    val nonagon = capacityEngine.computeNonagon(
-      capacities, prefs.nonagonTargetSharesMap, floors, coldStartFlags, config,
-    )
+      MajorMuscleGroup.entries.associateWith { capacityEngine.computePopulationFloor(it, prefs.age, prefs.sex, config) }
+    } else emptyMap()
+    val nonagon = capacityEngine.computeNonagon(capacities, prefs.nonagonTargetSharesMap, floors, coldStartFlags, config)
     val muscleSummaries = nonagon.vertices.map { v ->
       val snap = snapByMuscle[v.muscleId]
       val cap = snap?.capacity42d ?: 0.0
@@ -231,6 +208,10 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val recent42dCount = qualifyingDates.count { !it.isBefore(today.minusDays(42)) && !it.isAfter(today) }
     val freeRestAllowed = StreakCalculator.deriveFreeRestAllowed(recent42dCount, config)
     val freeRestRemaining = (freeRestAllowed - prefs.consecutiveMissedDays).coerceIn(0, freeRestAllowed)
+    val commitDates = allCommits.asSequence()
+      .filter { it.segments.isNotEmpty() && !it.commit.localDate.isAfter(today) }
+      .mapTo(HashSet()) { it.commit.localDate }
+    val consecutiveWorkoutDays = computeConsecutiveWorkoutDays(commitDates, today)
 
     val characterSummary = CharacterHubSummary(
       seasonalLevel = seasonalLevel.level,
@@ -245,11 +226,12 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
         capacities, acutes, prefs.age, prefs.sex, capacityEngine, config,
       ),
       stickFigureMode = prefs.stickFigureMode,
+      lifetimeXp = lifetimeLevel.xpIntoCurrentLevel,
+      lifetimeXpToNext = lifetimeLevel.xpToNextLevel,
+      consecutiveWorkoutDays = consecutiveWorkoutDays,
     )
 
-    val bodyweightSummary = AnalyticsSharedHelpers.loadBodyweightSummary(
-      bodyweightStore, today, prefs.unitSystem,
-    )
+    val bodyweightSummary = AnalyticsSharedHelpers.loadBodyweightSummary(bodyweightStore, today, prefs.unitSystem)
 
     val pinnedCharts = if (analytics.pinnedCharts.isEmpty()) {
       emptyList()
@@ -281,19 +263,28 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     )
   }
 
+  private fun computeConsecutiveWorkoutDays(commitDates: Set<LocalDate>, today: LocalDate): Int {
+    var cursor = when {
+      today in commitDates -> today
+      today.minusDays(1) in commitDates -> today.minusDays(1)
+      else -> return 0
+    }
+    var days = 0
+    while (cursor in commitDates) {
+      days += 1
+      cursor = cursor.minusDays(1)
+    }
+    return days
+  }
+
   private data class CoreHubInputs(
-    val draftAgg: me.fru1t.gitgood.core.contracts.workout.DraftAggregate?,
-    val lootboxes: List<PendingLootboxRef>,
-    val branches: List<BranchWithTemplates>,
-    val openCycle: BranchCycleWithStates?,
-    val windows: List<me.fru1t.gitgood.core.model.RecoveryWindow>,
-    val prefs: me.fru1t.gitgood.core.model.UserPreferences,
+    val draftAgg: DraftAggregate?, val lootboxes: List<PendingLootboxRef>,
+    val branches: List<BranchWithTemplates>, val openCycle: BranchCycleWithStates?,
+    val windows: List<RecoveryWindow>, val prefs: UserPreferences,
   )
 
   private data class AnalyticsHubInputs(
-    val snapshots: List<me.fru1t.gitgood.core.model.DerivedDailySnapshot>,
-    val pinnedCharts: List<me.fru1t.gitgood.core.model.CustomChartConfig>,
-    val latestBw: me.fru1t.gitgood.core.model.BodyweightRecord?,
-    val archivedRewinds: List<me.fru1t.gitgood.core.contracts.character.QuarterlyRewindSummary>,
+    val snapshots: List<DerivedDailySnapshot>, val pinnedCharts: List<CustomChartConfig>,
+    val latestBw: BodyweightRecord?, val archivedRewinds: List<QuarterlyRewindSummary>,
   )
 }

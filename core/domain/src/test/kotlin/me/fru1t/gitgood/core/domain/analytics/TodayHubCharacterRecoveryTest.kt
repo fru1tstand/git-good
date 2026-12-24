@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.AchievementProgress
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
@@ -153,5 +154,76 @@ class TodayHubCharacterRecoveryTest {
     h.observeCharacterUseCase.markRewindViewed(q1)
     assertNull(h.preferencesStore.getPreferences().unviewedRewindSeasonId)
     assertTrue(h.observeCharacterUseCase.observeRewind(q1).first()!!.viewed)
+  }
+
+  @Test
+  fun todayHubPopulatesLifetimeXpProgressFromLedgerEntries() = runTest {
+    val h = AnalyticsTestHarness(testScheduler)
+    h.seedCatalog()
+
+    val today = LocalDate.of(2026, 3, 20)
+    h.clock.setDateTime(today, hour = 12)
+    h.ledgerStore.appendEntries(
+      listOf(
+        SyntheticFixtures.ledgerEntry(
+          id = "l_prior_season",
+          localDate = LocalDate.of(2025, 11, 10),
+          xpDelta = 1000,
+        ),
+        SyntheticFixtures.ledgerEntry(
+          id = "l_current_season",
+          localDate = today,
+          xpDelta = 500,
+        ),
+      ),
+    )
+
+    val summary = h.observeTodayHubUseCase.observe().first().characterSummary
+    val expectedLifetime = h.xpLedgerEngine.computeLevelFromXp(1500, LevelTrack.LIFETIME_ATHLETE)
+    val expectedSeasonal = h.xpLedgerEngine.computeLevelFromXp(500, LevelTrack.SEASONAL_ATHLETE)
+
+    assertEquals(expectedLifetime.level, summary.lifetimeLevel)
+    assertEquals(expectedLifetime.xpIntoCurrentLevel, summary.lifetimeXp)
+    assertEquals(expectedLifetime.xpToNextLevel, summary.lifetimeXpToNext)
+    assertEquals(expectedSeasonal.level, summary.seasonalLevel)
+    assertEquals(expectedSeasonal.xpIntoCurrentLevel, summary.seasonalXp)
+    assertEquals(expectedSeasonal.xpToNextLevel, summary.seasonalXpToNext)
+  }
+
+  @Test
+  fun todayHubComputesConsecutiveWorkoutDaysStrictlyFromCommitDates() = runTest {
+    val today = LocalDate.of(2026, 3, 20)
+
+    // 0 when no recent commits (commit 2 days ago does not qualify, nor does future commit)
+    val hEmpty = AnalyticsTestHarness(testScheduler)
+    hEmpty.clock.setDateTime(today, hour = 12)
+    assertEquals(0, hEmpty.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
+    hEmpty.commitStore.upsertCommitAggregate(hEmpty.buildCommit("c_old", today.minusDays(2)))
+    hEmpty.commitStore.upsertCommitAggregate(hEmpty.buildCommit("c_future", today.plusDays(1)))
+    assertEquals(0, hEmpty.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
+
+    // 1 when only today has a commit even if 3 days ago had a commit and soft effectiveStreak is higher
+    val hGap = AnalyticsTestHarness(testScheduler)
+    hGap.clock.setDateTime(today, hour = 12)
+    hGap.preferencesStore.updatePreferences { it.copy(effectiveStreakRaw = 2.0) }
+    hGap.commitStore.upsertCommitAggregate(hGap.buildCommit("c_3d_ago", today.minusDays(3)))
+    hGap.commitStore.upsertCommitAggregate(hGap.buildCommit("c_today", today))
+    assertEquals(1, hGap.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
+
+    // 3 for 3 consecutive days ending today (duplicate commits on same day count once)
+    val hThree = AnalyticsTestHarness(testScheduler)
+    hThree.clock.setDateTime(today, hour = 12)
+    hThree.commitStore.upsertCommitAggregate(hThree.buildCommit("c_d2", today.minusDays(2)))
+    hThree.commitStore.upsertCommitAggregate(hThree.buildCommit("c_d1", today.minusDays(1)))
+    hThree.commitStore.upsertCommitAggregate(hThree.buildCommit("c_d0_a", today))
+    hThree.commitStore.upsertCommitAggregate(hThree.buildCommit("c_d0_b", today))
+    assertEquals(3, hThree.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
+
+    // 2 for 2 consecutive days ending yesterday when today has no commit yet
+    val hYesterday = AnalyticsTestHarness(testScheduler)
+    hYesterday.clock.setDateTime(today, hour = 12)
+    hYesterday.commitStore.upsertCommitAggregate(hYesterday.buildCommit("c_y2", today.minusDays(2)))
+    hYesterday.commitStore.upsertCommitAggregate(hYesterday.buildCommit("c_y1", today.minusDays(1)))
+    assertEquals(2, hYesterday.observeTodayHubUseCase.observe().first().characterSummary.consecutiveWorkoutDays)
   }
 }
