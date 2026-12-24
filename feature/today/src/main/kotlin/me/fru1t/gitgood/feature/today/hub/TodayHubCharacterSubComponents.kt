@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +33,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -74,7 +77,10 @@ internal fun MuscleBalanceExpandableStrip(
       .clip(shape)
       .background(
         Brush.linearGradient(
-          colors = listOf(Color(0xF0131B2A), Color(0xF70B0F18)),
+          colors = listOf(
+            colors.elevated.copy(alpha = 0.94f),
+            colors.canvas.copy(alpha = 0.97f),
+          ),
         ),
       )
       .border(
@@ -96,21 +102,22 @@ internal fun MuscleBalanceExpandableStrip(
       modifier = Modifier
         .fillMaxWidth()
         .padding(
-          horizontal = 12.dp,
-          vertical = if (expanded) 12.dp else if (dimmedForSkill) 6.dp else 8.dp,
+          horizontal = 14.dp,
+          vertical = if (expanded) 12.dp else if (dimmedForSkill) 8.dp else 10.dp,
         ),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier
           .fillMaxWidth()
+          .defaultMinSize(minHeight = 52.dp)
           .clickable(onClick = onToggle)
           .testTag("today_muscle_balance_card"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
           verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier.weight(1f),
         ) {
@@ -125,13 +132,17 @@ internal fun MuscleBalanceExpandableStrip(
               NonagonRadar(
                 scores = scores,
                 mini = true,
+                size = 40.dp,
                 tagPrefix = "today_nonagon_mini",
               )
             }
           }
           Text(
             text = "MUSCLE BALANCE",
-            style = typography.labelSm,
+            style = typography.titleMd.copy(
+              fontWeight = FontWeight.Bold,
+              letterSpacing = 0.5.sp,
+            ),
             color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -140,10 +151,10 @@ internal fun MuscleBalanceExpandableStrip(
         Column(horizontalAlignment = Alignment.End) {
           Text(
             text = if (balancePercent > 0) "$balancePercent%" else "—",
-            style = typography.monoTitleMd,
+            style = typography.monoTitleLg,
             color = colors.xp,
           )
-          Text(text = "BALANCE", style = typography.monoMicro, color = colors.inkMuted)
+          Text(text = "BALANCE", style = typography.monoLabelSm, color = colors.inkMuted)
         }
       }
 
@@ -167,7 +178,7 @@ internal fun MuscleBalanceExpandableStrip(
             readinessByMuscle = readinessByMuscle,
             neglectedMuscles = neglectedMuscles,
             mini = false,
-            size = 216.dp,
+            size = 236.dp,
             onAxisClick = onAxisClick,
             tagPrefix = "today_nonagon_full",
           )

@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.feature.today.hub
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -21,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -45,29 +49,40 @@ internal fun PendingLootboxBanner(
     containerColor = colors.legendarySoftFill,
     borderColor = colors.legendarySoftBorder,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(16.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Text(text = "✦ ${banner.label}", style = typography.titleMd, color = colors.legendaryHi)
-        Text(text = "Tap to open XP Loot Chest", style = typography.monoMicro, color = colors.inkSecondary)
+        Text(
+          text = "✦ ${banner.label}",
+          style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+          color = colors.legendaryHi,
+        )
+        Text(
+          text = "Tap to open XP Loot Chest",
+          style = typography.bodyMd,
+          color = colors.inkSecondary,
+        )
       }
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.legendary,
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .heightIn(min = 44.dp)
+          .clip(RoundedCornerShape(GitGoodRadii.sm))
+          .background(colors.legendary)
+          .padding(horizontal = 14.dp, vertical = 10.dp),
       ) {
         Text(
           text = "Open →",
-          style = typography.monoLabelSm,
+          style = typography.bodyMd.copy(fontWeight = FontWeight.Bold),
           color = colors.inkInverse,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
       }
     }
@@ -90,15 +105,18 @@ internal fun QuarterlyRolloverBanner(
     containerColor = colors.xpSoftFill,
     borderColor = colors.xpSoftBorder,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(16.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(
         text = "Season $seasonId Quarterly Rewind Ready",
-        style = typography.titleMd,
+        style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
         color = colors.xpHi,
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Button(
           onClick = onViewClick,
           colors = ButtonDefaults.buttonColors(
@@ -106,15 +124,22 @@ internal fun QuarterlyRolloverBanner(
             contentColor = colors.inkInverse,
           ),
           shape = RoundedCornerShape(GitGoodRadii.sm),
-          modifier = Modifier.testTag("today_rollover_view_button"),
+          modifier = Modifier
+            .heightIn(min = 44.dp)
+            .testTag("today_rollover_view_button"),
         ) {
-          Text(text = "View Rewind", style = typography.labelSm)
+          Text(
+            text = "View Rewind",
+            style = typography.bodyMd.copy(fontWeight = FontWeight.Bold),
+          )
         }
         TextButton(
           onClick = onDismissClick,
-          modifier = Modifier.testTag("today_rollover_dismiss_button"),
+          modifier = Modifier
+            .heightIn(min = 44.dp)
+            .testTag("today_rollover_dismiss_button"),
         ) {
-          Text(text = "Dismiss", style = typography.labelSm, color = colors.inkSecondary)
+          Text(text = "Dismiss", style = typography.bodyMd, color = colors.inkSecondary)
         }
       }
     }
@@ -139,20 +164,35 @@ internal fun RecoveryAlertsSection(
     containerColor = colors.card,
     borderColor = colors.borderStrong,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(text = "RECOVERY & STATUS", style = typography.monoMicro, color = colors.xp)
-        TextButton(
-          onClick = onManageRecovery,
-          modifier = Modifier.testTag("today_manage_recovery_button"),
+        Text(
+          text = "RECOVERY & STATUS",
+          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+          color = colors.xp,
+        )
+        Box(
+          contentAlignment = Alignment.CenterEnd,
+          modifier = Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(GitGoodRadii.sm))
+            .clickable(role = Role.Button, onClick = onManageRecovery)
+            .padding(horizontal = 8.dp)
+            .testTag("today_manage_recovery_button"),
         ) {
-          Text(text = "Manage", style = typography.monoMicro, color = colors.xpHi)
+          Text(
+            text = "Manage",
+            style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.xpHi,
+          )
         }
       }
 
@@ -170,12 +210,12 @@ internal fun RecoveryAlertsSection(
               .fillMaxWidth()
               .clip(RoundedCornerShape(GitGoodRadii.sm))
               .layoffStripes(colors)
-              .padding(horizontal = 12.dp, vertical = 8.dp),
+              .padding(horizontal = 14.dp, vertical = 10.dp),
           ) {
             Text(
               text = "Layoff Re-Entry Active (≥42d idle)",
-              style = typography.monoLabelSm,
-              color = colors.inkSecondary,
+              style = typography.monoBodyMd,
+              color = colors.inkPrimary,
             )
           }
         }
@@ -186,8 +226,9 @@ internal fun RecoveryAlertsSection(
         Surface(
           modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .testTag("today_injury_checkin_banner")
-            .clickable { onInjuryCheckin(pendingInjuryCheckin.windowId) },
+            .clickable(role = Role.Button) { onInjuryCheckin(pendingInjuryCheckin.windowId) },
           shape = checkinShape,
           color = Color.Transparent,
           border = BorderStroke(1.dp, colors.softBorder(colors.injury, 0.50f)),
@@ -197,17 +238,21 @@ internal fun RecoveryAlertsSection(
               .fillMaxWidth()
               .clip(checkinShape)
               .recoveryStripes(RecoveryWindowType.INJURY, colors)
-              .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
               text = pendingInjuryCheckin.summary,
-              style = typography.labelSm,
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
               color = colors.legendaryHi,
               modifier = Modifier.weight(1f),
             )
-            Text(text = "Check in →", style = typography.monoMicro, color = colors.legendaryHi)
+            Text(
+              text = "Check in →",
+              style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+              color = colors.legendaryHi,
+            )
           }
         }
       }
@@ -232,11 +277,11 @@ internal fun RecoveryAlertsSection(
               .fillMaxWidth()
               .clip(windowShape)
               .recoveryStripes(window.type, colors)
-              .padding(horizontal = 12.dp, vertical = 8.dp),
+              .padding(horizontal = 14.dp, vertical = 10.dp),
           ) {
             Text(
               text = window.summary,
-              style = typography.monoLabelSm,
+              style = typography.monoBodyMd,
               color = accent,
             )
           }

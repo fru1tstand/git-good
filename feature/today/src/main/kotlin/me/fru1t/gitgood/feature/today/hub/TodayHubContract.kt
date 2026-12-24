@@ -34,6 +34,7 @@ data class TodayHubContent(
   val bodyweightCard: BodyweightCardUi,
   val pinnedCharts: List<PinnedChartCardUi> = emptyList(),
   val contributionDays: List<ContributionDayUi> = emptyList(),
+  val todayDate: LocalDate? = null,
   val hasArchivedRewinds: Boolean = false,
   val isFirstLaunchEmpty: Boolean = false,
 )
@@ -115,6 +116,9 @@ data class CharacterSummaryCardUi(
   val balancePercent: Int = 0,
   val stickFigureMode: Boolean,
   val muscles: List<MuscleNodeUi>,
+  val lifetimeXp: Int = 0,
+  val lifetimeXpToNext: Int = 500,
+  val consecutiveWorkoutDays: Int = 0,
 )
 
 @Immutable

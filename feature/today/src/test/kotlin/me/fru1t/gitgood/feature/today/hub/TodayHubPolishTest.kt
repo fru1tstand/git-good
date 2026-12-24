@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,12 +59,12 @@ class TodayHubPolishTest {
       }
     }
 
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(50.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(54.dp)
     squish = 0.5f
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(43.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(49.dp)
     squish = 1f
     composeRule.onNodeWithTag("today_primary_workout_button")
-      .assertHeightIsEqualTo(36.dp)
+      .assertHeightIsEqualTo(44.dp)
       .performClick()
     assertTrue(clicked)
 
@@ -70,7 +73,7 @@ class TodayHubPolishTest {
       buttonLabel = "Resume",
       timerReadout = "12:34",
     )
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(48.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(54.dp)
   }
 
   @Test
@@ -149,7 +152,7 @@ class TodayHubPolishTest {
     composeRule.onNodeWithTag("today_contrib_season_S2025Q4").assertIsDisplayed().performClick()
     assertEquals("2025-Q4", clickedSeason)
     composeRule.onNodeWithTag("today_contrib_season_S2026Q1").assertIsDisplayed()
-    composeRule.onNodeWithTag("today_contrib_cutoff_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_contrib_cutoff_S2026Q1").assertIsDisplayed()
 
     composeRule.onNodeWithTag("today_contrib_day_2026-01-07").performClick()
     assertEquals(LocalDate.of(2026, 1, 7), clickedDay?.localDate)
@@ -165,5 +168,84 @@ class TodayHubPolishTest {
     composeRule.onNodeWithText("2 commits · +240 XP", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("today_contrib_day_2026-01-07").performTouchInput { up() }
     composeRule.mainClock.autoAdvance = true
+  }
+
+  @Test
+  fun characterStage_rendersOnlySixMajorBadgesInCanonicalOrderAndKeepsNineMusclesOnNonagon() {
+    val muscles = MajorMuscleGroup.entries.mapIndexed { idx, group ->
+      val freshness = 80f - idx * 5f
+      MuscleNodeUi(
+        muscleId = group,
+        label = group.name.lowercase().replaceFirstChar { it.uppercase() },
+        nonagonScore = 1.0f,
+        nonagonScoreLabel = "1.0x",
+        freshnessPct = freshness,
+        freshnessLabel = "${freshness.toInt()}%",
+        seasonalLevel = 10 + idx,
+        neglectState = NeglectState.NONE,
+        isColdStart = false,
+      )
+    }
+    val summary = CharacterSummaryCardUi(
+      seasonLabel = "S2026Q4",
+      seasonalLevel = 12,
+      seasonalXp = 1200,
+      seasonalXpToNext = 2000,
+      lifetimeLevel = 64,
+      streakLabel = "6d streak",
+      freeRestLabel = "2 free rest",
+      cardioStaminaLabel = "76%",
+      cardioHpPercent = 76,
+      balancePercent = 92,
+      stickFigureMode = false,
+      muscles = muscles,
+    )
+    val bodyweight = BodyweightCardUi(
+      formattedBwEff = "175 lb",
+      sourceLabel = "7-day avg",
+      todayCheckinLogged = true,
+    )
+    var deepDiveMuscle: MajorMuscleGroup? = null
+
+    composeRule.setContent {
+      GitGoodTheme {
+        UnifiedCharacterCard(
+          summary = summary,
+          bodyweightCard = bodyweight,
+          onBodyweightClick = {},
+          onHeaderClick = {},
+          onMuscleClick = { deepDiveMuscle = it },
+        )
+      }
+    }
+
+    // 6 major flanking badges are present; bottom Triceps/Forearms/Cardio strip is absent.
+    val leftGroups = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.SHOULDERS, MajorMuscleGroup.LEGS)
+    val rightGroups = listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS, MajorMuscleGroup.CORE)
+    (leftGroups + rightGroups).forEach { group ->
+      composeRule.onNodeWithTag("today_muscle_${group.name}").assertIsDisplayed()
+    }
+    listOf(MajorMuscleGroup.TRICEPS, MajorMuscleGroup.FOREARMS, MajorMuscleGroup.CARDIO).forEach { group ->
+      composeRule.onNodeWithTag("today_muscle_${group.name}").assertDoesNotExist()
+    }
+    composeRule.onNodeWithTag("today_cardio_hp").assertIsDisplayed()
+
+    // Verify canonical column placement & top-to-bottom order.
+    val leftBounds = leftGroups.map { composeRule.onNodeWithTag("today_muscle_${it.name}").getBoundsInRoot() }
+    val rightBounds = rightGroups.map { composeRule.onNodeWithTag("today_muscle_${it.name}").getBoundsInRoot() }
+    assertTrue(leftBounds[0].top < leftBounds[1].top && leftBounds[1].top < leftBounds[2].top)
+    assertTrue(rightBounds[0].top < rightBounds[1].top && rightBounds[1].top < rightBounds[2].top)
+    assertTrue(leftBounds.all { l -> rightBounds.all { r -> l.right < r.left } })
+
+    // All 9 muscles remain inspectable via the expandable Nonagon radar (e.g. Triceps).
+    composeRule.onNodeWithTag("today_muscle_balance_card").performClick()
+    composeRule.onNodeWithTag("today_nonagon_expanded").assertIsDisplayed()
+    MajorMuscleGroup.entries.forEach { group ->
+      composeRule.onNodeWithTag("today_nonagon_full_axis_${group.name.lowercase()}").assertIsDisplayed()
+    }
+    composeRule.onNodeWithTag("today_nonagon_full_axis_triceps").performClick()
+    composeRule.onNodeWithTag("today_muscle_detail_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_muscle_detail_open").performClick()
+    assertEquals(MajorMuscleGroup.TRICEPS, deepDiveMuscle)
   }
 }

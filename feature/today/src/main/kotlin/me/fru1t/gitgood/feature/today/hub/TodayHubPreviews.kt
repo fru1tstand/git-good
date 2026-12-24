@@ -1,9 +1,13 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
@@ -20,6 +24,7 @@ private const val CANVAS_BG = 0xFF0B0E14
 internal class TodayHubPreviewProvider : PreviewParameterProvider<TodayHubUiState> {
   override val values: Sequence<TodayHubUiState> = sequenceOf(
     todayHubEmptyState(),
+    todayHubSparseState(),
     todayHubNormalState(),
     todayHubDenseState(),
     todayHubPrReadyState(),
@@ -28,35 +33,70 @@ internal class TodayHubPreviewProvider : PreviewParameterProvider<TodayHubUiStat
 
 @Preview(name = "Today Hub States (390dp)", widthDp = 390, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayHubStatesPhonePreview(
-  @PreviewParameter(TodayHubPreviewProvider::class) state: TodayHubUiState,
-) {
+private fun TodayHubStatesPhonePreview(@PreviewParameter(TodayHubPreviewProvider::class) state: TodayHubUiState) {
   GitGoodTheme { TodayHubContentView(state = state, onEvent = {}) }
 }
 
 @Preview(name = "Today Hub Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayHubFoldedPreview() {
-  GitGoodTheme { TodayHubContentView(state = todayHubDenseState(), onEvent = {}) }
-}
+private fun TodayHubFoldedPreview() = GitGoodTheme { TodayHubContentView(state = todayHubDenseState(), onEvent = {}) }
 
 @Preview(name = "Today Hub Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayHubUnfoldedPreview() {
-  GitGoodTheme { TodayHubContentView(state = todayHubNormalState(), onEvent = {}) }
-}
+private fun TodayHubUnfoldedPreview() = GitGoodTheme { TodayHubContentView(state = todayHubNormalState(), onEvent = {}) }
 
 @Preview(name = "Today Hub PR Ready Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayHubPrReadyFoldedPreview() {
-  GitGoodTheme { TodayHubContentView(state = todayHubPrReadyState(), onEvent = {}) }
-}
+private fun TodayHubPrReadyFoldedPreview() = GitGoodTheme { TodayHubContentView(state = todayHubPrReadyState(), onEvent = {}) }
 
 @Preview(name = "Today Hub Empty Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayHubEmptyUnfoldedPreview() {
-  GitGoodTheme { TodayHubContentView(state = todayHubEmptyState(), onEvent = {}) }
+private fun TodayHubEmptyUnfoldedPreview() = GitGoodTheme { TodayHubContentView(state = todayHubEmptyState(), onEvent = {}) }
+
+@Preview(name = "Holo Character Card Folded (344dp)", widthDp = 344, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TodayCharacterHoloCardFoldedPreview() = TodayCharacterCardPreviewShell(level = 12, balance = 84, cardio = 74)
+
+@Preview(name = "Holo Character Card Phone (390dp)", widthDp = 390, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TodayCharacterHoloCardPhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true)
+
+@Preview(name = "Holo Character Card Unfolded (674dp)", widthDp = 674, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TodayCharacterHoloCardUnfoldedPreview() = TodayCharacterCardPreviewShell(level = 19, balance = 91, cardio = 88, includeNeglect = true)
+
+@Composable
+private fun TodayCharacterCardPreviewShell(
+  level: Int,
+  balance: Int,
+  cardio: Int,
+  includeNeglect: Boolean = false,
+  peakFresh: Boolean = false,
+) {
+  GitGoodTheme {
+    Box(modifier = Modifier.padding(12.dp)) {
+      UnifiedCharacterCard(
+        summary = sampleCharacter(level, 1_840, 2_200, level + 15, 3_420, 4_000, 19, cardio, balance, includeNeglect = includeNeglect, peakFresh = peakFresh),
+        bodyweightCard = BodyweightCardUi("176.2 lb", "EWMA · logged today", todayCheckinLogged = true),
+        onBodyweightClick = {},
+        onHeaderClick = {},
+        onMuscleClick = {},
+      )
+    }
+  }
 }
+
+private fun todayHubSparseState(): TodayHubUiState = TodayHubUiState(
+  loadState = UiLoadState.Success(
+    TodayHubContent(
+      headerDateLabel = "WED · MAR 18 · S2026Q1",
+      primaryAction = PrimaryWorkoutActionUi(DerivedDraftState.IDLE, buttonLabel = "Start", statusSubtitle = "Early season · 3 commits logged"),
+      characterSummary = sampleCharacter(level = 3, xp = 320, xpNext = 500, lifetime = 4, lifetimeXp = 640, lifetimeXpToNext = 1_000, consecutiveWorkoutDays = 2, cardio = 52, balance = 61),
+      bodyweightCard = BodyweightCardUi("177.1 lb", "EWMA · 3d ago", todayCheckinLogged = false),
+      contributionDays = sampleContributionDays(density = PreviewCommitDensity.SPARSE),
+    ),
+  ),
+)
 
 private fun todayHubEmptyState(): TodayHubUiState = TodayHubUiState(
   loadState = UiLoadState.Empty(
@@ -66,9 +106,9 @@ private fun todayHubEmptyState(): TodayHubUiState = TodayHubUiState(
   emptyContent = TodayHubContent(
     headerDateLabel = "WED · MAR 18 · S2026Q1",
     primaryAction = PrimaryWorkoutActionUi(DerivedDraftState.IDLE, buttonLabel = "Start", statusSubtitle = "Choose a rotation, workout, or vibe"),
-    characterSummary = sampleCharacter(level = 1, xp = 0, xpNext = 250, lifetime = 1, streak = "0w streak", cardio = 0, balance = 0, coldStart = true),
+    characterSummary = sampleCharacter(level = 1, xp = 0, xpNext = 250, lifetime = 1, lifetimeXp = 0, lifetimeXpToNext = 500, consecutiveWorkoutDays = 0, cardio = 0, balance = 0, coldStart = true),
     bodyweightCard = BodyweightCardUi(null, "No check-in yet", todayCheckinLogged = false),
-    contributionDays = sampleContributionDays(active = false),
+    contributionDays = sampleContributionDays(density = PreviewCommitDensity.EMPTY),
     isFirstLaunchEmpty = true,
   ),
 )
@@ -94,12 +134,12 @@ private fun todayHubNormalState(): TodayHubUiState = TodayHubUiState(
         nextExpectedTemplateId = "tpl_c",
         nextExpectedTemplateName = "Upper A",
       ),
-      characterSummary = sampleCharacter(level = 12, xp = 1_420, xpNext = 1_800, lifetime = 27, streak = "6w streak", cardio = 74, balance = 84),
+      characterSummary = sampleCharacter(level = 12, xp = 1_420, xpNext = 1_800, lifetime = 27, lifetimeXp = 3_150, lifetimeXpToNext = 4_500, consecutiveWorkoutDays = 6, cardio = 74, balance = 84),
       bodyweightCard = BodyweightCardUi("176.4 lb", "EWMA · logged today", todayCheckinLogged = true),
       pinnedCharts = listOf(
         PinnedChartCardUi("ch_bench", "Barbell Press Est 1RM", "Est. 1RM", "90D", "215 lb", 6, listOf(195f, 198f, 202f, 206f, 210f, 215f), listOf("Jan", "Feb", "Mar")),
       ),
-      contributionDays = sampleContributionDays(active = true),
+      contributionDays = sampleContributionDays(density = PreviewCommitDensity.POPULATED),
       hasArchivedRewinds = true,
     ),
   ),
@@ -135,14 +175,14 @@ private fun todayHubDenseState(): TodayHubUiState = TodayHubUiState(
         RecoveryBannerItemUi("rw_2", RecoveryWindowType.INJURY, "Shoulder caution · swap prompts enabled"),
       ),
       pendingInjuryCheckin = InjuryCheckinBannerUi("rw_2", "14-day Injury Check-in due (Shoulders)"),
-      characterSummary = sampleCharacter(level = 19, xp = 2_890, xpNext = 3_100, lifetime = 44, streak = "14w streak", cardio = 88, balance = 91, includeNeglect = true),
+      characterSummary = sampleCharacter(level = 19, xp = 2_890, xpNext = 3_100, lifetime = 44, lifetimeXp = 5_820, lifetimeXpToNext = 6_400, consecutiveWorkoutDays = 19, cardio = 88, balance = 91, includeNeglect = true),
       bodyweightCard = BodyweightCardUi("175.8 lb", "Morning check-in", todayCheckinLogged = true),
       pinnedCharts = listOf(
         PinnedChartCardUi("c1", "Barbell Press Est 1RM", "Est 1RM", "90D", "225 lb", 6, listOf(205f, 208f, 212f, 218f, 222f, 225f)),
         PinnedChartCardUi("c2", "Weekly Capacity", "Load", "30D", "14.2k", 6, listOf(11.1f, 12.0f, 12.8f, 13.4f, 13.9f, 14.2f)),
         PinnedChartCardUi("c3", "Bodyweight Trend", "BW", "90D", "175.8 lb", 6, listOf(178.4f, 177.9f, 177.2f, 176.6f, 176.1f, 175.8f)),
       ),
-      contributionDays = sampleContributionDays(active = true),
+      contributionDays = sampleContributionDays(density = PreviewCommitDensity.POPULATED),
       hasArchivedRewinds = true,
     ),
   ),
@@ -155,12 +195,12 @@ private fun todayHubPrReadyState(): TodayHubUiState = TodayHubUiState(
       headerDateLabel = "WED · MAR 18 · S2026Q1",
       primaryAction = PrimaryWorkoutActionUi(DerivedDraftState.ACTIVE, "draft_pr", "Finish", "Peak Push • 12/12 sets logged", "48:05"),
       pendingLootbox = PendingLootboxBannerUi(1, "cm_pr", "seg_pr", "1 Pending Lootbox (+245 XP)"),
-      characterSummary = sampleCharacter(level = 15, xp = 2_480, xpNext = 2_500, lifetime = 33, streak = "10w streak", cardio = 92, balance = 94, peakFresh = true),
+      characterSummary = sampleCharacter(level = 15, xp = 2_480, xpNext = 2_500, lifetime = 33, lifetimeXp = 4_910, lifetimeXpToNext = 5_200, consecutiveWorkoutDays = 12, cardio = 92, balance = 94, peakFresh = true),
       bodyweightCard = BodyweightCardUi("176.0 lb", "Synced before session", todayCheckinLogged = true),
       pinnedCharts = listOf(
         PinnedChartCardUi("c_pr", "Back Squat Est 1RM", "PR Track", "90D", "315 lb", 6, listOf(285f, 290f, 295f, 305f, 310f, 315f)),
       ),
-      contributionDays = sampleContributionDays(active = true),
+      contributionDays = sampleContributionDays(density = PreviewCommitDensity.POPULATED),
     ),
   ),
 )
@@ -170,7 +210,9 @@ private fun sampleCharacter(
   xp: Int,
   xpNext: Int,
   lifetime: Int,
-  streak: String,
+  lifetimeXp: Int,
+  lifetimeXpToNext: Int,
+  consecutiveWorkoutDays: Int,
   cardio: Int,
   balance: Int,
   coldStart: Boolean = false,
@@ -182,7 +224,10 @@ private fun sampleCharacter(
   seasonalXp = xp,
   seasonalXpToNext = xpNext,
   lifetimeLevel = lifetime,
-  streakLabel = streak,
+  lifetimeXp = lifetimeXp,
+  lifetimeXpToNext = lifetimeXpToNext,
+  consecutiveWorkoutDays = consecutiveWorkoutDays,
+  streakLabel = "${consecutiveWorkoutDays}d streak",
   freeRestLabel = "2 rest tokens",
   cardioStaminaLabel = "$cardio / 100",
   cardioHpPercent = cardio,
@@ -221,16 +266,26 @@ private fun sampleMuscles(
   )
 }
 
-private fun sampleContributionDays(active: Boolean): List<ContributionDayUi> {
+private enum class PreviewCommitDensity { EMPTY, SPARSE, POPULATED }
+
+private fun sampleContributionDays(density: PreviewCommitDensity): List<ContributionDayUi> {
   val end = LocalDate.of(2026, 3, 18)
   return (0 until 84).map { offset ->
     val date = end.minusDays((83 - offset).toLong())
-    val commits = if (active && offset % 3 != 0 && offset % 7 != 0) 1 else 0
+    val commits = when (density) {
+      PreviewCommitDensity.EMPTY -> 0
+      PreviewCommitDensity.SPARSE -> if (offset in setOf(71, 76, 81)) 1 else 0
+      PreviewCommitDensity.POPULATED -> if (offset % 3 != 0 && offset % 7 != 0) 1 else 0
+    }
     ContributionDayUi(
       localDate = date,
       commitCount = commits,
       xpAwarded = commits * (110 + (offset % 5) * 35),
-      recoveryModes = if (active && offset in 70..73) listOf(EffectiveRecoveryMode.DELOAD) else emptyList(),
+      recoveryModes = if (density == PreviewCommitDensity.POPULATED && offset in 70..73) {
+        listOf(EffectiveRecoveryMode.DELOAD)
+      } else {
+        emptyList()
+      },
     )
   }
 }

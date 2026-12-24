@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -58,7 +61,11 @@ internal fun InlineSkillStatsHudPanel(
   Box(
     modifier = modifier
       .clip(shape)
-      .background(Brush.linearGradient(listOf(Color(0xF0131B2A), Color(0xF70B0F18))))
+      .background(
+        Brush.linearGradient(
+          listOf(colors.elevated.copy(alpha = 0.94f), colors.canvas.copy(alpha = 0.97f)),
+        ),
+      )
       .border(1.dp, if (isNeglected) colors.borderStrong else style.stroke.copy(alpha = 0.55f), shape)
       .testTag("today_muscle_detail_panel"),
   ) {
@@ -70,12 +77,12 @@ internal fun InlineSkillStatsHudPanel(
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .padding(10.dp),
+        .padding(12.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(
@@ -83,30 +90,41 @@ internal fun InlineSkillStatsHudPanel(
             .clip(RoundedCornerShape(GitGoodRadii.sm))
             .background(colors.canvas)
             .border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.sm))
-            .padding(2.dp),
+            .padding(3.dp),
           horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           listOf("7d", "42d", "Season").forEach { tab ->
             val active = selectedWindow == tab
             Box(
               modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .defaultMinSize(minHeight = 36.dp)
+                .clip(RoundedCornerShape(GitGoodRadii.xs))
                 .background(if (active) colors.interactive else Color.Transparent)
                 .clickable { selectedWindow = tab }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+              contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = tab,
-                style = typography.monoMicro,
+                style = typography.monoLabelSm,
                 color = if (active) colors.inkPrimary else colors.inkMuted,
+                maxLines = 1,
               )
             }
           }
         }
-        Text(text = "Sub-Regions", style = typography.monoMicro, color = colors.inkMuted)
+        Text(
+          text = "Sub-Regions",
+          style = typography.monoLabelSm,
+          color = colors.inkMuted,
+          textAlign = TextAlign.End,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
       }
 
-      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         subRegions.forEach { sr ->
           val shift = when (selectedWindow) {
             "7d" -> if (sr.isGap) -4 else 3
@@ -120,7 +138,7 @@ internal fun InlineSkillStatsHudPanel(
             label = "subregion_${sr.name}",
           )
 
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -128,25 +146,28 @@ internal fun InlineSkillStatsHudPanel(
             ) {
               Text(
                 text = sr.name,
-                style = typography.labelSm,
+                style = typography.bodyMd,
                 color = colors.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                  .weight(1f)
+                  .padding(end = 6.dp),
               )
               Text(
                 text = "$actual%/${sr.targetPct}%",
-                style = typography.monoMicro,
+                style = typography.monoLabelSm,
                 color = if (sr.isGap) colors.legendaryHi else colors.inkSecondary,
+                maxLines = 1,
               )
             }
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .height(9.dp)
+                .clip(RoundedCornerShape(GitGoodRadii.xs))
                 .background(colors.canvas)
-                .border(1.dp, colors.border, RoundedCornerShape(4.dp)),
+                .border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.xs)),
             ) {
               Box(
                 modifier = Modifier
@@ -167,7 +188,7 @@ internal fun InlineSkillStatsHudPanel(
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Surface(
           onClick = onDeepDiveClick,
@@ -176,13 +197,19 @@ internal fun InlineSkillStatsHudPanel(
           border = BorderStroke(1.dp, colors.xpSoftBorder),
           modifier = Modifier
             .weight(1f)
+            .defaultMinSize(minHeight = 44.dp)
             .testTag("today_muscle_detail_open"),
         ) {
           Box(
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text(text = "Deep-Dive →", style = typography.monoMicro, color = colors.xpHi)
+            Text(
+              text = "Deep-Dive →",
+              style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+              color = colors.xpHi,
+              maxLines = 1,
+            )
           }
         }
         Surface(
@@ -190,13 +217,20 @@ internal fun InlineSkillStatsHudPanel(
           shape = RoundedCornerShape(GitGoodRadii.sm),
           color = colors.interactive,
           border = BorderStroke(1.dp, colors.border),
-          modifier = Modifier.testTag("today_muscle_detail_back"),
+          modifier = Modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .testTag("today_muscle_detail_back"),
         ) {
           Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text(text = "Back", style = typography.monoMicro, color = colors.inkSecondary)
+            Text(
+              text = "Back",
+              style = typography.monoBodyMd,
+              color = colors.inkSecondary,
+              maxLines = 1,
+            )
           }
         }
       }

@@ -1,24 +1,25 @@
 package me.fru1t.gitgood.feature.today.hub
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,53 +30,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-@Composable
-internal fun SpokeNavigationSection(
-  onSpokeClick: (NavRoute) -> Unit,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
+private val TOOLTIP_DATE_FORMATTER: DateTimeFormatter =
+  DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
-  val spokes = listOf(
-    Triple("Branches & Templates", "today_spoke_branches", NavRoute.BranchesHub),
-    Triple("Exercise Library", "today_spoke_library", NavRoute.ExerciseLibrary),
-    Triple("Data Lab", "today_spoke_datalab", NavRoute.DataLabOverview),
-    Triple("History", "today_spoke_history", NavRoute.WorkoutHistory()),
-    Triple("Character", "today_spoke_character", NavRoute.CharacterSheet),
-  )
-
-  LazyRow(
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("today_spoke_nav_section"),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    items(spokes, key = { it.second }) { (label, tag, route) ->
-      Surface(
-        onClick = { onSpokeClick(route) },
-        shape = RoundedCornerShape(GitGoodRadii.full),
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        modifier = Modifier.testTag(tag),
-      ) {
-        Text(
-          text = label,
-          style = typography.labelSm,
-          color = colors.inkPrimary,
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
-      }
-    }
-  }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ContributionGraphSection(
   days: List<ContributionDayUi>,
@@ -83,6 +52,7 @@ internal fun ContributionGraphSection(
   onDayClick: (ContributionDayUi) -> Unit,
   onPastRewindsClick: () -> Unit,
   onSeasonClick: (String) -> Unit = { onPastRewindsClick() },
+  todayDate: LocalDate? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -95,24 +65,31 @@ internal fun ContributionGraphSection(
     containerColor = colors.card,
     borderColor = colors.borderStrong,
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
   ) {
     Box(modifier = Modifier.fillMaxWidth()) {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(text = "Training Commits", style = typography.titleMd, color = colors.inkPrimary)
-          TextButton(
-            onClick = onPastRewindsClick,
-            modifier = Modifier.testTag("today_past_rewinds_link"),
+          Text(text = "Training Commits", style = typography.titleLg, color = colors.inkPrimary)
+          Box(
+            contentAlignment = Alignment.CenterEnd,
+            modifier = Modifier
+              .heightIn(min = 44.dp)
+              .clip(RoundedCornerShape(GitGoodRadii.sm))
+              .clickable(role = Role.Button, onClick = onPastRewindsClick)
+              .padding(horizontal = 8.dp)
+              .testTag("today_past_rewinds_link"),
           ) {
             Text(
               text = if (hasArchivedRewinds) "Past Rewinds →" else "Season Rewinds →",
-              style = typography.monoMicro,
-              color = colors.xp,
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.xpHi,
             )
           }
         }
@@ -120,26 +97,27 @@ internal fun ContributionGraphSection(
         if (days.isEmpty() || days.none { it.commitCount > 0 }) {
           Text(
             text = "No commits recorded yet.",
-            style = typography.labelSm,
+            style = typography.bodyMd,
             color = colors.inkSecondary,
             modifier = Modifier.testTag("today_contribution_empty"),
           )
         }
 
-        if (days.isNotEmpty()) {
+        if (days.isNotEmpty() || todayDate != null) {
           ContributionScrollableGrid(
             days = days,
             scrubbedDay = scrubbedDay,
             onScrubbedDayChange = { scrubbedDay = it },
             onDayClick = onDayClick,
             onSeasonClick = onSeasonClick,
+            todayDate = todayDate,
           )
         }
 
-        Row(
+        FlowRow(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           StatusLegendItem(label = "Commit", color = colors.commit)
           StatusLegendItem(label = "Deload", color = colors.deload)
@@ -173,24 +151,120 @@ internal fun ContributionGraphSection(
 }
 
 @Composable
-private fun StatusLegendItem(
-  label: String,
-  color: Color,
+internal fun ContributionTooltipCard(
+  day: ContributionDayUi,
+  onInspect: () -> Unit,
+  onDismiss: () -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val status = resolveDayStatus(day)
+  val badgeColor = when (status) {
+    DayCellStatus.COMMIT -> colors.commitHi
+    DayCellStatus.DELOAD -> colors.deload
+    DayCellStatus.INJURY -> colors.injury
+    DayCellStatus.VACATION -> colors.vacation
+    DayCellStatus.REST -> colors.inkMuted
+  }
+  val summaryLine = when {
+    day.commitCount > 0 -> {
+      val workoutWord = if (day.commitCount == 1) "commit" else "commits"
+      val xpPart = if (day.xpAwarded > 0) " · +${day.xpAwarded} XP" else ""
+      "${day.commitCount} $workoutWord$xpPart"
+    }
+    status == DayCellStatus.VACATION -> "Decay & streak frozen"
+    status == DayCellStatus.INJURY -> "Recovery window active"
+    status == DayCellStatus.DELOAD -> "Deload recovery day"
+    else -> "No workout logged"
+  }
+
+  ObsidianCard(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("today_contrib_tooltip"),
+    containerColor = colors.elevated,
+    borderColor = colors.borderStrong,
+    cornerRadius = GitGoodRadii.md,
+    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = TOOLTIP_DATE_FORMATTER.format(day.localDate),
+            style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+            color = colors.inkPrimary,
+          )
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.xs),
+            color = badgeColor.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+          ) {
+            Text(
+              text = status.badgeLabel,
+              style = typography.monoLabelSm,
+              color = badgeColor,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Text(
+          text = summaryLine,
+          style = typography.monoLabelSm,
+          color = if (day.commitCount > 0) colors.commitHi else colors.inkSecondary,
+        )
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (day.commitCount > 0) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .heightIn(min = 44.dp)
+              .clip(RoundedCornerShape(GitGoodRadii.sm))
+              .clickable(role = Role.Button, onClick = onInspect)
+              .padding(horizontal = 10.dp)
+              .testTag("today_contrib_tooltip_inspect"),
+          ) {
+            Text(
+              text = "Inspect →",
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.xpHi,
+            )
+          }
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .clip(RoundedCornerShape(GitGoodRadii.sm))
+            .clickable(role = Role.Button, onClick = onDismiss),
+        ) {
+          Text(text = "×", style = typography.titleLg, color = colors.inkSecondary)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StatusLegendItem(label: String, color: Color) {
   Row(
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-      modifier = Modifier
-        .size(8.dp)
-        .clip(RoundedCornerShape(2.dp))
-        .background(color),
-    )
+    Box(modifier = Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
     Text(
       text = label,
-      style = GitGoodTheme.typography.monoMicro,
-      color = GitGoodTheme.colors.inkMuted,
+      style = GitGoodTheme.typography.monoLabelSm,
+      color = GitGoodTheme.colors.inkSecondary,
     )
   }
 }

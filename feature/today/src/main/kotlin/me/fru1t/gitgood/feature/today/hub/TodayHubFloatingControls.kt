@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -42,11 +44,11 @@ internal fun FloatingTopRightControls(
   val typography = GitGoodTheme.typography
   val isIdle = action.derivedState == DerivedDraftState.IDLE && pendingLootbox == null
   val clampedSquish = if (isIdle) squishRatio.coerceIn(0f, 1f) else 0f
-  val ctaHeight = if (isIdle) lerp(50.dp, 36.dp, clampedSquish) else 48.dp
-  val ctaHorizontalPad = if (isIdle) lerp(18.dp, 14.dp, clampedSquish) else 16.dp
-  val ctaVerticalPad = if (isIdle) lerp(8.dp, 4.dp, clampedSquish) else 6.dp
+  val ctaHeight = if (isIdle) lerp(54.dp, 44.dp, clampedSquish) else 54.dp
+  val ctaHorizontalPad = if (isIdle) lerp(20.dp, 16.dp, clampedSquish) else 14.dp
+  val ctaVerticalPad = if (isIdle) lerp(8.dp, 5.dp, clampedSquish) else 6.dp
   val contentSpacing = if (isIdle) lerp(8.dp, 6.dp, clampedSquish) else 8.dp
-  val contentScale = if (isIdle) 1f - (clampedSquish * (2f / 15f)) else 1f
+  val contentScale = if (isIdle) 1f - (clampedSquish * 0.1f) else 1f
   val ctaShape = RoundedCornerShape(GitGoodRadii.md)
 
   val style = when {
@@ -101,15 +103,20 @@ internal fun FloatingTopRightControls(
       border = BorderStroke(1.dp, colors.borderStrong),
       shadowElevation = 6.dp,
       modifier = Modifier
-        .size(40.dp)
+        .size(48.dp)
         .testTag("today_spoke_settings"),
     ) {
       Box(contentAlignment = Alignment.Center) {
-        Text(text = "⚙", style = typography.titleMd, color = colors.inkSecondary)
+        Text(
+          text = "⚙",
+          style = typography.titleLg.copy(fontSize = 22.sp, lineHeight = 24.sp),
+          color = colors.inkPrimary,
+        )
       }
     }
 
-    // Use clickable Box rather than M3 Surface(onClick) so 48dp minimum touch clamp does not block 50dp->36dp squish.
+    // Use clickable Box rather than M3 Surface(onClick) so scroll-squish height interpolation
+    // stays exact (54dp -> 44dp) while keeping gym-proof touch targets.
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
@@ -131,11 +138,19 @@ internal fun FloatingTopRightControls(
         horizontalArrangement = Arrangement.spacedBy(contentSpacing),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(text = style.prefix, style = typography.monoLabelSm, color = colors.inkInverse)
+        Text(
+          text = style.prefix,
+          style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+          color = colors.inkInverse,
+        )
         Column(verticalArrangement = Arrangement.Center) {
           Text(
             text = style.title,
-            style = typography.labelSm,
+            style = if (isIdle) {
+              typography.titleMd.copy(fontWeight = FontWeight.Bold)
+            } else {
+              typography.bodyMd.copy(fontWeight = FontWeight.Bold)
+            },
             color = colors.inkInverse,
             maxLines = 1,
             modifier = Modifier.testTag("today_primary_state_label"),
@@ -143,8 +158,8 @@ internal fun FloatingTopRightControls(
           if (style.subtitle != null) {
             Text(
               text = style.subtitle,
-              style = typography.monoMicro,
-              color = colors.inkInverse.copy(alpha = 0.82f),
+              style = typography.monoLabelSm,
+              color = colors.inkInverse.copy(alpha = 0.85f),
               maxLines = 1,
               modifier = Modifier.testTag(style.subtitleTag),
             )

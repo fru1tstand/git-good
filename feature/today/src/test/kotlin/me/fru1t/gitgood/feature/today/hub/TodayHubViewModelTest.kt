@@ -164,4 +164,35 @@ class TodayHubViewModelTest {
       )
     }
   }
+
+  @Test
+  fun characterSummary_mapsLifetimeXpAndIntegerConsecutiveWorkoutDaysStreak() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val base = FakeObserveTodayHubUseCase.defaultSnapshot()
+    val hub = FakeObserveTodayHubUseCase(
+      base.copy(
+        characterSummary = base.characterSummary.copy(
+          seasonalLevel = 2,
+          seasonalXp = 320,
+          seasonalXpToNext = 1200,
+          lifetimeLevel = 5,
+          lifetimeXp = 740,
+          lifetimeXpToNext = 2400,
+          effectiveStreakDisplay = 2.0,
+          consecutiveWorkoutDays = 19,
+        ),
+      ),
+    )
+    val vm = createViewModel(
+      observeTodayHub = hub,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val summary = (vm.uiState.value.loadState as UiLoadState.Success).data.characterSummary
+    assertEquals(740, summary.lifetimeXp)
+    assertEquals(2400, summary.lifetimeXpToNext)
+    assertEquals(19, summary.consecutiveWorkoutDays)
+    assertEquals("19d streak", summary.streakLabel)
+  }
 }

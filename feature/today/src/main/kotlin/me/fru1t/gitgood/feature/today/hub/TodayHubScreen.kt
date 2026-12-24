@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -117,24 +119,30 @@ fun TodayHubContentView(
         containerColor = colors.legendarySoftFill,
         borderColor = colors.legendarySoftBorder,
         cornerRadius = GitGoodRadii.md,
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = "Catch-up issue: $catchUpError",
-            style = typography.labelSm,
+            style = typography.bodyMd,
             color = colors.legendaryHi,
             modifier = Modifier.weight(1f),
           )
           TextButton(
             onClick = { onEvent(TodayHubUiEvent.RetryCatchUp) },
-            modifier = Modifier.testTag("today_catchup_retry"),
+            modifier = Modifier
+              .heightIn(min = 44.dp)
+              .testTag("today_catchup_retry"),
           ) {
-            Text(text = "Retry", style = typography.monoLabelSm, color = colors.xpHi)
+            Text(
+              text = "Retry",
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.xpHi,
+            )
           }
         }
       }
@@ -150,24 +158,30 @@ fun TodayHubContentView(
         containerColor = colors.destructiveSoftFill,
         borderColor = colors.destructiveSoftBorder,
         cornerRadius = GitGoodRadii.md,
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = actionError,
-            style = typography.labelSm,
+            style = typography.bodyMd,
             color = colors.inkPrimary,
             modifier = Modifier.weight(1f),
           )
           TextButton(
             onClick = { onEvent(TodayHubUiEvent.DismissActionError) },
-            modifier = Modifier.testTag("today_action_error_dismiss"),
+            modifier = Modifier
+              .heightIn(min = 44.dp)
+              .testTag("today_action_error_dismiss"),
           ) {
-            Text(text = "Dismiss", style = typography.monoLabelSm, color = colors.xp)
+            Text(
+              text = "Dismiss",
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.xpHi,
+            )
           }
         }
       }
@@ -200,7 +214,9 @@ fun TodayHubContentView(
                 contentColor = colors.inkInverse,
               ),
               shape = RoundedCornerShape(GitGoodRadii.md),
-              modifier = Modifier.testTag("today_empty_start_workout"),
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("today_empty_start_workout"),
             ) {
               Text(text = emptyState.actionLabel ?: "Start Workout", style = typography.titleMd)
             }
@@ -212,7 +228,7 @@ fun TodayHubContentView(
           modifier = Modifier
             .fillMaxWidth()
             .padding(24.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
@@ -228,7 +244,9 @@ fun TodayHubContentView(
               contentColor = colors.inkInverse,
             ),
             shape = RoundedCornerShape(GitGoodRadii.md),
-            modifier = Modifier.testTag("state_error_retry"),
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .testTag("state_error_retry"),
           ) {
             Text(text = errorState.retryLabel ?: "Retry", style = typography.titleMd)
           }
@@ -242,9 +260,15 @@ fun TodayHubContentView(
             },
             border = BorderStroke(1.dp, colors.borderStrong),
             shape = RoundedCornerShape(GitGoodRadii.md),
-            modifier = Modifier.testTag("today_error_restore_settings"),
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .testTag("today_error_restore_settings"),
           ) {
-            Text(text = "Restore in Settings", style = typography.labelSm, color = colors.inkPrimary)
+            Text(
+              text = "Restore in Settings",
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.inkPrimary,
+            )
           }
         }
       },

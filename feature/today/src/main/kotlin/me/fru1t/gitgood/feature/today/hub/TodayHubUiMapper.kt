@@ -87,6 +87,7 @@ internal object TodayHubUiMapper {
           recoveryModes = day.activeRecoveryModes,
         )
       },
+      todayDate = todayDate,
       hasArchivedRewinds = snapshot.hasArchivedRewinds,
       isFirstLaunchEmpty = isFirstLaunchEmpty(snapshot),
     )
@@ -199,7 +200,10 @@ internal object TodayHubUiMapper {
       seasonalXp = summary.seasonalXp,
       seasonalXpToNext = summary.seasonalXpToNext,
       lifetimeLevel = summary.lifetimeLevel,
-      streakLabel = String.format(Locale.US, "%.1fd streak", summary.effectiveStreakDisplay),
+      lifetimeXp = summary.lifetimeXp,
+      lifetimeXpToNext = summary.lifetimeXpToNext,
+      consecutiveWorkoutDays = summary.consecutiveWorkoutDays,
+      streakLabel = "${summary.consecutiveWorkoutDays}d streak",
       freeRestLabel = "${summary.freeRestRemaining}/${summary.freeRestAllowed} free rest",
       cardioStaminaLabel = "${(summary.cardioStaminaRatio * 100).roundToInt()}% cardio",
       cardioHpPercent = (summary.cardioStaminaRatio * 100).roundToInt().coerceAtLeast(0),

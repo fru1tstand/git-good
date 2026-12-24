@@ -28,9 +28,14 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 private val RIGHT_FLANK_MUSCLES = listOf(
   MajorMuscleGroup.BACK,
-  MajorMuscleGroup.LEGS,
+  MajorMuscleGroup.BICEPS,
   MajorMuscleGroup.CORE,
 )
+
+private val OVERVIEW_STAGE_HEIGHT = 268.dp
+private val SKILL_STAGE_HEIGHT = 292.dp
+private val NONAGON_STAGE_HEIGHT = 194.dp
+private const val SILHOUETTE_ASPECT_RATIO = 186f / 104f
 
 // Interactive Iron Man Body Stage: badges slide away, character dances left/right or shrinks!
 @Composable
@@ -49,9 +54,9 @@ internal fun CharacterBodyStage(
 
   val stageHeight by animateDpAsState(
     targetValue = when (hudMode) {
-      HudFocusMode.NONAGON -> 156.dp
-      HudFocusMode.SKILL -> 226.dp
-      HudFocusMode.OVERVIEW -> 212.dp
+      HudFocusMode.NONAGON -> NONAGON_STAGE_HEIGHT
+      HudFocusMode.SKILL -> SKILL_STAGE_HEIGHT
+      HudFocusMode.OVERVIEW -> OVERVIEW_STAGE_HEIGHT
     },
     animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
     label = "hud_stage_height",
@@ -67,7 +72,11 @@ internal fun CharacterBodyStage(
     val stageWidthPx = with(density) { maxWidth.toPx() }
     val slideOutPx = with(density) { 36.dp.toPx() }
     val statsSlidePx = with(density) { 44.dp.toPx() }
-    val badgeColWidth = (maxWidth * 0.31f).coerceIn(92.dp, 114.dp)
+    val badgeColWidth = (maxWidth * 0.34f).coerceIn(96.dp, 152.dp)
+    val compactBadges = badgeColWidth < 126.dp
+    val centerGap = (maxWidth - badgeColWidth * 2).coerceAtLeast(88.dp)
+    val silhouetteWidth = (centerGap - 10.dp).coerceIn(78.dp, 124.dp)
+    val silhouetteHeight = (silhouetteWidth * SILHOUETTE_ASPECT_RATIO).coerceIn(144.dp, 224.dp)
 
     val badgesAlpha by animateFloatAsState(
       targetValue = when (hudMode) {
@@ -100,7 +109,7 @@ internal fun CharacterBodyStage(
 
     val bodyTx by animateFloatAsState(
       targetValue = when {
-        isSkillOpen -> if (isLeftSide) stageWidthPx * 0.34f else -stageWidthPx * 0.34f
+        isSkillOpen -> if (isLeftSide) stageWidthPx * 0.35f else -stageWidthPx * 0.35f
         else -> 0f
       },
       animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
@@ -109,7 +118,7 @@ internal fun CharacterBodyStage(
     val bodyScale by animateFloatAsState(
       targetValue = when (hudMode) {
         HudFocusMode.NONAGON -> 0.74f
-        HudFocusMode.SKILL -> 0.92f
+        HudFocusMode.SKILL -> 0.90f
         HudFocusMode.OVERVIEW -> 1f
       },
       animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
@@ -145,7 +154,21 @@ internal fun CharacterBodyStage(
       label = "hud_stats_scale",
     )
 
-    // Center Body + Dashed Reticle Connector Lines
+    // Dashed Reticle Connector Lines bridging flanking badges to body regions
+    if (connectorsAlpha > 0.02f) {
+      HudConnectorLines(
+        musclesById = musclesById,
+        silhouetteWidth = silhouetteWidth,
+        silhouetteHeight = silhouetteHeight,
+        modifier = Modifier
+          .align(Alignment.Center)
+          .width(centerGap)
+          .requiredHeight(OVERVIEW_STAGE_HEIGHT)
+          .graphicsLayer { alpha = connectorsAlpha },
+      )
+    }
+
+    // Center Body Silhouette
     Box(
       modifier = Modifier
         .align(Alignment.Center)
@@ -163,29 +186,21 @@ internal fun CharacterBodyStage(
         ),
       contentAlignment = Alignment.Center,
     ) {
-      if (connectorsAlpha > 0.02f) {
-        HudConnectorLines(
-          musclesById = musclesById,
-          modifier = Modifier
-            .width(128.dp)
-            .height(190.dp)
-            .graphicsLayer { alpha = connectorsAlpha },
-        )
-      }
-
       TodayHubBodySilhouette(
         muscles = musclesById,
         stickFigureMode = stickFigureMode,
         selectedMuscle = if (isSkillOpen) activeMuscle else null,
+        width = silhouetteWidth,
+        height = silhouetteHeight,
       )
     }
 
-    // Left Skill Badges Column (lay out at full 212.dp height so scale(0.72) fits cleanly inside 156.dp without clipping)
+    // Left Skill Badges Column (lay out at full overview height so scale(0.72) fits cleanly inside NONAGON mode)
     Column(
       modifier = Modifier
         .align(Alignment.CenterStart)
         .width(badgeColWidth)
-        .requiredHeight(212.dp)
+        .requiredHeight(OVERVIEW_STAGE_HEIGHT)
         .graphicsLayer {
           translationX = leftBadgesTx
           scaleX = badgesScale
@@ -201,17 +216,18 @@ internal fun CharacterBodyStage(
           node = musclesById[group],
           isSelected = isSkillOpen && activeMuscle == group,
           enabled = !isSkillOpen,
+          compact = compactBadges,
           onClick = { onOpenSkill(group) },
         )
       }
     }
 
-    // Right Skill Badges Column (lay out at full 212.dp height so scale(0.72) fits cleanly inside 156.dp without clipping)
+    // Right Skill Badges Column (lay out at full overview height so scale(0.72) fits cleanly inside NONAGON mode)
     Column(
       modifier = Modifier
         .align(Alignment.CenterEnd)
         .width(badgeColWidth)
-        .requiredHeight(212.dp)
+        .requiredHeight(OVERVIEW_STAGE_HEIGHT)
         .graphicsLayer {
           translationX = rightBadgesTx
           scaleX = badgesScale
@@ -227,6 +243,7 @@ internal fun CharacterBodyStage(
           node = musclesById[group],
           isSelected = isSkillOpen && activeMuscle == group,
           enabled = !isSkillOpen,
+          compact = compactBadges,
           onClick = { onOpenSkill(group) },
         )
       }
@@ -241,7 +258,7 @@ internal fun CharacterBodyStage(
         onBackClick = onResetOverview,
         modifier = Modifier
           .align(if (isLeftSide) Alignment.CenterStart else Alignment.CenterEnd)
-          .fillMaxWidth(0.66f)
+          .fillMaxWidth(0.68f)
           .fillMaxHeight()
           .graphicsLayer {
             translationX = statsTx

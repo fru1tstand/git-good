@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,9 +20,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.ui.theme.GitGoodColors
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 /**
@@ -36,6 +38,8 @@ internal fun TodayHubBodySilhouette(
   stickFigureMode: Boolean,
   selectedMuscle: MajorMuscleGroup?,
   modifier: Modifier = Modifier,
+  width: Dp = 104.dp,
+  height: Dp = 186.dp,
 ) {
   fun styleFor(group: MajorMuscleGroup): ReadinessStyle {
     val node = muscles[group]
@@ -45,17 +49,24 @@ internal fun TodayHubBodySilhouette(
     )
   }
 
+  val colors = GitGoodTheme.colors
   val chestStyle = styleFor(MajorMuscleGroup.CHEST)
   val shouldersStyle = styleFor(MajorMuscleGroup.SHOULDERS)
   val backStyle = styleFor(MajorMuscleGroup.BACK)
   val coreStyle = styleFor(MajorMuscleGroup.CORE)
   val legsStyle = styleFor(MajorMuscleGroup.LEGS)
-  val armsStyle = styleFor(MajorMuscleGroup.BICEPS)
+  val armsStyle = styleFor(
+    if (selectedMuscle == MajorMuscleGroup.TRICEPS) {
+      MajorMuscleGroup.TRICEPS
+    } else {
+      MajorMuscleGroup.BICEPS
+    },
+  )
   val forearmsStyle = styleFor(MajorMuscleGroup.FOREARMS)
   val selectedStyle = selectedMuscle?.let(::styleFor)
 
   val pingTransition = rememberInfiniteTransition(label = "hud_reticle_ping")
-  val pingProgress by pingTransition.animateFloat(
+  val pingProgressState = pingTransition.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(
@@ -67,7 +78,7 @@ internal fun TodayHubBodySilhouette(
 
   Canvas(
     modifier = modifier
-      .size(width = 104.dp, height = 186.dp)
+      .size(width = width, height = height)
       .semantics {
         contentDescription = if (stickFigureMode) {
           "Body Map: Stick Figure Mode"
@@ -86,6 +97,7 @@ internal fun TodayHubBodySilhouette(
         cx = cx,
         w = w,
         h = h,
+        headStroke = colors.inkSecondary,
         shoulders = shouldersStyle.stroke,
         chest = chestStyle.stroke,
         core = coreStyle.stroke,
@@ -98,6 +110,7 @@ internal fun TodayHubBodySilhouette(
         cx = cx,
         w = w,
         h = h,
+        colors = colors,
         shoulders = shouldersStyle,
         chest = chestStyle,
         back = backStyle,
@@ -110,6 +123,7 @@ internal fun TodayHubBodySilhouette(
     }
 
     if (selectedMuscle != null && selectedStyle != null) {
+      val pingProgress = pingProgressState.value
       val anchor = reticleCenterFor(selectedMuscle, w, h)
       val pingRadius = (7f + pingProgress * 15f).dp.toPx()
       val pingAlpha = (1f - pingProgress).coerceIn(0f, 1f) * 0.85f
@@ -120,7 +134,7 @@ internal fun TodayHubBodySilhouette(
         style = Stroke(width = 1.6.dp.toPx()),
       )
       drawCircle(
-        color = Color.White.copy(alpha = 0.9f),
+        color = colors.inkPrimary.copy(alpha = 0.9f),
         radius = 3.dp.toPx(),
         center = anchor,
       )
@@ -138,8 +152,9 @@ private fun reticleCenterFor(muscle: MajorMuscleGroup, w: Float, h: Float): Offs
   MajorMuscleGroup.CHEST -> Offset(w * 0.50f, h * 0.28f)
   MajorMuscleGroup.SHOULDERS -> Offset(w * 0.24f, h * 0.24f)
   MajorMuscleGroup.BACK -> Offset(w * 0.62f, h * 0.30f)
-  MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS -> Offset(w * 0.82f, h * 0.37f)
-  MajorMuscleGroup.FOREARMS -> Offset(w * 0.83f, h * 0.51f)
+  MajorMuscleGroup.BICEPS -> Offset(w * 0.82f, h * 0.37f)
+  MajorMuscleGroup.TRICEPS -> Offset(w * 0.18f, h * 0.37f)
+  MajorMuscleGroup.FOREARMS -> Offset(w * 0.82f, h * 0.51f)
   MajorMuscleGroup.CORE -> Offset(w * 0.50f, h * 0.46f)
   MajorMuscleGroup.LEGS -> Offset(w * 0.39f, h * 0.72f)
   MajorMuscleGroup.CARDIO -> Offset(w * 0.50f, h * 0.28f)
@@ -149,6 +164,7 @@ private fun DrawScope.drawStickFigure(
   cx: Float,
   w: Float,
   h: Float,
+  headStroke: Color,
   shoulders: Color,
   chest: Color,
   core: Color,
@@ -158,7 +174,7 @@ private fun DrawScope.drawStickFigure(
 ) {
   val strokeW = 3.2.dp.toPx()
   drawCircle(
-    color = Color(0xFF94A3B8),
+    color = headStroke,
     radius = w * 0.12f,
     center = Offset(cx, h * 0.11f),
     style = Stroke(width = 2.dp.toPx()),
@@ -178,6 +194,7 @@ private fun DrawScope.drawArmoredBody(
   cx: Float,
   w: Float,
   h: Float,
+  colors: GitGoodColors,
   shoulders: ReadinessStyle,
   chest: ReadinessStyle,
   back: ReadinessStyle,
@@ -187,16 +204,16 @@ private fun DrawScope.drawArmoredBody(
   legs: ReadinessStyle,
   selected: MajorMuscleGroup?,
 ) {
-  fun zoneStroke(group: MajorMuscleGroup) = Stroke(
-    width = if (selected == group) 2.4.dp.toPx() else 1.2.dp.toPx(),
+  fun zoneStroke(vararg groups: MajorMuscleGroup) = Stroke(
+    width = if (selected != null && selected in groups) 2.4.dp.toPx() else 1.2.dp.toPx(),
   )
 
-  fun zoneAlpha(group: MajorMuscleGroup): Float =
-    if (selected == null || selected == group) 1f else 0.42f
+  fun zoneAlpha(vararg groups: MajorMuscleGroup): Float =
+    if (selected == null || selected in groups) 1f else 0.42f
 
-  drawCircle(color = Color(0xFF1A2130), radius = w * 0.12f, center = Offset(cx, h * 0.10f))
+  drawCircle(color = colors.elevated, radius = w * 0.12f, center = Offset(cx, h * 0.10f))
   drawCircle(
-    color = Color(0xFF475569),
+    color = colors.borderStrong,
     radius = w * 0.12f,
     center = Offset(cx, h * 0.10f),
     style = Stroke(width = 1.4.dp.toPx()),
@@ -224,7 +241,7 @@ private fun DrawScope.drawArmoredBody(
     drawCircle(shoulders.stroke.copy(alpha = deltAlpha), radius = deltR, center = pt, style = zoneStroke(MajorMuscleGroup.SHOULDERS))
   }
 
-  val chestAlpha = zoneAlpha(MajorMuscleGroup.CHEST)
+  val chestAlpha = zoneAlpha(MajorMuscleGroup.CHEST, MajorMuscleGroup.CARDIO)
   drawRoundRect(
     color = chest.fill.copy(alpha = chest.fill.alpha * chestAlpha),
     topLeft = Offset(w * 0.30f, h * 0.22f),
@@ -236,7 +253,7 @@ private fun DrawScope.drawArmoredBody(
     topLeft = Offset(w * 0.30f, h * 0.22f),
     size = Size(w * 0.40f, h * 0.13f),
     cornerRadius = CornerRadius(6.dp.toPx()),
-    style = zoneStroke(MajorMuscleGroup.CHEST),
+    style = zoneStroke(MajorMuscleGroup.CHEST, MajorMuscleGroup.CARDIO),
   )
 
   val coreAlpha = zoneAlpha(MajorMuscleGroup.CORE)
@@ -254,11 +271,12 @@ private fun DrawScope.drawArmoredBody(
     style = zoneStroke(MajorMuscleGroup.CORE),
   )
 
-  val armAlpha = if (selected == null || selected == MajorMuscleGroup.BICEPS || selected == MajorMuscleGroup.TRICEPS) 1f else 0.42f
+  val armAlpha = zoneAlpha(MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS)
+  val armStroke = zoneStroke(MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS)
   val forearmAlpha = zoneAlpha(MajorMuscleGroup.FOREARMS)
   listOf(w * 0.12f, w * 0.77f).forEach { x ->
     drawRoundRect(arms.fill.copy(alpha = arms.fill.alpha * armAlpha), Offset(x, h * 0.30f), Size(w * 0.11f, h * 0.14f), CornerRadius(5.dp.toPx()))
-    drawRoundRect(arms.stroke.copy(alpha = armAlpha), Offset(x, h * 0.30f), Size(w * 0.11f, h * 0.14f), CornerRadius(5.dp.toPx()), style = zoneStroke(MajorMuscleGroup.BICEPS))
+    drawRoundRect(arms.stroke.copy(alpha = armAlpha), Offset(x, h * 0.30f), Size(w * 0.11f, h * 0.14f), CornerRadius(5.dp.toPx()), style = armStroke)
     drawRoundRect(forearms.fill.copy(alpha = forearms.fill.alpha * forearmAlpha), Offset(x + 1f, h * 0.45f), Size(w * 0.095f, h * 0.13f), CornerRadius(4.dp.toPx()))
     drawRoundRect(forearms.stroke.copy(alpha = forearmAlpha), Offset(x + 1f, h * 0.45f), Size(w * 0.095f, h * 0.13f), CornerRadius(4.dp.toPx()), style = zoneStroke(MajorMuscleGroup.FOREARMS))
   }

@@ -8,14 +8,17 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -38,10 +41,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import java.time.LocalDate
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+// Scale rendered squares up to 16.dp while keeping model/hit-test math aligned with CONTRIB_CELL_SIZE_DP.
+private const val GRID_RENDER_SCALE = 16f / CONTRIB_CELL_SIZE_DP
+private val RENDERED_CELL_SIZE_DP: Dp = (CONTRIB_CELL_SIZE_DP * GRID_RENDER_SCALE).dp
+private val RENDERED_CELL_GAP_DP: Dp = (CONTRIB_CELL_GAP_DP * GRID_RENDER_SCALE).dp
+private val RENDERED_COL_GAP_DP: Dp = (CONTRIB_COL_GAP_DP * GRID_RENDER_SCALE).dp
+private val RENDERED_CUTOFF_EXTRA_DP: Dp = (CONTRIB_CUTOFF_EXTRA_DP * GRID_RENDER_SCALE).dp
 
 @Composable
 internal fun ContributionScrollableGrid(
@@ -50,26 +66,34 @@ internal fun ContributionScrollableGrid(
   onScrubbedDayChange: (ContributionDayUi?) -> Unit,
   onDayClick: (ContributionDayUi) -> Unit,
   onSeasonClick: (String) -> Unit,
+  todayDate: LocalDate? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val density = LocalDensity.current
-  val columns = remember(days) { buildContributionColumns(days) }
-  val seasonSpans = remember(columns) { buildSeasonSpans(columns) }
-  val scrollState = rememberScrollState()
-  var didAutoScroll by remember(columns.size) { mutableStateOf(false) }
-
-  // Auto-scroll to the rightmost recent weeks once horizontal overflow is measured.
-  LaunchedEffect(columns.size, scrollState.maxValue) {
-    if (!didAutoScroll && scrollState.maxValue in 1 until Int.MAX_VALUE) {
-      didAutoScroll = true
-      scrollState.scrollTo(scrollState.maxValue)
-    }
+  val weekLabelStyle = remember(typography) {
+    typography.monoMicro.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp)
   }
+  val gridHeightDp = RENDERED_CELL_SIZE_DP * CONTRIB_MAX_ROWS + RENDERED_CELL_GAP_DP * (CONTRIB_MAX_ROWS - 1)
 
-  val gridHeightDp = (CONTRIB_MAX_ROWS * CONTRIB_CELL_SIZE_DP + (CONTRIB_MAX_ROWS - 1) * CONTRIB_CELL_GAP_DP).dp
+  BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val viewportWidth = maxWidth
+    val scaledWidthDp = viewportWidth.value / GRID_RENDER_SCALE
+    val rightmostWeekStart = remember(days, todayDate) { resolveRightmostWeekStart(days, todayDate) }
+    val minWeeks = remember(scaledWidthDp, rightmostWeekStart, todayDate) { computeMinWeeksToFillWidth(scaledWidthDp, rightmostWeekStart, todayDate) }
+    val columns = remember(days, todayDate, minWeeks) { buildContributionColumns(days = days, todayDate = todayDate, minWeeks = minWeeks) }
+    val seasonSpans = remember(columns) { buildSeasonSpans(columns) }
+    val monthSpans = remember(columns) { buildMonthSpans(columns) }
+    val scrollState = rememberScrollState()
+    var didAutoScroll by remember(columns.size, viewportWidth, rightmostWeekStart) { mutableStateOf(false) }
 
-  Box(modifier = Modifier.fillMaxWidth()) {
+    LaunchedEffect(columns.size, viewportWidth, rightmostWeekStart, scrollState.maxValue) {
+      if (!didAutoScroll && scrollState.maxValue in 1 until Int.MAX_VALUE) {
+        didAutoScroll = true
+        scrollState.scrollTo(scrollState.maxValue)
+      }
+    }
+
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -77,91 +101,66 @@ internal fun ContributionScrollableGrid(
         .padding(bottom = 4.dp)
         .testTag("today_contribution_grid"),
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(CONTRIB_COL_GAP_DP.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          seasonSpans.forEach { span ->
-            val spanWidth = (span.columnCount * CONTRIB_CELL_SIZE_DP + (span.columnCount - 1) * CONTRIB_COL_GAP_DP).dp
-            Row(
-              modifier = Modifier
-                .widthIn(min = spanWidth)
-                .padding(start = if (span.startsWithCutoff) CONTRIB_CUTOFF_EXTRA_DP.dp else 0.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "${span.seasonCode} ↗",
-                style = typography.monoMicro,
-                color = colors.legendaryHi,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                  .clip(RoundedCornerShape(4.dp))
-                  .clickable(role = Role.Button) { onSeasonClick(span.rawSeasonId) }
-                  .padding(horizontal = 2.dp, vertical = 1.dp)
-                  .testTag("today_contrib_season_${span.seasonCode}"),
-              )
-            }
-          }
-        }
+      Box(modifier = Modifier.widthIn(min = viewportWidth), contentAlignment = Alignment.CenterEnd) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          SeasonHeaderRow(spans = seasonSpans, onSeasonClick = onSeasonClick)
 
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(CONTRIB_COL_GAP_DP.dp),
-          verticalAlignment = Alignment.Top,
-          modifier = Modifier.pointerInput(columns, density) {
-            detectDragGesturesAfterLongPress(
-              onDragStart = { offset ->
-                onScrubbedDayChange(resolveContributionDayAtOffset(offset, columns, density))
-              },
-              onDrag = { change, _ ->
-                change.consume()
-                onScrubbedDayChange(resolveContributionDayAtOffset(change.position, columns, density))
-              },
-              onDragCancel = { onScrubbedDayChange(null) },
-            )
-          },
-        ) {
-          columns.forEach { col ->
-            Row(verticalAlignment = Alignment.Top) {
-              if (col.isSeasonCutoff) {
-                SeasonCutoffDivider(
-                  color = colors.legendary.copy(alpha = 0.6f),
-                  heightDp = gridHeightDp,
-                  modifier = Modifier.testTag("today_contrib_cutoff_${col.weekIdx}"),
-                )
-              }
-              Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CONTRIB_CELL_GAP_DP.dp),
-              ) {
-                col.days.forEach { day ->
-                  CommitStatusCell(
-                    day = day,
-                    isSelected = scrubbedDay?.localDate == day.localDate,
-                    onClick = {
-                      onScrubbedDayChange(null)
-                      onDayClick(day)
-                    },
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(RENDERED_COL_GAP_DP),
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.pointerInput(columns, density) {
+              detectDragGesturesAfterLongPress(
+                onDragStart = { offset ->
+                  val unscaled = Offset(offset.x / GRID_RENDER_SCALE, offset.y / GRID_RENDER_SCALE)
+                  onScrubbedDayChange(resolveContributionDayAtOffset(unscaled, columns, density))
+                },
+                onDrag = { change, _ ->
+                  change.consume()
+                  val unscaled = Offset(change.position.x / GRID_RENDER_SCALE, change.position.y / GRID_RENDER_SCALE)
+                  onScrubbedDayChange(resolveContributionDayAtOffset(unscaled, columns, density))
+                },
+                onDragCancel = { onScrubbedDayChange(null) },
+              )
+            },
+          ) {
+            columns.forEach { col ->
+              Row(verticalAlignment = Alignment.Top) {
+                if (col.isSeasonCutoff) {
+                  SeasonCutoffDivider(
+                    color = colors.legendary.copy(alpha = 0.65f),
+                    heightDp = gridHeightDp,
+                    modifier = Modifier.testTag("today_contrib_cutoff_${col.seasonCode}"),
                   )
                 }
-                Text(
-                  text = if (col.weekIdx == 0) "W${col.weekNum}" else "${col.weekNum}",
-                  style = typography.monoMicro,
-                  color = colors.inkMuted,
-                  maxLines = 1,
-                  softWrap = false,
-                )
-                Text(
-                  text = col.monthLabel.ifEmpty { " " },
-                  style = typography.monoMicro,
-                  color = colors.inkSecondary,
-                  maxLines = 1,
-                  softWrap = false,
-                )
+                Column(
+                  modifier = Modifier.width(RENDERED_CELL_SIZE_DP),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(RENDERED_CELL_GAP_DP),
+                ) {
+                  col.cells.forEach { cell ->
+                    CommitStatusCell(
+                      cell = cell,
+                      isSelected = !cell.isFuture && scrubbedDay?.localDate == cell.day.localDate,
+                      onClick = { onScrubbedDayChange(null); onDayClick(cell.day) },
+                    )
+                  }
+                  Text(
+                    text = if (col.weekIdx == 0) "W${col.weekNum}" else "${col.weekNum}",
+                    style = weekLabelStyle,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.wrapContentWidth(
+                      align = if (col.weekIdx == 0) Alignment.Start else Alignment.CenterHorizontally,
+                      unbounded = true,
+                    ),
+                  )
+                }
               }
             }
           }
+
+          MonthLabelRow(spans = monthSpans, style = typography.monoLabelSm)
         }
       }
     }
@@ -169,60 +168,121 @@ internal fun ContributionScrollableGrid(
 }
 
 @Composable
-private fun SeasonCutoffDivider(
-  color: Color,
-  heightDp: Dp,
-  modifier: Modifier = Modifier,
-) {
-  Canvas(
-    modifier = modifier
-      .padding(start = 1.dp, end = 4.dp)
-      .width(1.dp)
-      .height(heightDp),
+private fun SeasonHeaderRow(spans: List<SeasonSpanUi>, onSeasonClick: (String) -> Unit) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(RENDERED_COL_GAP_DP),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
+    spans.forEachIndexed { idx, span ->
+      val spanWidth = (computeSpanWidthDp(span.columnCount, if (span.startsWithCutoff) 1 else 0) * GRID_RENDER_SCALE).dp
+      val isLastNarrow = idx == spans.lastIndex && span.columnCount <= 4
+      Box(
+        modifier = Modifier
+          .width(spanWidth)
+          .padding(start = if (span.startsWithCutoff && !isLastNarrow) RENDERED_CUTOFF_EXTRA_DP else 0.dp),
+        contentAlignment = if (isLastNarrow) Alignment.CenterEnd else Alignment.CenterStart,
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = (if (isLastNarrow) Modifier.wrapContentWidth(Alignment.End, unbounded = true) else Modifier)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(GitGoodRadii.xs))
+            .clickable(role = Role.Button) { onSeasonClick(span.rawSeasonId) }
+            .padding(horizontal = 4.dp)
+            .testTag("today_contrib_season_${span.seasonCode}"),
+        ) {
+          Text(
+            text = "${span.seasonCode} ↗",
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+            color = colors.legendaryHi,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun MonthLabelRow(spans: List<MonthSpanUi>, style: TextStyle) {
+  val colors = GitGoodTheme.colors
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(RENDERED_COL_GAP_DP),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    spans.forEachIndexed { idx, span ->
+      val spanWidth = (computeSpanWidthDp(span.columnCount, span.cutoffCount) * GRID_RENDER_SCALE).dp
+      val isLastNarrow = idx == spans.lastIndex && span.columnCount <= 2
+      Box(
+        modifier = Modifier
+          .width(spanWidth)
+          .padding(start = if (span.startsWithCutoff && !isLastNarrow) RENDERED_CUTOFF_EXTRA_DP else 0.dp),
+        contentAlignment = if (isLastNarrow) Alignment.CenterEnd else Alignment.CenterStart,
+      ) {
+        Text(
+          text = span.label.ifEmpty { " " },
+          style = style,
+          color = colors.inkSecondary,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Clip,
+          modifier = if (isLastNarrow) Modifier.wrapContentWidth(Alignment.End, unbounded = true) else Modifier,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SeasonCutoffDivider(color: Color, heightDp: Dp, modifier: Modifier = Modifier) {
+  Canvas(modifier = modifier.width(RENDERED_CUTOFF_EXTRA_DP).height(heightDp)) {
+    val lineX = size.width * 0.35f
     drawLine(
-      color = color,
-      start = Offset(size.width * 0.5f, 0f),
-      end = Offset(size.width * 0.5f, size.height),
-      strokeWidth = 1.dp.toPx(),
-      pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
+      color = color, start = Offset(lineX, 0f), end = Offset(lineX, size.height),
+      strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
     )
   }
 }
 
 @Composable
-private fun CommitStatusCell(
-  day: ContributionDayUi,
-  isSelected: Boolean,
-  onClick: () -> Unit,
-) {
+private fun CommitStatusCell(cell: ContributionCellUi, isSelected: Boolean, onClick: () -> Unit) {
   val colors = GitGoodTheme.colors
-  val status = resolveDayStatus(day)
-  val (fill, border) = when (status) {
+  val day = cell.day
+  val shape = RoundedCornerShape(4.dp)
+  if (cell.isFuture) {
+    Box(
+      modifier = Modifier
+        .size(RENDERED_CELL_SIZE_DP)
+        .clip(shape)
+        .background(colors.commitEmpty.copy(alpha = 0.28f))
+        .border(1.dp, colors.border.copy(alpha = 0.28f), shape)
+        // Register an in-bounds pointer node so adjacent cells cannot steal taps on upcoming days.
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent() } } }
+        .semantics { contentDescription = "${day.localDate} (upcoming)" }
+        .testTag("today_contrib_future_${day.localDate}"),
+    )
+    return
+  }
+
+  val (fill, border) = when (resolveDayStatus(day)) {
     DayCellStatus.COMMIT -> colors.commit to colors.commit
     DayCellStatus.DELOAD -> colors.deload.copy(alpha = 0.45f) to colors.deload
     DayCellStatus.INJURY -> colors.injury.copy(alpha = 0.42f) to colors.injury
     DayCellStatus.VACATION -> colors.vacation.copy(alpha = 0.42f) to colors.vacation
-    DayCellStatus.REST -> colors.commitEmpty to colors.border.copy(alpha = 0.6f)
+    DayCellStatus.REST -> colors.commitEmpty to if (cell.isToday) colors.borderStrong else colors.border.copy(alpha = 0.6f)
   }
-  val shape = RoundedCornerShape(3.dp)
-
   Box(
     modifier = Modifier
-      .size(CONTRIB_CELL_SIZE_DP.dp)
+      .size(RENDERED_CELL_SIZE_DP)
       .zIndex(if (isSelected) 2f else 0f)
-      .graphicsLayer {
-        val scale = if (isSelected) 1.25f else 1f
-        scaleX = scale
-        scaleY = scale
-      }
+      .graphicsLayer { val s = if (isSelected) 1.2f else 1f; scaleX = s; scaleY = s }
       .clip(shape)
       .background(fill)
-      .border(
-        width = if (isSelected) 1.5.dp else 1.dp,
-        color = if (isSelected) colors.inkPrimary else border,
-        shape = shape,
-      )
+      .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.inkPrimary else border, shape)
       .clickable(role = Role.Button, onClick = onClick)
       .semantics { contentDescription = "${day.localDate} (${day.commitCount} commits)" }
       .testTag("today_contrib_day_${day.localDate}"),

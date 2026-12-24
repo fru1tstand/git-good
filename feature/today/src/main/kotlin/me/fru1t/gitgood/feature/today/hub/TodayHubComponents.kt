@@ -1,14 +1,22 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -16,10 +24,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.DerivedDraftState
@@ -52,7 +64,20 @@ internal fun TodayHubBody(
   val isIdleCta = content.primaryAction.derivedState == DerivedDraftState.IDLE &&
     content.pendingLootbox == null
 
-  Box(modifier = modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val isCompactWidth = maxWidth < 360.dp
+    val headerRightClearance = when {
+      isIdleCta && isCompactWidth -> 158.dp
+      isIdleCta -> 166.dp
+      isCompactWidth -> 198.dp
+      else -> 208.dp
+    }
+    val brandTitleStyle = if (isCompactWidth) {
+      typography.titleLg.copy(fontSize = 24.sp, lineHeight = 28.sp)
+    } else {
+      typography.displayLg
+    }
+
     LazyColumn(
       state = listState,
       modifier = Modifier
@@ -65,21 +90,21 @@ internal fun TodayHubBody(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(end = if (isIdleCta) 148.dp else 184.dp, top = 2.dp),
+            .padding(end = headerRightClearance, top = 2.dp),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           if (content.headerDateLabel.isNotBlank()) {
             Text(
               text = content.headerDateLabel.uppercase(),
-              style = typography.monoMicro,
-              color = colors.inkMuted,
+              style = typography.monoLabelSm,
+              color = colors.inkSecondary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
           Text(
             text = "Git Good",
-            style = typography.titleLg,
+            style = brandTitleStyle,
             color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -102,7 +127,7 @@ internal fun TodayHubBody(
             containerColor = colors.card,
             borderColor = colors.xpSoftBorder,
             cornerRadius = GitGoodRadii.md,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(14.dp),
           ) {
             Text(
               text = emptyMessage,
@@ -184,6 +209,7 @@ internal fun TodayHubBody(
           onSeasonClick = { rawSeasonId ->
             onEvent(TodayHubUiEvent.SpokeClicked(NavRoute.QuarterlyRewind(seasonId = rawSeasonId)))
           },
+          todayDate = content.todayDate,
         )
       }
     }
@@ -205,5 +231,50 @@ internal fun TodayHubBody(
         .zIndex(5f)
         .padding(top = 10.dp, end = 12.dp),
     )
+  }
+}
+
+@Composable
+internal fun SpokeNavigationSection(
+  onSpokeClick: (NavRoute) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val pillShape = RoundedCornerShape(GitGoodRadii.full)
+
+  val spokes = listOf(
+    Triple("Branches & Templates", "today_spoke_branches", NavRoute.BranchesHub),
+    Triple("Exercise Library", "today_spoke_library", NavRoute.ExerciseLibrary),
+    Triple("Data Lab", "today_spoke_datalab", NavRoute.DataLabOverview),
+    Triple("History", "today_spoke_history", NavRoute.WorkoutHistory()),
+    Triple("Character", "today_spoke_character", NavRoute.CharacterSheet),
+  )
+
+  LazyRow(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("today_spoke_nav_section"),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    items(spokes, key = { it.second }) { (label, tag, route) ->
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .heightIn(min = 44.dp)
+          .clip(pillShape)
+          .background(colors.card)
+          .border(1.dp, colors.borderStrong, pillShape)
+          .clickable(role = Role.Button) { onSpokeClick(route) }
+          .padding(horizontal = 16.dp, vertical = 10.dp)
+          .testTag(tag),
+      ) {
+        Text(
+          text = label,
+          style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+          color = colors.inkPrimary,
+          maxLines = 1,
+        )
+      }
+    }
   }
 }
