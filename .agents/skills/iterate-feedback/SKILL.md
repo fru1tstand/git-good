@@ -35,7 +35,7 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
 1. Update or add `@Preview` cases in the screen's `*Previews.kt` file covering the feedback's `viewport` (`344dp`, `390dp`, `674dp`) and `stateSnapshot` (using synthetic placeholder names only — zero PII from `training_data/`).
 2. Re-render previews with `compose-preview` (when available in your environment) and inspect the updated screenshot/bounds against the original `comment`.
 3. Follow the `verify-module` skill:
-   - `.\gradlew.bat :checkModuleBoundaries`
-   - `.\gradlew.bat :<feature-module>:testDebugUnitTest`
-   - Audit diff scope, file line counts, compiler warnings, and PII hygiene.
-4. Report each resolved feedback item with the edited file link, before/after note, preview check, and test result. Do **not** commit `.design-review/` artifacts.
+   - `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :checkModuleBoundaries :<feature-module>:testDebugUnitTest`
+   - Audit diff scope, file line counts, compiler warnings, and PII hygiene (`tools/scripts/audit-hygiene.ps1`).
+4. **Deploy to connected device (conditional):** Check `adb devices`; if any online `device` is connected, install the updated debug build via `powershell -NoProfile -File tools/scripts/gradle-safe.ps1 :app:installDebug` and launch `adb shell am start -S -W -n me.fru1t.gitgood/.MainActivity` so the user can immediately verify and snap feedback on-device. Skip cleanly if no device is attached.
+5. Report each resolved feedback item with the edited file link, before/after note, preview check, test result, and device-install status. Do **not** commit `.design-review/` artifacts.
