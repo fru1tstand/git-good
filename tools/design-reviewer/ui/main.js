@@ -24,11 +24,13 @@ const state = {
   },
   ephemeralSnapshot: null,
   capturingSnapshot: false,
-  activeSnapshotId: null, imageCache: new Map(),
+  activeSnapshotId: null, imageCache: new Map(), pendingAssetLoads: new Map(),
   showBoxes: false, showPins: false,
   compactTab: 'phone', tmStripOpen: true,
   hoverTarget: null, selectedBounds: null, popover: null,
   deploying: false, timeMachineBusy: false, dispatching: false, isDragging: false,
+  spawnCapabilities: { cliAvailable: false, hasCsrfToken: false, hasProjectId: false },
+  draftStorage: null,
   inFlight: 0, connected: false, lastToolResult: null, pendingInitArgs: null,
 };
 
@@ -50,11 +52,83 @@ function showToast(msg, kind = '') {
   toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3600);
 }
 
-function showBanner(msg, kind = '') {
-  el.statusBannerText.textContent = msg;
-  el.statusBanner.className = `status-banner ${kind}`.trim();
+async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch { /* fall back to execCommand */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
 }
-function hideBanner() { el.statusBanner.classList.add('hidden'); }
+
+let bannerFullText = '';
+let bannerCopyable = false;
+let bannerCopyResetTimer = null;
+
+function showBanner(msg, kind = '') {
+  const full = String(msg ?? '');
+  bannerFullText = full;
+  bannerCopyable = kind === 'error' && Boolean(full.trim());
+  clearTimeout(bannerCopyResetTimer);
+
+  el.statusBannerText.textContent = full;
+  el.statusBanner.className = `status-banner ${kind}${bannerCopyable ? ' copyable' : ''}`.trim();
+  if (bannerCopyable) {
+    el.statusBanner.setAttribute('tabindex', '0');
+    el.statusBanner.setAttribute('title', `Click to copy full error:\n\n${full}`);
+    el.statusBannerCopyHint.textContent = 'Click to copy';
+    el.statusBannerCopyHint.className = 'status-banner-copy-hint';
+  } else {
+    el.statusBanner.removeAttribute('tabindex');
+    el.statusBanner.setAttribute('title', full);
+    el.statusBannerCopyHint.className = 'status-banner-copy-hint hidden';
+  }
+}
+
+function hideBanner() {
+  bannerFullText = '';
+  bannerCopyable = false;
+  clearTimeout(bannerCopyResetTimer);
+  el.statusBanner.classList.add('hidden');
+}
+
+async function copyBannerError() {
+  if (!bannerCopyable || !bannerFullText) return;
+  const ok = await copyTextToClipboard(bannerFullText);
+  if (ok) {
+    el.statusBannerCopyHint.textContent = 'Copied ✓';
+    el.statusBannerCopyHint.className = 'status-banner-copy-hint copied';
+    clearTimeout(bannerCopyResetTimer);
+    bannerCopyResetTimer = setTimeout(() => {
+      if (bannerCopyable) {
+        el.statusBannerCopyHint.textContent = 'Click to copy';
+        el.statusBannerCopyHint.className = 'status-banner-copy-hint';
+      }
+    }, 2000);
+    showToast('Error copied to clipboard', 'ok');
+  } else {
+    showToast('Could not access clipboard in this frame', 'error');
+  }
+}
 
 let serialChain = Promise.resolve();
 function runSerialized(fn) {
@@ -85,8 +159,10 @@ async function callTool(name, args = {}, options = {}) {
     const payload = extractToolPayload(result);
     if (result?.isError) {
       const errMsg = payload?.error || result?.content?.[0]?.text || `Tool ${name} failed`;
-      showBanner(errMsg, 'error');
-      throw new Error(errMsg);
+      const err = new Error(errMsg);
+      if (payload?.code) err.code = payload.code;
+      if (!options.silentErrorBanner) showBanner(errMsg, 'error');
+      throw err;
     }
     return payload;
   } finally { state.inFlight = Math.max(0, state.inFlight - 1); }
@@ -99,9 +175,48 @@ function cacheSnapshotImage(snapshotId, dataUrl) {
   while (state.imageCache.size > MAX_IMAGE_CACHE) state.imageCache.delete(state.imageCache.keys().next().value);
 }
 
+async function ensureSnapshotAssets(snapshotId, { includeNodes = false } = {}) {
+  if (!snapshotId) return { dataUrl: null, nodes: [] };
+  const existingImg = state.imageCache.get(snapshotId) || null;
+  const snap = state.snapshots.find((s) => s.id === snapshotId) || null;
+  const hasNodes = !includeNodes || (Array.isArray(snap?.nodes) && snap.nodes.length > 0) || snap?._nodesLoaded;
+  if (existingImg && hasNodes) {
+    return { dataUrl: existingImg, nodes: snap?.nodes || [] };
+  }
+
+  const key = `${snapshotId}:${includeNodes ? 'full' : 'img'}`;
+  if (state.pendingAssetLoads.has(key)) return state.pendingAssetLoads.get(key);
+
+  const loadPromise = (async () => {
+    try {
+      const res = await callTool(
+        'get_draft_snapshot_assets',
+        { snapshotId, includeNodes },
+        { silentErrorBanner: true },
+      );
+      if (res?.dataUrl) cacheSnapshotImage(snapshotId, res.dataUrl);
+      if (includeNodes && snap) {
+        snap.nodes = Array.isArray(res?.nodes) ? res.nodes : [];
+        snap._nodesLoaded = true;
+      }
+      return { dataUrl: res?.dataUrl || state.imageCache.get(snapshotId) || null, nodes: snap?.nodes || [] };
+    } catch {
+      return { dataUrl: state.imageCache.get(snapshotId) || null, nodes: snap?.nodes || [] };
+    } finally {
+      state.pendingAssetLoads.delete(key);
+    }
+  })();
+
+  state.pendingAssetLoads.set(key, loadPromise);
+  return loadPromise;
+}
+
 async function ensureSnapshotImage(snapshotId) {
   if (!snapshotId) return null;
-  return state.imageCache.get(snapshotId) || null;
+  const cached = state.imageCache.get(snapshotId);
+  if (cached) return cached;
+  const { dataUrl } = await ensureSnapshotAssets(snapshotId, { includeNodes: false });
+  return dataUrl;
 }
 
 function hasOnlineDevice() {
@@ -145,7 +260,7 @@ function enterLiveMode({ forceReconnect = false } = {}) {
   setTimeout(() => ctx.syncFrameBounds?.(), 20);
 }
 
-function clearInMemoryFeedback() {
+async function clearInMemoryFeedback({ persist = false } = {}) {
   ctx.closePopover?.({ skipReturnToLive: true });
   state.comments = [];
   state.snapshots = [];
@@ -154,6 +269,9 @@ function clearInMemoryFeedback() {
   state.selectedBounds = null;
   state.hoverTarget = null;
   state.imageCache.clear();
+  if (persist) {
+    await callTool('clear_draft_queue', {}).catch(() => {});
+  }
   if (hasOnlineDevice()) {
     enterLiveMode();
   } else {
@@ -171,6 +289,11 @@ async function openSavedSnapshot(snapshotId, { selectedBounds = null } = {}) {
   state.selectedBounds = selectedBounds;
   if (window.innerWidth < 960) setCompactTab('phone');
   ctx.renderAll();
+  await ensureSnapshotAssets(snapshotId, { includeNodes: true });
+  if (state.viewMode === 'snapshot' && state.activeSnapshotId === snapshotId) {
+    ctx.renderStage?.();
+    ctx.renderOverlays?.();
+  }
 }
 
 function setCompactTab(tab) {
@@ -251,8 +374,8 @@ function renderToolbarStates() {
 }
 
 const ctx = {
-  app, state, el, escapeHtml, formatTime, showToast, showBanner, hideBanner,
-  runSerialized, callTool, cacheSnapshotImage, ensureSnapshotImage,
+  app, state, el, escapeHtml, formatTime, showToast, showBanner, hideBanner, copyTextToClipboard,
+  runSerialized, callTool, cacheSnapshotImage, ensureSnapshotImage, ensureSnapshotAssets,
   hasOnlineDevice, activeSnapshot, discardEphemeralSnapshot, clearInMemoryFeedback,
   enterLiveMode, openSavedSnapshot, setCompactTab, openConfirmModal,
   renderAll: () => {
@@ -276,6 +399,20 @@ async function refreshSession() {
   const session = await callTool('get_session_state', {});
   state.lastTimeMachine = session.lastTimeMachine || null;
   if (session.liveMirror) state.liveMirrorInfo = session.liveMirror;
+  if (session.spawnCapabilities) state.spawnCapabilities = session.spawnCapabilities;
+  if (session.draftStorage) state.draftStorage = session.draftStorage;
+
+  // Hydrate durable server-side draft queue (preserving in-memory nodes for already-loaded snapshots)
+  if (Array.isArray(session.draftSnapshots)) {
+    const existingById = new Map(state.snapshots.map((s) => [s.id, s]));
+    state.snapshots = session.draftSnapshots.map((s) => {
+      const prev = existingById.get(s.id);
+      return prev?.nodes?.length ? { ...s, nodes: prev.nodes, _nodesLoaded: true } : s;
+    });
+  }
+  if (Array.isArray(session.draftComments)) {
+    state.comments = session.draftComments;
+  }
 
   const rawDevices = Array.isArray(session.devices) ? session.devices : session.devices?.devices || [];
   state.devices = rawDevices;
@@ -313,7 +450,19 @@ app.ontoolresult = async (result) => {
 app.ontoolcancelled = ({ reason }) => showBanner(reason ? `Tool cancelled: ${reason}` : 'Tool execution cancelled', 'error');
 app.onhostcontextchanged = (hostCtx) => applyHostContext(hostCtx);
 
-el.statusBannerClose.addEventListener('click', hideBanner);
+el.statusBannerClose.addEventListener('click', (e) => {
+  e.stopPropagation();
+  hideBanner();
+});
+el.statusBanner.addEventListener('click', () => {
+  void copyBannerError();
+});
+el.statusBanner.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    void copyBannerError();
+  }
+});
 el.confirmModalCloseBtn.addEventListener('click', closeConfirmModal);
 el.confirmModalCancelBtn.addEventListener('click', closeConfirmModal);
 el.confirmModalConfirmBtn.addEventListener('click', async () => {

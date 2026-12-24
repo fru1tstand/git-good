@@ -21,11 +21,41 @@ import {
   decodePngDataUrl,
   getPaths,
   resolveJailedSnapshotPath,
+  writeFileAtomic,
 } from './paths.mjs';
 
 const execFileAsync = promisify(execFile);
 const IS_WIN = process.platform === 'win32';
 const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+const MAX_WIN_CLI_PROMPT_CHARS = 20_000;
+
+function tryExtractJsonError(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (typeof parsed?.error === 'string' && parsed.error.trim()) return parsed.error.trim();
+    if (typeof parsed?.message === 'string' && parsed.message.trim()) return parsed.message.trim();
+  } catch { /* not JSON */ }
+  return '';
+}
+
+export function extractCommandError(err) {
+  if (!err) return 'Unknown error';
+  const stderr = err?.stderr?.toString?.().trim() || '';
+  const stdout = err?.stdout?.toString?.().trim() || '';
+  const jsonErr = tryExtractJsonError(stderr) || tryExtractJsonError(stdout);
+  if (jsonErr) return jsonErr;
+  if (stderr) return stderr;
+  if (stdout) return stdout;
+  const msg = String(err?.message || err).trim();
+  // Avoid dumping a multi-KB prompt embedded in Node's "Command failed: <cmd> <args>" line
+  if (msg.startsWith('Command failed:') && msg.length > 320) {
+    const codePart = err?.code !== undefined ? ` (exit ${err.code})` : '';
+    return `${msg.slice(0, 280)}…${codePart}`;
+  }
+  return msg;
+}
 
 export function resolveAgentApiInvocation() {
   if (!IS_WIN) return { cmd: 'agentapi', prefixArgs: [] };
@@ -65,11 +95,13 @@ function formatViewportDesc(snap) {
   return parts.join(' · ');
 }
 
-export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
+export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, fetchImpl } = {}) {
   const paths = getPaths(repoRoot);
   const batchesRootDir = path.join(paths.reviewDir, 'batches');
   const sourceResolver = createSourceResolver({ repoRoot: paths.repoRoot });
+  const hasCustomExecRunner = typeof execRunner === 'function';
   const runExec = execRunner || (async (cmd, args, opts = {}) => execFileAsync(cmd, args, { windowsHide: true, ...opts }));
+  const doFetch = fetchImpl || globalThis.fetch;
 
   function safeResolve(target) {
     try { return sourceResolver.resolveTarget(target) || {}; }
@@ -94,17 +126,20 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
     // Write immutable per-batch annotated PNGs only for snapshots referenced by comments
     const referencedSnapIds = new Set(comments.map((c) => c?.snapshotId).filter(Boolean));
     const annotatedPaths = {};
-    if (annotatedPngs && typeof annotatedPngs === 'object') {
-      for (const snapId of referencedSnapIds) {
-        const dataUrl = annotatedPngs[snapId];
-        if (typeof dataUrl !== 'string' || !dataUrl) continue;
-        assertSafeId(snapId, 'snapshotId');
-        const buf = decodePngDataUrl(dataUrl);
-        fs.mkdirSync(batchDir, { recursive: true });
-        const fileName = `${snapId}.annotated.png`;
-        fs.writeFileSync(resolveJailedSnapshotPath(batchDir, fileName), buf);
-        annotatedPaths[snapId] = `.design-review/batches/${batchId}/${fileName}`;
+    fs.mkdirSync(batchDir, { recursive: true });
+    for (const snapId of referencedSnapIds) {
+      assertSafeId(snapId, 'snapshotId');
+      const dataUrl = annotatedPngs && typeof annotatedPngs === 'object' ? annotatedPngs[snapId] : null;
+      let buf = null;
+      if (typeof dataUrl === 'string' && dataUrl) {
+        buf = decodePngDataUrl(dataUrl);
+      } else if (draftStore?.readDraftSnapshotBuffer) {
+        buf = draftStore.readDraftSnapshotBuffer(snapId);
       }
+      if (!buf) continue;
+      const fileName = `${snapId}.annotated.png`;
+      fs.writeFileSync(resolveJailedSnapshotPath(batchDir, fileName), buf);
+      annotatedPaths[snapId] = `.design-review/batches/${batchId}/${fileName}`;
     }
 
     // Group comments by snapshotId preserving order
@@ -242,13 +277,76 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
 
     const routesSummary = [...routesSet].slice(0, 2).join(', ');
     const title = `Git Good UI Fix (${seq} comment${seq === 1 ? '' : 's'}${routesSummary ? ` · ${routesSummary}` : ''})`;
+    const prompt = lines.join('\n').trim();
+    const promptRelPath = `.design-review/batches/${batchId}/prompt.md`;
+    const batchJsonRelPath = `.design-review/batches/${batchId}/batch.json`;
+    writeFileAtomic(path.join(batchDir, 'prompt.md'), `${prompt}\n`);
+    writeFileAtomic(
+      path.join(batchDir, 'batch.json'),
+      JSON.stringify(
+        {
+          schema: 'gitgood-feedback-batch/v1',
+          batchId,
+          createdAt: new Date().toISOString(),
+          title,
+          commentCount: seq,
+          annotatedPaths,
+          snapshots: snapList,
+          comments,
+        },
+        null,
+        2,
+      ),
+    );
     return {
       batchId,
       title,
-      prompt: lines.join('\n').trim(),
+      prompt,
       commentCount: seq,
       annotatedPaths,
+      promptPath: promptRelPath,
+      batchJsonPath: batchJsonRelPath,
     };
+  }
+
+  async function spawnViaConversationService({ title, prompt, model }) {
+    const addr = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
+    const csrf = String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim();
+    if (!addr || !csrf || typeof doFetch !== 'function') return null;
+
+    const payload = {
+      title,
+      model,
+      tags: ['gitgood-lab', 'iterate-feedback', 'swarm-harder'],
+      prompt: [{ text: prompt }],
+    };
+    const projectId = String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim();
+    if (projectId) payload.projectId = projectId;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const resp = await doFetch(`http://${addr}/product.v1.ConversationService/CreateConversation`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Connect-Protocol-Version': '1',
+          'x-antigravity-csrf-token': csrf,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const text = await resp.text();
+      if (!resp.ok) {
+        const parsed = tryExtractJsonError(text) || text.trim() || `HTTP ${resp.status}`;
+        throw createCodedError(`ConversationService failed: ${parsed}`, 'SPAWN_FAILED');
+      }
+      const data = JSON.parse(text || '{}');
+      const convId = data?.conversation?.id || null;
+      return { ok: true, conversationId: convId, via: 'conversation-service', output: text.slice(0, 500) };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function spawnSwarmConversation({ title, prompt, model = 'pro' } = {}) {
@@ -257,26 +355,52 @@ export function createFeedbackBatchService({ repoRoot, execRunner } = {}) {
     const cleanModel = SAFE_MODEL_RE.test(String(model || '')) ? String(model) : 'pro';
     const cleanTitle = String(title || 'Git Good Lab — UI Feedback Swarm Fix').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 140);
 
+    const hasLsEnv = Boolean(String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim());
+    if (!hasCustomExecRunner && !hasLsEnv) {
+      throw createCodedError(
+        'Cannot auto-start a new conversation from Global sidebar view: Antigravity does not expose ANTIGRAVITY_LS_ADDRESS or ui/message to Global MCP views. Open Git Good Lab in a conversation side pane (+ menu → Git Good Lab) for 1-click launch, or click "Copy Prompt" to paste into a new chat.',
+        'NO_HOST_BRIDGE',
+      );
+    }
+
+    // Avoid Windows CreateProcess 32KB command-line limit for very large batches when LS HTTP is available
+    if (!hasCustomExecRunner && IS_WIN && cleanPrompt.length > MAX_WIN_CLI_PROMPT_CHARS) {
+      const httpRes = await spawnViaConversationService({ title: cleanTitle, prompt: cleanPrompt, model: cleanModel });
+      if (httpRes) return httpRes;
+    }
+
     const { cmd, prefixArgs } = resolveAgentApiInvocation();
     const args = [
       ...prefixArgs,
       'new-conversation',
       `--model=${cleanModel}`,
       `--title=${cleanTitle}`,
+      '--',
       cleanPrompt,
     ];
-    const { stdout, stderr } = await runExec(cmd, args, {
-      cwd: paths.repoRoot,
-      timeout: 30_000,
-      maxBuffer: 2 * 1024 * 1024,
-    });
-    const combined = `${stdout || ''}\n${stderr || ''}`.trim();
-    const uuidMatch = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(combined);
-    return {
-      ok: true,
-      conversationId: uuidMatch ? uuidMatch[0] : null,
-      output: combined.slice(0, 500),
-    };
+    try {
+      const { stdout, stderr } = await runExec(cmd, args, {
+        cwd: paths.repoRoot,
+        timeout: 30_000,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      const combined = `${stdout || ''}\n${stderr || ''}`.trim();
+      const uuidMatch = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(combined);
+      return {
+        ok: true,
+        conversationId: uuidMatch ? uuidMatch[0] : null,
+        via: 'agentapi',
+        output: combined.slice(0, 500),
+      };
+    } catch (err) {
+      if (!hasCustomExecRunner && ['ENAMETOOLONG', 'EINVAL', 'E2BIG'].includes(err?.code)) {
+        const httpRes = await spawnViaConversationService({ title: cleanTitle, prompt: cleanPrompt, model: cleanModel });
+        if (httpRes) return httpRes;
+      }
+      const detail = extractCommandError(err);
+      const code = /ANTIGRAVITY_LS_ADDRESS is not set/i.test(detail) ? 'NO_HOST_BRIDGE' : (err?.code || 'SPAWN_FAILED');
+      throw createCodedError(`agentapi new-conversation failed: ${detail}`, code);
+    }
   }
 
   return {

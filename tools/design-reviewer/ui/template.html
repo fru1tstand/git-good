@@ -47,7 +47,10 @@
     <!-- Non-blocking Status / Error Banner -->
     <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite">
       <span id="statusBannerText" class="status-banner-text"></span>
-      <button id="statusBannerClose" class="btn btn-ghost btn-sm" type="button" aria-label="Dismiss status">✕</button>
+      <div class="status-banner-actions">
+        <span id="statusBannerCopyHint" class="status-banner-copy-hint hidden">Click to copy</span>
+        <button id="statusBannerClose" class="btn btn-ghost btn-sm" type="button" aria-label="Dismiss status">✕</button>
+      </div>
     </div>
 
     <!-- Compact Mode Segmented Tabs (< 960px aux_pane) -->
@@ -205,6 +208,14 @@
           <button id="addressCommentsBtn" class="btn btn-commit btn-block" type="button" disabled>
             Address comments
           </button>
+          <div class="drawer-footer-secondary">
+            <button id="copyPromptBtn" class="btn btn-ghost btn-sm" type="button" disabled title="Build batch and copy full Swarm prompt to clipboard">
+              📋 Copy Swarm prompt
+            </button>
+            <button id="clearDraftsBtn" class="btn btn-ghost btn-sm" type="button" disabled title="Clear all queued draft comments">
+              Clear
+            </button>
+          </div>
         </div>
       </aside>
     </div>

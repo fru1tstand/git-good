@@ -23,14 +23,20 @@ import {
 import { getPaths, resolveRepoRoot } from './lib/paths.mjs';
 import { ALL_ROUTES, ALLOWED_KEYCODES, SCENARIOS } from './lib/route-catalog.mjs';
 import { createSessionStore } from './lib/session-store.mjs';
+import { createDraftStore } from './lib/draft-store.mjs';
 import { createAdbService } from './lib/adb-service.mjs';
 import { createFitnotesService } from './lib/fitnotes-service.mjs';
 import { createLiveMirrorServer } from './lib/live-mirror-server.mjs';
-import { createFeedbackBatchService } from './lib/feedback-batch.mjs';
+import { createFeedbackBatchService, extractCommandError } from './lib/feedback-batch.mjs';
 
 export const APP_RESOURCE_URI = 'ui://gitgood-lab/app.html';
 export const APP_MIME_TYPE = 'text/html;profile=mcp-app';
-export const RESOURCE_META = { ui: { prefersBorder: false } };
+export const RESOURCE_META = {
+  ui: {
+    prefersBorder: false,
+    permissions: { clipboardWrite: {} },
+  },
+};
 export const APP_ONLY_META = { ui: { visibility: ['app'] } };
 export const OPEN_BETA_LAB_META = {
   ui: { resourceUri: APP_RESOURCE_URI },
@@ -66,7 +72,7 @@ const okResult = (structuredContent, text) => ({
 });
 
 function errResult(err) {
-  const message = err?.stderr?.toString?.().trim() || err?.message || String(err);
+  const message = extractCommandError(err);
   return {
     isError: true,
     content: [{ type: 'text', text: message }],
@@ -87,7 +93,7 @@ const defineTool = (name, description, properties, handler, { required = [], met
 const appTool = (name, description, properties, handler, required = []) =>
   defineTool(name, description, properties, handler, { required, meta: APP_ONLY_META });
 
-function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchService }) {
+function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServer, batchService }) {
   const safeDevices = async () => {
     try {
       return (await adb.listDevices()).devices || [];
@@ -106,6 +112,11 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
     const info = mirrorServer?.getInfo?.();
     return info ? { available: true, wsUrl: info.wsUrl, token: info.token, port: info.port } : { available: false };
   };
+  const getSpawnCapabilities = () => ({
+    cliAvailable: Boolean(String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim()),
+    hasCsrfToken: Boolean(String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim()),
+    hasProjectId: Boolean(String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim()),
+  });
 
   return [
   // Model-visible tools (4)
@@ -115,12 +126,15 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
     { initialTab: { type: 'string', enum: ['viewport', 'timemachine', 'feedback'] }, device: str('Optional ADB device serial.'), route: str('Optional NavRoute hint.') },
     async (args) => {
       const summary = store.getSessionSummary();
+      const draftState = draftStore.getDraftState();
       const devices = await safeDevices();
       const backups = safeBackups();
       const openCommentCount = summary.comments.filter((c) => !c.resolved).length;
       const totalCommentCount = summary.comments.length;
+      const draftCommentCount = draftState.comments.length;
       const snapshotCount = summary.snapshots.length;
       const onlineDevices = devices.filter((d) => d.state === 'device');
+      const spawnCapabilities = getSpawnCapabilities();
       return okResult(
         {
           initialTab: args.initialTab || 'viewport',
@@ -129,6 +143,10 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
           repoName: path.basename(paths.repoRoot) || 'git-good',
           openCommentCount,
           totalCommentCount,
+          draftCommentCount,
+          draftSnapshotCount: draftState.snapshots.length,
+          draftStorageKind: draftState.storageKind,
+          cliSpawnAvailable: spawnCapabilities.cliAvailable,
           snapshotCount,
           latestSnapshotId: summary.snapshots[0]?.id || null,
           devices,
@@ -137,7 +155,7 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
           availableRoutes: ALL_ROUTES,
           availableScenarios: SCENARIOS,
         },
-        `Git Good Lab ready: ${openCommentCount} open comments (${totalCommentCount} total), ${snapshotCount} snapshots, ${onlineDevices.length} online device(s), ${backups.length} FitNotes backup(s).`,
+        `Git Good Lab ready: ${draftCommentCount} queued draft comment(s) (${draftState.storageKind}), ${openCommentCount} open legacy comments, ${onlineDevices.length} online device(s), ${backups.length} FitNotes backup(s).`,
       );
     },
     { meta: OPEN_BETA_LAB_META },
@@ -168,9 +186,23 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
     { required: ['uid'] },
   ),
   // App-only session, snapshot & device inspection tools (8)
-  appTool('get_session_state', 'Return full session state, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () =>
-    okResult({ ...store.getSessionSummary(), feedbackJsonPath: '.design-review/feedback.json', feedbackMdPath: '.design-review/feedback.md', devices: await safeDevices(), backups: safeBackups(), routes: ALL_ROUTES, scenarios: SCENARIOS, liveMirror: getLiveMirrorPayload() }),
-  ),
+  appTool('get_session_state', 'Return full session state, persisted draft queue, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () => {
+    const draftState = draftStore.getDraftState();
+    return okResult({
+      ...store.getSessionSummary(),
+      draftSnapshots: draftState.snapshots,
+      draftComments: draftState.comments,
+      draftStorage: { kind: draftState.storageKind, dir: draftState.storageDir, updatedAt: draftState.updatedAt },
+      spawnCapabilities: getSpawnCapabilities(),
+      feedbackJsonPath: '.design-review/feedback.json',
+      feedbackMdPath: '.design-review/feedback.md',
+      devices: await safeDevices(),
+      backups: safeBackups(),
+      routes: ALL_ROUTES,
+      scenarios: SCENARIOS,
+      liveMirror: getLiveMirrorPayload(),
+    });
+  }),
   appTool('get_live_mirror_info', 'Return loopback WebSocket mirror connection info for live device streaming.', {}, async () =>
     okResult(getLiveMirrorPayload()),
   ),
@@ -201,6 +233,30 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
   appTool('delete_comment', 'Delete a single comment by uid.', { uid: str() }, async (args) => okResult(store.deleteComment(args)), ['uid']),
   appTool('clear_comments', 'Clear all comments or only resolved comments.', { resolvedOnly: bool() }, async (args) => okResult(store.clearComments({ resolvedOnly: Boolean(args.resolvedOnly) }))),
   appTool('save_annotated_png', 'Save composited annotated PNG for a snapshot and sync feedback files.', { snapshotId: str(), dataUrl: str() }, async (args) => okResult(store.saveAnnotatedPng(args)), ['snapshotId', 'dataUrl']),
+  // App-only durable draft queue tools (6) — persisted in ${PLUGIN_DATA} / .design-review/drafts/
+  appTool('get_draft_snapshot_assets', 'Return persisted PNG data URL and Compose layout nodes for a draft snapshot.', { snapshotId: str(), includeNodes: bool() }, async (args) =>
+    okResult(draftStore.getDraftSnapshotAssets({ snapshotId: args.snapshotId, includeNodes: args.includeNodes ?? true })),
+    ['snapshotId'],
+  ),
+  appTool('save_draft_comment', 'Persist a queued draft comment (and its snapshot assets) atomically so reloads and plugin updates never wipe it.', { comment: { type: 'object' }, snapshot: { type: ['object', 'null'] }, imageDataUrl: { type: ['string', 'null'] } }, async (args) =>
+    okResult(draftStore.saveDraftComment(args)),
+    ['comment'],
+  ),
+  appTool('update_draft_comment', 'Update a persisted draft comment text atomically.', { uid: str(), text: str() }, async (args) =>
+    okResult(draftStore.updateDraftComment(args)),
+    ['uid', 'text'],
+  ),
+  appTool('delete_draft_comment', 'Delete a persisted draft comment (and prune its snapshot if no comments remain).', { uid: str() }, async (args) =>
+    okResult(draftStore.deleteDraftComment(args)),
+    ['uid'],
+  ),
+  appTool('delete_draft_snapshot', 'Delete a persisted draft snapshot and its comments.', { snapshotId: str() }, async (args) =>
+    okResult(draftStore.deleteDraftSnapshot(args)),
+    ['snapshotId'],
+  ),
+  appTool('clear_draft_queue', 'Clear all persisted draft comments and snapshots after a batch has been dispatched.', {}, async () =>
+    okResult(draftStore.clearDraftQueue()),
+  ),
   appTool(
     'prepare_feedback_batch',
     'Build a self-contained inline swarm-harder prompt (with pre-resolved source/doc/prototype context, on-device visual verification, and scoped auto-commit) from in-memory comments/snapshots without touching shared feedback.json or session.json.',
@@ -232,7 +288,10 @@ function buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchServ
 export function createGitGoodLabMcpServer({
   repoRoot,
   reviewDir,
+  pluginDataDir,
+  draftDir,
   sessionStore,
+  draftStore: injectedDraftStore,
   adbService,
   fitnotesService,
   mirrorServer,
@@ -242,11 +301,12 @@ export function createGitGoodLabMcpServer({
 } = {}) {
   const paths = getPaths(resolveRepoRoot(repoRoot));
   const store = sessionStore || createSessionStore({ repoRoot: paths.repoRoot, reviewDir });
+  const draftStore = injectedDraftStore || createDraftStore({ repoRoot: paths.repoRoot, pluginDataDir, draftDir });
   const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner, sleepFn });
   const fitnotes = fitnotesService || createFitnotesService({ repoRoot: paths.repoRoot, sessionStore: store, adbService: adb, execRunner, sleepFn });
-  const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner });
+  const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner, draftStore });
 
-  const entries = buildToolEntries({ paths, store, adb, fitnotes, mirrorServer, batchService });
+  const entries = buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServer, batchService });
   const toolDefinitions = entries.map((e) => e.definition);
   const toolsByName = new Map(entries.map((e) => [e.definition.name, e]));
 
@@ -256,6 +316,7 @@ export function createGitGoodLabMcpServer({
     return {
       ui: {
         prefersBorder: false,
+        permissions: { clipboardWrite: {} },
         csp: { connectDomains: [info.wsOrigin, info.httpOrigin] },
       },
     };

@@ -1,5 +1,5 @@
 export function initPopover(ctx) {
-  const { state, el, escapeHtml, showToast } = ctx;
+  const { state, el, escapeHtml, showToast, showBanner, callTool } = ctx;
 
   function currentTarget() {
     if (!state.popover) return null;
@@ -112,26 +112,37 @@ export function initPopover(ctx) {
     ctx.renderOverlays?.();
   }
 
-  el.popoverForm.addEventListener('submit', (e) => {
+  el.popoverForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = el.popoverInput.value.trim();
     const target = currentTarget();
     if (!text || !target || !state.activeSnapshotId) return;
 
     const snapId = state.activeSnapshotId;
-    if (state.popover.editingUid) {
-      const existing = state.comments.find((c) => c.uid === state.popover.editingUid);
+    const editingUid = state.popover.editingUid;
+    let savedComment = null;
+    let snapshotToPersist = null;
+    let imageToPersist = null;
+
+    if (editingUid) {
+      const existing = state.comments.find((c) => c.uid === editingUid);
       if (existing) {
         existing.text = text;
         existing.updatedAt = new Date().toISOString();
+        savedComment = existing;
       }
     } else {
-      if (state.ephemeralSnapshot && state.ephemeralSnapshot.id === snapId) {
+      const isNewSnapshot = Boolean(state.ephemeralSnapshot && state.ephemeralSnapshot.id === snapId);
+      if (isNewSnapshot) {
         const promoted = state.ephemeralSnapshot;
         state.snapshots = [promoted, ...state.snapshots.filter((s) => s.id !== promoted.id)];
         state.ephemeralSnapshot = null;
+        snapshotToPersist = promoted;
+        imageToPersist = state.imageCache.get(snapId) || null;
+      } else {
+        snapshotToPersist = state.snapshots.find((s) => s.id === snapId) || null;
       }
-      state.comments.push({
+      savedComment = {
         uid: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         snapshotId: snapId,
         routeName: target.routeName,
@@ -144,12 +155,32 @@ export function initPopover(ctx) {
         bounds: target.bounds || null,
         text,
         createdAt: new Date().toISOString(),
-      });
+      };
+      state.comments.push(savedComment);
     }
 
     closePopover({ skipReturnToLive: true });
     ctx.renderAll();
-    showToast('Comment added · click Back to Live (or Esc) to resume', 'ok');
+
+    try {
+      if (editingUid) {
+        await callTool('update_draft_comment', { uid: editingUid, text }, { silentErrorBanner: true });
+        showToast('Comment updated & saved', 'ok');
+      } else if (savedComment) {
+        await callTool(
+          'save_draft_comment',
+          {
+            comment: savedComment,
+            snapshot: snapshotToPersist,
+            imageDataUrl: imageToPersist,
+          },
+          { silentErrorBanner: true },
+        );
+        showToast('Comment saved · click Back to Live (or Esc) to resume', 'ok');
+      }
+    } catch (err) {
+      showBanner(`Warning: comment kept in view but failed to persist to disk: ${err.message}`, 'error');
+    }
   });
 
   el.popoverInput.addEventListener('keydown', (e) => {

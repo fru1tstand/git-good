@@ -1,7 +1,7 @@
 import { hitTestLayout, buildTargetDescriptor } from '../layout-parser.mjs';
 
 export function initOverlays(ctx) {
-  const { state, el, escapeHtml, formatTime, hasOnlineDevice, activeSnapshot } = ctx;
+  const { state, el, escapeHtml, formatTime, hasOnlineDevice, activeSnapshot, ensureSnapshotImage, callTool } = ctx;
 
   function getScaleMetrics() {
     const isLive = state.viewMode === 'live';
@@ -228,6 +228,7 @@ export function initOverlays(ctx) {
         state.snapshots = state.snapshots.filter((s) => s.id !== snap.id);
         state.comments = state.comments.filter((c) => c.snapshotId !== snap.id);
         state.imageCache.delete(snap.id);
+        void callTool('delete_draft_snapshot', { snapshotId: snap.id }, { silentErrorBanner: true }).catch(() => {});
         if (state.activeSnapshotId === snap.id) {
           if (hasOnlineDevice()) {
             ctx.enterLiveMode();
@@ -238,12 +239,18 @@ export function initOverlays(ctx) {
         }
         ctx.renderAll();
       });
+      if (!cachedUrl) {
+        const thumbEl = card.querySelector('.snap-thumb');
+        void ensureSnapshotImage(snap.id).then((loadedUrl) => {
+          if (loadedUrl && thumbEl.isConnected) thumbEl.src = loadedUrl;
+        });
+      }
       el.filmstripList.appendChild(card);
     }
   }
 
   async function renderAnnotatedPngDataUrl(snapshotId) {
-    const dataUrlRaw = state.imageCache.get(snapshotId);
+    const dataUrlRaw = state.imageCache.get(snapshotId) || (await ensureSnapshotImage(snapshotId));
     if (!dataUrlRaw) return null;
     const indexed = state.comments
       .map((c, idx) => ({ c, num: idx + 1 }))

@@ -51,6 +51,12 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'delete_comment',
   'clear_comments',
   'save_annotated_png',
+  'get_draft_snapshot_assets',
+  'save_draft_comment',
+  'update_draft_comment',
+  'delete_draft_comment',
+  'delete_draft_snapshot',
+  'clear_draft_queue',
   'prepare_feedback_batch',
   'spawn_swarm_conversation',
   'deploy_debug',
@@ -185,7 +191,7 @@ async function connectInMemoryClient(serverOptions) {
   };
 }
 
-test('MCP tools/list & resources/read expose exact _meta entrypoints, 25 app-only tools, and valid HTML bundle', async () => {
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 31 app-only tools, and valid HTML bundle', async () => {
   const tmpDir = createTempRepo();
   const customHtmlPath = path.join(tmpDir, 'custom-app.html');
   fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
@@ -204,7 +210,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 25 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 29);
+      assert.equal(listedTools.tools.length, 35);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -235,16 +241,22 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 25 app-onl
       assert.equal(listedRes.resources.length, 1);
       assert.equal(listedRes.resources[0].uri, APP_RESOURCE_URI);
       assert.equal(listedRes.resources[0].mimeType, APP_MIME_TYPE);
-      assert.deepEqual(listedRes.resources[0]._meta, { ui: { prefersBorder: false } });
+      assert.deepEqual(listedRes.resources[0]._meta, {
+        ui: { prefersBorder: false, permissions: { clipboardWrite: {} } },
+      });
 
       const readRes = await conn.client.readResource({ uri: APP_RESOURCE_URI });
       assert.equal(readRes.contents.length, 1);
       assert.equal(readRes.contents[0].mimeType, APP_MIME_TYPE);
-      assert.deepEqual(readRes.contents[0]._meta, { ui: { prefersBorder: false } });
+      assert.deepEqual(readRes.contents[0]._meta, {
+        ui: { prefersBorder: false, permissions: { clipboardWrite: {} } },
+      });
       const htmlText = readRes.contents[0].text;
       assert.ok(htmlText.length > 1000 && Buffer.byteLength(htmlText, 'utf8') < 10 * 1024 * 1024);
       assert.doesNotMatch(htmlText, /<script[^>]+src=/i);
       assert.doesNotMatch(htmlText, /<link[^>]+rel=["']stylesheet["']/i);
+      assert.match(htmlText, /statusBannerCopyHint/);
+      assert.match(htmlText, /save_draft_comment/);
     } finally {
       await conn.close();
     }
@@ -570,13 +582,22 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.equal(fs.existsSync(path.join(batchDirRepo, '.design-review', 'feedback.json')), false);
       const batchPngRel = prepared.structuredContent.annotatedPaths[statelessId];
       assert.ok(batchPngRel && fs.existsSync(path.join(batchDirRepo, batchPngRel)));
+      assert.ok(prepared.structuredContent.promptPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.promptPath)));
+      assert.ok(prepared.structuredContent.batchJsonPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.batchJsonPath)));
 
       const spawned = await batchConn.client.callTool({
         name: 'spawn_swarm_conversation',
         arguments: { title: prepared.structuredContent.title, prompt: prepared.structuredContent.prompt },
       });
       assert.equal(spawned.structuredContent.ok, true);
-      assert.ok(batchCalls.some((c) => c.args.includes('new-conversation') && c.args.includes(prepared.structuredContent.prompt)));
+      assert.ok(
+        batchCalls.some(
+          (c) =>
+            c.args.includes('new-conversation') &&
+            c.args.includes('--') &&
+            c.args.includes(prepared.structuredContent.prompt),
+        ),
+      );
     } finally {
       await batchConn.close();
       fs.rmSync(batchDirRepo, { recursive: true, force: true });
@@ -710,7 +731,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 29);
+    assert.equal(tools.tools.length, 35);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -743,12 +764,13 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
   const mcpConfig = JSON.parse(fs.readFileSync(path.join(pluginDir, 'mcp_config.json'), 'utf8'));
   const srv = mcpConfig.mcpServers['gitgood-lab'];
   assert.equal(srv.command, 'node');
-  assert.deepEqual(srv.args, ['${PLUGIN_ROOT}/launch.mjs']);
+  assert.deepEqual(srv.args, ['${PLUGIN_ROOT}/launch.mjs', '--data-dir=${PLUGIN_DATA}']);
   assert.equal(srv.env, undefined);
 
+  const tmpPluginData = createTempRepo();
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [path.join(pluginDir, 'launch.mjs')],
+    args: [path.join(pluginDir, 'launch.mjs'), `--data-dir=${tmpPluginData}`],
     env: {
       PATH: '',
       LOCALAPPDATA: '',
@@ -763,9 +785,12 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 29);
+    assert.equal(tools.tools.length, 35);
+    const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
+    assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {
     await client.close();
+    fs.rmSync(tmpPluginData, { recursive: true, force: true });
   }
 });
 
@@ -857,4 +882,108 @@ test('guard-git-stage blocks protected paths including git -C flags and allows n
   assert.equal(evaluateHookPayload(wrap('git add AGENTS.md')).decision, 'allow');
   assert.equal(evaluateHookPayload(wrap('git status --short')).decision, 'allow');
   assert.equal(evaluateHookPayload(wrap('Get-ChildItem training_data')).decision, 'allow');
+});
+
+test('durable draft store survives server restart in pluginDataDir without touching shared feedback.json, and agentapi stdout JSON errors are extracted cleanly', async () => {
+  const tmpRepo = createTempRepo();
+  const tmpPluginData = createTempRepo();
+  const failingRunner = async () => {
+    const err = new Error('Command failed: language_server.exe agentapi new-conversation HUGE_PROMPT_REDACTED');
+    err.code = 1;
+    err.stdout = JSON.stringify({ error: 'ANTIGRAVITY_LS_ADDRESS is not set' });
+    err.stderr = '';
+    throw err;
+  };
+
+  try {
+    // Session 1: persist draft comment + snapshot + PNG + nodes
+    const conn1 = await connectInMemoryClient({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPluginData,
+      execRunner: failingRunner,
+      sleepFn: async () => {},
+    });
+    try {
+      const saved = await conn1.client.callTool({
+        name: 'save_draft_comment',
+        arguments: {
+          comment: {
+            uid: 'c_persist_1',
+            snapshotId: 'snap_persist_1',
+            routeName: 'TodayHub',
+            designId: 'today_muscle_BACK',
+            testTag: 'today_muscle_BACK',
+            label: 'Back',
+            text: 'Restore freshness bar from mock.',
+          },
+          snapshot: {
+            id: 'snap_persist_1',
+            activeRoute: 'TodayHub',
+            deviceModel: 'SM F966Q',
+            screenSize: { width: 1080, height: 2520 },
+            nodes: [{ id: 'n1', testTag: 'today_muscle_BACK', bounds: { left: 10, top: 20, right: 110, bottom: 120, width: 100, height: 100 } }],
+          },
+          imageDataUrl: TINY_PNG_DATA_URL,
+        },
+      });
+      assert.equal(saved.structuredContent.ok, true);
+      assert.equal(saved.structuredContent.storageKind, 'plugin-data');
+      assert.equal(fs.existsSync(path.join(tmpRepo, '.design-review', 'feedback.json')), false);
+
+      const updated = await conn1.client.callTool({
+        name: 'update_draft_comment',
+        arguments: { uid: 'c_persist_1', text: 'Updated freshness bar note.' },
+      });
+      assert.equal(updated.structuredContent.comment.text, 'Updated freshness bar note.');
+
+      // Verify stdout JSON error extraction (never leaks huge Command failed dump)
+      const spawnErr = await conn1.client.callTool({
+        name: 'spawn_swarm_conversation',
+        arguments: { title: 'Test', prompt: 'Hello' },
+      });
+      assert.equal(spawnErr.isError, true);
+      assert.equal(spawnErr.structuredContent.code, 'NO_HOST_BRIDGE');
+      assert.match(spawnErr.structuredContent.error, /ANTIGRAVITY_LS_ADDRESS is not set/);
+      assert.doesNotMatch(spawnErr.structuredContent.error, /HUGE_PROMPT_REDACTED/);
+    } finally {
+      await conn1.close();
+    }
+
+    // Session 2 (fresh server instance): comments, snapshot metadata, PNG, and nodes all survive!
+    const conn2 = await connectInMemoryClient({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPluginData,
+      execRunner: failingRunner,
+      sleepFn: async () => {},
+    });
+    try {
+      const state = await conn2.client.callTool({ name: 'get_session_state', arguments: {} });
+      assert.equal(state.structuredContent.draftStorage.kind, 'plugin-data');
+      assert.equal(state.structuredContent.draftComments.length, 1);
+      assert.equal(state.structuredContent.draftComments[0].text, 'Updated freshness bar note.');
+      assert.equal(state.structuredContent.draftSnapshots.length, 1);
+      assert.equal(state.structuredContent.draftSnapshots[0].id, 'snap_persist_1');
+
+      const assets = await conn2.client.callTool({
+        name: 'get_draft_snapshot_assets',
+        arguments: { snapshotId: 'snap_persist_1', includeNodes: true },
+      });
+      assert.equal(assets.structuredContent.hasImage, true);
+      assert.ok(assets.structuredContent.dataUrl.startsWith('data:image/png;base64,'));
+      assert.equal(assets.structuredContent.nodes.length, 1);
+
+      const del = await conn2.client.callTool({
+        name: 'delete_draft_comment',
+        arguments: { uid: 'c_persist_1' },
+      });
+      assert.equal(del.structuredContent.removedSnapshotId, 'snap_persist_1');
+      assert.equal(del.structuredContent.commentCount, 0);
+      assert.equal(del.structuredContent.snapshotCount, 0);
+    } finally {
+      await conn2.close();
+    }
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPluginData, { recursive: true, force: true });
+  }
 });
