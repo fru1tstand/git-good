@@ -14,37 +14,19 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   assertSafeId,
+  computeRepoKey,
   createCodedError,
   DATA_URL_PNG_PREFIX,
   decodePngDataUrl,
   getPaths,
   resolveJailedSnapshotPath,
+  resolvePluginDataDir,
   writeFileAtomic,
 } from './paths.mjs';
 
+export { resolvePluginDataDir } from './paths.mjs';
+
 const DRAFT_SCHEMA = 'gitgood-draft-queue/v1';
-
-export function resolvePluginDataDir({ pluginDataDir, argv = process.argv, env = process.env } = {}) {
-  const candidates = [];
-  if (typeof pluginDataDir === 'string') candidates.push(pluginDataDir);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg.startsWith('--data-dir=')) candidates.push(arg.slice('--data-dir='.length));
-    else if (arg.startsWith('--data_dir=')) candidates.push(arg.slice('--data_dir='.length));
-    else if ((arg === '--data-dir' || arg === '--data_dir') && argv[i + 1]) candidates.push(argv[i + 1]);
-  }
-  if (typeof env?.GITGOOD_PLUGIN_DATA === 'string') candidates.push(env.GITGOOD_PLUGIN_DATA);
-  if (typeof env?.PLUGIN_DATA === 'string') candidates.push(env.PLUGIN_DATA);
-
-  for (const raw of candidates) {
-    const trimmed = String(raw || '').trim();
-    if (!trimmed) continue;
-    // Guard against unexpanded template placeholders like "${PLUGIN_DATA}"
-    if (trimmed.includes('${PLUGIN_DATA}') || trimmed.includes('$PLUGIN_DATA')) continue;
-    return path.resolve(trimmed);
-  }
-  return null;
-}
 
 export function resolveDraftStorageLocation({ repoRoot, pluginDataDir, draftDir } = {}) {
   const paths = getPaths(repoRoot);
@@ -54,11 +36,7 @@ export function resolveDraftStorageLocation({ repoRoot, pluginDataDir, draftDir 
   }
   const resolvedPluginData = resolvePluginDataDir({ pluginDataDir });
   if (resolvedPluginData) {
-    const repoKey = crypto
-      .createHash('sha256')
-      .update(process.platform === 'win32' ? paths.repoRoot.toLowerCase() : paths.repoRoot)
-      .digest('hex')
-      .slice(0, 12);
+    const repoKey = computeRepoKey(paths.repoRoot);
     return {
       draftDir: path.join(resolvedPluginData, 'drafts', repoKey),
       storageKind: 'plugin-data',
@@ -307,6 +285,49 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
     };
   }
 
+  function removeDraftComments({ uids } = {}) {
+    if (!Array.isArray(uids) || uids.length === 0) {
+      throw createCodedError('Non-empty uids array is required', 'INVALID_ARGUMENT');
+    }
+    const targetSet = new Set(uids.map((u) => String(u ?? '').trim()).filter(Boolean));
+    if (targetSet.size === 0) {
+      throw createCodedError('At least one valid uid is required', 'INVALID_ARGUMENT');
+    }
+    const queue = readQueue();
+    const touchedSnapIds = new Set();
+    const remaining = [];
+    let removedComments = 0;
+    for (const c of queue.comments) {
+      if (targetSet.has(c.uid)) {
+        removedComments += 1;
+        if (c.snapshotId) touchedSnapIds.add(c.snapshotId);
+      } else {
+        remaining.push(c);
+      }
+    }
+    queue.comments = remaining;
+    const remainingSnapIds = new Set(remaining.map((c) => c.snapshotId).filter(Boolean));
+    const removedSnapshotIds = [];
+    for (const snapId of touchedSnapIds) {
+      if (!remainingSnapIds.has(snapId)) {
+        removedSnapshotIds.push(snapId);
+        removeSnapshotFiles(snapId);
+      }
+    }
+    if (removedSnapshotIds.length > 0) {
+      const removedSnapSet = new Set(removedSnapshotIds);
+      queue.snapshots = queue.snapshots.filter((s) => !removedSnapSet.has(s.id));
+    }
+    const saved = writeQueue(queue);
+    return {
+      ok: true,
+      removedComments,
+      removedSnapshotIds,
+      commentCount: saved.comments.length,
+      snapshotCount: saved.snapshots.length,
+    };
+  }
+
   function clearDraftQueue() {
     const queue = readQueue();
     const removedComments = queue.comments.length;
@@ -338,6 +359,7 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
     saveDraftComment,
     updateDraftComment,
     deleteDraftComment,
+    removeDraftComments,
     deleteDraftSnapshot,
     clearDraftQueue,
     readDraftSnapshotBuffer,

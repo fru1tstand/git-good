@@ -25,7 +25,7 @@ export function initFeedbackDrawer(ctx) {
 
   function canDirectLaunch() {
     const caps = app.getHostCapabilities?.() || {};
-    return Boolean(caps.message || state.spawnCapabilities?.cliAvailable);
+    return Boolean(state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable || caps.message);
   }
 
   function renderDrawer() {
@@ -43,7 +43,7 @@ export function initFeedbackDrawer(ctx) {
         : 'Address comments';
     el.addressCommentsBtn.title = direct
       ? 'Build self-contained feedback batch and launch a new Swarm Harder conversation'
-      : 'Global view cannot auto-start chats directly (Antigravity omits ui/message in Global views). Builds batch, saves to .design-review/batches/, and copies the Swarm prompt to clipboard. Open in a conversation side pane for 1-click auto-launch.';
+      : "Sidecar offline and no host message bridge: enables 1-click Global launch once 'Git Good Lab Dispatcher' is enabled under Plugins → Git Good Lab. Meanwhile builds batch, saves to .design-review/batches/, and copies the Swarm prompt to clipboard.";
     if (el.copyPromptBtn) el.copyPromptBtn.disabled = count === 0 || state.dispatching;
     if (el.clearDraftsBtn) el.clearDraftsBtn.disabled = count === 0 || state.dispatching;
 
@@ -121,6 +121,7 @@ export function initFeedbackDrawer(ctx) {
         snapshots: compactSnapshots,
         comments: commentsBatch,
         annotatedPngs,
+        autoInstallAndSnap: state.dispatch.prefs?.autoInstallAndSnap !== false,
       },
       { silentErrorBanner: true },
     );
@@ -133,76 +134,107 @@ export function initFeedbackDrawer(ctx) {
 
   el.addressCommentsBtn.addEventListener('click', async () => {
     if (state.dispatching || state.comments.length === 0) return;
+
+    const selectedModelId = state.dispatch.prefs?.selectedModelId || '';
+    const selectedProjectId = state.dispatch.prefs?.selectedProjectId || '';
+    if (!selectedModelId || !state.dispatch.selectedModelAvailable) {
+      showBanner(
+        `Selected model '${selectedModelId || '(none)'}' is unavailable. Click ↻ to refresh models or pick an available model.`,
+        'error',
+      );
+      return;
+    }
+    if (state.dispatch.selectedProjectMissing) {
+      showBanner(
+        `Selected project '${selectedProjectId}' is missing from active projects. Pick a valid project, click ↻, or add a custom Project ID.`,
+        'error',
+      );
+      return;
+    }
+
+    const dispatchedUids = state.comments.map((c) => c.uid).filter(Boolean);
     state.dispatching = true;
     renderDrawer();
 
     try {
       const { commentsBatch, prepared, prompt, title } = await buildPreparedBatch();
-
-      // Kick off a new Antigravity conversation via host messaging (aux_pane) or agentapi CLI (when LS env is present)
       const caps = app.getHostCapabilities?.() || {};
       let convId = null;
       let launched = false;
-      let hostMsgErr = null;
+      let usedHostFallback = false;
 
-      if (caps.message) {
-        try {
-          const res = await app.sendMessage({
-            role: 'user',
-            content: [{ type: 'text', text: prompt }],
-            _meta: { 'com.google.antigravity/message': { target: 'new' } },
-          });
-          if (!res?.isError) {
-            convId = res?._meta?.['com.google.antigravity/message']?.conversationId || null;
-            launched = true;
-          } else {
-            hostMsgErr = res?.error || 'Host rejected ui/message';
-          }
-        } catch (err) {
-          hostMsgErr = err?.message || String(err);
-          launched = false;
-        }
-      }
-
-      if (!launched) {
-        if (!state.spawnCapabilities?.cliAvailable) {
-          // Global view has neither ui/message nor ANTIGRAVITY_LS_ADDRESS — prepare batch & copy prompt cleanly
-          const copied = await copyTextToClipboard(prompt);
-          const count = commentsBatch.length;
-          state.dispatching = false;
-          renderDrawer();
-          if (copied) {
-            const prefix = hostMsgErr ? `Direct send unavailable (${hostMsgErr}). ` : '';
-            showBanner(
-              `${prefix}Batch ready (${count} comment${count === 1 ? '' : 's'}) — Swarm prompt copied to clipboard! Paste into a new chat to run Swarm Harder (saved to ${prepared.promptPath}). Tip: open Git Good Lab in a conversation side pane for 1-click auto-launch.`,
-              'ok',
-            );
-            showToast(`Copied Swarm prompt for ${count} comment${count === 1 ? '' : 's'} — paste into a new chat`, 'ok');
-            return;
-          }
-          throw new Error(
-            `Global view cannot auto-start a conversation directly (no ui/message or ANTIGRAVITY_LS_ADDRESS) and clipboard write failed. Batch saved to ${prepared.promptPath} — open in a conversation side pane for 1-click launch.`,
-          );
-        }
-
+      // Precedence: Sidecar / LS bridge FIRST (honors Project & Model dropdowns), ui/message SECOND (aux_pane without sidecar)
+      if (state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable) {
         const spawned = await callTool(
           'spawn_swarm_conversation',
-          { title, prompt, model: 'pro' },
+          {
+            title,
+            prompt,
+            model: selectedModelId,
+            projectId: selectedProjectId,
+            batchId: prepared.batchId,
+          },
           { silentErrorBanner: true },
         );
         convId = spawned?.conversationId || null;
         launched = Boolean(spawned?.ok);
+      } else if (caps.message) {
+        const res = await app.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text: prompt }],
+          _meta: { 'com.google.antigravity/message': { target: 'new' } },
+        });
+        if (!res?.isError) {
+          convId = res?._meta?.['com.google.antigravity/message']?.conversationId || null;
+          launched = true;
+          usedHostFallback = true;
+        } else {
+          throw new Error(res?.error || 'Host rejected ui/message');
+        }
+      } else {
+        const copied = await copyTextToClipboard(prompt);
+        const count = commentsBatch.length;
+        state.dispatching = false;
+        renderDrawer();
+        if (copied) {
+          showBanner(
+            `Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻ for 1-click Global launch. Prompt copied to clipboard meanwhile (${prepared.promptPath}).`,
+            'ok',
+          );
+          showToast(`Copied Swarm prompt for ${count} comment${count === 1 ? '' : 's'} — paste into a new chat`, 'ok');
+          return;
+        }
+        throw new Error(
+          `Global view cannot auto-start a conversation (Sidecar offline and clipboard write failed). Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab, then click ↻. Batch saved to ${prepared.promptPath}.`,
+        );
       }
 
       if (!launched) {
-        throw new Error(hostMsgErr || 'Could not start a new Swarm conversation');
+        throw new Error('Could not start a new Swarm conversation');
       }
 
       const count = commentsBatch.length;
       state.dispatching = false;
-      await ctx.clearInMemoryFeedback?.({ persist: true });
+      await callTool('remove_draft_comments', { uids: dispatchedUids }, { silentErrorBanner: true }).catch(() => {});
+      ctx.removeDispatchedFeedback?.(dispatchedUids);
+      void callTool(
+        'save_dispatch_prefs',
+        {
+          recordDispatch: {
+            conversationId: convId,
+            title,
+            modelId: selectedModelId,
+            projectId: selectedProjectId,
+            batchId: prepared.batchId,
+            commentCount: count,
+          },
+        },
+        { silentErrorBanner: true },
+      ).catch(() => {});
+      ctx.setLastDispatch?.({ conversationId: convId, commentCount: count, modelId: selectedModelId });
+      const fallbackNote = usedHostFallback ? ' (sidecar off — host defaults used)' : '';
       showToast(
-        `Started Swarm Harder for ${count} comment${count === 1 ? '' : 's'}${convId ? ` (${convId.slice(0, 8)})` : ''} — ready for new feedback`,
+        `Started Swarm Harder for ${count} comment${count === 1 ? '' : 's'}${convId ? ` (${convId.slice(0, 8)})` : ''}${fallbackNote}`,
         'ok',
       );
     } catch (err) {

@@ -205,6 +205,46 @@
         <div id="commentsList" class="comments-list"></div>
 
         <div class="drawer-footer">
+          <div class="dispatch-controls">
+            <div class="dispatch-controls-head">
+              <span class="dispatch-label">Dispatch</span>
+              <span id="sidecarStatusDot" class="sidecar-pill offline" title="Git Good Lab Dispatcher sidecar status">Sidecar Off</span>
+              <div class="dispatch-head-actions">
+                <button id="addProjectBtn" class="btn btn-ghost btn-sm" type="button" title="Add Project ID or rename selected project">+</button>
+                <button id="refreshCatalogBtn" class="btn btn-ghost btn-sm" type="button" title="Refresh projects &amp; model catalog">↻</button>
+              </div>
+            </div>
+
+            <div class="dispatch-row">
+              <label for="projectSelect">Project</label>
+              <select id="projectSelect" class="select-input select-sm" aria-label="Target Antigravity project"></select>
+            </div>
+
+            <form id="projectEditForm" class="dispatch-inline-form hidden">
+              <input id="projectIdInput" class="text-input" type="text" maxlength="128" placeholder="Project UUID" aria-label="Project UUID" />
+              <input id="projectAliasInput" class="text-input" type="text" maxlength="120" placeholder="Friendly label (e.g. git-good)" aria-label="Project friendly label" />
+              <div class="dispatch-inline-actions">
+                <button id="projectSaveBtn" class="btn btn-xp btn-sm" type="submit">Save</button>
+                <button id="projectCancelBtn" class="btn btn-ghost btn-sm" type="button">Cancel</button>
+              </div>
+            </form>
+
+            <div class="dispatch-row">
+              <label for="modelSelect">Model</label>
+              <select id="modelSelect" class="select-input select-sm" aria-label="Target Swarm model"></select>
+            </div>
+
+            <label class="dispatch-check">
+              <input type="checkbox" id="autoInstallSnapToggle" checked />
+              <span>Auto-install &amp; snap on phone</span>
+            </label>
+          </div>
+
+          <div id="lastDispatchPill" class="dispatch-result hidden">
+            <span id="lastDispatchText" class="mono"></span>
+            <button id="lastDispatchClose" type="button" class="btn btn-ghost btn-sm" aria-label="Dismiss last dispatch">✕</button>
+          </div>
+
           <button id="addressCommentsBtn" class="btn btn-commit btn-block" type="button" disabled>
             Address comments
           </button>

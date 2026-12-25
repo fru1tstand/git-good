@@ -1,0 +1,632 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createDraftStore } from './lib/draft-store.mjs';
+import { createDispatchStore, DEFAULT_MODEL_ID } from './lib/dispatch-store.mjs';
+import { createSidecarDispatcher } from './sidecar-dispatcher.mjs';
+import { createGitGoodLabMcpServer } from './mcp-server.mjs';
+
+const TINY_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+function createTempDir(prefix = 'gg-dispatch-') {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+async function startMockConversationServer(handler) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { /* ignore */ }
+      const method = req.url?.split('/').pop() || '';
+      requests.push({ method, headers: req.headers, body });
+      Promise.resolve(handler({ method, headers: req.headers, body, req, res }))
+        .then((out) => {
+          const status = out?.status ?? 200;
+          res.writeHead(status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(out?.body ?? {}));
+        })
+        .catch((err) => {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: err?.message || String(err) }));
+        });
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  return {
+    address: `127.0.0.1:${port}`,
+    requests,
+    close: async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+async function connectInMemoryClient(serverOptions) {
+  const server = createGitGoodLabMcpServer(serverOptions);
+  const client = new Client({ name: 'dispatch-test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  return {
+    client,
+    server,
+    close: async () => {
+      await client.close();
+      await server.close();
+    },
+  };
+}
+
+test('models-cache seeds, enforces monotonic updatedAt, rejects invalid maps, and dispatch-prefs persist', () => {
+  const tmpRepo = createTempDir('gg-repo-');
+  const tmpPlugin = createTempDir('gg-plugin-');
+  try {
+    const store1 = createDispatchStore({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPlugin,
+      disableRepoPointer: true,
+    });
+    const seeded = store1.readModelsCache();
+    assert.equal(seeded.source, 'seed');
+    assert.ok(seeded.models[DEFAULT_MODEL_ID]);
+
+    assert.throws(() => store1.saveModelsCache({ models: {} }), /empty/i);
+    assert.throws(() => store1.saveModelsCache({ models: { 'bad model!': 'Nope' } }), /Invalid model entry/);
+    assert.throws(() => store1.saveModelsCache({ models: { 'ok-id': '   ' } }), /Invalid model entry/);
+
+    const u1 = store1.saveModelsCache({ models: { 'gemini-4-neon-high': 'Neon High', 'custom-x': 'Custom X' } });
+    const u2 = store1.saveModelsCache({ models: { 'gemini-4-neon-high': 'Neon High' } });
+    assert.ok(Date.parse(u2.updatedAt) > Date.parse(u1.updatedAt), 'updatedAt must advance strictly');
+
+    const prefs0 = store1.readPrefs();
+    assert.equal(prefs0.autoInstallAndSnap, true);
+    assert.equal(prefs0.selectedModelId, DEFAULT_MODEL_ID);
+
+    store1.savePrefs({
+      selectedProjectId: 'proj-123',
+      selectedModelId: 'gemini-4-hydrogen-high',
+      autoInstallAndSnap: false,
+      customProject: { id: 'proj-123', label: 'git-good' },
+      projectAlias: { id: 'proj-456', label: 'sandbox' },
+      recordDispatch: { conversationId: 'conv-1', commentCount: 2 },
+    });
+
+    const store2 = createDispatchStore({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPlugin,
+      disableRepoPointer: true,
+    });
+    const prefs2 = store2.readPrefs();
+    assert.equal(prefs2.selectedProjectId, 'proj-123');
+    assert.equal(prefs2.selectedModelId, 'gemini-4-hydrogen-high');
+    assert.equal(prefs2.autoInstallAndSnap, false);
+    assert.equal(prefs2.customProjects[0].label, 'git-good');
+    assert.equal(prefs2.projectAliases['proj-456'], 'sandbox');
+    assert.equal(prefs2.recentDispatches[0].conversationId, 'conv-1');
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('removeDraftComments removes only dispatched UIDs and preserves concurrently added comments/snapshots', () => {
+  const tmpRepo = createTempDir('gg-draft-');
+  const tmpPlugin = createTempDir('gg-plugin-');
+  try {
+    const draftStore = createDraftStore({ repoRoot: tmpRepo, pluginDataDir: tmpPlugin });
+    draftStore.saveDraftComment({
+      comment: { uid: 'c_a1', snapshotId: 'snap_a', designId: 'btn_a', text: 'Fix A1' },
+      snapshot: { id: 'snap_a', activeRoute: 'TodayHub' },
+      imageDataUrl: TINY_PNG_DATA_URL,
+    });
+    draftStore.saveDraftComment({
+      comment: { uid: 'c_a2', snapshotId: 'snap_a', designId: 'btn_a2', text: 'Fix A2' },
+    });
+    draftStore.saveDraftComment({
+      comment: { uid: 'c_b1', snapshotId: 'snap_b', designId: 'btn_b', text: 'Concurrent B1' },
+      snapshot: { id: 'snap_b', activeRoute: 'ActiveWorkout' },
+      imageDataUrl: TINY_PNG_DATA_URL,
+    });
+
+    // Remove c_a1 and c_a2 (should prune snap_a files, keep c_b1 and snap_b intact)
+    const res = draftStore.removeDraftComments({ uids: ['c_a1', 'c_a2'] });
+    assert.equal(res.removedComments, 2);
+    assert.deepEqual(res.removedSnapshotIds, ['snap_a']);
+    assert.equal(res.commentCount, 1);
+    assert.equal(res.snapshotCount, 1);
+
+    assert.equal(fs.existsSync(path.join(draftStore.snapshotsDir, 'snap_a.png')), false);
+    assert.equal(fs.existsSync(path.join(draftStore.snapshotsDir, 'snap_b.png')), true);
+    const state = draftStore.getDraftState();
+    assert.equal(state.comments.length, 1);
+    assert.equal(state.comments[0].uid, 'c_b1');
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('sidecar-dispatcher handles IPC, hides CSRF token, blocks downgraded/unknown models, and auto-archives refresh helper', async () => {
+  const tmpRepo = createTempDir('gg-sidecar-repo-');
+  const tmpPlugin = createTempDir('gg-sidecar-plugin-');
+  const secretToken = 'super-secret-csrf-token-987654';
+
+  let mode = 'normal';
+  let projectsList = [
+    {
+      metadata: { projectId: 'proj-gitgood', createTime: '2026-12-24T11:00:00Z' },
+      state: { updateTime: '2026-12-24T12:00:00Z' },
+      annotations: { title: 'TodayHub Polish' },
+    },
+    {
+      metadata: { projectId: 'proj-other', createTime: '2026-12-23T10:00:00Z' },
+      state: {},
+      annotations: { title: 'Other Project Chat' },
+    },
+  ];
+  let convCounter = 0;
+
+  const mockLs = await startMockConversationServer(({ method, headers, body }) => {
+    assert.equal(headers['connect-protocol-version'], '1');
+    assert.equal(headers['x-antigravity-csrf-token'], secretToken);
+
+    if (method === 'ListConversations') {
+      return { status: 200, body: { conversations: projectsList } };
+    }
+    if (method === 'CreateConversation') {
+      convCounter += 1;
+      const id = `conv-${convCounter}`;
+      if (mode === 'http-fail') {
+        return { status: 503, body: { error: 'Language server overloaded' } };
+      }
+      if (mode === 'downgrade') {
+        return {
+          status: 200,
+          body: { conversation: { id, metadata: { model: 'gemini-3-legacy-fallback' } } },
+        };
+      }
+      return {
+        status: 200,
+        body: { conversation: { id, metadata: { model: body.model, projectId: body.projectId || '' } } },
+      };
+    }
+    if (method === 'UpdateConversation') {
+      return { status: 200, body: { ok: true } };
+    }
+    return { status: 404, body: { error: `Unknown method ${method}` } };
+  });
+
+  const dispatcher = createSidecarDispatcher({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    disableRepoPointer: true,
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+      ANTIGRAVITY_CSRF_TOKEN: secretToken,
+      ANTIGRAVITY_PROJECT_ID: 'proj-gitgood',
+    },
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+    modelRefreshTimeoutMs: 5_000,
+    modelRefreshPollMs: 40,
+  });
+
+  try {
+    dispatcher.start();
+    const clientStore = createDispatchStore({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPlugin,
+      projectsDir: null,
+      disableRepoPointer: true,
+    });
+
+    assert.equal(clientStore.isSidecarAlive(), true);
+    const statusRaw = fs.readFileSync(clientStore.statusFile, 'utf8');
+    assert.equal(statusRaw.includes(secretToken), false, 'status.json must NEVER contain CSRF token');
+
+    // list_projects
+    const lp = await clientStore.sendSidecarRequest('list_projects', {}, { timeoutMs: 3_000 });
+    assert.equal(lp.ok, true);
+    assert.equal(lp.projects.length, 2);
+    assert.equal(lp.projects[0].id, 'proj-gitgood');
+    assert.equal(lp.projects[0].lastUpdatedAt, '2026-12-24T12:00:00Z');
+    assert.equal(lp.projects[0].recentTitle, 'TodayHub Polish');
+    assert.equal(lp.projects[1].id, 'proj-other');
+    assert.equal(lp.projects[1].lastUpdatedAt, '2026-12-23T10:00:00Z');
+
+    // create_conversation happy path
+    const cc = await clientStore.sendSidecarRequest('create_conversation', {
+      title: 'Test Swarm',
+      prompt: 'Fix padding',
+      model: 'gemini-4-neon-high',
+      projectId: 'proj-other',
+    });
+    assert.equal(cc.ok, true);
+    assert.equal(cc.via, 'sidecar');
+    const lastCreate = mockLs.requests.filter((r) => r.method === 'CreateConversation').pop();
+    assert.equal(lastCreate.body.projectId, 'proj-other');
+    assert.equal(lastCreate.body.model, 'gemini-4-neon-high');
+
+    // unknown model rejected pre-flight without hitting LS
+    const reqsBefore = mockLs.requests.length;
+    await assert.rejects(
+      () =>
+        clientStore.sendSidecarRequest('create_conversation', {
+          title: 'Bad',
+          prompt: 'Fix',
+          model: 'non-existent-model',
+        }),
+      (err) => err.code === 'MODEL_UNAVAILABLE',
+    );
+    assert.equal(mockLs.requests.length, reqsBefore);
+
+    // non-2xx fails loudly
+    mode = 'http-fail';
+    await assert.rejects(
+      () =>
+        clientStore.sendSidecarRequest('create_conversation', {
+          title: 'Fail',
+          prompt: 'Fix',
+          model: 'gemini-4-neon-high',
+        }),
+      (err) => err.code === 'SPAWN_FAILED' && /Language server overloaded/.test(err.message),
+    );
+
+    // model downgrade archives misfired chat and fails loudly
+    mode = 'downgrade';
+    await assert.rejects(
+      () =>
+        clientStore.sendSidecarRequest('create_conversation', {
+          title: 'Downgrade',
+          prompt: 'Fix',
+          model: 'gemini-4-neon-high',
+        }),
+      (err) => err.code === 'MODEL_UNAVAILABLE' && /downgraded/i.test(err.message),
+    );
+    assert.ok(
+      mockLs.requests.some(
+        (r) => r.method === 'UpdateConversation' && r.body?.annotations?.archived === true,
+      ),
+      'Downgraded conversation should be auto-archived',
+    );
+
+    // refresh_models dedupes concurrent double-clicks and auto-archives when models-cache updates
+    mode = 'normal';
+    const rm1 = await clientStore.sendSidecarRequest('refresh_models', { projectId: 'proj-gitgood' });
+    const rm2 = await clientStore.sendSidecarRequest('refresh_models', { projectId: 'proj-gitgood' });
+    assert.equal(rm1.alreadyRunning, false);
+    assert.equal(rm2.alreadyRunning, true);
+    assert.equal(rm2.conversationId, rm1.conversationId);
+
+    // Simulate helper agent calling saveModelsCache / update_model_catalog
+    clientStore.saveModelsCache({
+      models: { 'gemini-4-neon-high': 'Gemini Neon (High)', 'gemini-5-new': 'Gemini 5 (New)' },
+    });
+
+    // Wait briefly for watcher to detect updatedAt change and archive helper conversation
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const archived = mockLs.requests.some(
+        (r) =>
+          r.method === 'UpdateConversation' &&
+          r.body?.conversationId === rm1.conversationId &&
+          r.body?.annotations?.archived === true,
+      );
+      if (archived) break;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    assert.ok(
+      mockLs.requests.some(
+        (r) =>
+          r.method === 'UpdateConversation' &&
+          r.body?.conversationId === rm1.conversationId &&
+          r.body?.annotations?.archived === true,
+      ),
+      'Refresh helper conversation should be auto-archived after catalog update',
+    );
+
+    // selectedProjectMissing when saved project disappears from ListConversations
+    clientStore.savePrefs({ selectedProjectId: 'proj-deleted' });
+    projectsList = projectsList.filter((p) => p.metadata.projectId !== 'proj-deleted');
+    const cat = await clientStore.getDispatchCatalog({ refreshProjects: true });
+    assert.equal(cat.selectedProjectMissing, true);
+  } finally {
+    dispatcher.stop();
+    await mockLs.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('path-parity pointer keeps MCP server and sidecar sharing the same IPC dir + full MCP round-trip', async () => {
+  const tmpRepo = createTempDir('gg-parity-repo-');
+  const tmpPlugin = createTempDir('gg-parity-plugin-');
+  const secretToken = 'parity-secret-token';
+
+  const mockLs = await startMockConversationServer(({ method, body }) => {
+    if (method === 'ListConversations') {
+      return {
+        status: 200,
+        body: {
+          conversations: [
+            {
+              metadata: { projectId: 'proj-parity', createTime: '2026-12-24T11:30:00Z' },
+              state: { updateTime: '2026-12-24T12:00:00Z' },
+              annotations: { title: 'Parity Chat' },
+            },
+          ],
+        },
+      };
+    }
+    if (method === 'CreateConversation') {
+      return { status: 200, body: { conversation: { id: 'conv-parity-1', metadata: { model: body.model } } } };
+    }
+    if (method === 'UpdateConversation') {
+      return { status: 200, body: { ok: true } };
+    }
+    return { status: 404, body: {} };
+  });
+
+  // Start MCP server first with pluginDataDir -> writes <tmpRepo>/.design-review/.plugin-data-dir
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    execRunner: async () => ({ stdout: 'List of devices attached\n', stderr: '' }),
+    sleepFn: async () => {},
+  });
+
+  // Start sidecar WITHOUT pluginDataDir (or with unexpanded "${PLUGIN_DATA}" template) -> must follow pointer!
+  const dispatcher = createSidecarDispatcher({
+    repoRoot: tmpRepo,
+    pluginDataDir: '${PLUGIN_DATA}',
+    projectsDir: null,
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+      ANTIGRAVITY_CSRF_TOKEN: secretToken,
+      ANTIGRAVITY_PROJECT_ID: 'proj-parity',
+    },
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+    modelRefreshTimeoutMs: 5_000,
+    modelRefreshPollMs: 40,
+  });
+
+  try {
+    dispatcher.start();
+    assert.equal(path.resolve(dispatcher.getBaseDir()), path.resolve(tmpPlugin));
+
+    // Seed two draft comments
+    await conn.client.callTool({
+      name: 'save_draft_comment',
+      arguments: {
+        comment: { uid: 'c_p1', snapshotId: 'snap_p1', designId: 'tag_1', text: 'First comment' },
+        snapshot: { id: 'snap_p1', activeRoute: 'TodayHub' },
+        imageDataUrl: TINY_PNG_DATA_URL,
+      },
+    });
+    await conn.client.callTool({
+      name: 'save_draft_comment',
+      arguments: {
+        comment: { uid: 'c_p2', snapshotId: 'snap_p2', designId: 'tag_2', text: 'Concurrent comment' },
+        snapshot: { id: 'snap_p2', activeRoute: 'Debrief' },
+        imageDataUrl: TINY_PNG_DATA_URL,
+      },
+    });
+
+    const sess = await conn.client.callTool({ name: 'get_session_state', arguments: {} });
+    assert.equal(sess.structuredContent.dispatchConfig.sidecar.alive, true);
+    assert.equal(sess.structuredContent.dispatchConfig.projects[0].id, 'proj-parity');
+
+    await conn.client.callTool({
+      name: 'save_dispatch_prefs',
+      arguments: { selectedProjectId: 'proj-parity', selectedModelId: 'gemini-4-neon-high', autoInstallAndSnap: false },
+    });
+
+    const refreshed = await conn.client.callTool({
+      name: 'refresh_dispatch_catalog',
+      arguments: { includeModels: true, projectId: 'proj-parity' },
+    });
+    assert.equal(refreshed.structuredContent.ok, true);
+    assert.equal(refreshed.structuredContent.modelRefresh.started, true);
+
+    const updatedModels = await conn.client.callTool({
+      name: 'update_model_catalog',
+      arguments: {
+        models: { 'gemini-4-neon-high': 'Gemini Neon (High)', 'gemini-4-hydrogen-high': 'Gemini Hydrogen (High)' },
+      },
+    });
+    assert.equal(updatedModels.structuredContent.count, 2);
+
+    const spawned = await conn.client.callTool({
+      name: 'spawn_swarm_conversation',
+      arguments: { title: 'Parity Dispatch', prompt: 'Run swarm-harder', model: 'gemini-4-neon-high', projectId: 'proj-parity' },
+    });
+    assert.equal(spawned.structuredContent.ok, true);
+    assert.equal(spawned.structuredContent.conversationId, 'conv-parity-1');
+
+    const removed = await conn.client.callTool({
+      name: 'remove_draft_comments',
+      arguments: { uids: ['c_p1'] },
+    });
+    assert.equal(removed.structuredContent.removedComments, 1);
+    assert.equal(removed.structuredContent.commentCount, 1);
+
+    const sessAfter = await conn.client.callTool({ name: 'get_session_state', arguments: {} });
+    assert.equal(sessAfter.structuredContent.draftComments.length, 1);
+    assert.equal(sessAfter.structuredContent.draftComments[0].uid, 'c_p2');
+  } finally {
+    dispatcher.stop();
+    await conn.close();
+    await mockLs.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('local Antigravity projects show Jetski sidebar names, exclude sidecar projects, and match repoRoot for Auto dispatch', async () => {
+  const tmpRepo = createTempDir('gg-named-repo-');
+  const tmpPlugin = createTempDir('gg-named-plugin-');
+  const tmpProjects = createTempDir('gg-named-projects-');
+  const secretToken = 'named-projects-csrf';
+  const repoProjectId = '91940544-b159-4093-be3e-53d51b525107';
+  const otherProjectId = '11111111-2222-3333-4444-555555555555';
+  const sidecarProjectId = '575dd4c5-7814-4e32-94e0-c58c3ec25553';
+
+  fs.writeFileSync(
+    path.join(tmpProjects, `${repoProjectId}.json`),
+    JSON.stringify({
+      id: repoProjectId,
+      name: 'git-good',
+      projectResources: {
+        resources: [{ gitFolder: { folderUri: pathToFileURL(tmpRepo).href, defaultBranch: 'main' } }],
+      },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(tmpProjects, `${otherProjectId}.json`),
+    JSON.stringify({
+      id: otherProjectId,
+      name: 'other-workspace',
+      projectResources: { resources: [] },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(tmpProjects, `${sidecarProjectId}.json`),
+    JSON.stringify({
+      id: sidecarProjectId,
+      name: 'gitgood-lab/dispatcher',
+      sidecar: { sidecarId: 'gitgood-lab/dispatcher' },
+    }),
+  );
+
+  const mockLs = await startMockConversationServer(({ method, body }) => {
+    if (method === 'ListConversations') {
+      return {
+        status: 200,
+        body: {
+          conversations: [
+            {
+              metadata: { projectId: repoProjectId, createTime: '2026-12-24T10:00:00Z' },
+              state: { updateTime: '2026-12-24T12:00:00Z' },
+              annotations: { title: 'Random Chat Title Should Not Override Project Name' },
+            },
+            {
+              metadata: { projectId: sidecarProjectId, createTime: '2026-12-24T12:05:00Z' },
+              state: { updateTime: '2026-12-24T12:05:00Z' },
+              annotations: { title: 'Sidecar Internal Run' },
+            },
+          ],
+        },
+      };
+    }
+    if (method === 'CreateConversation') {
+      return { status: 200, body: { conversation: { id: 'conv-auto-1', metadata: { model: body.model, projectId: body.projectId } } } };
+    }
+    return { status: 404, body: {} };
+  });
+
+  const dispatcher = createSidecarDispatcher({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: tmpProjects,
+    disableRepoPointer: true,
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+      ANTIGRAVITY_CSRF_TOKEN: secretToken,
+      // Simulate real Antigravity runtime where sidecar's env points to its own private sidecar project
+      ANTIGRAVITY_PROJECT_ID: sidecarProjectId,
+    },
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+  });
+
+  try {
+    dispatcher.start();
+    const store = createDispatchStore({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPlugin,
+      projectsDir: tmpProjects,
+      disableRepoPointer: true,
+    });
+
+    const cat = await store.getDispatchCatalog({ refreshProjects: true });
+    assert.equal(cat.sidecar.defaultProjectId, repoProjectId, 'Auto default must match repo project, NOT sidecar project');
+    assert.deepEqual(
+      cat.projects.map((p) => ({ id: p.id, label: p.label })),
+      [
+        { id: repoProjectId, label: 'git-good' },
+        { id: otherProjectId, label: 'other-workspace' },
+      ],
+    );
+
+    // Auto dispatch (empty projectId) must route to git-good, NOT sidecarProjectId
+    await store.sendSidecarRequest('create_conversation', {
+      title: 'Auto Route Test',
+      prompt: 'Fix header',
+      model: 'gemini-4-neon-high',
+      projectId: '',
+    });
+    const lastCreate = mockLs.requests.filter((r) => r.method === 'CreateConversation').pop();
+    assert.equal(lastCreate.body.projectId, repoProjectId);
+  } finally {
+    dispatcher.stop();
+    await mockLs.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+    fs.rmSync(tmpProjects, { recursive: true, force: true });
+  }
+});
+
+test('sidecar-dispatcher CLI stays alive (keepAlive=true) instead of exiting immediately into backoff', async () => {
+  const tmpRepo = createTempDir('gg-alive-repo-');
+  const tmpPlugin = createTempDir('gg-alive-plugin-');
+  const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sidecar-dispatcher.mjs');
+
+  const child = spawn(process.execPath, [scriptPath, `--data-dir=${tmpPlugin}`], {
+    cwd: tmpRepo,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: {
+      ...process.env,
+      GITGOOD_REPO_ROOT: tmpRepo,
+      GITGOOD_DISABLE_REPO_POINTER: '1',
+      GITGOOD_PROJECTS_DIR: '__none__',
+      ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:1',
+      ANTIGRAVITY_CSRF_TOKEN: 'keepalive-test-token',
+    },
+  });
+
+  let exitedEarly = false;
+  let exitCode = null;
+  child.on('exit', (code) => {
+    exitedEarly = true;
+    exitCode = code;
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 450));
+    assert.equal(exitedEarly, false, `Sidecar exited prematurely with code ${exitCode}`);
+    assert.equal(fs.existsSync(path.join(tmpPlugin, 'dispatch', 'status.json')), true);
+  } finally {
+    if (!exitedEarly) child.kill();
+    await new Promise((r) => child.once('exit', r));
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});

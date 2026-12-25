@@ -13,7 +13,7 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 ## 1. Open Git Good Lab
 
 - **Preferred (inside Antigravity):** Call the `gitgood-lab` MCP tool `open_beta_lab` (all arguments optional: `initialTab`, `device`, `route`). Calling `open_beta_lab` opens or focuses the **Git Good Lab** side pane (`aux_pane`). Users can also open it manually from the side-pane `+` menu or the left sidebar **Git Good Lab** entry.
-- **Workspace-bundled plugin:** Lives at `.agents/plugins/gitgood-lab/` (auto-discovered by Antigravity on any workstation; `launch.mjs` bootstraps `tools/design-reviewer` dependencies and `dist/app.html` automatically).
+- **Workspace-bundled plugin:** Lives at `.agents/plugins/gitgood-lab/` (auto-discovered by Antigravity on any workstation; `launch.mjs` bootstraps `tools/design-reviewer` dependencies and `dist/app.html` automatically; `sidecars/dispatcher/` powers 1-click Global dispatch and Project/Model catalog refresh; `skills/refresh-models/SKILL.md` handles `update_model_catalog`).
 - **Fallback standalone browser UI:** If running outside Antigravity or testing localhost directly, start:
   ```powershell
   node tools/design-reviewer/server.mjs
@@ -30,10 +30,13 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 
 ## 2. Inspect & Resolve Open Feedback
 
-1. Call `list_open_comments` and `get_snapshot_info` (or read `.design-review/feedback.json` and `.design-review/feedback.md`).
-2. Inspect any referenced `.annotated.png` or raw `.png` under `.design-review/snapshots/`.
-3. Resolve `gg_route:<Route>` and `testTag` values using `docs/CODEBASE_MAP.md` and `.agents/skills/iterate-feedback/SKILL.md`, apply fixes under `:feature:*` / `:core:ui-common`, verify with `node tools/scripts/gradle.mjs` and `node tools/scripts/audit-hygiene.mjs`, and deploy with `:app:installDebug` if an online ADB device is attached.
-4. Call `mark_comment_resolved` (`{ uid, resolved: true, resolutionNote }`) for each addressed comment so `.design-review/feedback.json` and `.design-review/feedback.md` stay synchronized.
+- **Self-contained batches dispatched from Git Good Lab (`Address comments`):** All feedback items, pre-resolved source/doc/prototype pointers, annotated screenshot paths (`.design-review/batches/<batchId>/`), and the batch-scoped scratch plan path (`.swarm-harder-plan-<batchId>.md`) are inline in the prompt. Emit the requested 1-line immediate ack first, do **NOT** read `.design-review/feedback.json`, and do **NOT** call `mark_comment_resolved`.
+- **Legacy shared `.design-review/feedback.json` sessions:**
+  1. Call `list_open_comments` and `get_snapshot_info` (or read `.design-review/feedback.json` and `.design-review/feedback.md`).
+  2. Inspect any referenced `.annotated.png` or raw `.png` under `.design-review/snapshots/`.
+  3. Resolve `gg_route:<Route>` and `testTag` values using `docs/CODEBASE_MAP.md` and `.agents/skills/iterate-feedback/SKILL.md`, apply fixes under `:feature:*` / `:core:ui-common`, verify with `node tools/scripts/gradle.mjs` and `node tools/scripts/audit-hygiene.mjs`, and deploy with `:app:installDebug` if an online ADB device is attached.
+  4. Call `mark_comment_resolved` (`{ uid, resolved: true, resolutionNote }`) for each addressed comment so `.design-review/feedback.json` and `.design-review/feedback.md` stay synchronized.
+- **Model catalog refresh (`refresh-models` skill):** When refreshing models for Git Good Lab, call `swarm(action="models", all=true)` and pass the `display_names` map to `update_model_catalog({ models })`.
 
 ## 3. Run FitNotes Time-Machine Day-T Replays (PII-Safe)
 
@@ -61,10 +64,12 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 
 ## 4. Spawn a Swarm Fix Conversation
 
-When asked to kick off an independent Swarm fix conversation (or when launching from Global view where `app.sendMessage` is unavailable), **always use the built-in `agentapi` CLI as the primary, required method** to spawn a true root-level interactive conversation (`parentConversationId: ""`, `nestingDepth: 0`, bound to the active workspace):
+Inside the **Git Good Lab** drawer (both **Global** and **aux_pane** views), enabling **Git Good Lab Dispatcher** under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`) enables 1-click dispatch with explicit **Project** and **Model** dropdowns (default `gemini-4-neon-high`, no silent model fallback) and optional **Auto-install & snap on phone**.
+
+When spawning from an agent CLI, **always use the built-in `agentapi` CLI** with an explicit valid `--model` ID to spawn a true root-level interactive conversation (`parentConversationId: ""`, `nestingDepth: 0`, bound to the active workspace):
 
 ```powershell
-agentapi new-conversation --model=pro --title="Git Good Lab — UI Feedback Swarm Fix" -- "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for @reviewer in Step 4. After @reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, build/sim-reports/, or .swarm-harder-plan.md) and create a scoped conventional git commit on the current branch."
+agentapi new-conversation --model=gemini-4-neon-high --title="Git Good Lab — UI Feedback Swarm Fix" -- "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for @reviewer in Step 4. After @reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, build/sim-reports/, or .swarm-harder-plan*.md) and create a scoped conventional git commit on the current branch."
 ```
 
 > **Windows Sandbox Note:** `agentapi` connects over loopback to the local Language Server. If loopback is blocked inside the terminal sandbox, rerun only the `agentapi` command with `BypassSandbox: true`.
@@ -79,9 +84,9 @@ Use `product.v1.ConversationService/CreateConversation` via `curl.exe --max-time
 $payload = @{
   projectId = $env:ANTIGRAVITY_PROJECT_ID
   title     = "Git Good Lab — UI Feedback Swarm Fix"
-  model     = "pro"
+  model     = "gemini-4-neon-high"
   tags      = @("gitgood-lab", "iterate-feedback", "swarm-harder")
-  prompt    = @(@{ text = "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for @reviewer in Step 4. After @reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, build/sim-reports/, or .swarm-harder-plan.md) and create a scoped conventional git commit on the current branch." })
+  prompt    = @(@{ text = "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for @reviewer in Step 4. After @reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, build/sim-reports/, or .swarm-harder-plan*.md) and create a scoped conventional git commit on the current branch." })
 } | ConvertTo-Json -Depth 4 -Compress
 
 curl.exe --max-time 5 -sS -X POST `

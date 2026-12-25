@@ -4,11 +4,11 @@ Interactive Android beta-testing cockpit (`gitgood-lab`) for **Git Good**: snap 
 
 ## 1. Workspace Plugin & Build (Portable Across Workstations)
 
-The Antigravity plugin bundle lives directly inside the repository at `.agents/plugins/gitgood-lab/` (`plugin.json`, `mcp_config.json`, `launch.mjs`, `assets/logo.svg`, and `skills/gitgood-beta-loop/SKILL.md`), with zero hardcoded machine paths.
+The Antigravity plugin bundle lives directly inside the repository at `.agents/plugins/gitgood-lab/` (`plugin.json`, `mcp_config.json`, `launch.mjs`, `sidecars/dispatcher/`, `assets/logo.svg`, and `skills/{gitgood-beta-loop,refresh-models}/SKILL.md`), with zero hardcoded machine paths.
 
 On first launch (or whenever `ui/*` changes), `.agents/plugins/gitgood-lab/launch.mjs` resolves the repo root through symlinks (`fs.realpathSync`), automatically runs `npm ci` (if `node_modules/` is missing), and builds `dist/app.html` (if missing or stale) before starting `mcp-server.mjs`.
 
-Antigravity auto-discovers `.agents/plugins/gitgood-lab/` (skills & manifest) automatically on any clone. Because Antigravity's MCP server manager currently only auto-boots MCP servers present under `~/.gemini/config/plugins/`, link the workspace plugin once per new workstation (zero file duplication — edits in `.agents/plugins/gitgood-lab/` apply live):
+Antigravity auto-discovers `.agents/plugins/gitgood-lab/` (skills, sidecar manifest, & plugin metadata) automatically on any clone. Because Antigravity's MCP server manager currently only auto-boots MCP servers present under `~/.gemini/config/plugins/`, link the workspace plugin once per new workstation (zero file duplication — edits in `.agents/plugins/gitgood-lab/` apply live), and enable **Git Good Lab Dispatcher** under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`):
 
 ```powershell
 # Windows (PowerShell)
@@ -54,24 +54,26 @@ Manage or toggle the plugin via `[gitgood-lab](customization://gitgood-lab)`.
   - Lists `.fitnotes` backups in `training_data/` and aggregates **only** workout dates + exercise/set counts via read-only `node:sqlite` (`ZERO` exercise names or comments).
   - `◀ Prev Day` / `Next Day ▶` stepper + 1-click **Load Day T on Phone** (`node tools/scripts/sim.mjs export-snapshot` -> `adb push` -> `am start -S -W`).
   - Non-destructive Route Jumper (`TodayHub`, `ActiveWorkout`, etc.), DB-wipe-guarded Scenario Launcher (`empty`, `mid_workout_pr`, `stale_draft`, `pending_debrief`), **Rebuild & Install (`:app:installDebug`)**, and **Clear Sim**.
-- **In-Memory Feedback Drawer (`ui/feedback-drawer.js`):**
-  - Comments and right-click snapshots stay purely in memory (pins default to hidden; toggle with `P`).
-  - Clicking **Address comments** resolves Kotlin source locations, screen/preview files, prototype refs, and docs, writes immutable per-batch annotated screenshots under `.design-review/batches/<batchId>/`, launches a new Jetski **`swarm-harder`** conversation (smart LGTM gate, Neon `architect`/`reviewer` + Hydrogen `impl`, single-pass Gradle verify + `:app:installDebug` + `adb-snap.mjs` visual proof for `@reviewer`, and scoped auto-commit on the current branch), and immediately clears memory so you can continue queuing new feedback batches without clashing with running sessions.
+- **Durable Feedback Drawer & Global Dispatch Controls (`ui/feedback-drawer.js`, `ui/dispatch-controls.js`):**
+  - Comments and right-click snapshots persist atomically in a server-side draft queue (`${PLUGIN_DATA}/drafts/` or `.design-review/drafts/`) isolated from `.design-review/feedback.json` and surviving reloads/plugin updates (pins default to hidden; toggle with `P`).
+  - **Dispatch Controls:** Displays live **Sidecar On/Off** status, a **Project** dropdown (discovered via `ListConversations` on view open / `↻` plus `+` inline Project UUID/alias form), a **Model** dropdown backed by `${PLUGIN_DATA}/models-cache.json` (default `gemini-4-neon-high`; fails loudly if unavailable/downgraded with zero silent fallback), manual **`↻`** refresh (refreshes projects immediately and spawns a lightweight `flash` helper running `.agents/plugins/gitgood-lab/skills/refresh-models/SKILL.md` to update `models-cache.json`, then auto-archives it), and an **Auto-install & snap on phone** checkbox (default `ON`).
+  - Clicking **Address comments** resolves Kotlin source locations, screen/preview files, prototype refs, and docs, writes immutable per-batch artifacts under `.design-review/batches/<batchId>/` with a batch-scoped `.swarm-harder-plan-<batchId>.md`, spawns a new **`swarm-harder`** conversation via the **Git Good Lab Dispatcher** sidecar (works identically from **Global** view and **aux_pane**), instructs an immediate 1-line ack, and calls `remove_draft_comments` for **only** the dispatched comment UIDs (so concurrently added feedback on other screens stays intact).
 - **Keyboard Shortcuts:** `Esc` (Cancel comment / Return to Live), `B` (Boxes in snapshot mode), `P` (Pins in snapshot mode, off by default).
 
 ## 4. MCP Tool Surface (`mcp-server.mjs`)
 
-- **Model-visible:** `open_beta_lab`, `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`.
-- **App-only (`visibility: ["app"]`):** `get_session_state`, `get_live_mirror_info`, `get_live_frame`, `get_snapshot_image`, `discard_ephemeral_snapshot`, `delete_snapshot`, `list_devices`, `snap_screen`, `send_tap`, `send_swipe`, `send_text`, `send_key`, `save_comment`, `update_comment`, `delete_comment`, `clear_comments`, `save_annotated_png`, `deploy_debug`, `list_fitnotes_backups`, `list_fitnotes_dates`, `load_fitnotes_day`, `jump_route_or_scenario`, `clear_device_sim_data`.
+- **Model-visible (5):** `open_beta_lab`, `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`, `update_model_catalog`.
+- **App-only (`visibility: ["app"]`, 35):** `get_session_state`, `get_live_mirror_info`, `get_live_frame`, `get_snapshot_image`, `discard_ephemeral_snapshot`, `delete_snapshot`, `list_devices`, `snap_screen`, `send_tap`, `send_swipe`, `send_text`, `send_key`, `save_comment`, `update_comment`, `delete_comment`, `clear_comments`, `save_annotated_png`, `get_draft_snapshot_assets`, `save_draft_comment`, `update_draft_comment`, `delete_draft_comment`, `remove_draft_comments`, `delete_draft_snapshot`, `clear_draft_queue`, `save_dispatch_prefs`, `refresh_dispatch_catalog`, `get_dispatch_catalog`, `prepare_feedback_batch`, `spawn_swarm_conversation`, `deploy_debug`, `list_fitnotes_backups`, `list_fitnotes_dates`, `load_fitnotes_day`, `jump_route_or_scenario`, `clear_device_sim_data`.
 
-## 5. Spawning a Swarm Fix Conversation (CLI)
+## 5. Spawning a Swarm Fix Conversation
 
-- **Primary, required CLI method:**
+- **1-Click Global & Side Pane Dispatch (Primary):** Enable **Git Good Lab Dispatcher** (`sidecars/dispatcher/sidecar.json`) under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`). The sidecar keeps `ANTIGRAVITY_LS_ADDRESS` & `ANTIGRAVITY_CSRF_TOKEN` strictly in memory and dispatches `CreateConversation` / `ListConversations` via atomic file-queue IPC under `${PLUGIN_DATA}/dispatch/`.
+- **Agent CLI Method:**
   ```powershell
-  agentapi new-conversation --model=pro --title="Git Good Lab — UI Feedback Swarm Fix" -- "<prompt>"
+  agentapi new-conversation --model=gemini-4-neon-high --title="Git Good Lab — UI Feedback Swarm Fix" -- "<prompt>"
   ```
   On Windows, `agentapi` connects over loopback to the local Language Server; if blocked inside the terminal sandbox, rerun only the `agentapi` command with `BypassSandbox: true`.
-- **Low-level fallback reference (only when `agentapi` is unavailable):** Use `curl.exe --max-time 5` against `http://$env:ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/CreateConversation` with headers `Connect-Protocol-Version: 1` and `x-antigravity-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN` (see `plugin/skills/gitgood-beta-loop/SKILL.md` Section 4).
+- **Low-level fallback reference (only when `agentapi` is unavailable):** Use `curl.exe --max-time 5` against `http://$env:ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/CreateConversation` with headers `Connect-Protocol-Version: 1` and `x-antigravity-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN` (see `.agents/plugins/gitgood-lab/skills/gitgood-beta-loop/SKILL.md` Section 4).
 
 ## 6. Privacy & Hygiene
 

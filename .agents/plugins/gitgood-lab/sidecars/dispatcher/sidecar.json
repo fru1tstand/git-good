@@ -1,0 +1,10 @@
+{
+  "display_name": "Git Good Lab Dispatcher",
+  "description": "Enables 1-click Swarm conversation dispatch and Project/Model refresh from Git Good Lab Global and Side Pane views.",
+  "command": "node",
+  "args": [
+    "${PLUGIN_ROOT}/sidecars/dispatcher/run.mjs",
+    "--data-dir=${PLUGIN_DATA}"
+  ],
+  "restart_policy": "always"
+}

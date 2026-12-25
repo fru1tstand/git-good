@@ -3,7 +3,7 @@
 > Auto-generated from `docs/**/*.md` — **do not edit manually**. Jump directly to the exact `Lstart–Lend` range instead of reading full specs.
 > Query sections locally: `node tools/scripts/docs-index.mjs query "<terms>"` · Manual refresh: `node tools/scripts/docs-index.mjs`
 
-## 1. Active Docs (11 files, 140.1 KB)
+## 1. Active Docs (11 files, 140.4 KB)
 
 ### `docs/CODEBASE_MAP.md` (108 lines, 14.2 KB)
 
@@ -18,7 +18,7 @@
 | L88–L98 | 6. Design System & Obsidian Forge Tokens |
 | L99–L108 | 7. Simulation, Debug & Review Tooling |
 
-### `docs/ITERATION_INFRA.md` (127 lines, 7.6 KB)
+### `docs/ITERATION_INFRA.md` (127 lines, 8.0 KB)
 
 | Lines | Heading |
 | :---: | :--- |

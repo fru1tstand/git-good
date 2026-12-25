@@ -4,6 +4,7 @@ import { initOverlays } from './overlays.js';
 import { initViewport } from './viewport.js';
 import { initPopover } from './popover.js';
 import { initTimeMachineBar } from './timemachine-bar.js';
+import { initDispatchControls } from './dispatch-controls.js';
 import { initFeedbackDrawer } from './feedback-drawer.js';
 
 const MAX_IN_FLIGHT = 20;
@@ -29,7 +30,26 @@ const state = {
   compactTab: 'phone', tmStripOpen: true,
   hoverTarget: null, selectedBounds: null, popover: null,
   deploying: false, timeMachineBusy: false, dispatching: false, isDragging: false,
-  spawnCapabilities: { cliAvailable: false, hasCsrfToken: false, hasProjectId: false },
+  spawnCapabilities: { sidecarAlive: false, cliAvailable: false, hasCsrfToken: false, hasProjectId: false },
+  dispatch: {
+    sidecar: { alive: false, lsConfigured: false, hasCsrfToken: false, defaultProjectId: '', heartbeatAt: null, projectsUpdatedAt: null },
+    projects: [],
+    models: {},
+    modelsUpdatedAt: null,
+    modelsSource: 'seed',
+    prefs: {
+      selectedProjectId: '',
+      selectedModelId: 'gemini-4-neon-high',
+      autoInstallAndSnap: true,
+      projectAliases: {},
+      customProjects: [],
+      recentDispatches: [],
+    },
+    selectedProjectMissing: false,
+    selectedModelAvailable: true,
+    refreshingCatalog: false,
+    lastDispatch: null,
+  },
   draftStorage: null,
   inFlight: 0, connected: false, lastToolResult: null, pendingInitArgs: null,
 };
@@ -280,6 +300,33 @@ async function clearInMemoryFeedback({ persist = false } = {}) {
   }
 }
 
+function removeDispatchedFeedback(uids) {
+  const targetSet = new Set((Array.isArray(uids) ? uids : []).map(String));
+  if (targetSet.size === 0) return;
+  const activeSnapBefore = state.activeSnapshotId;
+  state.comments = state.comments.filter((c) => !targetSet.has(c.uid));
+  const remainingSnapIds = new Set(state.comments.map((c) => c.snapshotId).filter(Boolean));
+  const prunedSnapIds = new Set();
+  state.snapshots = state.snapshots.filter((s) => {
+    if (remainingSnapIds.has(s.id)) return true;
+    prunedSnapIds.add(s.id);
+    state.imageCache.delete(s.id);
+    return false;
+  });
+  if (activeSnapBefore && prunedSnapIds.has(activeSnapBefore)) {
+    ctx.closePopover?.({ skipReturnToLive: true });
+    state.selectedBounds = null;
+    state.hoverTarget = null;
+    if (hasOnlineDevice()) {
+      enterLiveMode();
+      return;
+    }
+    state.activeSnapshotId = state.snapshots[0]?.id || null;
+    if (!state.activeSnapshotId) state.viewMode = 'live';
+  }
+  ctx.renderAll();
+}
+
 async function openSavedSnapshot(snapshotId, { selectedBounds = null } = {}) {
   if (!snapshotId) return;
   ctx.closePopover?.({ skipReturnToLive: true });
@@ -376,7 +423,7 @@ function renderToolbarStates() {
 const ctx = {
   app, state, el, escapeHtml, formatTime, showToast, showBanner, hideBanner, copyTextToClipboard,
   runSerialized, callTool, cacheSnapshotImage, ensureSnapshotImage, ensureSnapshotAssets,
-  hasOnlineDevice, activeSnapshot, discardEphemeralSnapshot, clearInMemoryFeedback,
+  hasOnlineDevice, activeSnapshot, discardEphemeralSnapshot, clearInMemoryFeedback, removeDispatchedFeedback,
   enterLiveMode, openSavedSnapshot, setCompactTab, openConfirmModal,
   renderAll: () => {
     renderDevices();
@@ -384,6 +431,7 @@ const ctx = {
     ctx.renderTimeMachine?.();
     ctx.renderFilmstrip?.();
     ctx.renderStage?.();
+    ctx.renderDispatchControls?.();
     ctx.renderDrawer?.();
   },
 };
@@ -393,6 +441,7 @@ initOverlays(ctx);
 initViewport(ctx);
 initPopover(ctx);
 initTimeMachineBar(ctx);
+initDispatchControls(ctx);
 initFeedbackDrawer(ctx);
 
 async function refreshSession() {
@@ -400,6 +449,7 @@ async function refreshSession() {
   state.lastTimeMachine = session.lastTimeMachine || null;
   if (session.liveMirror) state.liveMirrorInfo = session.liveMirror;
   if (session.spawnCapabilities) state.spawnCapabilities = session.spawnCapabilities;
+  if (session.dispatchConfig) ctx.applyDispatchCatalog?.(session.dispatchConfig);
   if (session.draftStorage) state.draftStorage = session.draftStorage;
 
   // Hydrate durable server-side draft queue (preserving in-memory nodes for already-loaded snapshots)

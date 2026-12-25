@@ -21,12 +21,12 @@ import {
   decodePngDataUrl,
   getPaths,
   resolveJailedSnapshotPath,
+  SAFE_MODEL_RE,
   writeFileAtomic,
 } from './paths.mjs';
 
 const execFileAsync = promisify(execFile);
 const IS_WIN = process.platform === 'win32';
-const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]{1,64}$/;
 const MAX_WIN_CLI_PROMPT_CHARS = 20_000;
 
 function tryExtractJsonError(raw) {
@@ -95,7 +95,7 @@ function formatViewportDesc(snap) {
   return parts.join(' · ');
 }
 
-export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, fetchImpl } = {}) {
+export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, dispatchStore, fetchImpl } = {}) {
   const paths = getPaths(repoRoot);
   const batchesRootDir = path.join(paths.reviewDir, 'batches');
   const sourceResolver = createSourceResolver({ repoRoot: paths.repoRoot });
@@ -113,12 +113,14 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
     catch { return {}; }
   }
 
-  function prepareFeedbackBatch({ snapshots = [], comments = [], annotatedPngs = {} } = {}) {
+  function prepareFeedbackBatch({ snapshots = [], comments = [], annotatedPngs = {}, autoInstallAndSnap = true } = {}) {
     if (!Array.isArray(comments) || comments.length === 0) {
       throw createCodedError('At least one comment is required to prepare a feedback batch', 'INVALID_ARGUMENT');
     }
 
+    const autoSnap = autoInstallAndSnap !== undefined ? Boolean(autoInstallAndSnap) : true;
     const batchId = `batch_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+    const planFile = `.swarm-harder-plan-${batchId}.md`;
     const batchDir = path.join(batchesRootDir, batchId);
     const snapList = Array.isArray(snapshots) ? snapshots : [];
     const snapsById = new Map(snapList.filter((s) => s?.id).map((s) => [s.id, s]));
@@ -159,36 +161,9 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
       throw createCodedError('Comments must contain non-empty text', 'INVALID_ARGUMENT');
     }
 
-    const lines = [
-      'Run the `swarm-harder` skill (`.agents/skills/swarm-harder/SKILL.md`) to address the Git Good on-device UI feedback batch below.',
-      '',
-      'All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths for this batch are inline below.',
-      'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
-      '',
-      '## Feedback Loop Rules (Overlay on `swarm-harder`)',
-      '- **Coordinator hygiene:** Follow `swarm-harder` strictly — stay a pure pipeline orchestrator (never read repo files, docs, screenshots, or run builds yourself; delegate all repo work to workers). Keep `architect`/`reviewer` on `Gemini Neon (High)` and `impl` workers on `Gemini Hydrogen (High)`.',
-      '- **Step 1 Smart LGTM Gate:** Have `@architect` inspect the inline comments, annotated screenshot(s), and code/docs (following `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`) and classify the batch:',
-      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + mock/spec/code (no creative direction guesswork, doc conflicts, or cross-layer tradeoffs). Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
-      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, conflicts with docs/prototype, or requires domain/UX tradeoffs. Relay `@architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
-      '- **Step 3 Build, Verify & On-Device Visual Proof (final `inherit` worker):**',
-      '  - Enforce Obsidian Forge tokens from `:core:ui-common`, `< 300`-line Kotlin files, and `@Preview`s (`344dp`/`390dp`/`674dp`).',
-      '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs` and check `adb devices` (retry with `BypassSandbox: true` if sandbox-blocked).',
-      '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: if an online device is attached, run `:checkModuleBoundaries <affected test tasks> :app:installDebug`; otherwise run `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
-      '  - If an online device is attached, launch the target screen and capture a post-fix verification screenshot for `@reviewer` using the `adb-snap.mjs` command listed under the screen below (saving to the worker\'s `<appData>/brain/<conversation id>/` folder) and post it on the board as `Screenshot: <absolute path> | <short summary>` so it appears in the Swarm UI timeline.',
-      '- **Step 4 Visual + Code Review (`@reviewer`):** Inspect **both** the `git diff` + test/hygiene evidence AND the post-fix on-device screenshot (when captured) against the before-screenshot(s), Step 1 intent, and `.swarm-harder-plan.md`.',
-      '- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after `@reviewer` posts `PASS` / `PASS WITH NITS` and `.swarm-harder-plan.md` is deleted, have the waiting `inherit` `impl` worker:',
-      '  1. Stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A` or `git add .`) so any pre-existing unrelated edits stay untouched.',
-      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, `build/sim-reports/`, or `.swarm-harder-plan.md` paths.',
-      '  3. Create a conventional git commit on the current branch summarizing the addressed feedback items (e.g. `fix(<scope>): <summary>` with bullet points per item) and report the commit SHA.',
-      '',
-      '---',
-      '',
-      `# Feedback Batch (\`${batchId}\`)`,
-      '',
-    ];
-
     let seq = 0;
     const routesSet = new Set();
+    const bodyLines = [];
     for (const snapId of groupOrder) {
       const snap = snapsById.get(snapId) || {};
       const items = groups.get(snapId);
@@ -197,47 +172,47 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
       const routeCtx = safeResolveRoute(routeName);
       const deviceDesc = formatViewportDesc(snap);
 
-      lines.push(`## Screen: \`${routeName}\`${routeCtx.title ? ` — ${routeCtx.title}` : ''}${deviceDesc ? ` (${deviceDesc})` : ''}`);
+      bodyLines.push(`## Screen: \`${routeName}\`${routeCtx.title ? ` — ${routeCtx.title}` : ''}${deviceDesc ? ` (${deviceDesc})` : ''}`);
       if (annotatedPaths[snapId]) {
-        lines.push(`- **Annotated Screenshot:** \`${annotatedPaths[snapId]}\``);
+        bodyLines.push(`- **Annotated Screenshot:** \`${annotatedPaths[snapId]}\``);
       }
       const sc = snap.stateContext;
       const validRoute = VALID_ROUTE_IDS.has(routeName) ? routeName : null;
-      if (validRoute || sc?.pinnedClockDate) {
+      if (autoSnap && (validRoute || sc?.pinnedClockDate)) {
         const snapArgs = [
           validRoute ? `--route ${validRoute}` : '',
           sc?.pinnedClockDate ? `--clock-date ${sc.pinnedClockDate}` : '',
           `--out-dir "<worker brain dir>"`,
           `--name "after_${batchId}"`,
         ].filter(Boolean).join(' ');
-        lines.push(`- **Verify Launch Command:** \`node tools/scripts/adb-snap.mjs ${snapArgs}\``);
+        bodyLines.push(`- **Verify Launch Command:** \`node tools/scripts/adb-snap.mjs ${snapArgs}\``);
       }
       if (routeCtx.module) {
-        lines.push(`- **Module:** \`${routeCtx.module}\``);
+        bodyLines.push(`- **Module:** \`${routeCtx.module}\``);
       }
       if (Array.isArray(routeCtx.screenFiles) && routeCtx.screenFiles.length > 0) {
-        lines.push(`- **Screen Files:** ${routeCtx.screenFiles.map((f) => `\`${f}\``).join(', ')}`);
+        bodyLines.push(`- **Screen Files:** ${routeCtx.screenFiles.map((f) => `\`${f}\``).join(', ')}`);
       }
       if (Array.isArray(routeCtx.previewsFiles) && routeCtx.previewsFiles.length > 0) {
-        lines.push(`- **Previews:** ${routeCtx.previewsFiles.map((f) => `\`${f}\``).join(', ')}`);
+        bodyLines.push(`- **Previews:** ${routeCtx.previewsFiles.map((f) => `\`${f}\``).join(', ')}`);
       }
       if (routeCtx.prototypeRef) {
-        lines.push(`- **Prototype Ref:** \`${routeCtx.prototypeRef}\``);
+        bodyLines.push(`- **Prototype Ref:** \`${routeCtx.prototypeRef}\``);
       }
       if (Array.isArray(routeCtx.docRefs) && routeCtx.docRefs.length > 0) {
-        lines.push(`- **Relevant Docs:** ${routeCtx.docRefs.map((d) => `\`${d}\``).join(', ')}`);
+        bodyLines.push(`- **Relevant Docs:** ${routeCtx.docRefs.map((d) => `\`${d}\``).join(', ')}`);
       }
       if (sc?.pinnedClockDate || sc?.scenario || sc?.uiStateHint) {
         const parts = [];
         if (sc.pinnedClockDate) parts.push(`Day T: \`${sc.pinnedClockDate}\``);
         if (sc.scenario) parts.push(`Scenario: \`${sc.scenario}\``);
         if (sc.uiStateHint) parts.push(sc.uiStateHint);
-        lines.push(`- **State Context:** ${parts.join(' · ')}`);
+        bodyLines.push(`- **State Context:** ${parts.join(' · ')}`);
       }
       if (snap.debugState && typeof snap.debugState === 'object') {
-        lines.push(`- **Debug State:** \`${JSON.stringify(snap.debugState)}\``);
+        bodyLines.push(`- **Debug State:** \`${JSON.stringify(snap.debugState)}\``);
       }
-      lines.push('');
+      bodyLines.push('');
 
       for (const c of items) {
         seq += 1;
@@ -250,32 +225,77 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
           designId: c.designId || '',
         });
 
-        lines.push(`### ${seq}. \`${c.designId || c.testTag || 'Element'}\` — ${c.label || c.component || 'View'}`);
-        lines.push(`- **Feedback:** ${c.text}`);
-        lines.push(`- **Route:** \`gg_route:${cRoute}\``);
-        if (c.testTag) lines.push(`- **TestTag:** \`${c.testTag}\``);
-        if (ancestorTags.length > 0) lines.push(`- **Ancestors:** \`${ancestorTags.join(' → ')}\``);
-        if (c.textSnippet) lines.push(`- **Visible Text:** "${c.textSnippet}"`);
+        bodyLines.push(`### ${seq}. \`${c.designId || c.testTag || 'Element'}\` — ${c.label || c.component || 'View'}`);
+        bodyLines.push(`- **Feedback:** ${c.text}`);
+        bodyLines.push(`- **Route:** \`gg_route:${cRoute}\``);
+        if (c.testTag) bodyLines.push(`- **TestTag:** \`${c.testTag}\``);
+        if (ancestorTags.length > 0) bodyLines.push(`- **Ancestors:** \`${ancestorTags.join(' → ')}\``);
+        if (c.textSnippet) bodyLines.push(`- **Visible Text:** "${c.textSnippet}"`);
         if (c.bounds && typeof c.bounds === 'object') {
           const { left, top, right, bottom, width, height } = c.bounds;
-          lines.push(`- **Bounds:** \`[${left},${top}][${right},${bottom}]\` (\`${width}×${height} px\`)`);
+          bodyLines.push(`- **Bounds:** \`[${left},${top}][${right},${bottom}]\` (\`${width}×${height} px\`)`);
         }
         if (resolved.sourceLocation) {
-          lines.push(`- **Likely Source:** \`${resolved.sourceLocation}\`${resolved.module ? ` (\`${resolved.module}\`)` : ''}`);
+          bodyLines.push(`- **Likely Source:** \`${resolved.sourceLocation}\`${resolved.module ? ` (\`${resolved.module}\`)` : ''}`);
         } else if (resolved.module && resolved.module !== routeCtx.module) {
-          lines.push(`- **Likely Module:** \`${resolved.module}\``);
+          bodyLines.push(`- **Likely Module:** \`${resolved.module}\``);
         }
         if (resolved.prototypeRef && resolved.prototypeRef !== routeCtx.prototypeRef) {
-          lines.push(`- **Prototype Ref:** \`${resolved.prototypeRef}\``);
+          bodyLines.push(`- **Prototype Ref:** \`${resolved.prototypeRef}\``);
         }
         if (Array.isArray(resolved.docRefs) && resolved.docRefs.length > 0 && cRoute !== routeName) {
-          lines.push(`- **Relevant Docs:** ${resolved.docRefs.map((d) => `\`${d}\``).join(', ')}`);
+          bodyLines.push(`- **Relevant Docs:** ${resolved.docRefs.map((d) => `\`${d}\``).join(', ')}`);
         }
-        lines.push('');
+        bodyLines.push('');
       }
     }
 
     const routesSummary = [...routesSet].slice(0, 2).join(', ');
+    const ackLine = `Ack — starting Swarm Harder on batch ${batchId} (${seq} comment${seq === 1 ? '' : 's'}${routesSummary ? ` on ${routesSummary}` : ''}).`;
+    const step3VerifyRule = autoSnap
+      ? [
+          '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs` and check `adb devices` (retry with `BypassSandbox: true` if sandbox-blocked).',
+          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: if an online device is attached, run `:checkModuleBoundaries <affected test tasks> :app:installDebug`; otherwise run `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
+          '  - If an online device is attached, launch the target screen and capture a post-fix verification screenshot for `@reviewer` using the `adb-snap.mjs` command listed under the screen below (saving to the worker\'s `<appData>/brain/<conversation id>/` folder) and post it on the board as `Screenshot: <absolute path> | <short summary>` so it appears in the Swarm UI timeline.',
+        ]
+      : [
+          '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs`.',
+          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
+          '  - Explicitly **SKIP** device installation (`installDebug`) and `adb-snap.mjs` (auto-install & snap is disabled so active phone testing stays undisturbed).',
+        ];
+    const step4ReviewRule = autoSnap
+      ? `- **Step 4 Visual + Code Review (\`@reviewer\`):** Inspect **both** the \`git diff\` + test/hygiene evidence AND the post-fix on-device screenshot (when captured) against the before-screenshot(s), Step 1 intent, and \`${planFile}\`.`
+      : `- **Step 4 Code + Test Review (\`@reviewer\`):** Inspect the \`git diff\`, unit/Robolectric test output, \`audit-hygiene.mjs\` output, Step 1 intent, and \`${planFile}\` (do NOT require a post-fix on-device screenshot).`;
+
+    const lines = [
+      'Run the `swarm-harder` skill (`.agents/skills/swarm-harder/SKILL.md`) to address the Git Good on-device UI feedback batch below.',
+      '',
+      `- **Immediate Ack (First Output):** Immediately post a 1-line acknowledgement to the user (\`${ackLine}\`) BEFORE spawning \`@architect\` or calling any tools.`,
+      '',
+      'All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths for this batch are inline below.',
+      'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
+      '',
+      '## Feedback Loop Rules (Overlay on `swarm-harder`)',
+      `- **Coordinator hygiene & batch-scoped plan:** Follow \`swarm-harder\` strictly — stay a pure pipeline orchestrator (never read repo files, docs, screenshots, or run builds yourself; delegate all repo work to workers). Keep \`architect\`/\`reviewer\` on \`Gemini Neon (High)\` and \`impl\` workers on \`Gemini Hydrogen (High)\`. Use \`${planFile}\` (NOT \`.swarm-harder-plan.md\`) as the scratch plan path across Step 0, Step 2, Step 4, and Step 5 so concurrent runs never collide.`,
+      '- **Step 1 Smart LGTM Gate:** Have `@architect` inspect the inline comments, annotated screenshot(s), and code/docs (following `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`) and classify the batch:',
+      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + mock/spec/code (no creative direction guesswork, doc conflicts, or cross-layer tradeoffs). Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
+      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, conflicts with docs/prototype, or requires domain/UX tradeoffs. Relay `@architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
+      '- **Step 3 Build & Verify (final `inherit` worker):**',
+      '  - Enforce Obsidian Forge tokens from `:core:ui-common`, `< 300`-line Kotlin files, and `@Preview`s (`344dp`/`390dp`/`674dp`).',
+      ...step3VerifyRule,
+      step4ReviewRule,
+      `- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after \`@reviewer\` posts \`PASS\` / \`PASS WITH NITS\` and \`${planFile}\` is deleted, have the waiting \`inherit\` \`impl\` worker:`,
+      '  1. Stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A`, `git add .`, or `.swarm-harder-plan*.md`) so any pre-existing unrelated edits or concurrent scratch plans stay untouched.',
+      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, `build/sim-reports/`, or `.swarm-harder-plan*.md` paths.',
+      '  3. Create a conventional git commit on the current branch summarizing the addressed feedback items (e.g. `fix(<scope>): <summary>` with bullet points per item) and report the commit SHA.',
+      '',
+      '---',
+      '',
+      `# Feedback Batch (\`${batchId}\`)`,
+      '',
+      ...bodyLines,
+    ];
+
     const title = `Git Good UI Fix (${seq} comment${seq === 1 ? '' : 's'}${routesSummary ? ` · ${routesSummary}` : ''})`;
     const prompt = lines.join('\n').trim();
     const promptRelPath = `.design-review/batches/${batchId}/prompt.md`;
@@ -287,6 +307,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
         {
           schema: 'gitgood-feedback-batch/v1',
           batchId,
+          planFile,
+          autoInstallAndSnap: autoSnap,
           createdAt: new Date().toISOString(),
           title,
           commentCount: seq,
@@ -300,6 +322,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
     );
     return {
       batchId,
+      planFile,
+      autoInstallAndSnap: autoSnap,
       title,
       prompt,
       commentCount: seq,
@@ -309,7 +333,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
     };
   }
 
-  async function spawnViaConversationService({ title, prompt, model }) {
+  async function spawnViaConversationService({ title, prompt, model, projectId = '' }) {
     const addr = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
     const csrf = String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim();
     if (!addr || !csrf || typeof doFetch !== 'function') return null;
@@ -320,8 +344,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
       tags: ['gitgood-lab', 'iterate-feedback', 'swarm-harder'],
       prompt: [{ text: prompt }],
     };
-    const projectId = String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim();
-    if (projectId) payload.projectId = projectId;
+    const resolvedProjectId = String(projectId || '').trim() || String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim();
+    if (resolvedProjectId) payload.projectId = resolvedProjectId;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
@@ -342,38 +366,91 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
         throw createCodedError(`ConversationService failed: ${parsed}`, 'SPAWN_FAILED');
       }
       const data = JSON.parse(text || '{}');
-      const convId = data?.conversation?.id || null;
-      return { ok: true, conversationId: convId, via: 'conversation-service', output: text.slice(0, 500) };
+      const conv = data?.conversation || {};
+      const convId = conv?.id || null;
+      const resolvedModel = String(conv?.metadata?.model || conv?.state?.model || conv?.model || '').trim();
+      if (resolvedModel && resolvedModel !== model) {
+        if (convId) {
+          await doFetch(`http://${addr}/product.v1.ConversationService/UpdateConversation`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Connect-Protocol-Version': '1',
+              'x-antigravity-csrf-token': csrf,
+            },
+            body: JSON.stringify({ conversationId: convId, annotations: { archived: true } }),
+          }).catch(() => {});
+        }
+        throw createCodedError(
+          `Antigravity downgraded model '${model}' to '${resolvedModel}' — aborted loudly instead of falling back. Click ↻ to refresh models.`,
+          'MODEL_UNAVAILABLE',
+        );
+      }
+      return { ok: true, conversationId: convId, resolvedModel: resolvedModel || null, via: 'conversation-service', output: text.slice(0, 500) };
     } finally {
       clearTimeout(timer);
     }
   }
 
-  async function spawnSwarmConversation({ title, prompt, model = 'pro' } = {}) {
+  async function spawnSwarmConversation({ title, prompt, model, projectId = '', batchId = '' } = {}) {
     const cleanPrompt = String(prompt ?? '').trim();
     if (!cleanPrompt) throw createCodedError('Non-empty prompt is required', 'INVALID_ARGUMENT');
-    const cleanModel = SAFE_MODEL_RE.test(String(model || '')) ? String(model) : 'pro';
-    const cleanTitle = String(title || 'Git Good Lab — UI Feedback Swarm Fix').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 140);
 
-    const hasLsEnv = Boolean(String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim());
-    if (!hasCustomExecRunner && !hasLsEnv) {
+    const rawModel = String(model ?? '').trim();
+    if (!rawModel || !SAFE_MODEL_RE.test(rawModel)) {
       throw createCodedError(
-        'Cannot auto-start a new conversation from Global sidebar view: Antigravity does not expose ANTIGRAVITY_LS_ADDRESS or ui/message to Global MCP views. Open Git Good Lab in a conversation side pane (+ menu → Git Good Lab) for 1-click launch, or click "Copy Prompt" to paste into a new chat.',
-        'NO_HOST_BRIDGE',
+        'A valid model ID is required (no silent fallback). Select a model in the Git Good Lab drawer.',
+        'INVALID_MODEL',
+      );
+    }
+    if (dispatchStore?.isKnownModel && !dispatchStore.isKnownModel(rawModel)) {
+      throw createCodedError(
+        `Model '${rawModel}' is not available in the cached model catalog. Click ↻ to refresh models or select an available model.`,
+        'MODEL_UNAVAILABLE',
       );
     }
 
-    // Avoid Windows CreateProcess 32KB command-line limit for very large batches when LS HTTP is available
-    if (!hasCustomExecRunner && IS_WIN && cleanPrompt.length > MAX_WIN_CLI_PROMPT_CHARS) {
-      const httpRes = await spawnViaConversationService({ title: cleanTitle, prompt: cleanPrompt, model: cleanModel });
-      if (httpRes) return httpRes;
+    const cleanTitle = String(title || 'Git Good Lab — UI Feedback Swarm Fix').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 140);
+    const cleanProjectId = String(projectId || '').trim();
+    const cleanBatchId = String(batchId || '').trim();
+
+    if (dispatchStore?.isSidecarAlive?.()) {
+      return await dispatchStore.sendSidecarRequest(
+        'create_conversation',
+        {
+          title: cleanTitle,
+          prompt: cleanPrompt,
+          model: rawModel,
+          projectId: cleanProjectId,
+          batchId: cleanBatchId,
+        },
+        { timeoutMs: 20_000 },
+      );
+    }
+
+    const hasLsAddr = Boolean(String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim());
+    const hasCsrf = Boolean(String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim());
+    if (!hasCustomExecRunner && hasLsAddr && hasCsrf) {
+      return await spawnViaConversationService({
+        title: cleanTitle,
+        prompt: cleanPrompt,
+        model: rawModel,
+        projectId: cleanProjectId,
+      });
+    }
+
+    if (!hasCustomExecRunner && !hasLsAddr) {
+      throw createCodedError(
+        "Git Good Lab Dispatcher sidecar is not running. Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻ to enable 1-click launch from Global view.",
+        'SIDECAR_OFFLINE',
+      );
     }
 
     const { cmd, prefixArgs } = resolveAgentApiInvocation();
     const args = [
       ...prefixArgs,
       'new-conversation',
-      `--model=${cleanModel}`,
+      `--model=${rawModel}`,
       `--title=${cleanTitle}`,
       '--',
       cleanPrompt,
@@ -394,11 +471,16 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, f
       };
     } catch (err) {
       if (!hasCustomExecRunner && ['ENAMETOOLONG', 'EINVAL', 'E2BIG'].includes(err?.code)) {
-        const httpRes = await spawnViaConversationService({ title: cleanTitle, prompt: cleanPrompt, model: cleanModel });
+        const httpRes = await spawnViaConversationService({
+          title: cleanTitle,
+          prompt: cleanPrompt,
+          model: rawModel,
+          projectId: cleanProjectId,
+        });
         if (httpRes) return httpRes;
       }
       const detail = extractCommandError(err);
-      const code = /ANTIGRAVITY_LS_ADDRESS is not set/i.test(detail) ? 'NO_HOST_BRIDGE' : (err?.code || 'SPAWN_FAILED');
+      const code = /ANTIGRAVITY_LS_ADDRESS is not set/i.test(detail) ? 'SIDECAR_OFFLINE' : (err?.code || 'SPAWN_FAILED');
       throw createCodedError(`agentapi new-conversation failed: ${detail}`, code);
     }
   }

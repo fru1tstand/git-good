@@ -12,20 +12,70 @@ const __dirname = path.dirname(__filename);
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '../../..');
 
 export const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+export const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]{1,80}$/;
 export const FITNOTES_FILENAME_RE = /^[a-zA-Z0-9._ -]{1,128}\.fitnotes$/;
 export const DATA_URL_PNG_PREFIX = 'data:image/png;base64,';
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const MAX_ANNOTATED_PNG_BYTES = 15 * 1024 * 1024;
+const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+export function renameWithRetrySync(src, dest, { retries = 4, delayMs = 20 } = {}) {
+  let attempt = 0;
+  while (true) {
+    try {
+      fs.renameSync(src, dest);
+      return;
+    } catch (err) {
+      if (!RETRYABLE_RENAME_CODES.has(err?.code) || attempt >= retries) {
+        throw err;
+      }
+      attempt += 1;
+      Atomics.wait(WAIT_BUF, 0, 0, delayMs);
+    }
+  }
+}
 
 export function writeFileAtomic(filePath, content) {
   const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
   try {
     fs.writeFileSync(tmpPath, content, 'utf8');
-    fs.renameSync(tmpPath, filePath);
+    renameWithRetrySync(tmpPath, filePath);
   } catch (err) {
     try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch { /* ignore */ }
     throw err;
   }
+}
+
+export function resolvePluginDataDir({ pluginDataDir, argv = process.argv, env = process.env } = {}) {
+  const candidates = [];
+  if (typeof pluginDataDir === 'string') candidates.push(pluginDataDir);
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith('--data-dir=')) candidates.push(arg.slice('--data-dir='.length));
+    else if (arg.startsWith('--data_dir=')) candidates.push(arg.slice('--data_dir='.length));
+    else if ((arg === '--data-dir' || arg === '--data_dir') && argv[i + 1]) candidates.push(argv[i + 1]);
+  }
+  if (typeof env?.GITGOOD_PLUGIN_DATA === 'string') candidates.push(env.GITGOOD_PLUGIN_DATA);
+  if (typeof env?.PLUGIN_DATA === 'string') candidates.push(env.PLUGIN_DATA);
+
+  for (const raw of candidates) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    // Guard against unexpanded template placeholders like "${PLUGIN_DATA}"
+    if (trimmed.includes('${PLUGIN_DATA}') || trimmed.includes('$PLUGIN_DATA')) continue;
+    return path.resolve(trimmed);
+  }
+  return null;
+}
+
+export function computeRepoKey(repoRoot) {
+  const resolved = resolveRepoRoot(repoRoot);
+  return crypto
+    .createHash('sha256')
+    .update(process.platform === 'win32' ? resolved.toLowerCase() : resolved)
+    .digest('hex')
+    .slice(0, 12);
 }
 
 export function readPngDimensionsFromBuffer(buf) {

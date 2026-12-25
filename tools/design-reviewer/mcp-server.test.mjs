@@ -31,6 +31,7 @@ const EXPECTED_MODEL_TOOLS = [
   'list_open_comments',
   'get_snapshot_info',
   'mark_comment_resolved',
+  'update_model_catalog',
 ];
 
 const EXPECTED_APP_ONLY_TOOLS = [
@@ -55,8 +56,12 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'save_draft_comment',
   'update_draft_comment',
   'delete_draft_comment',
+  'remove_draft_comments',
   'delete_draft_snapshot',
   'clear_draft_queue',
+  'save_dispatch_prefs',
+  'refresh_dispatch_catalog',
+  'get_dispatch_catalog',
   'prepare_feedback_batch',
   'spawn_swarm_conversation',
   'deploy_debug',
@@ -191,7 +196,7 @@ async function connectInMemoryClient(serverOptions) {
   };
 }
 
-test('MCP tools/list & resources/read expose exact _meta entrypoints, 31 app-only tools, and valid HTML bundle', async () => {
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 35 app-only tools, and valid HTML bundle', async () => {
   const tmpDir = createTempRepo();
   const customHtmlPath = path.join(tmpDir, 'custom-app.html');
   fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
@@ -210,7 +215,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 31 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 35);
+      assert.equal(listedTools.tools.length, 40);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -257,6 +262,11 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 31 app-onl
       assert.doesNotMatch(htmlText, /<link[^>]+rel=["']stylesheet["']/i);
       assert.match(htmlText, /statusBannerCopyHint/);
       assert.match(htmlText, /save_draft_comment/);
+      assert.match(htmlText, /projectSelect/);
+      assert.match(htmlText, /modelSelect/);
+      assert.match(htmlText, /autoInstallSnapToggle/);
+      assert.match(htmlText, /refreshCatalogBtn/);
+      assert.match(htmlText, /remove_draft_comments/);
     } finally {
       await conn.close();
     }
@@ -317,6 +327,10 @@ test('open_beta_lab with {} succeeds without adb, stays compact (< 30 KB), and o
     assert.equal(res.structuredContent.initialTab, 'viewport');
     assert.equal(res.structuredContent.openCommentCount, 0);
     assert.equal(res.structuredContent.snapshotCount, 0);
+    assert.equal(typeof res.structuredContent.sidecarAlive, 'boolean');
+    assert.equal(res.structuredContent.selectedModelId, 'gemini-4-neon-high');
+    assert.equal(res.structuredContent.selectedProjectId, '');
+    assert.ok(res.structuredContent.modelCount >= 20);
     assert.deepEqual(res.structuredContent.devices, []);
     assert.equal(res.structuredContent.availableRoutes.length, ALL_ROUTES.length);
     assert.equal(res.structuredContent.availableScenarios.length, SCENARIOS.length);
@@ -560,8 +574,13 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       });
       assert.notEqual(prepared.isError, true);
       assert.equal(prepared.structuredContent.commentCount, 1);
+      assert.equal(prepared.structuredContent.autoInstallAndSnap, true);
+      const batchId = prepared.structuredContent.batchId;
       const batchPrompt = prepared.structuredContent.prompt;
       assert.match(batchPrompt, /^Run the `swarm-harder` skill/);
+      assert.match(batchPrompt, new RegExp(`Ack — starting Swarm Harder on batch ${batchId}`));
+      assert.match(batchPrompt, new RegExp(`\\.swarm-harder-plan-${batchId}\\.md`));
+      assert.match(batchPrompt, /\.swarm-harder-plan\*\.md/);
       assert.match(batchPrompt, /Step 1 Smart LGTM Gate/);
       assert.match(batchPrompt, /CLEAR/);
       assert.match(batchPrompt, /NEEDS_ALIGNMENT/);
@@ -585,19 +604,53 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.ok(prepared.structuredContent.promptPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.promptPath)));
       assert.ok(prepared.structuredContent.batchJsonPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.batchJsonPath)));
 
+      // Verify autoInstallAndSnap: false skips :app:installDebug & adb-snap.mjs
+      const preparedNoSnap = await batchConn.client.callTool({
+        name: 'prepare_feedback_batch',
+        arguments: {
+          snapshots: [{ id: statelessId, activeRoute: 'TodayHub', stateContext: { pinnedClockDate: '2026-10-14' } }],
+          comments: [{ uid: 'c_mem_2', snapshotId: statelessId, routeName: 'TodayHub', designId: 'today_start_cta', text: 'Check padding' }],
+          autoInstallAndSnap: false,
+        },
+      });
+      assert.equal(preparedNoSnap.structuredContent.autoInstallAndSnap, false);
+      assert.doesNotMatch(preparedNoSnap.structuredContent.prompt, /:app:installDebug/);
+      assert.match(preparedNoSnap.structuredContent.prompt, /:app:assembleDebug/);
+      assert.match(preparedNoSnap.structuredContent.prompt, /Explicitly \*\*SKIP\*\*.*installDebug.*adb-snap\.mjs/);
+
       const spawned = await batchConn.client.callTool({
         name: 'spawn_swarm_conversation',
-        arguments: { title: prepared.structuredContent.title, prompt: prepared.structuredContent.prompt },
+        arguments: {
+          title: prepared.structuredContent.title,
+          prompt: prepared.structuredContent.prompt,
+          model: 'gemini-4-neon-high',
+        },
       });
       assert.equal(spawned.structuredContent.ok, true);
       assert.ok(
         batchCalls.some(
           (c) =>
             c.args.includes('new-conversation') &&
+            c.args.includes('--model=gemini-4-neon-high') &&
             c.args.includes('--') &&
             c.args.includes(prepared.structuredContent.prompt),
         ),
       );
+
+      // Verify loud model errors (missing / unknown)
+      const invalidModelRes = await batchConn.client.callTool({
+        name: 'spawn_swarm_conversation',
+        arguments: { title: 'Bad', prompt: 'Hello', model: 'bad model!' },
+      });
+      assert.equal(invalidModelRes.isError, true);
+      assert.equal(invalidModelRes.structuredContent.code, 'INVALID_MODEL');
+
+      const unknownModelRes = await batchConn.client.callTool({
+        name: 'spawn_swarm_conversation',
+        arguments: { title: 'Unknown', prompt: 'Hello', model: 'retired-model-99' },
+      });
+      assert.equal(unknownModelRes.isError, true);
+      assert.equal(unknownModelRes.structuredContent.code, 'MODEL_UNAVAILABLE');
     } finally {
       await batchConn.close();
       fs.rmSync(batchDirRepo, { recursive: true, force: true });
@@ -731,7 +784,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 35);
+    assert.equal(tools.tools.length, 40);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -759,7 +812,14 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
   const pluginJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
   assert.equal(pluginJson.name, 'gitgood-lab');
   assert.equal(fs.existsSync(path.join(pluginDir, 'skills', 'gitgood-beta-loop', 'SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(pluginDir, 'skills', 'refresh-models', 'SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(pluginDir, 'assets', 'logo.svg')), true);
+
+  const sidecarJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'sidecars', 'dispatcher', 'sidecar.json'), 'utf8'));
+  assert.equal(sidecarJson.command, 'node');
+  assert.deepEqual(sidecarJson.args, ['${PLUGIN_ROOT}/sidecars/dispatcher/run.mjs', '--data-dir=${PLUGIN_DATA}']);
+  assert.equal(sidecarJson.restart_policy, 'always');
+  assert.equal(fs.existsSync(path.join(pluginDir, 'sidecars', 'dispatcher', 'run.mjs')), true);
 
   const mcpConfig = JSON.parse(fs.readFileSync(path.join(pluginDir, 'mcp_config.json'), 'utf8'));
   const srv = mcpConfig.mcpServers['gitgood-lab'];
@@ -777,6 +837,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
       ANDROID_HOME: '',
       ANDROID_SDK_ROOT: '',
       GITGOOD_REPO_ROOT: repoRoot,
+      GITGOOD_DISABLE_REPO_POINTER: '1',
     },
     stderr: 'pipe',
   });
@@ -785,7 +846,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 35);
+    assert.equal(tools.tools.length, 40);
     const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
     assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {
@@ -939,10 +1000,10 @@ test('durable draft store survives server restart in pluginDataDir without touch
       // Verify stdout JSON error extraction (never leaks huge Command failed dump)
       const spawnErr = await conn1.client.callTool({
         name: 'spawn_swarm_conversation',
-        arguments: { title: 'Test', prompt: 'Hello' },
+        arguments: { title: 'Test', prompt: 'Hello', model: 'gemini-4-neon-high' },
       });
       assert.equal(spawnErr.isError, true);
-      assert.equal(spawnErr.structuredContent.code, 'NO_HOST_BRIDGE');
+      assert.equal(spawnErr.structuredContent.code, 'SIDECAR_OFFLINE');
       assert.match(spawnErr.structuredContent.error, /ANTIGRAVITY_LS_ADDRESS is not set/);
       assert.doesNotMatch(spawnErr.structuredContent.error, /HUGE_PROMPT_REDACTED/);
     } finally {

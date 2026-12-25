@@ -2,9 +2,10 @@
 /**
  * Git Good Lab — Official `@modelcontextprotocol/sdk` Stdio MCP App Server
  *
- * Exposes `ui://gitgood-lab/app.html`, 4 model-visible tools (`open_beta_lab`,
- * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`), and 20
- * app-only tools (`visibility: ["app"]`) backed by shared `./lib/*` services.
+ * Exposes `ui://gitgood-lab/app.html`, 5 model-visible tools (`open_beta_lab`,
+ * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`,
+ * `update_model_catalog`), and 35 app-only tools (`visibility: ["app"]`)
+ * backed by shared `./lib/*` services.
  */
 
 import fs from 'node:fs';
@@ -20,10 +21,11 @@ import {
   McpError,
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { getPaths, resolveRepoRoot } from './lib/paths.mjs';
+import { createCodedError, getPaths, resolveRepoRoot } from './lib/paths.mjs';
 import { ALL_ROUTES, ALLOWED_KEYCODES, SCENARIOS } from './lib/route-catalog.mjs';
 import { createSessionStore } from './lib/session-store.mjs';
 import { createDraftStore } from './lib/draft-store.mjs';
+import { createDispatchStore } from './lib/dispatch-store.mjs';
 import { createAdbService } from './lib/adb-service.mjs';
 import { createFitnotesService } from './lib/fitnotes-service.mjs';
 import { createLiveMirrorServer } from './lib/live-mirror-server.mjs';
@@ -93,7 +95,7 @@ const defineTool = (name, description, properties, handler, { required = [], met
 const appTool = (name, description, properties, handler, required = []) =>
   defineTool(name, description, properties, handler, { required, meta: APP_ONLY_META });
 
-function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServer, batchService }) {
+function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService }) {
   const safeDevices = async () => {
     try {
       return (await adb.listDevices()).devices || [];
@@ -113,13 +115,14 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
     return info ? { available: true, wsUrl: info.wsUrl, token: info.token, port: info.port } : { available: false };
   };
   const getSpawnCapabilities = () => ({
+    sidecarAlive: Boolean(dispatchStore.isSidecarAlive()),
     cliAvailable: Boolean(String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim()),
     hasCsrfToken: Boolean(String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim()),
     hasProjectId: Boolean(String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim()),
   });
 
   return [
-  // Model-visible tools (4)
+  // Model-visible tools (5)
   defineTool(
     'open_beta_lab',
     'Open the Git Good Lab interactive Android beta-testing cockpit (device viewport, FitNotes Time-Machine, and feedback drawer).',
@@ -127,6 +130,7 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
     async (args) => {
       const summary = store.getSessionSummary();
       const draftState = draftStore.getDraftState();
+      const dispatchCatalog = await dispatchStore.getDispatchCatalog({ refreshProjects: false });
       const devices = await safeDevices();
       const backups = safeBackups();
       const openCommentCount = summary.comments.filter((c) => !c.resolved).length;
@@ -146,6 +150,10 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
           draftCommentCount,
           draftSnapshotCount: draftState.snapshots.length,
           draftStorageKind: draftState.storageKind,
+          sidecarAlive: dispatchCatalog.sidecar.alive,
+          selectedModelId: dispatchCatalog.prefs.selectedModelId,
+          selectedProjectId: dispatchCatalog.prefs.selectedProjectId,
+          modelCount: Object.keys(dispatchCatalog.models || {}).length,
           cliSpawnAvailable: spawnCapabilities.cliAvailable,
           snapshotCount,
           latestSnapshotId: summary.snapshots[0]?.id || null,
@@ -185,14 +193,29 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
     async (args) => okResult(store.markCommentResolved({ uid: args.uid, resolved: args.resolved !== undefined ? Boolean(args.resolved) : true, resolutionNote: args.resolutionNote })),
     { required: ['uid'] },
   ),
+  defineTool(
+    'update_model_catalog',
+    'Persist the live Antigravity model catalog (modelId -> displayName) into Git Good Lab models-cache.json.',
+    {
+      models: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+        description: 'Map of modelId -> displayName from swarm(action="models", all=true).',
+      },
+    },
+    async (args) => okResult(dispatchStore.saveModelsCache({ models: args.models, source: 'agent-refresh' })),
+    { required: ['models'] },
+  ),
   // App-only session, snapshot & device inspection tools (8)
-  appTool('get_session_state', 'Return full session state, persisted draft queue, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () => {
+  appTool('get_session_state', 'Return full session state, persisted draft queue, dispatch catalog, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () => {
     const draftState = draftStore.getDraftState();
+    const dispatchConfig = await dispatchStore.getDispatchCatalog({ refreshProjects: true });
     return okResult({
       ...store.getSessionSummary(),
       draftSnapshots: draftState.snapshots,
       draftComments: draftState.comments,
       draftStorage: { kind: draftState.storageKind, dir: draftState.storageDir, updatedAt: draftState.updatedAt },
+      dispatchConfig,
       spawnCapabilities: getSpawnCapabilities(),
       feedbackJsonPath: '.design-review/feedback.json',
       feedbackMdPath: '.design-review/feedback.md',
@@ -250,6 +273,13 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
     okResult(draftStore.deleteDraftComment(args)),
     ['uid'],
   ),
+  appTool(
+    'remove_draft_comments',
+    'Remove only the specified draft comment UIDs (and prune snapshots orphaned by that removal), leaving concurrently added comments untouched.',
+    { uids: { type: 'array', items: { type: 'string' } } },
+    async (args) => okResult(draftStore.removeDraftComments(args)),
+    ['uids'],
+  ),
   appTool('delete_draft_snapshot', 'Delete a persisted draft snapshot and its comments.', { snapshotId: str() }, async (args) =>
     okResult(draftStore.deleteDraftSnapshot(args)),
     ['snapshotId'],
@@ -258,22 +288,90 @@ function buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServe
     okResult(draftStore.clearDraftQueue()),
   ),
   appTool(
+    'save_dispatch_prefs',
+    'Persist selected Project ID, Model ID, autoInstallAndSnap toggle, project aliases/custom projects, and recent dispatch metadata.',
+    {
+      selectedProjectId: str(),
+      selectedModelId: str(),
+      autoInstallAndSnap: bool(),
+      projectAlias: { type: 'object', properties: { id: str(), label: str() } },
+      customProject: { type: 'object', properties: { id: str(), label: str() } },
+      removeCustomProjectId: str(),
+      recordDispatch: { type: 'object' },
+    },
+    async (args) => okResult({ ok: true, prefs: dispatchStore.savePrefs(args) }),
+  ),
+  appTool(
+    'refresh_dispatch_catalog',
+    'Refresh active Antigravity projects via sidecar ListConversations and optionally trigger a background flash helper to refresh models-cache.json.',
+    { includeModels: bool(), projectId: str() },
+    async (args) => {
+      if (!dispatchStore.isSidecarAlive()) {
+        throw createCodedError(
+          "Git Good Lab Dispatcher sidecar is not running. Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻.",
+          'SIDECAR_OFFLINE',
+        );
+      }
+      await dispatchStore.sendSidecarRequest('list_projects', {}, { timeoutMs: 10_000 });
+      let modelRefresh = { started: false, alreadyRunning: false, conversationId: null, beforeUpdatedAt: null, error: null };
+      if (args.includeModels) {
+        try {
+          const res = await dispatchStore.sendSidecarRequest(
+            'refresh_models',
+            { projectId: String(args.projectId || '').trim() },
+            { timeoutMs: 15_000 },
+          );
+          modelRefresh = {
+            started: true,
+            alreadyRunning: Boolean(res.alreadyRunning),
+            conversationId: res.conversationId || null,
+            beforeUpdatedAt: res.beforeUpdatedAt || null,
+            error: null,
+          };
+        } catch (err) {
+          modelRefresh = {
+            started: false,
+            alreadyRunning: false,
+            conversationId: null,
+            beforeUpdatedAt: null,
+            error: extractCommandError(err),
+          };
+        }
+      }
+      const catalog = await dispatchStore.getDispatchCatalog({ refreshProjects: false });
+      return okResult({ ok: true, catalog, modelRefresh });
+    },
+  ),
+  appTool(
+    'get_dispatch_catalog',
+    'Return current cached projects, models, prefs, and sidecar status without network refresh.',
+    {},
+    async () => okResult(await dispatchStore.getDispatchCatalog({ refreshProjects: false })),
+  ),
+  appTool(
     'prepare_feedback_batch',
     'Build a self-contained inline swarm-harder prompt (with pre-resolved source/doc/prototype context, on-device visual verification, and scoped auto-commit) from in-memory comments/snapshots without touching shared feedback.json or session.json.',
     {
       snapshots: { type: 'array', items: { type: 'object' } },
       comments: { type: 'array', items: { type: 'object' } },
       annotatedPngs: { type: 'object' },
+      autoInstallAndSnap: bool('Include :app:installDebug and adb-snap.mjs visual proof instructions (default true).'),
     },
     async (args) => okResult(batchService.prepareFeedbackBatch(args)),
     ['comments'],
   ),
   appTool(
     'spawn_swarm_conversation',
-    'Spawn a new top-level Antigravity/Jetski Swarm conversation via agentapi new-conversation.',
-    { title: str(), prompt: str(), model: str() },
+    'Spawn a new top-level Antigravity/Jetski Swarm conversation via the Git Good Lab Dispatcher sidecar or Language Server bridge.',
+    {
+      title: str(),
+      prompt: str(),
+      model: str('Required model ID from models-cache.json.'),
+      projectId: str('Optional Antigravity project UUID.'),
+      batchId: str('Optional feedback batch ID.'),
+    },
     async (args) => okResult(await batchService.spawnSwarmConversation(args)),
-    ['prompt'],
+    ['prompt', 'model'],
   ),
   // App-only debug deploy, FitNotes Time-Machine & scenario tools (6)
   appTool('deploy_debug', 'Build and install :app:installDebug on the target device and launch MainActivity.', { device: str(), autoSnap: bool() }, async (args) => okResult(await adb.deployDebug(args))),
@@ -290,8 +388,11 @@ export function createGitGoodLabMcpServer({
   reviewDir,
   pluginDataDir,
   draftDir,
+  dispatchDir,
+  projectsDir,
   sessionStore,
   draftStore: injectedDraftStore,
+  dispatchStore: injectedDispatchStore,
   adbService,
   fitnotesService,
   mirrorServer,
@@ -302,11 +403,21 @@ export function createGitGoodLabMcpServer({
   const paths = getPaths(resolveRepoRoot(repoRoot));
   const store = sessionStore || createSessionStore({ repoRoot: paths.repoRoot, reviewDir });
   const draftStore = injectedDraftStore || createDraftStore({ repoRoot: paths.repoRoot, pluginDataDir, draftDir });
+  const dispatchStore =
+    injectedDispatchStore ||
+    createDispatchStore({
+      repoRoot: paths.repoRoot,
+      pluginDataDir,
+      dispatchDir,
+      draftDir: draftStore.draftDir,
+      projectsDir,
+      writeRepoPointer: true,
+    });
   const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner, sleepFn });
   const fitnotes = fitnotesService || createFitnotesService({ repoRoot: paths.repoRoot, sessionStore: store, adbService: adb, execRunner, sleepFn });
-  const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner, draftStore });
+  const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner, draftStore, dispatchStore });
 
-  const entries = buildToolEntries({ paths, store, draftStore, adb, fitnotes, mirrorServer, batchService });
+  const entries = buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService });
   const toolDefinitions = entries.map((e) => e.definition);
   const toolsByName = new Map(entries.map((e) => [e.definition.name, e]));
 
