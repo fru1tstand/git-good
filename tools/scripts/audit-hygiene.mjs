@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const repoRoot = path.resolve(path.dirname(__filename), '../..');
-const IGNORED_DIRS = new Set(['build', '.gradle', '.git', 'node_modules', 'dist', '.idea', '.design-review', 'training_data']);
+const IGNORED_DIRS = new Set(['build', '.gradle', '.git', 'node_modules', 'dist', '.idea', '.design-review', '.retros', 'training_data']);
 
 function toPosix(p) {
   return p.replace(/\\/g, '/');
@@ -119,7 +119,7 @@ function main() {
 
   // 3. Git PII / secrets / local-artifact hygiene check
   console.log('\n=== Git PII & Secrets Hygiene ===');
-  const protectedRe = /(training_data\/|secrets\.properties|local\.properties|\.design-review\/|build\/sim-reports\/|\.fitnotes$)/i;
+  const protectedRe = /(training_data\/|secrets\.properties|local\.properties|\.design-review\/|\.retros\/|build\/sim-reports\/|\.fitnotes$)/i;
   let statusLines = [];
   try {
     const out = execFileSync('git', ['status', '--short'], { cwd: repoRoot, encoding: 'utf8', windowsHide: true });

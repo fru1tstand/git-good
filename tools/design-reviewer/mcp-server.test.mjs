@@ -579,13 +579,16 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       const batchPrompt = prepared.structuredContent.prompt;
       assert.match(batchPrompt, /^Run the `swarm-harder` skill/);
       assert.match(batchPrompt, new RegExp(`Ack — starting Swarm Harder on batch ${batchId}`));
-      assert.match(batchPrompt, new RegExp(`\\.swarm-harder-plan-${batchId}\\.md`));
-      assert.match(batchPrompt, /\.swarm-harder-plan\*\.md/);
+      assert.match(batchPrompt, /alongside.*read_file.*swarm-harder\/SKILL\.md/);
+      assert.match(batchPrompt, /scratch\/plan\.md/);
+      assert.doesNotMatch(batchPrompt, /\.swarm-harder-plan/);
+      assert.match(batchPrompt, /\.retros\//);
+      assert.doesNotMatch(batchPrompt, /@(architect|reviewer|impl)\b/);
       assert.match(batchPrompt, /Step 1 Smart LGTM Gate/);
       assert.match(batchPrompt, /CLEAR/);
       assert.match(batchPrompt, /NEEDS_ALIGNMENT/);
       assert.match(batchPrompt, /:app:installDebug/);
-      assert.match(batchPrompt, /adb-snap\.mjs --route TodayHub --clock-date 2026-10-14/);
+      assert.match(batchPrompt, new RegExp(`adb-snap\\.mjs --route TodayHub --clock-date 2026-10-14 --out-dir "<worker brain dir>" --name "after_${batchId}_TodayHub_1"`));
       assert.match(batchPrompt, /Screenshot: <absolute path>/);
       assert.match(batchPrompt, /Scoped Auto-Commit/);
       assert.match(batchPrompt, /git add --/);
@@ -651,6 +654,51 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       });
       assert.equal(unknownModelRes.isError, true);
       assert.equal(unknownModelRes.structuredContent.code, 'MODEL_UNAVAILABLE');
+
+      // Verify multi-screenshot / multi-route grouping: route metadata once per route + unique verify names + unattached route separation
+      const multi = await batchConn.client.callTool({
+        name: 'prepare_feedback_batch',
+        arguments: {
+          snapshots: [
+            { id: 'snap_hub_1', activeRoute: 'TodayHub', deviceModel: 'SM F966Q', stateContext: { pinnedClockDate: '2026-10-14' } },
+            { id: 'snap_hub_2', activeRoute: 'TodayHub', deviceModel: 'SM F966Q', stateContext: { pinnedClockDate: '2026-10-14', uiStateHint: 'Scrolled' } },
+            { id: 'snap_pick_1', activeRoute: 'TemplatePicker', deviceModel: 'SM F966Q' },
+            { id: 'snap_pick_2', activeRoute: 'TemplatePicker', deviceModel: 'SM F966Q' },
+          ],
+          comments: [
+            { uid: 'c_m1', snapshotId: 'snap_hub_1', routeName: 'TodayHub', designId: 'today_start_cta', text: 'Hub comment 1' },
+            { uid: 'c_m2', snapshotId: 'snap_hub_2', routeName: 'TodayHub', designId: 'today_hero_card', text: 'Hub comment 2' },
+            { uid: 'c_m3', snapshotId: 'snap_pick_1', routeName: 'TemplatePicker', designId: 'picker_rotations_tab', text: 'Picker comment 1' },
+            { uid: 'c_m4', snapshotId: 'snap_pick_2', routeName: 'TemplatePicker', designId: 'picker_list', text: 'Picker comment 2' },
+            { uid: 'c_u1', routeName: 'ExerciseLibrary', designId: 'ex_search', text: 'Unattached exercise comment' },
+            { uid: 'c_u2', routeName: 'WorkoutHistory', designId: 'hist_row', text: 'Unattached history comment' },
+          ],
+          annotatedPngs: {
+            snap_hub_1: TINY_PNG_DATA_URL,
+            snap_hub_2: TINY_PNG_DATA_URL,
+            snap_pick_1: TINY_PNG_DATA_URL,
+            snap_pick_2: TINY_PNG_DATA_URL,
+          },
+        },
+      });
+      assert.notEqual(multi.isError, true);
+      assert.equal(multi.structuredContent.commentCount, 6);
+      const multiId = multi.structuredContent.batchId;
+      const multiPrompt = multi.structuredContent.prompt;
+      assert.equal((multiPrompt.match(/## Screen: `TodayHub`/g) || []).length, 1);
+      assert.equal((multiPrompt.match(/## Screen: `TemplatePicker`/g) || []).length, 1);
+      assert.equal((multiPrompt.match(/## Screen: `ExerciseLibrary`/g) || []).length, 1);
+      assert.equal((multiPrompt.match(/## Screen: `WorkoutHistory`/g) || []).length, 1);
+      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_1"`));
+      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_2"`));
+      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_1"`));
+      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_2"`));
+      for (const n of [1, 2, 3, 4, 5, 6]) {
+        assert.match(multiPrompt, new RegExp(`### ${n}\\.`));
+      }
+      for (const snapKey of ['snap_hub_1', 'snap_hub_2', 'snap_pick_1', 'snap_pick_2']) {
+        assert.ok(multiPrompt.includes(`.design-review/batches/${multiId}/${snapKey}.annotated.png`));
+      }
     } finally {
       await batchConn.close();
       fs.rmSync(batchDirRepo, { recursive: true, force: true });
@@ -937,6 +985,7 @@ test('guard-git-stage blocks protected paths including git -C flags and allows n
   assert.equal(evaluateHookPayload(wrap('git -C . add secrets.properties')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add -f build/sim-reports/out.html')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add .design-review/feedback.md')).decision, 'deny');
+  assert.equal(evaluateHookPayload(wrap('git add .retros/2026-12-24-eval.md')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add local.properties')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git stage foo.fitnotes')).decision, 'deny');
 

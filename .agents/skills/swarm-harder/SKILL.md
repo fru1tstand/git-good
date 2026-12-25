@@ -19,14 +19,19 @@ instructs you to call the `swarm` tool (`title`, `models`, `add`, `status`,
 You are a **pure pipeline orchestrator**. Do **not** load the problem into your
 own context:
 
+- **Turn-1 Read Lock:** On Turn 1, read **only** this skill file (plus
+  `swarm_pane` in Step 0) — never bundle `docs/CODEBASE_MAP.md`, other skills, or
+  repo files in parallel.
 - **Never** read repo files, docs, specs, diffs, logs, or full plan files.
 - **Never** edit code, resolve merge conflicts, or run build/test commands
   directly—delegate all repo work to workers.
 - **Do** manage worker lifecycle, relay questions/answers between the user and
   workers verbatim, enforce gates and loop caps, and keep the user informed.
 - **Keep the board thin:** Every board post enters your context. Instruct
-  workers to write bulky artifacts (detailed plans, long notes) to a temporary
-  scratch file and post only compact structured summaries on the board.
+  workers to write bulky artifacts (detailed plans, long notes) to the
+  out-of-repo living plan file and post only compact structured summaries on the
+  board. `@name` wakes that worker even inside backticks — only prefix `@` when
+  you want that worker to wake and act.
 
 ## Worker Topology & Conversation Reuse
 
@@ -39,135 +44,150 @@ context without sacrificing independent review:
 
 | Role | Model | Workspace | Lifecycle |
 | :--- | :--- | :--- | :--- |
-| `architect` | Neon (High) | `inherit` | Step 1 (Intent & Q&A) → reused in Step 2a/2c (Plan & Review Integration). On trivial fast-path, also does Step 4 check. |
-| `reviewer` | Neon (High) | `inherit` | Spawned fresh in Step 2b (Plan Review) → reused in Step 4 (Final Code Review). Independent from `architect`. |
-| `impl` / `impl-1..N` | Hydrogen (High) | `inherit` or `share` | Executes Step 3 waves. Keep final `inherit` worker alive through Step 4 for blocking fixes. |
+| `architect` | Neon (High) | `inherit` | Step 1 (Intent & Q&A) → reused in Step 2a/2c. Kept parked `waiting` at Step 5 for follow-ups; on trivial fast-path, also does Step 4 check. |
+| `reviewer` | Neon (High) | `inherit` | Spawned fresh in Step 2b (Plan Review) → reused in Step 4 (Final Review). Kept parked `waiting` at Step 5 for follow-up reviews. Independent from `architect`. |
+| `impl` / `impl-1..N` | Hydrogen (High) | `inherit` or `share` | Executes Step 3 waves. Kill `share` workers (after landing) and intermediate wave workers; keep final `inherit` worker parked `waiting` at Step 5. |
 
 ## Pipeline
 
 ### 0. Bootstrap
 
 1. Call `swarm(action="title", title="<short task title>")` and
-   `swarm(action="models")`.
-2. Pick a temporary scratch path in the repo root (e.g., `.swarm-harder-plan.md`)
-   for `inherit` workers to share the detailed plan; ensure it is never committed
-   and is deleted during cleanup.
+   `swarm(action="models")`, and load the `swarm_pane` skill
+   (`<appDataDir>\builtin\skills\swarm_pane\SKILL.md`) to write/update
+   `<appDataDir>\brain\<coordinator-id>\.system_generated\swarm\plan.json`
+   whenever workers or waves change.
+2. Set the **living plan path** to
+   `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` using your own exact
+   literal absolute path from `<user_information>` (outside the git repo,
+   isolated per conversation, readable/writable by both `inherit` and `share`
+   workers via `read_file`/`write_file`/`edit_file` — never shell commands).
+   Pass this exact literal path verbatim in worker briefs, and use forward
+   slashes (`file:///C:/...`) for clickable Windows links (`[plan.md](file:///...)`).
 
 ### 1. Intent Clarification & High-Level Alignment (`architect`)
 
 Spawn `architect` (Neon High, `workspace: "inherit"`). Have it explore relevant
-code, docs, and prior decisions, calibrate to the project's actual scope and
-intended audience (e.g., do not invent enterprise security/privacy concerns for
-a personal single-user app), and post a compact **Alignment Brief**:
+code, docs, and prior decisions, calibrate to actual scope and audience (e.g.,
+do not invent enterprise concerns for a single-user app), initialize and update
+`<planPath>` (`scratch/plan.md` — updating it on any follow-up alignment turn),
+and post a compact **Alignment Brief** with a clickable `[plan.md](file:///...)`
+link:
 
 1. High-level understanding & scope/audience calibration.
 2. Conflicting sources of truth (docs, code, prior decisions), if any.
-3. High-level plan: what is changing, impacts, unintended side-effects, and
-   material concerns (architecture, approach, regressions).
-4. Open questions — each with a recommended default and the impact/tradeoff of
-   that choice.
+3. High-level plan & **first-principles premise check**: what is changing,
+   impacts, unintended side-effects, and material concerns. Before patching
+   around an existing pattern or constraint, challenge the premise — when a
+   cleaner first-principles alternative eliminates an entire class of complexity
+   or risk, surface it explicitly alongside the incremental option.
+4. Open questions — every unresolved open question on **every** alignment turn
+   (initial brief AND every follow-up Q&A turn until LGTM) must be
+   self-contained with: **Background Context**, **Concrete Options**,
+   **Recommended Default**, and **Impact / Tradeoffs** (never collapse unresolved
+   questions into shorthand references).
 5. Classification: `TRIVIAL` vs `STANDARD` with a one-line reason. Default to
-   `STANDARD` whenever there are open questions, doc conflicts, multi-module
+   `STANDARD` when there are open questions, doc conflicts, multi-module
    impact, or meaningful tradeoffs.
 
 **Gate:**
-- **`STANDARD`:** Relay the Alignment Brief verbatim to the user. Wait for an
-  explicit **LGTM** with all open questions resolved or explicitly deferred.
-  Forward any user feedback or follow-up questions directly to `@architect`
-  (same conversation) until LGTM.
-- **`TRIVIAL` (Fast-Path):** Share the concise summary with the user without
-  blocking for LGTM. Skip Step 2b's separate `reviewer`: have `@architect`
-  produce a brief execution spec, run a single `Hydrogen (High)` `impl` worker
-  (`inherit`), and have `@architect` verify the diff and tests (routing any
-  blocking fixes back to `impl`, capped at 2 rounds), then jump to Step 5.
+- **`STANDARD`:** Relay the Alignment Brief verbatim to the user (with the
+  clickable `[plan.md](file:///...)` link and complete open questions on every
+  alignment turn). Wait for an explicit **LGTM** with all open questions
+  resolved or deferred. Forward user feedback or follow-up questions to
+  architect via `@architect` (same conversation) until LGTM.
+- **`TRIVIAL` (Fast-Path):** Share the concise summary and `[plan.md](file:///...)`
+  link without blocking for LGTM. Skip Step 2b's separate `reviewer`: have
+  architect write a brief spec in `<planPath>`, run one `Hydrogen (High)`
+  `impl` worker (`inherit`), and have architect verify diff and tests (fixing
+  blockers via `impl`, capped at 2 rounds), then jump to Step 5.
 
 ### 2. Detailed Implementation Plan & Single-Pass Review (`STANDARD`)
 
-1. **Step 2a — Draft Plan (`@architect`, reused):**
+1. **Step 2a — Draft Plan (`architect`, reused):**
    Ping `@architect` with the user's LGTM and resolved/deferred answers. Ask it
-   to write a concrete plan to `.swarm-harder-plan.md` detailed enough for
+   to update `<planPath>` (`scratch/plan.md`) detailed enough for
    `Hydrogen (High)` to execute without guesswork, grounded strictly in Step 1's
-   scope and project audience (no unasked-for abstractions or concepts).
-   - **Wave segmentation:** Parallelize only where natural, genuinely
-     independent slices exist (never parallelize for its own sake). Example: two
-     independent features in Wave 1 (`share`), followed by Wave 2 (`inherit`)
-     for a single shared integration file. If the task is small, tightly
-     coupled, or the git working tree is dirty, keep it single-track (`inherit`)
-     to avoid merge overhead.
+   scope and audience.
+   - **Wave segmentation:** Parallelize only where genuinely independent slices
+     exist. Permit **parallel `inherit` waves** when file ownership is strictly
+     disjoint and all builds/tests run in a serialized final wave (zero
+     worktree merge overhead); use `workspace: "share"` for cross-cutting or
+     overlapping edits; keep small, tightly coupled, or dirty-tree tasks
+     single-track (`inherit`).
 2. **Step 2b — Single-Pass Review (`reviewer`, new, Neon High, `inherit`):**
-   Spawn `reviewer` with the LGTM'd Step 1 summary/decisions and the path to
-   `.swarm-harder-plan.md`. Ask for **one** concise review checking:
-   - Strict fidelity to Step 1 scope & project audience (flag scope creep or
-     unasked-for complexity).
-   - Executability by `Hydrogen (High)` (ambiguities, missing edge cases,
-     missing verification commands).
-   - Wave independence & parallelization sanity (no file collisions or
-     unnecessary splitting).
-   - Hidden bugs or unintended side-effects.
-3. **Step 2c — Integrate & Emit Manifest (`@architect`, reused):**
-   Forward `@reviewer`'s findings to `@architect` (hard cap: **1 review pass**).
-   `@architect` updates `.swarm-harder-plan.md` and posts a compact **Wave
-   Execution Manifest** to the board:
-   - Scratch plan file path.
-   - Ordered waves: for each worker, roster name, `inherit` vs `share`, short
-     scope label, and — for `share` workers only, since isolated `share` working
-     copies do not see untracked scratch files — a concise self-contained slice
-     brief.
+   Spawn `reviewer` with the LGTM'd Step 1 decisions and the exact literal
+   `<planPath>`. Ask for **one** concise review checking Step 1 fidelity &
+   audience calibration, `Hydrogen (High)` executability (exact paths/commands,
+   edge cases), wave independence & parallelization sanity, and hidden bugs or
+   side-effects.
+3. **Step 2c — Integrate & Emit Manifest (`architect`, reused):**
+   Forward reviewer's findings to `@architect` (hard cap: **1 review pass**;
+   prefer targeted `edit_file` updates over full-file rewrites). Architect
+   updates `<planPath>` and posts a compact **Wave Execution Manifest**:
+   - Exact `<planPath>` and `[plan.md](file:///...)` link.
+   - Ordered waves: roster name, `inherit` vs `share`, and short scope/slice
+     pointers (`share` workers can read `<planPath>` directly via `read_file`,
+     so `share` briefs need only short slice pointers rather than duplicating
+     whole plan sections).
 
 ### 3. Waved Execution (`Hydrogen (High)`)
 
 Execute waves strictly in order per the manifest:
 
-- **Single-worker wave (`workspace: "inherit"`):** Spawn `impl` (or
-  `impl-w<n>`) pointing it to its wave section in `.swarm-harder-plan.md`. It
-  implements, runs relevant verification/tests, and posts a concise summary of
-  changed files + test results.
-- **Parallel wave (`workspace: "share"`):** Spawn all workers in the wave
-  together (`impl-1`, `impl-2`, ...) using their self-contained slice briefs.
-  Each worker implements its slice, runs its module's tests, commits to its
-  isolated working copy, and reports its branch/commit SHA + test results.
+- **Single-worker wave (`workspace: "inherit"`):** Spawn `impl` (or `impl-w<n>`)
+  pointing to its wave in `<planPath>`. It implements, runs verification/tests,
+  and posts a compact summary: changed file count/list, test results, and any
+  **deviations from `<planPath>`**.
+- **Parallel `inherit` wave (disjoint files, deferred verify):** Spawn wave
+  workers on `inherit` with strictly disjoint file ownership and no concurrent
+  builds/tests; defer verification to the serialized final `inherit` wave.
+- **Parallel `share` wave (`workspace: "share"`):** Spawn wave workers
+  (`impl-1`, `impl-2`, ...) pointing to `<planPath>` plus their short slice
+  scope. Each implements, runs its module's tests, commits to its isolated
+  working copy, and reports its branch/commit SHA, test results, and plan
+  deviations.
 - **Landing `share` waves:** Never `kill` a `share` worker before its commits
   are landed into the main working copy (killing deletes its workspace). Hand
-  the reported branches/SHAs to the next wave's `inherit` worker (or a
-  lightweight `Hydrogen (High)` `integrator` on `inherit` if this was the final
-  wave) to merge, resolve any conflicts, and run full verification. Once landed
-  and confirmed, `kill` the finished `share` workers.
-- Keep the final `inherit` implementer (`waiting`) alive until Step 4 passes.
+  reported branches/SHAs to the next `inherit` worker (or an `integrator` on
+  `inherit`) to merge and verify, then `kill` finished `share` workers.
+- Keep the final `inherit` implementer (`waiting`) alive through Steps 4 and 5.
 
-### 4. Final Review & Fix Loop (`@reviewer`, reused)
+### 4. Final Review & Fix Loop (`reviewer`, reused)
 
-Ping `@reviewer` (reusing its warm Step 2b conversation) with the Step 3
-summary (changed files + test results). Ask it to review the actual implementation
-and test evidence against **both** `.swarm-harder-plan.md` and Step 1's agreed
-intent, and post a verdict:
+Ping `@reviewer` (reusing its Step 2b conversation) with the Step 3 summary
+(changed files + test results) and **explicitly highlight any Step 3 plan
+deviations** for close audit. Instruct reviewer to use a **diff-first** pass
+(inspect `git diff` and test output first rather than re-reading unchanged files)
+against `<planPath>` and Step 1 intent, and post a verdict:
 
-- **`PASS` / `PASS WITH NITS`:** Proceed to Step 5 (surface any nits briefly to
-  the user without triggering extra work).
-- **`FAIL (BLOCKING)`:** Concrete list of blocking issues only (spec violations,
-  bugs, failing tests, unintended side-effects).
-  - Forward blocking issues verbatim to the waiting `Hydrogen (High)` `inherit`
-    worker (or spawn one if none is alive).
-  - Once fixed and re-tested, ping `@reviewer` to re-verify.
-  - **Cap at 2 fix rounds.** If blocking issues remain after 2 rounds, stop and
-    escalate concisely to the user with the unresolved blockers.
+- **`PASS` / `PASS WITH NITS`:** Proceed to Step 5 (surface nits briefly to the
+  user without triggering extra work).
+- **`FAIL (BLOCKING)`:** Concrete list of blocking issues only. Forward
+  verbatim to the waiting `inherit` worker (`@impl`), re-test, and re-verify via
+  `@reviewer`. **Cap at 2 fix rounds**; escalate remaining blockers to the user.
 
-### 5. Cleanup & Final Report
+### 5. Cleanup, Follow-Ups & Final Report
 
-1. Ask the waiting `inherit` worker to remove `.swarm-harder-plan.md` (and
-   confirm no scratch artifacts remain in `git status`).
-2. `kill` all remaining workers cleanly.
-3. Give the user a concise final summary: what changed, verification results,
-   and any non-blocking nits or deferred items.
+1. No repo plan file to delete! If repo files were modified, have the final
+   `inherit` worker confirm `git status --short` has no stray scratch artifacts.
+2. `kill` any remaining `share` workers (after landing) and finished
+   intermediate wave workers, **but keep the core `inherit` trio (`architect`,
+   `reviewer`, final `impl`) parked `waiting`** (zero idle cost).
+3. Give the user a concise final summary with `[plan.md](file:///...)`, what
+   changed, verification results, and any non-blocking nits or deferred items.
+
+**Post-Step-5 Follow-Ups:** If the user reports live bugs, tweaks, or commit
+requests later in the same conversation, stay a pure orchestrator and reuse the
+waiting `inherit` workers (re-running `swarm-harder` via `@architect` for
+substantive changes, or routing straight to `@impl` then `@reviewer` for trivial
+tweaks/commits; only kill & respawn if context becomes heavily bloated).
 
 ## Worker Briefing Guidelines
 
-Keep briefs lean (~5–10 lines) and goal-oriented—avoid brittle, overly-specific
-prompt templates:
-
-- State the worker's **role & goal**, the **inputs** (user ask, LGTM decisions,
-  or plan path/slice), and the **expected compact board output**.
-- Include only high-leverage guardrails: respect the repo's own `AGENTS.md` and
-  conventions, stay strictly within Step 1 scope and project audience, and avoid
-  dumping long files or raw logs onto the board.
-- Let capable models figure out *how* to investigate, plan, implement, and test
-  within the repo's established norms.
+Keep briefs lean (~5–10 lines), goal-oriented, and pass `<planPath>` verbatim:
+- State role & goal, inputs, and expected compact board output; tell newly
+  spawned workers to skip cold-start `read_board()` when their brief plus
+  `<planPath>` are self-contained.
+- Enforce `AGENTS.md`, Step 1 scope/audience, and plain-name citations (never
+  prefix `@` in prose when referencing another worker).
