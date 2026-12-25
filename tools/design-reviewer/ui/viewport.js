@@ -16,8 +16,24 @@ export function initViewport(ctx) {
   function renderLiveStatus() {
     if (state.viewMode !== 'live') return;
     const m = state.liveMeta;
-    const modeTag = m.transport === 'mcp' ? 'FALLBACK' : (m.mode || 'h264').toUpperCase();
-    el.metaLiveText.textContent = m.state === 'connecting' ? 'CONNECTING' : m.state === 'reconnecting' ? 'RECONNECTING' : `LIVE · ${modeTag}`;
+    const tag = m.transport === 'mcp'
+      ? 'FALLBACK'
+      : m.backend === 'device-hub'
+        ? 'DEVICE-HUB'
+        : m.backend === 'screenrecord'
+          ? 'SCREENRECORD'
+          : (m.backend === 'png' || m.mode === 'png')
+            ? 'PNG'
+            : 'H264';
+    const fpsSuffix = m.fps > 0 ? ` · ${m.fps}fps` : '';
+    el.metaLiveText.textContent = m.state === 'connecting'
+      ? 'CONNECTING'
+      : m.state === 'reconnecting'
+        ? 'RECONNECTING'
+        : `LIVE · ${tag}${fpsSuffix}`;
+    if (el.metaLivePill) {
+      el.metaLivePill.title = [tag, m.codec, m.statusMessage].filter(Boolean).join(' · ');
+    }
     const dev = state.devices.find((d) => d.serial === state.selectedDevice);
     const dims = m.deviceWidth && m.deviceHeight ? `${m.deviceWidth}×${m.deviceHeight}` : '';
     el.metaDevice.textContent = [dev?.model || m.model || state.selectedDevice || 'Device', dims].filter(Boolean).join(' · ');
@@ -195,6 +211,13 @@ export function initViewport(ctx) {
     }
   }
 
+  function toNorm(m, clientX, clientY) {
+    return {
+      nx: Math.max(0, Math.min(1, (clientX - m.rect.left) / m.rect.width)),
+      ny: Math.max(0, Math.min(1, (clientY - m.rect.top) / m.rect.height)),
+    };
+  }
+
   function cancelPendingMove() {
     if (moveRafId !== null) {
       cancelAnimationFrame(moveRafId);
@@ -219,8 +242,10 @@ export function initViewport(ctx) {
     if (Math.hypot(pt.x - pointerState.lastX, pt.y - pointerState.lastY) < 2) return;
     pointerState.lastX = pt.x;
     pointerState.lastY = pt.y;
+    pointerState.lastNx = pt.nx;
+    pointerState.lastNy = pt.ny;
     lastMoveSentAt = now;
-    void ctx.liveMirror.sendCommand({ type: 'touch', action: 'MOVE', x: pt.x, y: pt.y });
+    void ctx.liveMirror.sendCommand({ type: 'touch', action: 'MOVE', x: pt.x, y: pt.y, nx: pt.nx, ny: pt.ny });
   }
 
   el.screenFrame.addEventListener('pointerdown', (e) => {
@@ -231,16 +256,17 @@ export function initViewport(ctx) {
     try { el.screenFrame.setPointerCapture?.(e.pointerId); } catch {}
     const startX = Math.round(m.toDeviceX(e.clientX));
     const startY = Math.round(m.toDeviceY(e.clientY));
+    const { nx, ny } = toNorm(m, e.clientX, e.clientY);
     const liveTouch = Boolean(ctx.liveMirror.isWsOpen?.());
     pointerState = {
       id: e.pointerId, startClientX: e.clientX, startClientY: e.clientY,
-      startX, startY, lastX: startX, lastY: startY,
+      startX, startY, lastX: startX, lastY: startY, lastNx: nx, lastNy: ny,
       startTime: performance.now(), liveTouch,
     };
     state.isDragging = true;
     if (liveTouch) {
       lastMoveSentAt = performance.now();
-      void ctx.liveMirror.sendCommand({ type: 'touch', action: 'DOWN', x: startX, y: startY });
+      void ctx.liveMirror.sendCommand({ type: 'touch', action: 'DOWN', x: startX, y: startY, nx, ny });
     }
   });
 
@@ -249,9 +275,12 @@ export function initViewport(ctx) {
     if (state.viewMode !== 'live' || !hasOnlineDevice()) return;
     const m = ctx.getScaleMetrics?.();
     if (!m) return;
+    const { nx, ny } = toNorm(m, e.clientX, e.clientY);
     queuedMovePoint = {
       x: Math.round(m.toDeviceX(e.clientX)),
       y: Math.round(m.toDeviceY(e.clientY)),
+      nx,
+      ny,
     };
     if (moveRafId === null) moveRafId = requestAnimationFrame(flushLiveMove);
   });
@@ -269,9 +298,10 @@ export function initViewport(ctx) {
 
     const endX = Math.round(m.toDeviceX(e.clientX));
     const endY = Math.round(m.toDeviceY(e.clientY));
+    const { nx, ny } = toNorm(m, e.clientX, e.clientY);
     try {
       if (p.liveTouch) {
-        await ctx.liveMirror.sendCommand({ type: 'touch', action: 'UP', x: endX, y: endY });
+        await ctx.liveMirror.sendCommand({ type: 'touch', action: 'UP', x: endX, y: endY, nx, ny });
         return;
       }
       // MCP fallback (when WebSocket is unavailable)
@@ -294,7 +324,7 @@ export function initViewport(ctx) {
     state.isDragging = false;
     cancelPendingMove();
     if (p?.liveTouch) {
-      void ctx.liveMirror.sendCommand({ type: 'touch', action: 'CANCEL', x: p.lastX, y: p.lastY });
+      void ctx.liveMirror.sendCommand({ type: 'touch', action: 'CANCEL', x: p.lastX, y: p.lastY, nx: p.lastNx, ny: p.lastNy });
     }
     try { el.screenFrame.releasePointerCapture?.(e.pointerId); } catch {}
   });
@@ -307,7 +337,10 @@ export function initViewport(ctx) {
     if (ctx.liveMirror.isWsOpen?.()) {
       const x = Math.round(m.toDeviceX(e.clientX));
       const y = Math.round(m.toDeviceY(e.clientY));
-      void ctx.liveMirror.sendCommand({ type: 'scroll', x, y, deltaY: e.deltaY });
+      const { nx, ny } = toNorm(m, e.clientX, e.clientY);
+      void ctx.liveMirror.sendCommand({
+        type: 'scroll', x, y, nx, ny, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode,
+      });
       return;
     }
     wheelAccumY += e.deltaY;
@@ -353,7 +386,7 @@ export function initViewport(ctx) {
       state.isDragging = false;
       cancelPendingMove();
       if (p.liveTouch) {
-        void ctx.liveMirror.sendCommand({ type: 'touch', action: 'CANCEL', x: p.lastX, y: p.lastY });
+        void ctx.liveMirror.sendCommand({ type: 'touch', action: 'CANCEL', x: p.lastX, y: p.lastY, nx: p.lastNx, ny: p.lastNy });
       }
     }
     if (state.viewMode === 'live') {

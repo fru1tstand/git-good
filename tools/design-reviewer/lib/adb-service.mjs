@@ -120,8 +120,13 @@ export function escapeAdbInputText(text) {
 
 function getFallbackBinaries(kind) {
   if (kind === 'android') {
-    const p = IS_WIN ? path.join(os.homedir(), 'AppData', 'AndroidCLI', 'android.exe') : path.join(os.homedir(), '.local', 'bin', 'android');
-    return fs.existsSync(p) ? [p] : [];
+    const candidates = IS_WIN
+      ? [
+          path.join(os.homedir(), 'AppData', 'AndroidCLI', 'android.exe'),
+          path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'android.exe'),
+        ]
+      : [path.join(os.homedir(), '.local', 'bin', 'android')];
+    return candidates.filter((p) => p && fs.existsSync(p));
   }
   const exe = IS_WIN ? 'adb.exe' : 'adb';
   const roots = [
@@ -207,6 +212,12 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
     if (cachedBins.adb) return cachedBins.adb;
     const fallbacks = getFallbackBinaries('adb');
     return fallbacks[0] || 'adb';
+  }
+
+  function getAndroidBinaryPath() {
+    if (cachedBins.android) return cachedBins.android;
+    const fallbacks = getFallbackBinaries('android');
+    return fallbacks[0] || (IS_WIN ? 'android.exe' : 'android');
   }
 
   async function runInputCommand(serial, subArgs) {
@@ -408,7 +419,7 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
   }
 
   return {
-    listDevices, resolveTargetSerial, getActiveDisplayInfo, getAdbBinaryPath,
+    listDevices, resolveTargetSerial, getActiveDisplayInfo, getAdbBinaryPath, getAndroidBinaryPath,
     captureLiveFrame, snapScreen,
     sendTap, sendSwipe, sendText, sendKey, deployDebug, runAdb,
   };

@@ -1,10 +1,19 @@
 /**
- * Loopback WebSocket live device mirroring server (`adb exec-out screenrecord` H.264 + PNG fallback).
+ * Loopback WebSocket live device mirroring server:
+ *   Tier 1: Android CLI Device Hub (`screen-sharing-agent`) H.264 + low-latency input
+ *   Tier 2: Resolution-capped `adb exec-out screenrecord` H.264 + persistent shell input
+ *   Tier 3: `adb exec-out screencap -p` PNG loop
  */
 
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import {
+  computeCappedScreenrecordSize,
+  createDeviceHubManager,
+  dispatchDeviceHubInput,
+  openDeviceHubMirrorSession,
+} from './device-hub-bridge.mjs';
 import { AnnexBParser } from './h264-parser.mjs';
 import { createLiveInputShell } from './live-input-shell.mjs';
 import { acceptWebSocketUpgrade, rejectUpgrade } from './ws-frame.mjs';
@@ -12,6 +21,7 @@ import { acceptWebSocketUpgrade, rejectUpgrade } from './ws-frame.mjs';
 export const FRAME_KIND_H264 = 0x01;
 export const FRAME_KIND_PNG = 0x02;
 export const FRAME_FLAG_KEYFRAME = 0x01;
+export const FRAME_FLAG_CONFIG = 0x02;
 const FRAME_HEADER_BYTES = 14;
 const SAFE_SERIAL_RE = /^[a-zA-Z0-9._:-]{1,128}$/;
 
@@ -26,6 +36,14 @@ export function packMirrorFrame({ kind, flags = 0, width = 0, height = 0, timest
   return Buffer.concat([header, body]);
 }
 
+function packH264Flags({ isKeyframe = false, isConfig = false, correction = 0 }) {
+  return (
+    (isKeyframe ? FRAME_FLAG_KEYFRAME : 0) |
+    (isConfig ? FRAME_FLAG_CONFIG : 0) |
+    ((correction & 0x03) << 2)
+  );
+}
+
 function tokensEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const ba = Buffer.from(a, 'utf8');
@@ -38,30 +56,50 @@ export function createLiveMirrorServer({
   spawnFn = spawn,
   displayWatchIntervalMs = 2500,
   pngFallbackIntervalMs = 260,
+  enableDeviceHub = true,
+  deviceHubManager,
+  openDeviceHubSessionFn = openDeviceHubMirrorSession,
 } = {}) {
   const authToken = crypto.randomBytes(24).toString('hex');
   const sessions = new Map();
+  const hubManager = deviceHubManager || (enableDeviceHub
+    ? createDeviceHubManager({
+        getAndroidBinary: () => adbService.getAndroidBinaryPath?.() || 'android',
+        spawnFn,
+      })
+    : null);
   let server = null;
   let boundPort = 0;
 
   function createDeviceSession(serial) {
     const clients = new Set();
     let mode = 'h264';
+    let backend = enableDeviceHub && hubManager ? 'device-hub' : 'screenrecord';
+    let deviceHubSession = null;
     let proc = null;
     let parser = null;
     let displayTimer = null;
     let restartTimer = null;
+    let deviceHubRetryTimer = null;
+    let streamStarting = false;
     let pngLoopRunning = false;
     let stopped = false;
     let startTime = Date.now();
     let useZeroTimeLimit = true;
+    let useSizeCap = true;
     let consecutiveH264Failures = 0;
     let receivedAnyH264Frame = false;
+    let deviceHubRetried = false;
+    let triedPrivateHub = false;
+    let lastHubEndpoint = null;
+    let lastConfigPacket = null;
+    let lastKeyframePacket = null;
+    let lastPngFrame = null;
     let displayMeta = {
       serial, model: serial, deviceWidth: 0, deviceHeight: 0,
-      physicalDisplayId: '', logicalDisplayId: 0, orientation: 0, density: 2.75,
+      physicalDisplayId: '', logicalDisplayId: 0, activeDisplayId: 0,
+      orientation: 0, orientationCorrection: 0, density: 2.75, codec: null,
     };
-    let lastPngFrame = null;
     const inputShell = createLiveInputShell({
       serial,
       getAdbBinary: () => adbService.getAdbBinaryPath?.() || 'adb',
@@ -84,19 +122,35 @@ export function createLiveMirrorServer({
       physicalDisplayId: displayMeta.physicalDisplayId || '',
       logicalDisplayId: displayMeta.logicalDisplayId || 0,
       orientation: displayMeta.orientation || 0,
+      orientationCorrection: displayMeta.orientationCorrection || 0,
       density: displayMeta.density || 2.75,
-      codec: parser?.codec || null,
+      codec: displayMeta.codec || parser?.codec || null,
       mode,
+      backend,
     });
 
-    const killProc = () => {
+    const stopDisplayWatcher = () => {
+      if (displayTimer) {
+        clearInterval(displayTimer);
+        displayTimer = null;
+      }
+    };
+
+    const stopActiveStream = () => {
       if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+      if (deviceHubRetryTimer) { clearTimeout(deviceHubRetryTimer); deviceHubRetryTimer = null; }
+      if (deviceHubSession) {
+        const oldHub = deviceHubSession;
+        deviceHubSession = null;
+        try { oldHub.close(); } catch { /* ignore */ }
+      }
       if (parser) { parser.destroy(); parser = null; }
       if (proc) {
         const old = proc;
         proc = null;
         try { old.kill('SIGKILL'); } catch { /* ignore */ }
       }
+      streamStarting = false;
     };
 
     async function refreshDisplayMeta() {
@@ -107,6 +161,7 @@ export function createLiveMirrorServer({
         ]);
         const match = (devList.devices || []).find((d) => d.serial === serial);
         const next = {
+          ...displayMeta,
           serial,
           model: match?.model || displayMeta.model || serial,
           deviceWidth: info.width || displayMeta.deviceWidth || 0,
@@ -128,17 +183,50 @@ export function createLiveMirrorServer({
       }
     }
 
-    function sendH264Frame({ isKeyframe, data, codec }) {
+    function sendH264Config(payload, codec, {
+      width = displayMeta.deviceWidth,
+      height = displayMeta.deviceHeight,
+      timestampMs = 0,
+      correction = displayMeta.orientationCorrection,
+    } = {}) {
+      const packet = packMirrorFrame({
+        kind: FRAME_KIND_H264,
+        flags: packH264Flags({ isConfig: true, correction }),
+        width,
+        height,
+        timestampMs,
+        payload,
+      });
+      lastConfigPacket = packet;
+      lastKeyframePacket = null;
+      broadcastJson(currentMetaPayload());
+      for (const c of clients) {
+        if (!c.conn.isOpen()) continue;
+        c.sentCodec = codec || displayMeta.codec || null;
+        c.conn.sendBinary(packet);
+      }
+    }
+
+    function sendH264Frame({
+      isKeyframe,
+      data,
+      codec,
+      width = displayMeta.deviceWidth,
+      height = displayMeta.deviceHeight,
+      timestampMs = Date.now() - startTime,
+      correction = displayMeta.orientationCorrection,
+    }) {
       receivedAnyH264Frame = true;
       consecutiveH264Failures = 0;
       const packet = packMirrorFrame({
         kind: FRAME_KIND_H264,
-        flags: isKeyframe ? FRAME_FLAG_KEYFRAME : 0,
-        width: displayMeta.deviceWidth,
-        height: displayMeta.deviceHeight,
-        timestampMs: Date.now() - startTime,
+        flags: packH264Flags({ isKeyframe, correction }),
+        width,
+        height,
+        timestampMs,
         payload: data,
       });
+      if (isKeyframe) lastKeyframePacket = packet;
       for (const c of clients) {
         if (!c.conn.isOpen()) continue;
         if (c.needsKeyframe && !isKeyframe) continue;
@@ -159,7 +247,7 @@ export function createLiveMirrorServer({
       if (pngLoopRunning || stopped) return;
       pngLoopRunning = true;
       broadcastJson(currentMetaPayload());
-      broadcastJson({ type: 'status', state: 'streaming', mode: 'png' });
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'png', backend: 'png' });
       try {
         while (!stopped && mode === 'png' && clients.size > 0) {
           const t0 = Date.now();
@@ -187,7 +275,7 @@ export function createLiveMirrorServer({
               }
             }
           } catch (err) {
-            broadcastJson({ type: 'status', state: 'error', message: err?.message || 'Screen capture failed' });
+            broadcastJson({ type: 'status', state: 'error', backend: 'png', message: err?.message || 'Screen capture failed' });
             await new Promise((r) => setTimeout(r, 800));
           }
           const wait = Math.max(40, pngFallbackIntervalMs - (Date.now() - t0));
@@ -201,43 +289,214 @@ export function createLiveMirrorServer({
     function switchToPngMode(reason) {
       if (mode === 'png') return;
       mode = 'png';
-      killProc();
-      broadcastJson({ type: 'status', state: 'streaming', mode: 'png', message: reason || 'PNG stream fallback' });
+      backend = 'png';
+      stopActiveStream();
+      ensureDisplayWatcher();
+      broadcastJson(currentMetaPayload());
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'png', backend: 'png', message: reason || 'PNG stream fallback' });
       void runPngLoop();
     }
 
-    async function startH264Stream() {
+    function downgradeToScreenrecord(reason) {
       if (stopped || clients.size === 0 || mode !== 'h264') return;
-      killProc();
+      stopActiveStream();
+      backend = 'screenrecord';
+      ensureDisplayWatcher();
+      broadcastJson(currentMetaPayload());
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'h264', backend: 'screenrecord', message: reason || 'Using screenrecord fallback' });
+      void startH264ScreenrecordStream();
+    }
+
+    function handleDeviceHubFailure(reason) {
+      if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'device-hub') return;
+      if (lastHubEndpoint && !lastHubEndpoint.owned && !triedPrivateHub) {
+        triedPrivateHub = true;
+        stopActiveStream();
+        broadcastJson({ type: 'status', state: 'reconnecting', mode: 'h264', backend: 'device-hub', message: reason });
+        void startDeviceHubStream({ forcePrivate: true });
+        return;
+      }
+      if (receivedAnyH264Frame && !deviceHubRetried) {
+        deviceHubRetried = true;
+        stopActiveStream();
+        broadcastJson({ type: 'status', state: 'reconnecting', mode: 'h264', backend: 'device-hub', message: reason });
+        deviceHubRetryTimer = setTimeout(() => {
+          deviceHubRetryTimer = null;
+          if (!stopped && clients.size > 0 && mode === 'h264' && backend === 'device-hub') {
+            void startDeviceHubStream({ forcePrivate: triedPrivateHub });
+          }
+        }, 500);
+        deviceHubRetryTimer.unref?.();
+        return;
+      }
+      downgradeToScreenrecord(reason);
+    }
+
+    async function startDeviceHubStream({ forcePrivate = false } = {}) {
+      if (stopped || clients.size === 0 || mode !== 'h264' || !hubManager) return;
+      stopActiveStream();
+      stopDisplayWatcher();
+      backend = 'device-hub';
+      streamStarting = true;
+      startTime = Date.now();
+      receivedAnyH264Frame = false;
+      lastConfigPacket = null;
+      lastKeyframePacket = null;
+      broadcastJson(currentMetaPayload());
+      broadcastJson({ type: 'status', state: 'connecting', mode: 'h264', backend: 'device-hub' });
+
+      void adbService.listDevices().then(({ devices }) => {
+        const match = (devices || []).find((d) => d.serial === serial);
+        if (match?.model && match.model !== displayMeta.model && !stopped && backend === 'device-hub') {
+          displayMeta.model = match.model;
+          broadcastJson(currentMetaPayload());
+        }
+      }).catch(() => {});
+
+      try {
+        const endpoint = await hubManager.ensureReady({ forcePrivate });
+        lastHubEndpoint = endpoint;
+        if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'device-hub') {
+          streamStarting = false;
+          return;
+        }
+        let sessionRef = null;
+        const isCurrentSession = () => !stopped && backend === 'device-hub' && (!sessionRef || deviceHubSession === sessionRef);
+        sessionRef = openDeviceHubSessionFn({
+          wsUrl: endpoint.wsUrl,
+          serial,
+          codec: 'avc',
+          onConnected: () => {
+            if (!isCurrentSession()) return;
+            broadcastJson({ type: 'status', state: 'streaming', mode: 'h264', backend: 'device-hub' });
+          },
+          onMeta: (msg) => {
+            if (!isCurrentSession() || !msg?.codec) return;
+            if (displayMeta.codec !== msg.codec) {
+              displayMeta.codec = msg.codec;
+              broadcastJson(currentMetaPayload());
+            }
+          },
+          onConfig: (pkt) => {
+            if (!isCurrentSession()) return;
+            displayMeta = {
+              ...displayMeta,
+              activeDisplayId: pkt.displayId,
+              deviceWidth: pkt.width || displayMeta.deviceWidth,
+              deviceHeight: pkt.height || displayMeta.deviceHeight,
+              orientation: pkt.displayOrientation,
+              orientationCorrection: pkt.displayOrientationCorrection,
+              codec: pkt.codec || displayMeta.codec,
+            };
+            sendH264Config(pkt.payload, displayMeta.codec, {
+              width: pkt.width,
+              height: pkt.height,
+              timestampMs: pkt.timestampMs,
+              correction: pkt.displayOrientationCorrection,
+            });
+          },
+          onFrame: (pkt) => {
+            if (!isCurrentSession()) return;
+            const changed =
+              pkt.displayId !== displayMeta.activeDisplayId ||
+              (pkt.width > 0 && pkt.width !== displayMeta.deviceWidth) ||
+              (pkt.height > 0 && pkt.height !== displayMeta.deviceHeight) ||
+              pkt.displayOrientation !== displayMeta.orientation ||
+              pkt.displayOrientationCorrection !== displayMeta.orientationCorrection;
+            if (changed) {
+              displayMeta = {
+                ...displayMeta,
+                activeDisplayId: pkt.displayId,
+                deviceWidth: pkt.width || displayMeta.deviceWidth,
+                deviceHeight: pkt.height || displayMeta.deviceHeight,
+                orientation: pkt.displayOrientation,
+                orientationCorrection: pkt.displayOrientationCorrection,
+              };
+              broadcastJson(currentMetaPayload());
+            }
+            sendH264Frame({
+              isKeyframe: pkt.isKeyframe,
+              data: pkt.payload,
+              codec: displayMeta.codec,
+              width: pkt.width || displayMeta.deviceWidth,
+              height: pkt.height || displayMeta.deviceHeight,
+              timestampMs: pkt.timestampMs,
+              correction: pkt.displayOrientationCorrection,
+            });
+          },
+          onDisconnected: () => {
+            if (!isCurrentSession()) return;
+            handleDeviceHubFailure('Device Hub disconnected');
+          },
+          onError: (err) => {
+            if (!isCurrentSession()) return;
+            handleDeviceHubFailure(err?.message || 'Device Hub stream error');
+          },
+        });
+        if (stopped || backend !== 'device-hub' || clients.size === 0) {
+          try { sessionRef?.close?.(); } catch { /* ignore */ }
+          return;
+        }
+        deviceHubSession = sessionRef;
+        streamStarting = false;
+      } catch (err) {
+        streamStarting = false;
+        handleDeviceHubFailure(err?.message || 'Device Hub unavailable');
+      }
+    }
+
+    async function startH264ScreenrecordStream() {
+      if (stopped || clients.size === 0 || mode !== 'h264') return;
+      stopActiveStream();
+      backend = 'screenrecord';
+      streamStarting = true;
+      ensureDisplayWatcher();
       await refreshDisplayMeta();
-      if (stopped || clients.size === 0 || mode !== 'h264') return;
+      if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'screenrecord') {
+        streamStarting = false;
+        return;
+      }
 
       startTime = Date.now();
       receivedAnyH264Frame = false;
+      lastConfigPacket = null;
+      lastKeyframePacket = null;
+      displayMeta.orientationCorrection = 0;
+      displayMeta.codec = null;
+
       const adbBin = adbService.getAdbBinaryPath?.() || 'adb';
+      const sizeArg = useSizeCap ? computeCappedScreenrecordSize(displayMeta.deviceWidth, displayMeta.deviceHeight) : null;
       const srArgs = [
         '-s', serial, 'exec-out', 'screenrecord',
         '--output-format=h264',
         '--bit-rate=4000000',
         `--time-limit=${useZeroTimeLimit ? '0' : '180'}`,
       ];
-      if (displayMeta.physicalDisplayId) {
-        srArgs.push(`--display-id=${displayMeta.physicalDisplayId}`);
-      }
+      if (sizeArg) srArgs.push(`--size=${sizeArg}`);
+      if (displayMeta.physicalDisplayId) srArgs.push(`--display-id=${displayMeta.physicalDisplayId}`);
       srArgs.push('-');
 
       parser = new AnnexBParser({
-        onCodec: () => {
+        onCodec: (codec) => {
+          displayMeta.codec = codec;
           broadcastJson(currentMetaPayload());
         },
-        onFrame: (frame) => sendH264Frame(frame),
+        onConfig: ({ data, codec }) => {
+          if (codec) displayMeta.codec = codec;
+          sendH264Config(data, displayMeta.codec, {
+            timestampMs: Date.now() - startTime,
+            correction: 0,
+          });
+        },
+        onFrame: (frame) => sendH264Frame({ ...frame, correction: 0 }),
       });
 
       let stderrText = '';
       const child = spawnFn(adbBin, srArgs, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       proc = child;
+      streamStarting = false;
       broadcastJson(currentMetaPayload());
-      broadcastJson({ type: 'status', state: 'streaming', mode: 'h264' });
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'h264', backend: 'screenrecord' });
 
       child.stdout?.on('data', (chunk) => {
         if (proc !== child || stopped) return;
@@ -256,9 +515,14 @@ export function createLiveMirrorServer({
         proc = null;
         parser?.flush();
         const elapsed = Date.now() - startTime;
+        if (!receivedAnyH264Frame && useSizeCap && /size|resolution|invalid/i.test(stderrText)) {
+          useSizeCap = false;
+          restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 120);
+          return;
+        }
         if (!receivedAnyH264Frame && useZeroTimeLimit && /time-limit|invalid|range/i.test(stderrText)) {
           useZeroTimeLimit = false;
-          restartTimer = setTimeout(() => void startH264Stream(), 120);
+          restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 120);
           return;
         }
         if (!receivedAnyH264Frame) {
@@ -268,19 +532,18 @@ export function createLiveMirrorServer({
             return;
           }
         }
-        // Clean restart (e.g. 180s cap reached or display mode reset)
-        restartTimer = setTimeout(() => void startH264Stream(), 200);
+        restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 200);
       });
     }
 
     function ensureDisplayWatcher() {
-      if (displayTimer || displayWatchIntervalMs <= 0) return;
+      if (displayTimer || displayWatchIntervalMs <= 0 || backend === 'device-hub') return;
       displayTimer = setInterval(async () => {
-        if (stopped || clients.size === 0) return;
+        if (stopped || clients.size === 0 || backend === 'device-hub') return;
         const changed = await refreshDisplayMeta();
-        if (changed && !stopped && clients.size > 0) {
+        if (changed && !stopped && clients.size > 0 && backend !== 'device-hub') {
           broadcastJson(currentMetaPayload());
-          if (mode === 'h264') void startH264Stream();
+          if (mode === 'h264' && backend === 'screenrecord') void startH264ScreenrecordStream();
         }
       }, displayWatchIntervalMs);
       displayTimer.unref?.();
@@ -293,6 +556,10 @@ export function createLiveMirrorServer({
       try {
         if (msg.type === 'request_png_fallback') {
           switchToPngMode('Client requested PNG stream');
+          return;
+        }
+        if (backend === 'device-hub' && deviceHubSession?.isOpen() && ['touch', 'scroll', 'tap', 'key', 'text'].includes(msg.type)) {
+          dispatchDeviceHubInput(deviceHubSession, msg, displayMeta);
           return;
         }
         if (msg.type === 'touch') {
@@ -342,32 +609,31 @@ export function createLiveMirrorServer({
 
       conn.sendJson(currentMetaPayload());
       if (mode === 'h264') {
-        if (parser?.lastKeyframe) {
-          client.sentCodec = parser.codec;
+        if (lastConfigPacket) conn.sendBinary(lastConfigPacket);
+        if (lastKeyframePacket) {
+          client.sentCodec = displayMeta.codec || parser?.codec || null;
           client.needsKeyframe = false;
-          conn.sendBinary(packMirrorFrame({
-            kind: FRAME_KIND_H264,
-            flags: FRAME_FLAG_KEYFRAME,
-            width: displayMeta.deviceWidth,
-            height: displayMeta.deviceHeight,
-            timestampMs: Date.now() - startTime,
-            payload: parser.lastKeyframe,
-          }));
-        } else if (!proc) {
-          void startH264Stream();
+          conn.sendBinary(lastKeyframePacket);
+        } else if (!deviceHubSession && !proc && !streamStarting && !restartTimer && !deviceHubRetryTimer) {
+          if (enableDeviceHub && hubManager) {
+            void startDeviceHubStream();
+          } else {
+            ensureDisplayWatcher();
+            void startH264ScreenrecordStream();
+          }
         }
       } else {
         if (lastPngFrame) conn.sendBinary(lastPngFrame);
+        ensureDisplayWatcher();
         void runPngLoop();
       }
-      ensureDisplayWatcher();
     }
 
     function destroy() {
       stopped = true;
-      if (displayTimer) { clearInterval(displayTimer); displayTimer = null; }
+      stopDisplayWatcher();
       inputShell.destroy();
-      killProc();
+      stopActiveStream();
       for (const c of clients) c.conn.close(1001);
       clients.clear();
       sessions.delete(serial);
@@ -445,6 +711,7 @@ export function createLiveMirrorServer({
   async function stop() {
     for (const session of [...sessions.values()]) session.destroy();
     sessions.clear();
+    hubManager?.stop?.();
     if (server) {
       const target = server;
       server = null;

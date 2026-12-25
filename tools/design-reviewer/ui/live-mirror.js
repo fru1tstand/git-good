@@ -1,14 +1,24 @@
 /**
  * Live Android device mirror client:
- *   Tier 1: Loopback WebSocket H.264 Annex-B -> WebCodecs VideoDecoder -> <canvas>
+ *   Tier 1: Loopback WebSocket H.264 (Device Hub / capped screenrecord) -> AVCC WebCodecs + rAF coalescing
  *   Tier 2: Loopback WebSocket PNG frames -> createImageBitmap -> <canvas>
  *   Tier 3: MCP `get_live_frame` fallback loop (if WebSocket is unavailable/blocked)
  */
 
+import {
+  buildAvcDecoderConfigurationRecord,
+  computeOrientedDimensions,
+  convertAnnexBToAvcc,
+  drawOrientedFrame,
+} from './avcc-decoder.js';
+
 const FRAME_KIND_H264 = 0x01;
 const FRAME_KIND_PNG = 0x02;
 const FRAME_FLAG_KEYFRAME = 0x01;
+const FRAME_FLAG_CONFIG = 0x02;
 const HEADER_BYTES = 14;
+const MAX_PENDING_CHUNKS = 60;
+const MAX_FRAME_CORRECTION_ENTRIES = 120;
 
 export function createLiveMirrorClient(ctx) {
   const { state, el, callTool, showToast } = ctx;
@@ -18,7 +28,15 @@ export function createLiveMirrorClient(ctx) {
   let activeSerial = '';
   let ws = null;
   let decoder = null;
-  let configuredCodec = null;
+  let configureSeq = 0;
+  let configuringPromise = null;
+  let configuringKey = null;
+  let configuredAvccKey = null;
+  let pendingChunks = [];
+  const frameCorrectionMap = new Map();
+  let pendingVideoFrame = null;
+  let rafId = null;
+
   let waitingForKeyframe = true;
   let h264ErrorCount = 0;
   let frozen = false;
@@ -29,6 +47,10 @@ export function createLiveMirrorClient(ctx) {
   let pngDecodeBusy = false;
   let pendingPngBlob = null;
   let connectionSeq = 0;
+
+  const frameTimes = [];
+  let lastFpsReportAt = 0;
+  let fpsDecayTimer = null;
 
   function updateMeta(patch) {
     Object.assign(state.liveMeta, patch);
@@ -44,12 +66,76 @@ export function createLiveMirrorClient(ctx) {
     }
   }
 
+  function stopFpsMeter() {
+    clearTimeout(fpsDecayTimer);
+    fpsDecayTimer = null;
+    frameTimes.length = 0;
+    lastFpsReportAt = 0;
+  }
+
+  function recordPaintedFrame() {
+    const now = performance.now();
+    frameTimes.push(now);
+    const cutoff = now - 1000;
+    while (frameTimes.length > 0 && frameTimes[0] < cutoff) frameTimes.shift();
+    if (now - lastFpsReportAt >= 500 || !state.liveMeta.hasFrame) {
+      lastFpsReportAt = now;
+      updateMeta({ fps: frameTimes.length });
+    }
+    clearTimeout(fpsDecayTimer);
+    fpsDecayTimer = setTimeout(() => {
+      fpsDecayTimer = null;
+      frameTimes.length = 0;
+      if (state.liveMeta.fps !== 0) updateMeta({ fps: 0 });
+    }, 1500);
+  }
+
+  function clearPendingVideoFrame() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (pendingVideoFrame) {
+      try { pendingVideoFrame.frame.close(); } catch { /* ignore */ }
+      pendingVideoFrame = null;
+    }
+  }
+
+  function paintPendingFrame() {
+    rafId = null;
+    const item = pendingVideoFrame;
+    pendingVideoFrame = null;
+    if (!item) return;
+    try {
+      if (frozen) return;
+      h264ErrorCount = 0;
+      const frameW = item.frame.displayWidth || item.frame.codedWidth;
+      const frameH = item.frame.displayHeight || item.frame.codedHeight;
+      if (!frameW || !frameH) return;
+      const { width: drawW, height: drawH } = computeOrientedDimensions(frameW, frameH, item.correction);
+      resizeCanvasIfNeeded(drawW, drawH);
+      drawOrientedFrame(ctx2d, item.frame, frameW, frameH, item.correction);
+      recordPaintedFrame();
+      if (!state.liveMeta.hasFrame || state.liveMeta.state !== 'streaming') {
+        updateMeta({ hasFrame: true, state: 'streaming' });
+      }
+    } finally {
+      try { item.frame.close(); } catch { /* ignore */ }
+    }
+  }
+
   function closeDecoder() {
+    configureSeq += 1;
+    configuringPromise = null;
+    configuringKey = null;
+    configuredAvccKey = null;
+    pendingChunks = [];
+    frameCorrectionMap.clear();
+    clearPendingVideoFrame();
     if (decoder) {
       try { if (decoder.state !== 'closed') decoder.close(); } catch { /* ignore */ }
       decoder = null;
     }
-    configuredCodec = null;
     waitingForKeyframe = true;
   }
 
@@ -57,59 +143,120 @@ export function createLiveMirrorClient(ctx) {
     closeDecoder();
     if (ws && ws.readyState === WebSocket.OPEN) {
       try { ws.send(JSON.stringify({ type: 'request_png_fallback' })); } catch { /* ignore */ }
-      updateMeta({ mode: 'png', statusMessage: reason || '' });
+      updateMeta({ mode: 'png', backend: 'png', statusMessage: reason || '' });
     }
   }
 
-  async function ensureDecoder(codec) {
+  function submitChunk({ type, timestampUs, data, correction }) {
+    if (!decoder || decoder.state !== 'configured') return;
+    if (waitingForKeyframe && type !== 'key') return;
+    if (type !== 'key' && decoder.decodeQueueSize > 30) {
+      waitingForKeyframe = true;
+      return;
+    }
+    try {
+      if (frameCorrectionMap.size >= MAX_FRAME_CORRECTION_ENTRIES) {
+        const oldest = frameCorrectionMap.keys().next().value;
+        frameCorrectionMap.delete(oldest);
+      }
+      frameCorrectionMap.set(timestampUs, correction);
+      decoder.decode(new EncodedVideoChunk({ type, timestamp: timestampUs, data }));
+      if (type === 'key') waitingForKeyframe = false;
+    } catch {
+      frameCorrectionMap.delete(timestampUs);
+      waitingForKeyframe = true;
+    }
+  }
+
+  function configureDecoderWithAvcc(sps, pps) {
     if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined') {
       requestPngFallback('WebCodecs unavailable');
-      return false;
+      return null;
     }
-    const targetCodec = codec || 'avc1.42e01e';
-    if (decoder && decoder.state === 'configured' && configuredCodec === targetCodec) return true;
+    const avcc = buildAvcDecoderConfigurationRecord(sps, pps);
+    if (!avcc) return null;
+    if (configuredAvccKey === avcc.key && decoder && decoder.state === 'configured') {
+      return Promise.resolve(true);
+    }
+    if (configuringKey === avcc.key && configuringPromise) {
+      return configuringPromise;
+    }
 
     closeDecoder();
-    try {
-      const support = await VideoDecoder.isConfigSupported({
-        codec: targetCodec,
-        optimizeForLatency: true,
-      });
-      if (!support.supported) {
-        requestPngFallback(`Codec ${targetCodec} unsupported`);
+    const seq = configureSeq;
+    configuringKey = avcc.key;
+
+    const promise = (async () => {
+      try {
+        const support = await VideoDecoder.isConfigSupported({
+          codec: avcc.codec,
+          description: avcc.description,
+          optimizeForLatency: true,
+        });
+        if (seq !== configureSeq) return false;
+        if (!support.supported) {
+          requestPngFallback(`Codec ${avcc.codec} unsupported`);
+          return false;
+        }
+        const nextDecoder = new VideoDecoder({
+          output: (frame) => {
+            const correction = frameCorrectionMap.get(frame.timestamp) ?? (state.liveMeta.orientationCorrection ?? 0);
+            frameCorrectionMap.delete(frame.timestamp);
+            if (frozen) {
+              frame.close();
+              return;
+            }
+            if (pendingVideoFrame) {
+              try { pendingVideoFrame.frame.close(); } catch { /* ignore */ }
+            }
+            pendingVideoFrame = { frame, correction };
+            if (rafId === null) {
+              rafId = requestAnimationFrame(paintPendingFrame);
+            }
+          },
+          error: () => {
+            if (seq !== configureSeq) return;
+            h264ErrorCount += 1;
+            closeDecoder();
+            if (h264ErrorCount >= 2) {
+              requestPngFallback('Video decode error');
+            }
+          },
+        });
+        nextDecoder.configure({
+          codec: avcc.codec,
+          description: avcc.description,
+          optimizeForLatency: true,
+        });
+        if (seq !== configureSeq) {
+          try { if (nextDecoder.state !== 'closed') nextDecoder.close(); } catch { /* ignore */ }
+          return false;
+        }
+        decoder = nextDecoder;
+        configuredAvccKey = avcc.key;
+        configuringKey = null;
+        configuringPromise = null;
+        waitingForKeyframe = true;
+        updateMeta({ codec: avcc.codec });
+
+        const queued = pendingChunks;
+        pendingChunks = [];
+        for (const chunk of queued) {
+          submitChunk(chunk);
+        }
+        return true;
+      } catch {
+        if (seq === configureSeq) {
+          configuringKey = null;
+          configuringPromise = null;
+          requestPngFallback('Decoder init failed');
+        }
         return false;
       }
-      decoder = new VideoDecoder({
-        output: (frame) => {
-          try {
-            if (!frozen) {
-              h264ErrorCount = 0;
-              resizeCanvasIfNeeded(frame.displayWidth || frame.codedWidth, frame.displayHeight || frame.codedHeight);
-              ctx2d.drawImage(frame, 0, 0, canvas.width, canvas.height);
-              if (!state.liveMeta.hasFrame) {
-                updateMeta({ hasFrame: true, state: 'streaming' });
-              }
-            }
-          } finally {
-            frame.close();
-          }
-        },
-        error: () => {
-          h264ErrorCount += 1;
-          closeDecoder();
-          if (h264ErrorCount >= 2) {
-            requestPngFallback('Video decode error');
-          }
-        },
-      });
-      decoder.configure({ codec: targetCodec, optimizeForLatency: true });
-      configuredCodec = targetCodec;
-      waitingForKeyframe = true;
-      return true;
-    } catch {
-      requestPngFallback('Decoder init failed');
-      return false;
-    }
+    })();
+
+    configuringPromise = promise;
+    return promise;
   }
 
   async function drawPngBytes(uint8) {
@@ -126,7 +273,8 @@ export function createLiveMirrorClient(ctx) {
           if (!frozen) {
             resizeCanvasIfNeeded(bmp.width, bmp.height);
             ctx2d.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-            if (!state.liveMeta.hasFrame) {
+            recordPaintedFrame();
+            if (!state.liveMeta.hasFrame || state.liveMeta.state !== 'streaming') {
               updateMeta({ hasFrame: true, state: 'streaming' });
             }
           }
@@ -148,45 +296,52 @@ export function createLiveMirrorClient(ctx) {
     const devW = view.getUint32(2, false);
     const devH = view.getUint32(6, false);
     const tsMs = view.getUint32(10, false);
-    if (devW > 0 && devH > 0 && (devW !== state.liveMeta.deviceWidth || devH !== state.liveMeta.deviceHeight)) {
-      updateMeta({ deviceWidth: devW, deviceHeight: devH });
-    }
-    const payload = new Uint8Array(arrayBuffer, HEADER_BYTES);
 
+    const metaPatch = {};
+    if (devW > 0 && devH > 0 && (devW !== state.liveMeta.deviceWidth || devH !== state.liveMeta.deviceHeight)) {
+      metaPatch.deviceWidth = devW;
+      metaPatch.deviceHeight = devH;
+    }
+    const correction = (flags >> 2) & 0x03;
+    if (kind === FRAME_KIND_H264 && correction !== (state.liveMeta.orientationCorrection ?? 0)) {
+      metaPatch.orientationCorrection = correction;
+    }
+    if (Object.keys(metaPatch).length > 0) updateMeta(metaPatch);
+
+    const payload = new Uint8Array(arrayBuffer, HEADER_BYTES);
     if (kind === FRAME_KIND_PNG) {
       void drawPngBytes(payload);
       return;
     }
+    if (kind !== FRAME_KIND_H264) return;
 
-    if (kind === FRAME_KIND_H264) {
-      const isKeyframe = (flags & FRAME_FLAG_KEYFRAME) !== 0;
-      if (!decoder || decoder.state !== 'configured') {
-        if (!isKeyframe) return;
-        void ensureDecoder(state.liveMeta.codec).then((ok) => {
-          if (!ok || !decoder || decoder.state !== 'configured') return;
-          try {
-            decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: tsMs * 1000, data: payload }));
-            waitingForKeyframe = false;
-          } catch { /* ignore */ }
-        });
-        return;
+    const isConfig = (flags & FRAME_FLAG_CONFIG) !== 0;
+    const isKeyframeFlag = (flags & FRAME_FLAG_KEYFRAME) !== 0;
+    const { avccData, isKey, sps, pps } = convertAnnexBToAvcc(payload);
+
+    if (sps && pps) {
+      void configureDecoderWithAvcc(sps, pps);
+    }
+    if (isConfig || avccData.byteLength === 0) return;
+
+    const chunk = {
+      type: (isKey || isKeyframeFlag) ? 'key' : 'delta',
+      timestampUs: tsMs * 1000,
+      data: avccData,
+      correction,
+    };
+
+    if (configuringPromise) {
+      if (chunk.type === 'key') {
+        pendingChunks = [chunk];
+      } else if (pendingChunks.length > 0 && pendingChunks[0].type === 'key' && pendingChunks.length < MAX_PENDING_CHUNKS) {
+        pendingChunks.push(chunk);
       }
-      if (waitingForKeyframe && !isKeyframe) return;
-      // Avoid decoder queue buildup on slow frames
-      if (!isKeyframe && decoder.decodeQueueSize > 4) {
-        waitingForKeyframe = true;
-        return;
-      }
-      try {
-        decoder.decode(new EncodedVideoChunk({
-          type: isKeyframe ? 'key' : 'delta',
-          timestamp: tsMs * 1000,
-          data: payload,
-        }));
-        if (isKeyframe) waitingForKeyframe = false;
-      } catch {
-        waitingForKeyframe = true;
-      }
+      return;
+    }
+
+    if (decoder && decoder.state === 'configured') {
+      submitChunk(chunk);
     }
   }
 
@@ -199,7 +354,7 @@ export function createLiveMirrorClient(ctx) {
   function startMcpFallback(serial, seq) {
     if (mcpFallbackActive || seq !== connectionSeq || serial !== activeSerial) return;
     mcpFallbackActive = true;
-    updateMeta({ transport: 'mcp', mode: 'png', state: 'streaming' });
+    updateMeta({ transport: 'mcp', mode: 'png', backend: 'png', state: 'streaming' });
 
     const tick = async () => {
       if (!mcpFallbackActive || seq !== connectionSeq || serial !== activeSerial) return;
@@ -217,6 +372,7 @@ export function createLiveMirrorClient(ctx) {
             if (!frozen && seq === connectionSeq) {
               resizeCanvasIfNeeded(img.naturalWidth, img.naturalHeight);
               ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+              recordPaintedFrame();
               updateMeta({
                 deviceWidth: res.width || img.naturalWidth,
                 deviceHeight: res.height || img.naturalHeight,
@@ -243,6 +399,7 @@ export function createLiveMirrorClient(ctx) {
     reconnectTimer = null;
     connectGuardTimer = null;
     stopMcpFallback();
+    stopFpsMeter();
     if (ws) {
       const old = ws;
       ws = null;
@@ -257,7 +414,17 @@ export function createLiveMirrorClient(ctx) {
     if (clearCanvas && canvas.width && canvas.height) {
       ctx2d.clearRect(0, 0, canvas.width, canvas.height);
     }
-    updateMeta({ state: 'idle', hasFrame: false, statusMessage: '' });
+    updateMeta({
+      state: 'idle',
+      hasFrame: false,
+      statusMessage: '',
+      backend: '',
+      fps: 0,
+      orientationCorrection: 0,
+      mode: '',
+      transport: '',
+      codec: null,
+    });
   }
 
   function connect(serial, { force = false } = {}) {
@@ -278,6 +445,9 @@ export function createLiveMirrorClient(ctx) {
       state: 'connecting',
       hasFrame: false,
       statusMessage: '',
+      backend: '',
+      fps: 0,
+      orientationCorrection: 0,
     });
 
     const mirror = state.liveMirrorInfo;
@@ -321,10 +491,18 @@ export function createLiveMirrorClient(ctx) {
               deviceHeight: msg.deviceHeight || state.liveMeta.deviceHeight,
               codec: msg.codec || state.liveMeta.codec,
               mode: msg.mode || state.liveMeta.mode,
+              backend: msg.backend || state.liveMeta.backend,
+              orientationCorrection: Number.isInteger(msg.orientationCorrection)
+                ? msg.orientationCorrection
+                : (state.liveMeta.orientationCorrection ?? 0),
             });
-            if (msg.mode === 'h264' && msg.codec) void ensureDecoder(msg.codec);
           } else if (msg.type === 'status') {
-            updateMeta({ state: msg.state || 'streaming', mode: msg.mode || state.liveMeta.mode, statusMessage: msg.message || '' });
+            updateMeta({
+              state: msg.state || 'streaming',
+              mode: msg.mode || state.liveMeta.mode,
+              backend: msg.backend || state.liveMeta.backend,
+              statusMessage: msg.message || '',
+            });
           } else if (msg.type === 'input_error' && msg.message) {
             showToast(msg.message, 'error');
           }
@@ -365,7 +543,11 @@ export function createLiveMirrorClient(ctx) {
 
   function setFrozen(nextFrozen) {
     frozen = Boolean(nextFrozen);
-    if (!frozen && decoder) waitingForKeyframe = false;
+    if (frozen) {
+      clearPendingVideoFrame();
+    } else if (decoder) {
+      waitingForKeyframe = false;
+    }
   }
 
   function isWsOpen() {

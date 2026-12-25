@@ -45,8 +45,8 @@ Manage or toggle the plugin via `[gitgood-lab](customization://gitgood-lab)`.
 
 ## 3. Capabilities & Shortcuts
 
-- **Live Mirrored Phone Viewport (`ui/live-mirror.js`, `ui/viewport.js`):**
-  - Automatically streams the selected online device live via loopback WebSocket H.264 (`adb exec-out screenrecord` -> WebCodecs `VideoDecoder`, with automatic WebSocket PNG and MCP frame fallbacks) and follows foldable display/orientation switches.
+- **Live Mirrored Phone Viewport (`ui/live-mirror.js`, `ui/avcc-decoder.js`, `ui/viewport.js`):**
+  - Requires Android CLI (`android`) on the workstation. Streams the selected online device at up to 60fps via **Android CLI Device Hub** (`screen-sharing-agent`, reusing Antigravity's running sidecar or lazily spawning one) into a WebCodecs AVCC + `requestAnimationFrame`-coalesced `<canvas>` pipeline, with a live `LIVE · <BACKEND> · <N>fps` badge and automatic fallback to resolution-capped `adb exec-out screenrecord`, WebSocket PNG, and MCP `get_live_frame` polling. Follows foldable display/orientation transitions automatically.
   - Left-click tap, click-and-drag swipe, wheel scroll, hardware keys (`Back`, `Home`, `Recents`, `Enter`, `Del`), and inline text input control the live device directly without creating snapshots.
   - **Right-click** anywhere on the live screen freezes the frame, captures an **ephemeral** (in-memory) screenshot + Compose `testTag` hierarchy (`gg_route:<Route>`, pixel bounds, ancestor chain), and opens the comment popover at the clicked element (`Ctrl+Enter` save, `Esc` cancel).
   - Cancelling or closing the popover without adding a comment discards the ephemeral snapshot (nothing written to disk) and returns immediately to the live view. Saving a comment commits the snapshot to `.design-review/snapshots/`, renders amber numbered pins onto `<id>.annotated.png`, and stays on the snapshot so you can add more comments or click **Back to Live** (`Esc`).

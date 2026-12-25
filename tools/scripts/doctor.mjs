@@ -195,6 +195,73 @@ function checkAndroidSdkAndLocalProps() {
   return { sdkDir, adbBin };
 }
 
+function checkAndroidCli() {
+  const candidates = [
+    IS_WIN ? 'android.exe' : 'android',
+    ...(IS_WIN
+      ? [
+          path.join(os.homedir(), 'AppData', 'AndroidCLI', 'android.exe'),
+          path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk', 'platform-tools', 'android.exe'),
+        ]
+      : [path.join(os.homedir(), '.local', 'bin', 'android')]),
+  ].filter(Boolean);
+
+  const installFix = IS_WIN
+    ? 'Install Android CLI (`https://goo.gle/android-cli` -> `install.cmd`) and run `android init`.'
+    : 'Install Android CLI (`https://goo.gle/android-cli` -> `install.sh`) and run `android init`.';
+
+  let sawSandboxBlock = '';
+  for (const bin of candidates) {
+    const res = spawnSync(bin, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+    if (res.error?.code === 'EACCES' || res.error?.code === 'EPERM') {
+      if (path.isAbsolute(bin) && fs.existsSync(bin)) sawSandboxBlock = bin;
+      continue;
+    }
+    if (res.status === 0) {
+      const versionLine = `${res.stdout || ''}\n${res.stderr || ''}`.trim().split(/\r?\n/)[0] || 'installed';
+      const sidecarRes = spawnSync(bin, ['sidecar', '--help'], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
+      if (sidecarRes.error?.code === 'EACCES' || sidecarRes.error?.code === 'EPERM') {
+        record(
+          'WARN',
+          'Android CLI (android)',
+          `${versionLine} (${bin}) — \`android sidecar --help\` blocked in sandbox`,
+          'Rerun `node tools/scripts/doctor.mjs` outside the terminal sandbox to verify Device Hub sidecar support.',
+        );
+        return;
+      }
+      if (sidecarRes.status === 0) {
+        record('PASS', 'Android CLI (android)', `${versionLine} (${bin})`);
+      } else {
+        record(
+          'FAIL',
+          'Android CLI (android)',
+          `Found outdated Android CLI (${versionLine}) lacking \`sidecar\` support`,
+          'Run `android update` to upgrade Android CLI for Git Good Lab Device Hub mirroring.',
+        );
+      }
+      return;
+    }
+  }
+
+  const diskHit = sawSandboxBlock || candidates.slice(1).find((p) => fs.existsSync(p));
+  if (diskHit) {
+    record(
+      'WARN',
+      'Android CLI (android)',
+      `Found at ${diskHit}, but execution was blocked (may be inside terminal sandbox)`,
+      'Rerun `node tools/scripts/doctor.mjs` outside the terminal sandbox.',
+    );
+    return;
+  }
+
+  record(
+    'FAIL',
+    'Android CLI (android)',
+    'Required for Git Good Lab 60fps live mirroring (device-hub) and Compose testTag inspection (android layout)',
+    installFix,
+  );
+}
+
 function checkDesignReviewer() {
   const reviewerDir = path.join(repoRoot, 'tools', 'design-reviewer');
   const sdkMarker = path.join(reviewerDir, 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json');
@@ -351,6 +418,7 @@ async function main() {
   await checkNode();
   checkJdk();
   const { adbBin } = checkAndroidSdkAndLocalProps();
+  checkAndroidCli();
   checkDesignReviewer();
   checkPluginLink();
   checkOptionalSecrets();

@@ -28,14 +28,16 @@ export function findStartCode(buf, fromIndex = 0) {
 }
 
 export class AnnexBParser {
-  constructor({ onFrame, onCodec, idleFlushMs = 18 } = {}) {
+  constructor({ onFrame, onCodec, onConfig, idleFlushMs = 18 } = {}) {
     this.onFrame = onFrame || (() => {});
     this.onCodec = onCodec || (() => {});
+    this.onConfig = onConfig || (() => {});
     this.idleFlushMs = idleFlushMs;
     this.buffer = Buffer.alloc(0);
     this.sps = null;
     this.pps = null;
     this.codec = null;
+    this.configData = null;
     this.lastKeyframe = null;
     this.hasKeyframe = false;
     this.idleTimer = null;
@@ -72,6 +74,7 @@ export class AnnexBParser {
     this.sps = null;
     this.pps = null;
     this.codec = null;
+    this.configData = null;
     this.lastKeyframe = null;
     this.hasKeyframe = false;
   }
@@ -126,22 +129,36 @@ export class AnnexBParser {
     }
   }
 
+  _maybeEmitConfig() {
+    if (!this.sps || !this.pps) return;
+    const nextConfig = Buffer.concat([START_CODE_4, this.sps, START_CODE_4, this.pps]);
+    if (this.configData && this.configData.equals(nextConfig)) return;
+    this.configData = nextConfig;
+    this.onConfig({ data: nextConfig, sps: this.sps, pps: this.pps, codec: this.codec });
+  }
+
   _handleNal(nalBody) {
     if (!nalBody || nalBody.length === 0) return;
     const nalType = nalBody[0] & 0x1f;
 
     if (nalType === 7) {
-      this.sps = Buffer.from(nalBody);
+      const nextSps = Buffer.from(nalBody);
+      const changed = !this.sps || !this.sps.equals(nextSps);
+      this.sps = nextSps;
       const nextCodec = extractAvcCodecFromSps(this.sps);
       if (nextCodec !== this.codec) {
         this.codec = nextCodec;
         this.onCodec(nextCodec);
       }
+      if (changed) this._maybeEmitConfig();
       return;
     }
 
     if (nalType === 8) {
-      this.pps = Buffer.from(nalBody);
+      const nextPps = Buffer.from(nalBody);
+      const changed = !this.pps || !this.pps.equals(nextPps);
+      this.pps = nextPps;
+      if (changed) this._maybeEmitConfig();
       return;
     }
 

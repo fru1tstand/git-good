@@ -1,4 +1,5 @@
 import { hitTestLayout, buildTargetDescriptor } from '../layout-parser.mjs';
+import { computeOrientedDimensions } from './avcc-decoder.js';
 
 export function initOverlays(ctx) {
   const { state, el, escapeHtml, formatTime, hasOnlineDevice, activeSnapshot, ensureSnapshotImage, callTool } = ctx;
@@ -13,8 +14,18 @@ export function initOverlays(ctx) {
     let natW = 1;
     let natH = 1;
     if (isLive) {
-      natW = state.liveMeta.deviceWidth || el.liveCanvas.width || 1080;
-      natH = state.liveMeta.deviceHeight || el.liveCanvas.height || 2400;
+      if (state.liveMeta.deviceWidth > 0 && state.liveMeta.deviceHeight > 0) {
+        const oriented = computeOrientedDimensions(
+          state.liveMeta.deviceWidth,
+          state.liveMeta.deviceHeight,
+          state.liveMeta.orientationCorrection ?? 0,
+        );
+        natW = oriented.width || 1080;
+        natH = oriented.height || 2400;
+      } else {
+        natW = el.liveCanvas.width || 1080;
+        natH = el.liveCanvas.height || 2400;
+      }
     } else {
       const snap = activeSnapshot();
       natW = snap?.screenSize?.width || el.screenImg.naturalWidth || 1;
@@ -58,8 +69,15 @@ export function initOverlays(ctx) {
         el.screenImg.style.maxWidth = `${maxW}px`;
       }
       if (el.liveCanvas) {
-        const cw = el.liveCanvas.width || state.liveMeta.deviceWidth || 1080;
-        const ch = el.liveCanvas.height || state.liveMeta.deviceHeight || 2400;
+        const oriented = state.liveMeta.deviceWidth > 0 && state.liveMeta.deviceHeight > 0
+          ? computeOrientedDimensions(
+              state.liveMeta.deviceWidth,
+              state.liveMeta.deviceHeight,
+              state.liveMeta.orientationCorrection ?? 0,
+            )
+          : { width: 1080, height: 2400 };
+        const cw = el.liveCanvas.width || oriented.width;
+        const ch = el.liveCanvas.height || oriented.height;
         const aspect = cw / ch;
         let fitW = maxW;
         let fitH = fitW / aspect;
