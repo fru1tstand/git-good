@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.library.ConsolidationSuggestion
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 @Composable
 internal fun BulkVisibilityBar(
@@ -84,8 +85,11 @@ internal fun ConsolidationSuggestionBanner(
       Text(text = "Consolidation Suggestion (${suggestions.size})")
       Text(text = "${first.currentName} -> ${first.suggestedCanonicalName}")
       Text(text = first.reason)
+      val actionsScrollState = rememberScrollState()
       Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+          .horizontalEdgeFade(actionsScrollState)
+          .horizontalScroll(actionsScrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         TextButton(

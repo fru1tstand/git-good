@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.DraftSetCountMode
@@ -102,7 +103,11 @@ fun CanvasBottomActions(
         onClick = { onEvent(ActiveWorkoutUiEvent.PauseAndGoBackClicked) },
         modifier = Modifier.testTag("workout_escape_pause_back"),
       ) {
-        Text("Pause and go back", style = typography.labelSm, color = colors.inkSecondary)
+        Text(
+          text = "Pause and go back",
+          style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+          color = colors.inkSecondary,
+        )
       }
       TextButton(
         onClick = { onEvent(ActiveWorkoutUiEvent.FinishWorkoutClicked) },
@@ -111,7 +116,7 @@ fun CanvasBottomActions(
       ) {
         Text(
           text = "Finish Workout",
-          style = typography.labelSm,
+          style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
           color = if (canFinish && !isCommitting) colors.commitHi else colors.inkMuted,
         )
       }
@@ -121,11 +126,7 @@ fun CanvasBottomActions(
 
 internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
   val content = (state.loadState as? UiLoadState.Success)?.data ?: return emptyList()
-  val visibleSections = if (state.isReorderSectionsMode) {
-    content.sections
-  } else {
-    content.sections.filter { it.plannedSets.isNotEmpty() }
-  }
+  val visibleSections = content.sections.filter { it.plannedSets.isNotEmpty() }
   return buildList {
     add("session_eyebrow")
     add("draft_effort_strip")
@@ -139,9 +140,7 @@ internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
     }
     visibleSections.forEach { section ->
       add("sec_header_${section.sectionId}")
-      if (!state.isReorderSectionsMode && section.plannedSets.isNotEmpty()) {
-        section.plannedSets.forEach { add("set_${it.setId}") }
-      }
+      section.plannedSets.forEach { add("set_${it.setId}") }
     }
     content.muscleSlots.forEach { add("mslot_${it.slotId}") }
     add("bottom_actions")

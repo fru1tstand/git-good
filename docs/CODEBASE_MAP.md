@@ -93,7 +93,7 @@ All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/
   - `GitGoodTypography.kt` (`ObsidianForgeTypography`, tabular `mono*` styles with `fontFeatureSettings = "tnum"`).
   - `GitGoodTheme.kt` (`GitGoodTheme`, `GitGoodRadii`, `GitGoodSpacing`, `ObsidianDarkColorScheme`).
   - `ReadinessStyle.kt` (continuous `100%→0%` readiness gradient + neglected styling).
-- **Shared primitives:** `core/ui-common/src/main/kotlin/me/fru1t/gitgood/core/ui/` (`StateHost`, `ObsidianCard`, `ModalScrimScaffold`, `RowOverflowFallbackMenu`, `SweatyThumbNumpad`, `HoldFillButton`, `SkillBadge`, `NonagonRadar`, `MuscleIcon`, `CardioHpBar`, `WormholeTransitionOverlay`).
+- **Shared primitives:** `core/ui-common/src/main/kotlin/me/fru1t/gitgood/core/ui/` (`StateHost`, `ObsidianCard`, `ModalScrimScaffold`, `RowOverflowFallbackMenu`, `SweatyThumbNumpad`, `HoldFillButton`, `SkillBadge`, `NonagonRadar`, `MuscleIcon`, `CardioHpBar`, `WormholeTransitionOverlay`, `FadingHorizontalChipRow` / `Modifier.horizontalEdgeFade` / `CompactFilterPillChip`, `CompactEffortStrip`, `MuscleSlotCard`, `AddExerciseMuscleCard`).
 - **Compose Previews:** `*Previews.kt` files inside `:feature:today`, `:feature:workout`, and `:feature:debrief` wrapped in `GitGoodTheme` at `344dp` (Z Fold folded), `390dp` (phone), and `674dp` (Z Fold unfolded).
 
 ## 7. Simulation, Debug & Review Tooling

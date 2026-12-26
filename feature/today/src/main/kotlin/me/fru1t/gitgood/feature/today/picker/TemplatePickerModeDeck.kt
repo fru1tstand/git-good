@@ -164,13 +164,14 @@ internal fun PickerModeDeck(
             )
             .border(1.dp, animatedAccent.copy(alpha = 0.65f), podShape)
             .drawBehind {
-              val inset = 4.dp.toPx()
+              val inset = 7.5.dp.toPx()
+              val topLineInset = 8.dp.toPx()
               val arm = 6.dp.toPx()
               val stroke = 1.5.dp.toPx()
               drawLine(
                 color = animatedAccent.copy(alpha = 0.55f),
-                start = Offset(inset, 1.dp.toPx()),
-                end = Offset(size.width - inset, 1.dp.toPx()),
+                start = Offset(topLineInset, 1.dp.toPx()),
+                end = Offset(size.width - topLineInset, 1.dp.toPx()),
                 strokeWidth = 1.dp.toPx(),
               )
               val reticles = Path().apply {

@@ -1,16 +1,24 @@
 package me.fru1t.gitgood.feature.today.picker
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
+import me.fru1t.gitgood.feature.today.common.SharedMuscleNodeMapper
 
 private const val CANVAS_BG = 0xFF0B0E14
 
@@ -62,6 +70,38 @@ private fun TemplatePickerUnfoldedPreview() {
 private fun TemplatePickerVibesFoldedPreview() {
   GitGoodTheme {
     TemplatePickerScreenContent(state = pickerVibesState(), onEvent = {})
+  }
+}
+
+@Preview(name = "Template Picker Vibes Phone (390dp)", widthDp = 390, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplatePickerVibesPhonePreview() {
+  GitGoodTheme {
+    TemplatePickerScreenContent(state = pickerVibesState(), onEvent = {})
+  }
+}
+
+@Preview(name = "Template Picker Vibes Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplatePickerVibesUnfoldedPreview() {
+  GitGoodTheme {
+    TemplatePickerScreenContent(state = pickerVibesState(), onEvent = {})
+  }
+}
+
+@Preview(name = "Workouts Table Filter Drawer (390dp)", widthDp = 390, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun WorkoutsFilterDrawerPreview() {
+  GitGoodTheme {
+    Box(modifier = Modifier.padding(12.dp)) {
+      WorkoutsFilterDrawer(
+        sortBy = WorkoutSortBy.SETS_DESC,
+        sortDirection = WorkoutSortDirection.DESC,
+        setRangeFilter = WorkoutSetRange.STANDARD_13_18,
+        onSortSelect = {},
+        onSetRangeSelect = {},
+      )
+    }
   }
 }
 
@@ -178,6 +218,27 @@ private fun pickerVibesState(): TemplatePickerUiState {
     MajorMuscleGroup.BICEPS,
     isExpected = false,
   )
+  val vibeNodes = MajorMuscleGroup.entries.mapIndexed { idx, group ->
+    val fresh = when (group) {
+      MajorMuscleGroup.BACK -> 85f
+      MajorMuscleGroup.LEGS -> 55f
+      MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS -> 38f
+      MajorMuscleGroup.FOREARMS -> 62f
+      else -> 96f
+    }
+    group to MuscleNodeUi(
+      muscleId = group,
+      label = group.displayName,
+      nonagonScore = 0.85f + idx * 0.03f,
+      nonagonScoreLabel = "0.90x",
+      freshnessPct = fresh,
+      freshnessLabel = "${fresh.toInt()}% fresh",
+      seasonalLevel = 6 + idx,
+      lifetimeLevel = 18 + idx,
+      neglectState = if (group == MajorMuscleGroup.FOREARMS) NeglectState.WARNING else NeglectState.NONE,
+      isColdStart = false,
+    )
+  }.toMap()
   return TemplatePickerUiState(
     loadState = UiLoadState.Success(
       TemplatePickerContent(
@@ -189,13 +250,15 @@ private fun pickerVibesState(): TemplatePickerUiState {
           MajorLiftingMuscle.CORE,
         ),
         vibeMuscleReadinessPct = mapOf(
-          MajorLiftingMuscle.CHEST to 100,
+          MajorLiftingMuscle.CHEST to 96,
           MajorLiftingMuscle.BACK to 85,
           MajorLiftingMuscle.LEGS to 55,
-          MajorLiftingMuscle.SHOULDERS to 100,
-          MajorLiftingMuscle.ARMS to 35,
-          MajorLiftingMuscle.CORE to 100,
+          MajorLiftingMuscle.SHOULDERS to 96,
+          MajorLiftingMuscle.ARMS to 46,
+          MajorLiftingMuscle.CORE to 96,
         ),
+        vibeMuscleNodes = vibeNodes,
+        vibeArmsNode = SharedMuscleNodeMapper.aggregateArmsNode(vibeNodes),
         totalWorkoutsCount = 6,
         hasAnyCommitsForCopy = true,
       ),

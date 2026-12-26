@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
@@ -252,16 +253,45 @@ class ActiveWorkoutViewModelMutationsTest {
       },
     )
 
-    // Pick Exercise for a MuscleSlot navigates to selector and routes selected exercise into fillMuscleSlot
-    vm.effects.test {
-      vm.onEvent(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot("slot_pick_1"))
+    // Pick Exercise for a MuscleSlot navigates to selector (with lockMuscleFilter = true when slot muscle resolves)
+    val observe = FakeObserveActiveDraftUseCase(
+      sampleDraft().copy(
+        muscleSlots = listOf(
+          ActiveDraftMuscleSlotItem(
+            slotId = "slot_chest_1",
+            majorMuscleId = MajorMuscleGroup.CHEST,
+            targetWorkingSets = 3,
+          ),
+        ),
+      ),
+    )
+    val slotMutate = FakeMutateDraftUseCase()
+    val slotVm = ActiveWorkoutViewModel(
+      observeActiveDraftUseCase = observe,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      mutateDraftUseCase = slotMutate,
+      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+      timerServiceController = FakeTimerServiceController(),
+      preferencesStore = FakePreferencesStore(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    slotVm.effects.test {
+      slotVm.onEvent(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot("slot_chest_1"))
       assertEquals(
-        ActiveWorkoutUiEffect.NavigateTo(NavRoute.ExerciseSelector(ExerciseSelectorMode.RETRO_LOGGER)),
+        ActiveWorkoutUiEffect.NavigateTo(
+          NavRoute.ExerciseSelector(
+            mode = ExerciseSelectorMode.RETRO_LOGGER,
+            initialMuscleFilter = MajorMuscleGroup.CHEST,
+            lockMuscleFilter = true,
+          ),
+        ),
         awaitItem(),
       )
-      vm.onEvent(ActiveWorkoutUiEvent.OnExerciseSelected("ex_picked"))
+      slotVm.onEvent(ActiveWorkoutUiEvent.OnExerciseSelected("ex_picked"))
       advanceUntilIdle()
-      assertTrue(mutate.recordedCalls.contains("fillMuscleSlot(slot_pick_1, ex_picked)"))
+      assertTrue(slotMutate.recordedCalls.contains("fillMuscleSlot(slot_chest_1, ex_picked)"))
       cancelAndIgnoreRemainingEvents()
     }
   }

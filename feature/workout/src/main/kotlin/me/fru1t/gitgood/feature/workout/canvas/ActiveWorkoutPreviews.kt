@@ -22,6 +22,8 @@ import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
+import me.fru1t.gitgood.feature.workout.entry.SetMetricEditorModal
 import me.fru1t.gitgood.feature.workout.footer.FooterUiState
 
 private const val CANVAS_BG = 0xFF0B0E14
@@ -55,10 +57,24 @@ private fun ActiveWorkoutUnfoldedPreview() {
   GitGoodTheme { ActiveWorkoutContent(state = workoutNormalState(), onEvent = {}) }
 }
 
-@Preview(name = "Active Workout PR Ready Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Preview(name = "Active Workout PR Ready Folded (344dp)", widthDp = 344, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
 private fun ActiveWorkoutPrReadyFoldedPreview() {
   GitGoodTheme { ActiveWorkoutContent(state = workoutPrReadyState(), onEvent = {}) }
+}
+
+@Preview(name = "Set Metric Editor Modal (390dp)", widthDp = 390, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun SetMetricEditorModalPreview() {
+  val benchEx = sampleExercise("dx_bench", "ex_bench", "Barbell Bench Press", restSec = 120)
+  val benchSet = sampleSet("s2", benchEx, 1, false, 83.9, 8)
+  val modalState = SetEntryUiMapper.buildMetricEditor(
+    set = benchSet,
+    exercise = benchEx.copy(sets = listOf(benchSet)),
+    isCustomAchievedCompletion = false,
+    initialField = me.fru1t.gitgood.feature.workout.entry.MetricTargetField.REACTIVE,
+  )
+  GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
 }
 
 private fun workoutEmptyState(): ActiveWorkoutUiState = ActiveWorkoutUiState(

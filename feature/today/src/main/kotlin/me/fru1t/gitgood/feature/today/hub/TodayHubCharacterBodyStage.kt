@@ -27,11 +27,15 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.feature.today.common.FlankSkillBadge
+import me.fru1t.gitgood.feature.today.common.HudConnectorLines
+import me.fru1t.gitgood.feature.today.common.SHARED_STAGE_HEIGHT
+import me.fru1t.gitgood.feature.today.common.SILHOUETTE_ASPECT_RATIO
+import me.fru1t.gitgood.feature.today.common.SharedMuscleBodySilhouette
 
-private val OVERVIEW_STAGE_HEIGHT = 268.dp
+private val OVERVIEW_STAGE_HEIGHT = SHARED_STAGE_HEIGHT
 private val SKILL_STAGE_HEIGHT = 292.dp
 private val NONAGON_STAGE_HEIGHT = 194.dp
-private const val SILHOUETTE_ASPECT_RATIO = 186f / 104f
 
 // Interactive Iron Man Body Stage: badges slide away, character dances left/right or shrinks!
 @Composable
@@ -185,7 +189,7 @@ internal fun CharacterBodyStage(
         ),
       contentAlignment = Alignment.Center,
     ) {
-      TodayHubBodySilhouette(
+      SharedMuscleBodySilhouette(
         muscles = musclesById,
         stickFigureMode = stickFigureMode,
         selectedMuscles = if (isSkillOpen) activeSelection.selectedBodyMuscles() else emptySet(),

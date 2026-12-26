@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.testing.store.FakeRecoveryStore
 import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -232,21 +233,59 @@ class ExerciseSelectorViewModelTest {
 
   @Test
   fun initialMuscleFilterPreFiltersCatalogToPlaceholderMuscle() = runTest {
-    val testDispatcher = StandardTestDispatcher(testScheduler)
+    val vm = createViewModel(
+      mode = ExerciseSelectorMode.RETRO_LOGGER,
+      savedStateHandle = SavedStateHandle(mapOf("mode" to ExerciseSelectorMode.RETRO_LOGGER, "initialMuscleFilter" to MajorMuscleGroup.BACK)),
+      dispatcher = FakeDispatcherProvider(StandardTestDispatcher(testScheduler)),
+    )
+    advanceUntilIdle()
+    assertEquals(MajorMuscleGroup.BACK, vm.uiState.value.selectedMuscle)
+    assertNull(vm.uiState.value.lockedMuscle)
+    val items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    assertEquals(listOf("ex_db_row"), items.map { it.exerciseId })
+  }
+
+  @Test
+  fun lockedMuscleFilterLocksMuscleRowAndPreservesFilterOnClear() = runTest {
     val vm = createViewModel(
       mode = ExerciseSelectorMode.RETRO_LOGGER,
       savedStateHandle = SavedStateHandle(
-        mapOf(
-          "mode" to ExerciseSelectorMode.RETRO_LOGGER,
-          "initialMuscleFilter" to MajorMuscleGroup.BACK,
-        ),
+        mapOf("mode" to ExerciseSelectorMode.RETRO_LOGGER, "initialMuscleFilter" to MajorMuscleGroup.CHEST, "lockMuscleFilter" to true),
       ),
-      dispatcher = FakeDispatcherProvider(testDispatcher),
+      dispatcher = FakeDispatcherProvider(StandardTestDispatcher(testScheduler)),
     )
     advanceUntilIdle()
+    assertEquals(MajorMuscleGroup.CHEST, vm.uiState.value.lockedMuscle)
+    assertTrue(vm.uiState.value.isMuscleLocked)
+    assertFalse(vm.uiState.value.hasActiveFilters)
 
-    assertEquals(MajorMuscleGroup.BACK, vm.uiState.value.selectedMuscle)
-    val items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
-    assertEquals(listOf("ex_db_row"), items.map { it.exerciseId })
+    vm.onEvent(ExerciseSelectorUiEvent.MuscleFilterToggled(MajorMuscleGroup.BACK))
+    advanceUntilIdle()
+    assertEquals(MajorMuscleGroup.CHEST, vm.uiState.value.selectedMuscle)
+
+    vm.onEvent(ExerciseSelectorUiEvent.MovementVerbFilterToggled(MovementVerb.PRESS))
+    assertTrue(vm.uiState.value.hasActiveFilters)
+    vm.onEvent(ExerciseSelectorUiEvent.ClearFiltersClicked)
+    advanceUntilIdle()
+    assertEquals(MajorMuscleGroup.CHEST, vm.uiState.value.selectedMuscle)
+    assertNull(vm.uiState.value.selectedVerb)
+    assertFalse(vm.uiState.value.hasActiveFilters)
+  }
+
+  @Test
+  fun catalogGroupsRowsIntoFamiliesWithMuscleMatchAndToggleExpansion() = runTest {
+    val vm = createViewModel(dispatcher = FakeDispatcherProvider(StandardTestDispatcher(testScheduler)))
+    advanceUntilIdle()
+    vm.onEvent(ExerciseSelectorUiEvent.MuscleFilterToggled(MajorMuscleGroup.CHEST))
+    advanceUntilIdle()
+
+    val pressFamily = (vm.uiState.value.loadState as UiLoadState.Success).data.families.single()
+    assertEquals("fam_press", pressFamily.familyId)
+    assertTrue(pressFamily.isMuscleMatch)
+
+    vm.onEvent(ExerciseSelectorUiEvent.FamilyToggled("fam_press"))
+    assertTrue("fam_press" in vm.uiState.value.expandedFamilyIds)
+    vm.onEvent(ExerciseSelectorUiEvent.FamilyToggled("fam_press"))
+    assertFalse("fam_press" in vm.uiState.value.expandedFamilyIds)
   }
 }

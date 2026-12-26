@@ -195,7 +195,7 @@ internal fun HudCornerReticles(
 ) {
   Canvas(modifier = modifier) {
     val len = 8.dp.toPx()
-    val inset = 4.dp.toPx()
+    val inset = 10.dp.toPx()
     val stroke = 1.2.dp.toPx()
     val w = size.width
     val h = size.height

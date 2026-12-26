@@ -47,6 +47,8 @@ data class TemplatePickerState(
   val activeBranchName: String? = null,
   val inactiveBranches: List<InactiveBranchPickerGroup> = emptyList(),
   val muscleReadinessPct: Map<MajorMuscleGroup, Int> = emptyMap(),
+  val muscleSummaries: List<MuscleHubSummary> = emptyList(),
+  val stickFigureMode: Boolean = false,
 )
 
 /** Streams ranked and grouped workout templates for session launch (`View 3`). */

@@ -14,9 +14,14 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.workout.PlannerConstraints
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
+import me.fru1t.gitgood.core.model.LedgerEntry
+import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.RecoveryWindowType
+import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -196,5 +201,50 @@ class TemplatePickerAndPlannerTest {
     val savedBranchId = (h.manageBranchUseCase.saveBranchProposalAtomic(proposal, setActive = true) as AppResult.Ok).value
     assertEquals(savedBranchId, h.preferencesStore.getPreferences().activeBranchId)
     assertNotNull(h.branchTemplateStore.getOpenCycle(savedBranchId))
+  }
+
+  @Test
+  fun templatePickerPopulatesMuscleSummariesAndStickFigureMode() = runTest {
+    val h = FinalizationTestHarness(testScheduler)
+    h.seedDefaultCatalog()
+    val today = h.clock.currentLocalDate()
+    val seasonId = SeasonId.fromLocalDate(today)
+
+    h.preferencesStore.updatePreferences { it.copy(stickFigureMode = true) }
+    h.ledgerStore.appendEntries(
+      listOf(
+        LedgerEntry(
+          id = "xp_chest_1",
+          localDate = today,
+          createdAtUtc = h.clock.nowUtcMillis(),
+          seasonId = seasonId,
+          countsTowardSeasonal = true,
+          sourceType = LedgerSourceType.COMMIT,
+          bucket = XpBucket.A,
+          xpDelta = 300,
+          muscleId = MajorMuscleGroup.CHEST,
+          description = "Synthetic chest XP",
+        ),
+      ),
+    )
+    h.derivedCacheStore.replaceSnapshotsFrom(
+      today,
+      listOf(
+        DerivedDailySnapshot(today, MajorMuscleGroup.CHEST, capacity42d = 10.0, acute7d = 0.0, freshness = 10.0, neglectRatio = 0.0),
+        DerivedDailySnapshot(today, MajorMuscleGroup.BACK, capacity42d = 10.0, acute7d = 5.0, freshness = 5.0, neglectRatio = 0.5),
+      ),
+    )
+
+    val state = h.observeTemplatePickerUseCase.observe().first()
+    assertTrue(state.stickFigureMode)
+    assertEquals(MajorMuscleGroup.entries.size, state.muscleSummaries.size)
+    val chest = state.muscleSummaries.first { it.muscleId == MajorMuscleGroup.CHEST }
+    val back = state.muscleSummaries.first { it.muscleId == MajorMuscleGroup.BACK }
+    assertTrue(chest.seasonalLevel > 1)
+    assertTrue(chest.lifetimeLevel > 1)
+    assertEquals(100f, chest.readinessPct)
+    assertEquals(NeglectState.NEGLECTED, chest.neglectState)
+    assertTrue((back.readinessPct ?: 100f) < 100f)
+    assertEquals(100, state.muscleReadinessPct[MajorMuscleGroup.CHEST])
   }
 }

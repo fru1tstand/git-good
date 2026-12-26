@@ -21,6 +21,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -28,10 +29,7 @@ import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
-/**
- * Helper encapsulating prediction-backed set generation (`addPlannedSets`, exercise/slot seeding),
- * effort-slider recomputation with cross-metric pinning, and station snapshot re-targeting.
- */
+/** Prediction-backed set generation, effort recomputation with pinning, and station re-targeting. */
 class MutateDraftTargetHelpers @Inject constructor(
   private val exerciseStore: ExerciseStore,
   private val commitStore: CommitStore,
@@ -49,6 +47,7 @@ class MutateDraftTargetHelpers @Inject constructor(
     request: AddSetsRequest,
   ): List<DraftSet> {
     val draftEx = exAgg.exercise
+    val isUnilateral = draftEx.stationSnapshot.loadMode == LoadMode.UNILATERAL
     return when (request) {
       is AddSetsRequest.Manual -> {
         val tupleKey = PinnedTupleKey.format(request.pinnedValues)
@@ -62,6 +61,7 @@ class MutateDraftTargetHelpers @Inject constructor(
             pinnedValues = request.pinnedValues,
             plannedAnchor = request.anchor,
             plannedReactive = request.reactive,
+            isUnilateralSplit = isUnilateral,
             stationSnapshot = draftEx.stationSnapshot,
             attributes = request.attributes,
           )
@@ -78,7 +78,7 @@ class MutateDraftTargetHelpers @Inject constructor(
           pinnedValues = cSet.pinnedValues,
           plannedAnchor = adaptAnchorUnit(cSet.rawAnchor, cSet.stationSnapshot.inputUnit, draftEx.stationSnapshot),
           plannedReactive = cSet.rawReactive,
-          isUnilateralSplit = cSet.isUnilateralSplit,
+          isUnilateralSplit = cSet.isUnilateralSplit || isUnilateral,
           stationSnapshot = draftEx.stationSnapshot,
           attributes = cSet.attributes.copy(failure = false),
           note = cSet.note,
@@ -109,19 +109,14 @@ class MutateDraftTargetHelpers @Inject constructor(
           stationSnapshot = draftEx.stationSnapshot,
           bwEffKg = ctx.bwEffKg,
         )
-        val isWarmup = request.pillType == QuickAddPillType.WARMUP_SINGLE ||
-          request.pillType == QuickAddPillType.WARMUP_RAMP
+        val isWarmup = request.pillType == QuickAddPillType.WARMUP_SINGLE || request.pillType == QuickAddPillType.WARMUP_RAMP
         pill.previewSets.mapIndexed { offset, target ->
           DraftSet(
-            id = "dset_${UUID.randomUUID()}",
-            draftExerciseId = draftEx.id,
-            sequenceIndex = exAgg.sets.size + offset,
-            exerciseVersionId = draftEx.exerciseVersionId,
-            plannedAnchor = target.predictedAnchor,
-            plannedReactive = target.predictedReactive,
-            stationSnapshot = draftEx.stationSnapshot,
-            attributes = SetAttributes(warmup = isWarmup),
-            predictionTier = target.predictionTier,
+            id = "dset_${UUID.randomUUID()}", draftExerciseId = draftEx.id,
+            sequenceIndex = exAgg.sets.size + offset, exerciseVersionId = draftEx.exerciseVersionId,
+            plannedAnchor = target.predictedAnchor, plannedReactive = target.predictedReactive,
+            isUnilateralSplit = isUnilateral, stationSnapshot = draftEx.stationSnapshot,
+            attributes = SetAttributes(warmup = isWarmup), predictionTier = target.predictionTier,
           )
         }
       }

@@ -41,8 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -76,7 +78,7 @@ fun PinnedWorkoutFooterBar(
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 12.dp, vertical = 10.dp)
-      .height(IntrinsicSize.Min),
+      .then(if (state.showDoneButton) Modifier.height(IntrinsicSize.Min) else Modifier),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -120,7 +122,7 @@ fun PinnedWorkoutFooterBar(
           }
           Text(
             text = state.elapsedFormatted,
-            style = typography.monoBodyMd,
+            style = typography.monoTitleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
             color = colors.inkPrimary,
             maxLines = 1,
             modifier = Modifier.testTag("workout_footer_elapsed"),
@@ -147,7 +149,7 @@ fun PinnedWorkoutFooterBar(
           )
           Text(
             text = secondaryValue,
-            style = typography.monoBodyMd,
+            style = typography.monoTitleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
             color = if (isRestActive) colors.resume else colors.inkSecondary,
             maxLines = 1,
             modifier = Modifier.testTag("workout_footer_secondary_timer"),
@@ -168,20 +170,13 @@ fun PinnedWorkoutFooterBar(
           )
           Text(
             text = "${state.completedSets}/${state.totalSets} sets · ${state.completedReps}r",
-            style = typography.monoLabelSm,
+            style = typography.monoBodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
             color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("workout_footer_progress"),
           )
         }
-
-        Text(
-          text = if (state.isDrawerOpen) "▾" else "▴",
-          style = typography.labelSm,
-          color = colors.inkMuted,
-          modifier = Modifier.padding(start = 6.dp),
-        )
       }
     }
 
@@ -208,7 +203,7 @@ fun PinnedWorkoutFooterBar(
       ) {
         Text(
           text = if (state.isCommitting) "Saving…" else "DONE! ✓",
-          style = typography.titleMd,
+          style = typography.titleMd.copy(fontWeight = FontWeight.ExtraBold),
         )
       }
     }

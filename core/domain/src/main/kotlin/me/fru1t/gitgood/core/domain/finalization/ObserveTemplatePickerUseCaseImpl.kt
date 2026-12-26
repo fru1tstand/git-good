@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.domain.finalization
 
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,9 +12,12 @@ import kotlinx.coroutines.flow.flowOn
 import me.fru1t.gitgood.core.contracts.branches.BranchCycleWithStates
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
+import me.fru1t.gitgood.core.contracts.character.LedgerStore
+import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
+import me.fru1t.gitgood.core.contracts.datalab.NonagonVertex
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.CatalogFilter
@@ -21,15 +25,19 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
+import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
-import me.fru1t.gitgood.core.domain.analytics.ReadinessCalculator
+import me.fru1t.gitgood.core.domain.analytics.TodayHubMuscleSummaryBuilder
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Computes `nextExpectedTemplate` and Freshness/Neglect-ranked `bestFitTemplate` (respecting
@@ -45,6 +53,8 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
   private val preferencesStore: PreferencesStore,
   private val clockProvider: ClockProvider,
   private val dispatchers: DispatcherProvider,
+  private val ledgerStore: LedgerStore,
+  private val xpLedgerEngine: XpLedgerEngine,
 ) : ObserveTemplatePickerUseCase {
 
   override fun observe(): Flow<TemplatePickerState> {
@@ -74,14 +84,8 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
       val snapByMuscle = snapshots.associateBy { it.muscleId }
       val freshnessByMuscle = snapshots.associate { it.muscleId to it.freshness }
       val neglectByMuscle = snapshots.associate { it.muscleId to it.neglectRatio }
-      val muscleReadinessPct = MajorMuscleGroup.entries.associateWith { muscle ->
-        val snap = snapByMuscle[muscle]
-        if (snap == null) {
-          100
-        } else {
-          ReadinessCalculator.computeReadinessPercent(snap.capacity42d, snap.acute7d).roundToInt()
-        }
-      }
+      val muscleSummaries = buildMuscleSummaries(today, snapByMuscle, recovery.injuredMuscles)
+      val muscleReadinessPct = muscleSummaries.associate { it.muscleId to (it.readinessPct?.roundToInt() ?: 100) }
       val hasAnyCommits = commitStore.getCommitsPage(limit = 1).items.isNotEmpty()
 
       val exercisesById = catalog.associate { item ->
@@ -165,8 +169,29 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         activeBranchName = activeBranch?.branch?.name,
         inactiveBranches = inactiveBranches,
         muscleReadinessPct = muscleReadinessPct,
+        muscleSummaries = muscleSummaries,
+        stickFigureMode = inputs.prefs.stickFigureMode,
       )
     }.flowOn(dispatchers.default)
+  }
+
+  private suspend fun buildMuscleSummaries(
+    today: LocalDate,
+    snapByMuscle: Map<MajorMuscleGroup, DerivedDailySnapshot>,
+    injuredMuscles: Set<MajorMuscleGroup>,
+  ): List<MuscleHubSummary> {
+    val config = XpEconomyConfig.Default
+    val vertices = MajorMuscleGroup.entries.map { m ->
+      val cap = snapByMuscle[m]?.capacity42d ?: 0.0
+      NonagonVertex(m, cap, 0.0, 0.0, 0.0, activeThresholdMet = cap >= config.activeMuscleCapacityThreshold)
+    }
+    val coldStart = MajorMuscleGroup.entries.associateWith { m ->
+      if ((snapByMuscle[m]?.capacity42d ?: 0.0) <= 1e-6) 0 else config.coldStartSessionThreshold
+    }
+    return TodayHubMuscleSummaryBuilder.build(
+      vertices, snapByMuscle, coldStart, injuredMuscles,
+      ledgerStore.getTotalsByMuscleAndSeason(SeasonId.fromLocalDate(today)), xpLedgerEngine, config,
+    )
   }
 
   private fun toPickerItem(
@@ -181,9 +206,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
     exerciseCount = tpl.items.size,
     hasMuscleSlots = tpl.items.any { it.itemType == TemplateItemType.MUSCLE_SLOT },
     estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
-      items = tpl.items,
-      exercisesById = exercisesById,
-      defaultRestSeconds = defaultRestSeconds,
+      tpl.items, exercisesById, defaultRestSeconds,
     ),
     cycleStatus = cycleStatus,
     muscleSetCounts = deriveMuscleSetCounts(tpl, exercisesById),
@@ -196,18 +219,13 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
     val counts = LinkedHashMap<MajorMuscleGroup, Int>()
     for (item in tpl.items) {
       val sets = item.targetSetCount.coerceAtLeast(1)
-      when (item.itemType) {
-        TemplateItemType.EXACT_EXERCISE -> {
-          val primaries = item.exerciseId?.let { exercisesById[it]?.activeVersion?.majorSubregionRatios?.primaryMuscles() }.orEmpty()
-          for (muscle in primaries) {
-            counts[muscle] = (counts[muscle] ?: 0) + sets
-          }
-        }
-        TemplateItemType.MUSCLE_SLOT -> {
-          item.slotMajorMuscleId?.let { muscle ->
-            counts[muscle] = (counts[muscle] ?: 0) + sets
-          }
-        }
+      val muscles = when (item.itemType) {
+        TemplateItemType.EXACT_EXERCISE ->
+          item.exerciseId?.let { exercisesById[it]?.activeVersion?.majorSubregionRatios?.primaryMuscles() }.orEmpty()
+        TemplateItemType.MUSCLE_SLOT -> listOfNotNull(item.slotMajorMuscleId)
+      }
+      for (muscle in muscles) {
+        counts[muscle] = (counts[muscle] ?: 0) + sets
       }
     }
     return counts
@@ -220,24 +238,17 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
     injuredMuscles: Set<MajorMuscleGroup>,
   ): TemplatePickerItem? {
     if (candidates.isEmpty()) return null
-    val nonInjured = candidates.filter { item ->
-      item.targetedMuscleIds.none { it in injuredMuscles }
-    }
+    val nonInjured = candidates.filter { item -> item.targetedMuscleIds.none { it in injuredMuscles } }
     if (nonInjured.isEmpty()) return null
 
     return nonInjured.maxWithOrNull(
       compareBy<TemplatePickerItem> { item ->
-        if (item.targetedMuscleIds.isEmpty()) {
-          0.0
-        } else {
-          item.targetedMuscleIds.sumOf { muscle ->
-            val neglect = (neglectByMuscle[muscle] ?: 1.0).coerceIn(0.0, 2.0)
-            val freshness = freshnessByMuscle[muscle] ?: 0.0
-            (1.0 - neglect) * 2.0 + freshness
-          } / item.targetedMuscleIds.size
-        }
-      }.thenByDescending { it.cycleStatus == CycleTemplateStatus.PENDING }
-        .thenBy { it.name },
+        if (item.targetedMuscleIds.isEmpty()) 0.0 else item.targetedMuscleIds.sumOf { muscle ->
+          val neglect = (neglectByMuscle[muscle] ?: 1.0).coerceIn(0.0, 2.0)
+          val freshness = freshnessByMuscle[muscle] ?: 0.0
+          (1.0 - neglect) * 2.0 + freshness
+        } / item.targetedMuscleIds.size
+      }.thenByDescending { it.cycleStatus == CycleTemplateStatus.PENDING }.thenBy { it.name },
     )
   }
 

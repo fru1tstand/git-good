@@ -1,0 +1,118 @@
+package me.fru1t.gitgood.feature.workout.canvas
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+/** Dashed drop-slot ghost + floating lifted card rendered in the outer overlay [Box] during drag. */
+@Composable
+internal fun BoxScope.DragReorderOverlayLayer(
+  visibleSections: List<ActiveDraftSectionItem>,
+  controller: ActiveWorkoutDragController,
+  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val secDrag = controller.sectionDragState
+  if (secDrag != null) {
+    val draggedSection = visibleSections.firstOrNull { it.sectionId == secDrag.sectionId }
+    val targetSectionId = visibleSections.getOrNull(secDrag.targetIdx)?.sectionId
+    val ghostTargetY = ((targetSectionId?.let { controller.sectionSlotRootYs[it] } ?: secDrag.anchorCardRootY) -
+      controller.containerRootTopY)
+    val animatedGhostY by animateFloatAsState(
+      targetValue = ghostTargetY,
+      animationSpec = tween(durationMillis = DRAG_DISPLACEMENT_MS, easing = DragDisplacementEase),
+      label = "section_drop_ghost_y",
+    )
+
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp)
+        .height(COLLAPSED_CARD_HEIGHT)
+        .zIndex(10f)
+        .graphicsLayer { translationY = animatedGhostY }
+        .clip(RoundedCornerShape(GitGoodRadii.md))
+        .background(colors.xp.copy(alpha = 0.06f))
+        .drawBehind {
+          val radiusPx = GitGoodRadii.md.toPx()
+          drawRoundRect(
+            color = colors.xp.copy(alpha = 0.58f),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+            style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
+          )
+        }
+        .testTag("workout_section_drop_ghost"),
+    )
+
+    if (draggedSection != null) {
+      val baseY = (controller.sectionSlotRootYs[secDrag.sectionId] ?: secDrag.anchorCardRootY) -
+        controller.containerRootTopY
+      CollapsedSectionDragCard(
+        section = draggedSection,
+        isDragged = true,
+        modifier = Modifier
+          .padding(horizontal = 14.dp)
+          .zIndex(30f)
+          .graphicsLayer {
+            translationY = baseY + secDrag.deltaY
+            scaleX = 1.03f
+            scaleY = 1.03f
+          }
+          .testTag("workout_section_drag_overlay"),
+      )
+    }
+  }
+
+  val rowDrag = controller.rowDragState
+  if (rowDrag != null) {
+    val section = visibleSections.firstOrNull { it.sectionId == rowDrag.sectionId }
+    val set = section?.plannedSets?.firstOrNull { it.setId == rowDrag.setId }
+    if (section != null && set != null) {
+      val baseY = (controller.rowSlotRootYs[rowDrag.setId] ?: rowDrag.anchorRowRootY) -
+        controller.containerRootTopY
+      val exercise = resolveExerciseForSet(section, set.draftExerciseId)
+      val slotIndex = section.exercises.indexOfFirst { it.draftExerciseId == set.draftExerciseId }.coerceAtLeast(0)
+      ActiveWorkoutSetRow(
+        sectionId = section.sectionId,
+        set = set,
+        exercise = exercise,
+        isSupersetGroup = section.isSupersetGroup,
+        supersetSlotIndex = slotIndex,
+        isCurrentSet = false,
+        canMoveUp = false,
+        canMoveDown = false,
+        onEvent = onEvent,
+        isDraggedOverlay = true,
+        modifier = Modifier
+          .padding(horizontal = 14.dp)
+          .zIndex(30f)
+          .graphicsLayer {
+            translationY = baseY + rowDrag.deltaY
+            scaleX = 1.02f
+            scaleY = 1.02f
+          },
+      )
+    }
+  }
+}

@@ -179,7 +179,6 @@ class ActiveWorkoutTactilePolishScreenTest {
             isSupersetGroup = false,
             supersetSlotIndex = 0,
             isCurrentSet = true,
-            unitSystem = UnitSystem.IMPERIAL,
             canMoveUp = false,
             canMoveDown = false,
             onEvent = {},

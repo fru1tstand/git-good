@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 
 enum class PickerDeckMode {
   ROTATIONS,
@@ -19,6 +20,17 @@ enum class WorkoutSortBy {
   NAME_AZ,
   SETS_DESC,
   DURATION_ASC,
+}
+
+enum class WorkoutSortDirection {
+  ASC,
+  DESC,
+}
+
+fun WorkoutSortBy.defaultDirection(): WorkoutSortDirection = when (this) {
+  WorkoutSortBy.NAME_AZ -> WorkoutSortDirection.ASC
+  WorkoutSortBy.SETS_DESC -> WorkoutSortDirection.DESC
+  WorkoutSortBy.DURATION_ASC -> WorkoutSortDirection.ASC
 }
 
 enum class WorkoutSetRange {
@@ -59,9 +71,13 @@ data class TemplatePickerContent(
   val searchQuery: String = "",
   val selectedFilterMuscles: Set<WorkoutFilterMuscle> = emptySet(),
   val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
+  val sortDirection: WorkoutSortDirection = WorkoutSortDirection.ASC,
   val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
   val selectedVibeMuscles: List<MajorLiftingMuscle> = emptyList(),
   val vibeMuscleReadinessPct: Map<MajorLiftingMuscle, Int> = emptyMap(),
+  val vibeMuscleNodes: Map<MajorMuscleGroup, MuscleNodeUi> = emptyMap(),
+  val vibeArmsNode: MuscleNodeUi? = null,
+  val stickFigureMode: Boolean = false,
   val activeDeload: Boolean = false,
   val injuredMuscleLabels: List<String> = emptyList(),
   val hasAnyCommitsForCopy: Boolean = false,

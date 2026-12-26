@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -78,7 +78,7 @@ internal fun SmartSwapFilterControls(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    LazyRow(
+    FadingHorizontalChipRow(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       modifier = Modifier.testTag("swap_filter_chips"),
     ) {
@@ -119,7 +119,7 @@ internal fun SmartSwapFilterControls(
       }
     }
 
-    LazyRow(
+    FadingHorizontalChipRow(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       modifier = Modifier.testTag("swap_equipment_chips"),
     ) {

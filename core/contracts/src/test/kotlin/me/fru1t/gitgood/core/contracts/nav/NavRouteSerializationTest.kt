@@ -65,6 +65,11 @@ class NavRouteSerializationTest {
         draftExerciseId = "de-1",
       ),
       NavRoute.ExerciseSelector(mode = ExerciseSelectorMode.TEMPLATE_BUILDER),
+      NavRoute.ExerciseSelector(
+        mode = ExerciseSelectorMode.RETRO_LOGGER,
+        initialMuscleFilter = MajorMuscleGroup.CHEST,
+        lockMuscleFilter = true,
+      ),
       NavRoute.SmartSwap(draftSetId = "ds-1"),
       NavRoute.Settings(focusSection = SettingsSection.DATA_PORTABILITY),
       NavRoute.Settings(),

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -32,24 +33,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * Obsidian Forge planned SetRow featuring:
- * - `Current` ribbon & subtle `accent.xp` border on `isCurrentSet`
- * - Legendary glow/badge on `isPrFlagged`
- * - Implicit pin amber dots (`accent.legendary`) on pinned anchor/reactive (zero lock icons)
- * - Inline `[W][D][F]` colored pills + Live Adjustment chip
- * - Right-edge `[6]` [HoldFillButton] (`200ms` hold -> complete as planned, short tap -> View 7 entry)
- * - Swipe-left delete (5s undo) / swipe-right swap + mandatory `⋮` overflow fallback menu.
+ * Obsidian Forge planned SetRow matching mock:
+ * - Single horizontal row: Load × Boxed Reactive | `[W][D][F]` | Right-edge `HoldFillButton` (`n`)
+ * - Swipe-left-to-delete only (5s undo); zero swipe-right-to-Swap and zero `⋮` button
+ * - TalkBack `customActions` parity per ADR-016
  */
 @Composable
 fun ActiveWorkoutSetRow(
@@ -59,12 +58,13 @@ fun ActiveWorkoutSetRow(
   isSupersetGroup: Boolean,
   supersetSlotIndex: Int,
   isCurrentSet: Boolean,
-  unitSystem: UnitSystem,
   canMoveUp: Boolean,
   canMoveDown: Boolean,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  showTier0Hint: Boolean = false,
   isPrBursting: Boolean = false,
+  isDraggedOverlay: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -83,23 +83,18 @@ fun ActiveWorkoutSetRow(
   }
 
   LaunchedEffect(dismissState.currentValue) {
-    when (dismissState.currentValue) {
-      SwipeToDismissBoxValue.EndToStart -> {
-        onEvent(ActiveWorkoutUiEvent.DeleteSet(set.setId))
-        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-      }
-      SwipeToDismissBoxValue.StartToEnd -> {
-        onEvent(ActiveWorkoutUiEvent.SwapSetClicked(set.setId))
-        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-      }
-      SwipeToDismissBoxValue.Settled -> Unit
+    if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+      onEvent(ActiveWorkoutUiEvent.DeleteSet(set.setId))
+      dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+    } else if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+      dismissState.snapTo(SwipeToDismissBoxValue.Settled)
     }
   }
 
   val rowShape = RoundedCornerShape(GitGoodRadii.md)
   val isPrAnticipation = set.isPrFlagged && !set.isCompleted
   val isBursting = isPrBursting || localPrBursting
-  val prAnticipation = rememberPrAnticipationState(enabled = isPrAnticipation)
+  val prAnticipation = rememberPrAnticipationState(enabled = isPrAnticipation && !isDraggedOverlay)
   val burstState = rememberPrCompletionBurstState(
     isBursting = isBursting,
     onFinished = {
@@ -109,52 +104,56 @@ fun ActiveWorkoutSetRow(
   )
   val supersetAccent = colors.supersetColor(supersetSlotIndex)
   val cardContainer = when {
+    isDraggedOverlay -> Color(0xFF1A2538)
     isPrAnticipation -> Color.Transparent
     isCurrentSet -> Color(0xFF151E2E)
     isSupersetGroup -> colors.softFill(supersetAccent, alpha = 0.06f)
     else -> colors.card
   }
   val cardBorderStroke = when {
+    isDraggedOverlay -> BorderStroke(2.dp, colors.xp)
     isPrAnticipation -> null
     isCurrentSet -> BorderStroke(1.dp, colors.xp.copy(alpha = 0.65f))
     else -> BorderStroke(1.dp, colors.border)
   }
+  val talkBackActions = buildSetRowTalkBackActions(sectionId, set, canMoveUp, canMoveDown, onEvent)
 
   SwipeToDismissBox(
     state = dismissState,
-    modifier = modifier.zIndex(if (isBursting) 30f else 0f).testTag("workout_set_${set.setId}"),
-    backgroundContent = {
-      Row(
-        modifier = Modifier.fillMaxWidth().fillMaxHeight().clip(rowShape).background(colors.elevated)
-          .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(text = "⇄ Swap", style = typography.monoLabelSm, color = colors.xpHi)
-        Text(text = "🗑 Delete", style = typography.monoLabelSm, color = colors.destructive)
-      }
-    },
+    enableDismissFromStartToEnd = false,
+    enableDismissFromEndToStart = !isDraggedOverlay,
+    modifier = modifier
+      .zIndex(if (isBursting) 30f else 0f)
+      .semantics { customActions = talkBackActions }
+      .testTag(if (isDraggedOverlay) "workout_set_${set.setId}_drag_overlay" else "workout_set_${set.setId}"),
+    backgroundContent = { SetRowDeleteBackground(shape = rowShape) },
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
         .graphicsLayer {
-          if (isPrAnticipation) {
+          if (isPrAnticipation && !isDraggedOverlay) {
             translationX = prAnticipation.offsetXDp.value.dp.toPx()
             rotationZ = prAnticipation.rotationDeg.value
           }
         }
-        .prAnticipationHalo(isPrAnticipation, prAnticipation.glowProgress, GitGoodRadii.md, colors.legendary),
+        .prAnticipationHalo(
+          isPrAnticipation && !isDraggedOverlay,
+          prAnticipation.glowProgress,
+          GitGoodRadii.md,
+          colors.legendary,
+        ),
     ) {
       Surface(
         shape = rowShape,
         color = cardContainer,
         contentColor = colors.inkPrimary,
         border = cardBorderStroke,
+        shadowElevation = if (isDraggedOverlay) 14.dp else 0.dp,
         modifier = Modifier
           .fillMaxWidth()
           .prAnticipationBorder(
-            isPrAnticipation,
+            isPrAnticipation && !isDraggedOverlay,
             prAnticipation.glowProgress,
             GitGoodRadii.md,
             colors.legendary,
@@ -162,7 +161,7 @@ fun ActiveWorkoutSetRow(
           )
           .prRowCrackEffect(burstState.crackProgress, isBursting, GitGoodRadii.md, colors.legendaryHi),
       ) {
-        val rowBgModifier = if (isPrAnticipation) {
+        val rowBgModifier = if (isPrAnticipation && !isDraggedOverlay) {
           Modifier.clip(rowShape).background(Brush.horizontalGradient(PrAnticipationGradientColors))
         } else {
           Modifier
@@ -172,90 +171,69 @@ fun ActiveWorkoutSetRow(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (isSupersetGroup) {
-            Box(
-              modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(supersetAccent),
-            )
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(supersetAccent))
           }
-
           Column(
-            modifier = Modifier
-              .weight(1f)
-              .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             if (isSupersetGroup || isPrAnticipation || set.wasSwapped) {
-              SetRowHeaderBadges(
-                set = set,
-                isSupersetGroup = isSupersetGroup,
-                supersetAccent = supersetAccent,
-                isPrAnticipation = isPrAnticipation,
-              )
+              SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation)
             }
-
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              SetRowMetricsAndMetaColumn(
+              SetRowMetricsRow(set = set, exercise = exercise, onEvent = onEvent, modifier = Modifier.weight(1f))
+              SetInlineAttributePills(
                 set = set,
-                exercise = exercise,
-                unitSystem = unitSystem,
-                onEvent = onEvent,
-                modifier = Modifier.weight(1f),
+                onClick = { onEvent(ActiveWorkoutUiEvent.OpenAttributesPopover(set.setId)) },
               )
-
               HoldFillButton(
                 onHoldComplete = { onEvent(ActiveWorkoutUiEvent.CompleteSetAsPlanned(set.setId)) },
                 onShortTap = { onEvent(ActiveWorkoutUiEvent.OpenCustomAchievedEntry(set.setId)) },
                 holdDurationMs = 450L,
-                containerColor = if (isPrAnticipation) colors.legendarySoftFill else colors.interactive,
+                containerColor = when {
+                  isPrAnticipation -> colors.legendarySoftFill
+                  isCurrentSet -> colors.xpSoftFill
+                  else -> colors.interactive
+                },
                 fillColor = if (isPrAnticipation) colors.legendary else colors.commit,
                 borderColor = when {
-                  isPrAnticipation -> colors.legendarySoftBorder
-                  isCurrentSet -> colors.xpSoftBorder
+                  isPrAnticipation -> colors.legendary
+                  isCurrentSet -> colors.xp
                   else -> colors.borderStrong
                 },
                 contentColor = if (isPrAnticipation) colors.legendaryHi else colors.inkPrimary,
                 cornerRadius = GitGoodRadii.sm,
                 holdActionLabel = "Complete set as planned",
                 shortTapActionLabel = "Custom achieved entry",
-                modifier = Modifier.testTag("workout_set_${set.setId}_complete_box"),
+                modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("workout_set_${set.setId}_complete_box"),
               ) {
                 Text(
                   text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set),
-                  style = typography.monoTitleMd,
+                  style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
                   modifier = Modifier.padding(horizontal = 8.dp),
                 )
               }
-
-              SetRowOverflowMenu(
-                set = set,
-                sectionId = sectionId,
-                canMoveUp = canMoveUp,
-                canMoveDown = canMoveDown,
-                onEvent = onEvent,
+            }
+            if (showTier0Hint && !set.isCompleted) {
+              Text(
+                text = "No baseline yet — log Set 1 to calibrate",
+                style = typography.labelSm,
+                color = colors.inkSecondary,
+                modifier = Modifier.testTag("workout_set_${set.setId}_tier0_hint"),
               )
             }
-
             val chip = set.liveAdjustmentChip
             if (chip != null && !set.isCompleted) {
-              SetRowLiveAdjustmentChip(
-                setId = set.setId,
-                chip = chip,
-                exercise = exercise,
-                set = set,
-                onEvent = onEvent,
-              )
+              SetRowLiveAdjustmentChip(set.setId, chip, exercise, set, onEvent)
             }
           }
         }
       }
-
-      if (isCurrentSet && !set.isCompleted) {
+      if (isCurrentSet && !set.isCompleted && !isDraggedOverlay) {
         Surface(
           shape = RoundedCornerShape(GitGoodRadii.xs),
           color = colors.xp,

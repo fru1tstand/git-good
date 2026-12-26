@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 /** Date selector, closed-season badge, and future-date error banner (`View 23`). */
 @Composable
@@ -149,10 +150,12 @@ internal fun RetroMetadataSection(
       )
 
       Text(text = "Overall Sentiment")
+      val sentimentScrollState = rememberScrollState()
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
+          .horizontalEdgeFade(sentimentScrollState)
+          .horizontalScroll(sentimentScrollState),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         WorkoutSentiment.entries.forEach { sentiment ->

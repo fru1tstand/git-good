@@ -1,10 +1,10 @@
 package me.fru1t.gitgood.feature.today.picker
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,33 +12,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
-import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
-import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.MuscleSetChips
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
+import me.fru1t.gitgood.feature.today.common.SelectableBodyMuscleStage
+import me.fru1t.gitgood.feature.today.common.SharedMuscleNodeMapper
 
 @Composable
 internal fun PickerVibesTab(
@@ -130,6 +125,10 @@ private fun PickMusclesCard(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val muscleNodes = content.vibeMuscleNodes.ifEmpty {
+    SharedMuscleNodeMapper.fromReadinessFallback(emptyMap())
+  }
+  val armsNode = content.vibeArmsNode ?: SharedMuscleNodeMapper.aggregateArmsNode(muscleNodes)
 
   ObsidianCard(
     modifier = Modifier
@@ -142,7 +141,10 @@ private fun PickMusclesCard(
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 44.dp)
+          .testTag("picker_vibes_header_row"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -155,135 +157,84 @@ private fun PickMusclesCard(
           )
         }
         if (pickedCount > 0) {
-          TextButton(
-            onClick = { onEvent(TemplatePickerUiEvent.ClearVibeMuscles) },
-            modifier = Modifier
-              .heightIn(min = 44.dp)
-              .testTag("picker_vibes_clear_muscles"),
-          ) {
-            Text(text = "Clear", style = typography.monoLabelSm, color = colors.inkSecondary)
-          }
-        }
-      }
-
-      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 310.dp) 3 else 2
-        val horizontalPadding = if (columns == 3) 6.dp else 10.dp
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          MajorLiftingMuscle.entries.chunked(columns).forEach { rowMuscles ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            TextButton(
+              onClick = { onEvent(TemplatePickerUiEvent.ClearVibeMuscles) },
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+              modifier = Modifier
+                .height(34.dp)
+                .testTag("picker_vibes_clear_muscles"),
             ) {
-              rowMuscles.forEach { muscle ->
-                val isPicked = muscle in content.selectedVibeMuscles
-                val readinessPct = (content.vibeMuscleReadinessPct[muscle] ?: 100).toFloat()
-                val readinessStyle = ReadinessStyle.from(readinessPct)
-
-                Surface(
-                  onClick = { onEvent(TemplatePickerUiEvent.VibeMuscleToggled(muscle)) },
-                  enabled = !content.isLaunching,
-                  shape = RoundedCornerShape(GitGoodRadii.sm),
-                  color = if (isPicked) colors.commitSoftFill else colors.canvas,
-                  border = BorderStroke(1.dp, if (isPicked) colors.commit else colors.border),
-                  modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("picker_vibe_muscle_${muscle.name}"),
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    MuscleIcon(
-                      muscle = muscle.iconMuscle,
-                      tint = if (isPicked) colors.commitHi else colors.xp,
-                      size = 15.dp,
-                    )
-                    Text(
-                      text = muscle.displayName,
-                      style = typography.labelSm,
-                      color = if (isPicked) colors.inkPrimary else colors.inkSecondary,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                      modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                      modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(readinessStyle.stroke)
-                        .testTag("picker_vibe_readiness_dot_${muscle.name}"),
-                    )
-                  }
-                }
-              }
+              Text(text = "Clear", style = typography.monoLabelSm, color = colors.inkSecondary)
             }
           }
         }
       }
 
-      if (pickedCount > 0) {
-        val slotCount = content.selectedVibeMuscles.sumOf { it.stageSlots.size }
-        val slotWord = if (slotCount == 1) "Slot" else "Slots"
-        Button(
-          onClick = { onEvent(TemplatePickerUiEvent.StageMuscleSlotsClicked) },
-          enabled = !content.isLaunching,
-          shape = RoundedCornerShape(GitGoodRadii.md),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = colors.commit,
-            contentColor = colors.inkInverse,
-          ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("picker_stage_muscles_button"),
-        ) {
-          GitGoodIcon(
-            icon = GitGoodIconType.PLAY,
-            contentDescription = null,
-            tint = colors.inkInverse,
-            size = 14.dp,
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(text = "Stage $slotCount Muscle $slotWord", style = typography.titleMd)
-        }
-        OutlinedButton(
-          onClick = { onEvent(TemplatePickerUiEvent.BlankSlateClicked) },
-          enabled = !content.isLaunching,
-          border = BorderStroke(1.dp, colors.borderStrong),
-          shape = RoundedCornerShape(GitGoodRadii.md),
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .testTag("picker_blank_slate_button"),
-        ) {
-          Text(text = "Start Blank Slate", style = typography.bodyMd, color = colors.inkSecondary)
-        }
-      } else {
-        Button(
-          onClick = { onEvent(TemplatePickerUiEvent.BlankSlateClicked) },
-          enabled = !content.isLaunching,
-          shape = RoundedCornerShape(GitGoodRadii.md),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkPrimary,
-          ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("picker_blank_slate_button"),
-        ) {
-          GitGoodIcon(
-            icon = GitGoodIconType.PLAY,
-            contentDescription = null,
-            tint = colors.inkPrimary,
-            size = 14.dp,
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(text = "Start Blank Slate", style = typography.titleMd)
+      SelectableBodyMuscleStage(
+        musclesById = muscleNodes,
+        armsNode = armsNode,
+        stickFigureMode = content.stickFigureMode,
+        selectedLiftingMuscles = content.selectedVibeMuscles.toSet(),
+        enabled = !content.isLaunching,
+        tagPrefix = "picker_vibe_muscle",
+        silhouetteTag = "picker_vibe_body_silhouette",
+        onMuscleToggle = { muscle -> onEvent(TemplatePickerUiEvent.VibeMuscleToggled(muscle)) },
+      )
+
+      AnimatedContent(
+        targetState = pickedCount > 0,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "vibes_primary_cta",
+      ) { hasSelection ->
+        if (hasSelection) {
+          val slotCount = content.selectedVibeMuscles.sumOf { it.stageSlots.size }
+          val slotWord = if (slotCount == 1) "Slot" else "Slots"
+          Button(
+            onClick = { onEvent(TemplatePickerUiEvent.StageMuscleSlotsClicked) },
+            enabled = !content.isLaunching,
+            shape = RoundedCornerShape(GitGoodRadii.md),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.commit,
+              contentColor = colors.inkInverse,
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(48.dp)
+              .testTag("picker_stage_muscles_button"),
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.PLAY,
+              contentDescription = null,
+              tint = colors.inkInverse,
+              size = 14.dp,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = "Stage $slotCount Muscle $slotWord", style = typography.titleMd)
+          }
+        } else {
+          Button(
+            onClick = { onEvent(TemplatePickerUiEvent.BlankSlateClicked) },
+            enabled = !content.isLaunching,
+            shape = RoundedCornerShape(GitGoodRadii.md),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.interactive,
+              contentColor = colors.inkPrimary,
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(48.dp)
+              .testTag("picker_blank_slate_button"),
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.PLAY,
+              contentDescription = null,
+              tint = colors.inkPrimary,
+              size = 14.dp,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = "Start Blank Slate", style = typography.titleMd)
+          }
         }
       }
     }

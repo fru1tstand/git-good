@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 @Composable
 internal fun LibrarySearchBar(
@@ -89,8 +90,11 @@ internal fun LibraryDiscoveryControls(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
+    val muscleScrollState = rememberScrollState()
     Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
+      modifier = Modifier
+        .horizontalEdgeFade(muscleScrollState)
+        .horizontalScroll(muscleScrollState),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       MajorMuscleGroup.entries.forEach { muscle ->
@@ -103,8 +107,11 @@ internal fun LibraryDiscoveryControls(
       }
     }
 
+    val verbScrollState = rememberScrollState()
     Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
+      modifier = Modifier
+        .horizontalEdgeFade(verbScrollState)
+        .horizontalScroll(verbScrollState),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       MovementVerb.entries.forEach { verb ->
@@ -117,8 +124,11 @@ internal fun LibraryDiscoveryControls(
       }
     }
 
+    val equipScrollState = rememberScrollState()
     Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
+      modifier = Modifier
+        .horizontalEdgeFade(equipScrollState)
+        .horizontalScroll(equipScrollState),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       EquipmentType.entries.forEach { equip ->

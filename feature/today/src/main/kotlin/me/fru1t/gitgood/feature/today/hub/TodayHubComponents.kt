@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -84,7 +84,7 @@ internal fun TodayHubBody(
         .fillMaxSize()
         .testTag("today_hub_list"),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item(key = "header_greeting") {
         Column(
@@ -250,9 +250,10 @@ internal fun SpokeNavigationSection(
     Triple("Character", "today_spoke_character", NavRoute.CharacterSheet),
   )
 
-  LazyRow(
+  FadingHorizontalChipRow(
     modifier = Modifier
       .fillMaxWidth()
+      .padding(top = 2.dp)
       .testTag("today_spoke_nav_section"),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {

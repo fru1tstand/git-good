@@ -15,9 +15,12 @@ data class ExerciseSelectorUiState(
   val mode: ExerciseSelectorMode = ExerciseSelectorMode.ACTIVE_WORKOUT,
   val searchQuery: String = "",
   val selectedMuscle: MajorMuscleGroup? = null,
+  val lockedMuscle: MajorMuscleGroup? = null,
   val selectedVerb: MovementVerb? = null,
   val selectedEquipment: EquipmentType? = null,
   val showHidden: Boolean = false,
+  val isFiltersExpanded: Boolean = false,
+  val expandedFamilyIds: Set<String> = emptySet(),
   val hiddenMatchCount: Int = 0,
   val showMuscleSlotOption: Boolean = false,
   val isMuscleSlotPanelExpanded: Boolean = false,
@@ -28,9 +31,17 @@ data class ExerciseSelectorUiState(
   val actionError: String? = null,
   val loadState: UiLoadState<ExerciseSelectorCatalogContent> = UiLoadState.Loading,
 ) {
+  val isMuscleLocked: Boolean
+    get() = lockedMuscle != null
+
+  val activeSecondaryFilterCount: Int
+    get() = (if (selectedVerb != null) 1 else 0) +
+      (if (selectedEquipment != null) 1 else 0) +
+      (if (showHidden) 1 else 0)
+
   val hasActiveFilters: Boolean
     get() = searchQuery.isNotBlank() ||
-      selectedMuscle != null ||
+      (selectedMuscle != null && lockedMuscle == null) ||
       selectedVerb != null ||
       selectedEquipment != null
 }
@@ -38,13 +49,27 @@ data class ExerciseSelectorUiState(
 @Immutable
 data class ExerciseSelectorCatalogContent(
   val items: List<ExerciseSelectorRowUi>,
+  val families: List<ExerciseFamilyGroupUi> = emptyList(),
   val hiddenMatchCount: Int = 0,
+)
+
+@Immutable
+data class ExerciseFamilyGroupUi(
+  val familyId: String,
+  val familyName: String,
+  val primaryMuscle: MajorMuscleGroup?,
+  val variants: List<ExerciseSelectorRowUi>,
+  val equipmentLabels: List<String>,
+  val totalCommitsCount: Int,
+  val isMuscleMatch: Boolean,
+  val hasActiveInjury: Boolean,
 )
 
 @Immutable
 data class ExerciseSelectorRowUi(
   val exerciseId: String,
   val canonicalName: String,
+  val familyId: String = "",
   val familyName: String,
   val primaryMusclesLabel: String,
   val movementVerbLabel: String,
@@ -53,6 +78,7 @@ data class ExerciseSelectorRowUi(
   val hasActiveInjury: Boolean,
   val totalCommitsCount: Int,
   val primaryMuscle: MajorMuscleGroup? = null,
+  val matchedMuscles: Set<MajorMuscleGroup> = primaryMuscle?.let { setOf(it) } ?: emptySet(),
 )
 
 sealed interface ExerciseSelectorUiEvent {
@@ -64,7 +90,9 @@ sealed interface ExerciseSelectorUiEvent {
   data class MovementVerbFilterToggled(val verb: MovementVerb) : ExerciseSelectorUiEvent
   data class EquipmentFilterToggled(val equipment: EquipmentType) : ExerciseSelectorUiEvent
   data object ShowHiddenToggled : ExerciseSelectorUiEvent
+  data object ToggleFiltersExpanded : ExerciseSelectorUiEvent
   data object ClearFiltersClicked : ExerciseSelectorUiEvent
+  data class FamilyToggled(val familyId: String) : ExerciseSelectorUiEvent
   data class ExerciseClicked(val exerciseId: String) : ExerciseSelectorUiEvent
   data class ToggleHiddenClicked(
     val exerciseId: String,

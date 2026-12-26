@@ -34,6 +34,7 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 @Composable
 fun ExerciseEditorRoute(
@@ -167,8 +168,11 @@ fun ExerciseEditorScreenContent(
         )
 
         Text(text = "Movement Verb")
+        val verbScrollState = rememberScrollState()
         Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .horizontalEdgeFade(verbScrollState)
+            .horizontalScroll(verbScrollState),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           MovementVerb.entries.forEach { verb ->
@@ -182,8 +186,11 @@ fun ExerciseEditorScreenContent(
         }
 
         Text(text = "Equipment Type")
+        val equipmentScrollState = rememberScrollState()
         Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          modifier = Modifier
+            .horizontalEdgeFade(equipmentScrollState)
+            .horizontalScroll(equipmentScrollState),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           EquipmentType.entries.forEach { equip ->

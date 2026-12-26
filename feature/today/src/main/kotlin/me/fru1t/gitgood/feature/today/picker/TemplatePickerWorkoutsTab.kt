@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
@@ -48,7 +49,7 @@ internal fun PickerWorkoutsTab(
   var filtersOpen by remember { mutableStateOf(false) }
   val activeFilterCount =
     (if (content.setRangeFilter != WorkoutSetRange.ANY) 1 else 0) +
-      (if (content.sortBy != WorkoutSortBy.NAME_AZ) 1 else 0)
+      (if (content.sortBy != WorkoutSortBy.NAME_AZ || content.sortDirection != WorkoutSortDirection.ASC) 1 else 0)
 
   Column(
     modifier = Modifier
@@ -120,7 +121,7 @@ internal fun PickerWorkoutsTab(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      LazyRow(
+      FadingHorizontalChipRow(
         modifier = Modifier.weight(1f),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
@@ -187,6 +188,7 @@ internal fun PickerWorkoutsTab(
     AnimatedVisibility(visible = filtersOpen) {
       WorkoutsFilterDrawer(
         sortBy = content.sortBy,
+        sortDirection = content.sortDirection,
         setRangeFilter = content.setRangeFilter,
         onSortSelect = { onEvent(TemplatePickerUiEvent.SortBySelected(it)) },
         onSetRangeSelect = { onEvent(TemplatePickerUiEvent.SetRangeSelected(it)) },

@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -181,6 +182,7 @@ internal object DraftEffortMathHelper {
           exerciseVersionId = exAgg.exercise.exerciseVersionId,
           plannedAnchor = anchor,
           plannedReactive = reactive,
+          isUnilateralSplit = exAgg.exercise.stationSnapshot.loadMode == LoadMode.UNILATERAL,
           stationSnapshot = exAgg.exercise.stationSnapshot,
           attributes = SetAttributes(),
           predictionTier = tier,

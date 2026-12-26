@@ -5,9 +5,11 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -173,7 +175,8 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
     composeRule.onNodeWithTag("workout_set_set_p1_tier0_hint").assertIsDisplayed()
-    composeRule.onNodeWithText("∞ reps", substring = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_set_set_p1_reactive_metric")
+      .assertTextContains("∞")
     composeRule.onNodeWithTag("workout_set_set_p1_live_chip_apply").performClick()
     assertTrue(events.contains(ActiveWorkoutUiEvent.ApplyLiveAdjustmentChip("set_p1")))
 
@@ -190,40 +193,45 @@ class ActiveWorkoutScreenTest {
   }
 
   @Test
-  fun overflowMenuParityExposesAllSevenActionsAndRowGesturesDispatchEvents() {
-    val state = buildUiState(completedCount = 0, plannedCount = 1)
+  fun noVisibleOverflowMenusAndInlineGesturesAndCustomActionsDispatchEvents() {
+    val state = buildUiState(completedCount = 1, plannedCount = 2)
     val events = mutableListOf<ActiveWorkoutUiEvent>()
 
     composeRule.setContent {
       ActiveWorkoutContent(state = state, onEvent = { events += it })
     }
 
+    // ADR-016: Zero visible ⋮ buttons on section headers, planned set rows, or completed set rows
+    composeRule.onNodeWithTag("workout_section_sec_1_overflow_trigger").assertDoesNotExist()
+    composeRule.onNodeWithTag("workout_set_set_c1_overflow_trigger").assertDoesNotExist()
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
+    composeRule.onNodeWithTag("workout_set_set_p1_overflow_trigger").assertDoesNotExist()
 
-    // Short tap on right-edge box -> Custom Achieved Entry; Long-press -> Complete As-Planned
+    // Inline row gestures: short tap complete box -> Custom Achieved Entry; hold -> Complete As-Planned
     composeRule.onNodeWithTag("workout_set_set_p1_complete_box").performClick()
     assertTrue(events.contains(ActiveWorkoutUiEvent.OpenCustomAchievedEntry("set_p1")))
 
     composeRule.onNodeWithTag("workout_set_set_p1_complete_box").performTouchInput { longClick() }
     assertTrue(events.contains(ActiveWorkoutUiEvent.CompleteSetAsPlanned("set_p1")))
 
-    // Mandatory ⋮ overflow menu parity for all 7 actions
-    val expectedActionEvents = listOf(
-      "complete_toggle" to ActiveWorkoutUiEvent.CompleteSetAsPlanned("set_p1"),
-      "edit_metrics" to ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_p1"),
-      "attributes" to ActiveWorkoutUiEvent.OpenAttributesPopover("set_p1"),
-      "note" to ActiveWorkoutUiEvent.OpenNoteEditor("set_p1"),
-      "split_lr" to ActiveWorkoutUiEvent.ToggleUnilateralSplit("set_p1"),
-      "swap" to ActiveWorkoutUiEvent.SwapSetClicked("set_p1"),
-      "delete" to ActiveWorkoutUiEvent.DeleteSet("set_p1"),
-    )
-    expectedActionEvents.forEach { (actionId, expectedEvent) ->
-      events.clear()
-      composeRule.onNodeWithTag("workout_set_set_p1_overflow_trigger").performClick()
-      composeRule.onNodeWithTag("workout_set_set_p1_overflow_$actionId").performClick()
-      assertEquals(expectedEvent, events.last())
-    }
+    // Inline Load, Reactive, and [W][D][F] cells dispatch respective editors
+    composeRule.onNodeWithTag("workout_set_set_p1_anchor_metric", useUnmergedTree = true).performClick()
+    assertEquals(ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_p1", focusAnchor = true), events.last())
+
+    composeRule.onNodeWithTag("workout_set_set_p1_reactive_metric", useUnmergedTree = true).performClick()
+    assertEquals(ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_p1", focusAnchor = false), events.last())
+
+    composeRule.onNodeWithTag("workout_set_set_p1_attributes", useUnmergedTree = true).performClick()
+    assertEquals(ActiveWorkoutUiEvent.OpenAttributesPopover("set_p1"), events.last())
+
+    // TalkBack customActions preserve full accessibility parity
+    val rowNode = composeRule.onNodeWithTag("workout_set_set_p1").fetchSemanticsNode()
+    val actions = rowNode.config[SemanticsActions.CustomActions]
+    val actionLabels = actions.map { it.label }
+    assertTrue(actionLabels.containsAll(listOf("Complete set as planned", "Edit metrics", "Attributes", "Split L/R", "Move set down", "Delete set")))
+    actions.first { it.label == "Delete set" }.action()
+    assertEquals(ActiveWorkoutUiEvent.DeleteSet("set_p1"), events.last())
   }
 
   @Test

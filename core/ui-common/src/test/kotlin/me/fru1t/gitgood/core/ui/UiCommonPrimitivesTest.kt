@@ -1,9 +1,14 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -14,6 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -102,9 +111,11 @@ class UiCommonPrimitivesTest {
     composeRule.onNodeWithTag("scrim_sheet").assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_body").assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    composeRule.waitForIdle()
     assertEquals(1, dismissCount)
 
     composeRule.onNodeWithTag("scrim_backdrop").performClick()
+    composeRule.waitForIdle()
     assertEquals(2, dismissCount)
   }
 
@@ -123,6 +134,7 @@ class UiCommonPrimitivesTest {
 
     composeRule.onNodeWithContentDescription("✕").assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    composeRule.waitForIdle()
     assertEquals(1, dismissCount)
   }
 
@@ -177,5 +189,40 @@ class UiCommonPrimitivesTest {
     composeRule.onNodeWithTag("duration_dialog_confirm").assertIsNotEnabled()
 
     assertEquals(listOf(75), saved)
+  }
+
+  @Test
+  fun fadingHorizontalChipRow_andCompactFilterPillChip_renderAndInvokeClick() {
+    val clicked = mutableListOf<String>()
+    composeRule.setContent {
+      GitGoodTheme {
+        val scrollState = rememberScrollState()
+        FadingHorizontalChipRow(modifier = Modifier.testTag("fading_chip_row")) {
+          items(3) { idx ->
+            CompactFilterPillChip(
+              label = "Chip $idx",
+              selected = idx == 0,
+              enabled = idx != 2,
+              onClick = { clicked += "chip_$idx" },
+              modifier = Modifier.testTag("fading_chip_$idx"),
+            )
+          }
+        }
+        Row(
+          modifier = Modifier
+            .horizontalEdgeFade(scrollState)
+            .horizontalScroll(scrollState)
+            .testTag("fading_scroll_row"),
+        ) {
+          Text("Scroll Item")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("fading_chip_row").assertIsDisplayed()
+    composeRule.onNodeWithTag("fading_chip_0").performClick()
+    composeRule.onNodeWithTag("fading_chip_2").assertIsNotEnabled()
+    composeRule.onNodeWithTag("fading_scroll_row").assertIsDisplayed()
+    assertEquals(listOf("chip_0"), clicked)
   }
 }

@@ -1,8 +1,7 @@
-package me.fru1t.gitgood.feature.today.hub
+package me.fru1t.gitgood.feature.today.common
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,13 +26,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -44,80 +39,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
-private val DEFAULT_SILHOUETTE_WIDTH = 104.dp
-private val DEFAULT_SILHOUETTE_HEIGHT = 186.dp
-
-/**
- * Dashed elbow leader lines connecting the 6 flanking major muscle [FlankSkillBadge]s
- * (Left: Chest, Shoulders, Legs; Right: Back, Arms, Core) to their regions on the
- * centered [TodayHubBodySilhouette].
- */
-@Composable
-internal fun HudConnectorLines(
-  musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
-  armsNode: MuscleNodeUi,
-  modifier: Modifier = Modifier,
-  silhouetteWidth: Dp = DEFAULT_SILHOUETTE_WIDTH,
-  silhouetteHeight: Dp = DEFAULT_SILHOUETTE_HEIGHT,
-) {
-  fun strokeColor(node: MuscleNodeUi?) = ReadinessStyle.from(
-    readinessPct = node?.freshnessPct ?: 100f,
-    isNeglected = node?.neglectState == NeglectState.NEGLECTED,
-  ).stroke.copy(alpha = 0.48f)
-
-  val chestC = strokeColor(musclesById[MajorMuscleGroup.CHEST])
-  val shouldersC = strokeColor(musclesById[MajorMuscleGroup.SHOULDERS])
-  val legsC = strokeColor(musclesById[MajorMuscleGroup.LEGS])
-  val backC = strokeColor(musclesById[MajorMuscleGroup.BACK])
-  val armsC = strokeColor(armsNode)
-  val coreC = strokeColor(musclesById[MajorMuscleGroup.CORE])
-
-  Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val bodyW = silhouetteWidth.toPx()
-    val bodyH = silhouetteHeight.toPx()
-    val bodyLeft = (w - bodyW) / 2f
-    val bodyRight = bodyLeft + bodyW
-    val bodyTop = (h - bodyH) / 2f
-    val elbowInset = 5.dp.toPx()
-    val minRun = 6.dp.toPx()
-    val xmLeft = (bodyLeft - elbowInset).coerceAtLeast(minRun)
-    val xmRight = (bodyRight + elbowInset).coerceAtMost(w - minRun)
-
-    val yTop = h * 0.15f
-    val yMid = h * 0.50f
-    val yBot = h * 0.85f
-
-    val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
-    val style = Stroke(width = 1.2.dp.toPx(), pathEffect = dash)
-
-    fun bodyPoint(sx: Float, sy: Float): Offset = Offset(
-      x = bodyLeft + bodyW * sx,
-      y = bodyTop + bodyH * sy,
-    )
-
-    fun elbow(color: Color, x0: Float, y0: Float, xm: Float, target: Offset) {
-      val path = Path().apply {
-        moveTo(x0, y0)
-        lineTo(xm, y0)
-        lineTo(target.x, target.y)
-      }
-      drawPath(path, color = color, style = style)
-    }
-
-    // Left column: Chest (top), Shoulders (mid), Legs (bottom)
-    elbow(chestC, 0f, yTop, xmLeft, bodyPoint(0.36f, 0.28f))
-    elbow(shouldersC, 0f, yMid, xmLeft, bodyPoint(0.22f, 0.27f))
-    elbow(legsC, 0f, yBot, xmLeft, bodyPoint(0.38f, 0.72f))
-
-    // Right column: Back (top), Arms (mid), Core (bottom)
-    elbow(backC, w, yTop, xmRight, bodyPoint(0.68f, 0.30f))
-    elbow(armsC, w, yMid, xmRight, bodyPoint(0.82f, 0.37f))
-    elbow(coreC, w, yBot, xmRight, bodyPoint(0.60f, 0.48f))
-  }
-}
-
+/** Flanking muscle badge showing seasonal/lifetime level, icon, muscle label, and readiness bar. */
 @Composable
 internal fun FlankSkillBadge(
   iconMuscle: MajorMuscleGroup,
@@ -128,6 +50,8 @@ internal fun FlankSkillBadge(
   enabled: Boolean,
   onClick: () -> Unit,
   compact: Boolean = false,
+  selectedAccentColor: Color = GitGoodTheme.colors.xp,
+  selectedContainerColor: Color? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -142,18 +66,23 @@ internal fun FlankSkillBadge(
     label = "flank_skill_progress_$tagPrefix",
   )
 
-  val containerColor = if (isNeglected) colors.canvas else Color(0xFF121824)
+  val containerColor = when {
+    isSelected && selectedContainerColor != null -> selectedContainerColor
+    isNeglected -> colors.canvas
+    else -> Color(0xFF121824)
+  }
   val borderColor = when {
-    isSelected -> colors.xp
+    isSelected -> selectedAccentColor
     isNeglected -> Color(0xFF252E3D)
     else -> style.stroke.copy(alpha = 0.45f)
   }
-  val glowModifier = if (!isNeglected) {
+  val glowModifier = if (!isNeglected || isSelected) {
+    val glowColor = if (isSelected) selectedAccentColor else style.stroke
     Modifier.drawBehind {
       val radius = GitGoodRadii.md.toPx()
       val spread = 2.dp.toPx()
       drawRoundRect(
-        color = style.stroke.copy(alpha = 0.12f),
+        color = glowColor.copy(alpha = if (isSelected) 0.20f else 0.12f),
         topLeft = Offset(-spread, -spread),
         size = Size(size.width + spread * 2f, size.height + spread * 2f),
         cornerRadius = CornerRadius(radius + spread),
@@ -191,7 +120,11 @@ internal fun FlankSkillBadge(
             .size(iconBoxSize)
             .clip(RoundedCornerShape(GitGoodRadii.sm))
             .background(style.fill)
-            .border(1.dp, style.stroke, RoundedCornerShape(GitGoodRadii.sm)),
+            .border(
+              1.dp,
+              if (isSelected) selectedAccentColor else style.stroke,
+              RoundedCornerShape(GitGoodRadii.sm),
+            ),
           contentAlignment = Alignment.Center,
         ) {
           MuscleIcon(
@@ -223,7 +156,11 @@ internal fun FlankSkillBadge(
           Text(
             text = label,
             style = typography.labelSm,
-            color = if (isNeglected) colors.neglectedInk else colors.inkSecondary,
+            color = when {
+              isSelected -> colors.inkPrimary
+              isNeglected -> colors.neglectedInk
+              else -> colors.inkSecondary
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )

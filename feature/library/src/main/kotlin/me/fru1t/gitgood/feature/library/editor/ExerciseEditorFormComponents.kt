@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 @Composable
 internal fun FamilySelectorSection(
@@ -48,10 +50,7 @@ internal fun FamilySelectorSection(
         Text(text = "+ New Family")
       }
     }
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FadingChipScrollRow {
       content.families.forEach { family ->
         FilterChip(
           selected = content.familyId == family.id,
@@ -93,10 +92,7 @@ internal fun CreateFamilyDialog(
           Text(text = content.newFamilyError)
         }
         Text(text = "Reactive Dimension:")
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        FadingChipScrollRow {
           ReactiveDimension.entries.forEach { dim ->
             FilterChip(
               selected = content.newFamilyReactive == dim,
@@ -187,10 +183,7 @@ internal fun MuscleRatiosSection(
           }
           if (role != MuscleCreditRole.NONE) {
             val subMap = content.subRegionPercentages[muscle].orEmpty()
-            Row(
-              modifier = Modifier.horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            FadingChipScrollRow {
               MuscleSubRegion.forGroup(muscle).forEach { sub ->
                 OutlinedTextField(
                   value = subMap[sub].orEmpty(),
@@ -230,10 +223,7 @@ internal fun MeasurementProfileSection(
       )
     }
     Text(text = "Anchor Dimension")
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FadingChipScrollRow {
       AnchorDimension.entries.forEach { anchor ->
         FilterChip(
           selected = content.anchorDimension == anchor,
@@ -244,10 +234,7 @@ internal fun MeasurementProfileSection(
       }
     }
     Text(text = "Anchor Unit Class")
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FadingChipScrollRow {
       AnchorUnitClass.entries.forEach { unitClass ->
         FilterChip(
           selected = content.anchorUnitClass == unitClass,
@@ -258,10 +245,7 @@ internal fun MeasurementProfileSection(
       }
     }
     Text(text = "Reactive Dimension")
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FadingChipScrollRow {
       ReactiveDimension.entries.forEach { reactive ->
         FilterChip(
           selected = content.reactiveDimension == reactive,
@@ -272,10 +256,7 @@ internal fun MeasurementProfileSection(
       }
     }
     Text(text = "Pinned / Tracked Dimensions")
-    Row(
-      modifier = Modifier.horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    FadingChipScrollRow {
       MetricDimension.entries.forEach { dim ->
         FilterChip(
           selected = dim in content.pinnedTrackedDimensions,
@@ -286,4 +267,16 @@ internal fun MeasurementProfileSection(
       }
     }
   }
+}
+
+@Composable
+private fun FadingChipScrollRow(content: @Composable RowScope.() -> Unit) {
+  val scrollState = rememberScrollState()
+  Row(
+    modifier = Modifier
+      .horizontalEdgeFade(scrollState)
+      .horizontalScroll(scrollState),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    content = content,
+  )
 }

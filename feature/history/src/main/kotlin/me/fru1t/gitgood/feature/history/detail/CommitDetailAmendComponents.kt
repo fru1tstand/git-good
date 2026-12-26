@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 /** Inline `git commit --amend` editor UI (`View 22`). */
 @Composable
@@ -125,10 +126,12 @@ private fun AmendSegmentCard(
     ) {
       Text(text = "Segment ${segment.segmentNumber} of $totalSegments")
 
+      val sentimentScrollState = rememberScrollState()
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
+          .horizontalEdgeFade(sentimentScrollState)
+          .horizontalScroll(sentimentScrollState),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         WorkoutSentiment.entries.forEach { sentiment ->

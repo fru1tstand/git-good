@@ -1,19 +1,28 @@
 package me.fru1t.gitgood.feature.today.picker
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,5 +107,91 @@ class TemplatePickerPolishTest {
     composeRule.mainClock.autoAdvance = true
     composeRule.onNodeWithTag("picker_plan_ai_local_button").performClick()
     assertTrue(events.contains(TemplatePickerUiEvent.PlanWithAiLocalClicked))
+  }
+
+  @Test
+  fun vibesStage_stableHeaderHeightAndClearRestoresBlankSlate_andSortDrawerTogglesArrows() {
+    var filters by mutableStateOf(PickerUiFilterState(selectedMode = PickerDeckMode.WORKOUTS))
+    val state = TemplatePickerState(
+      standaloneTemplates = listOf(
+        TemplatePickerItem("t1", "Alpha", listOf(MajorMuscleGroup.CHEST), 3, false, 35),
+        TemplatePickerItem("t2", "Beta", listOf(MajorMuscleGroup.BACK), 4, false, 45),
+      ),
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        val content = TemplatePickerUiMapper.map(state, filters, null, false, null)
+        TemplatePickerScreenContent(
+          state = TemplatePickerUiState(loadState = UiLoadState.Success(content)),
+          onEvent = { event ->
+            when (event) {
+              is TemplatePickerUiEvent.DeckModeSelected -> filters = filters.copy(selectedMode = event.mode)
+              is TemplatePickerUiEvent.SortBySelected -> {
+                val nextDir = if (event.sortBy == filters.sortBy) {
+                  if (filters.sortDirection == WorkoutSortDirection.ASC) WorkoutSortDirection.DESC else WorkoutSortDirection.ASC
+                } else {
+                  event.sortBy.defaultDirection()
+                }
+                filters = filters.copy(sortBy = event.sortBy, sortDirection = nextDir)
+              }
+              is TemplatePickerUiEvent.VibeMuscleToggled -> {
+                val cur = filters.selectedVibeMuscles
+                filters = filters.copy(selectedVibeMuscles = if (event.muscle in cur) cur - event.muscle else cur + event.muscle)
+              }
+              TemplatePickerUiEvent.ClearVibeMuscles -> filters = filters.copy(selectedVibeMuscles = emptyList())
+              else -> Unit
+            }
+          },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("picker_filters_toggle").performClick()
+    composeRule.onNodeWithTag("picker_sort_NAME_AZ").assertTextContains("↑ A-Z")
+    composeRule.onNodeWithTag("picker_sort_SETS_DESC").assertTextContains("↓ Sets")
+    composeRule.onNodeWithTag("picker_sort_DURATION_ASC").assertTextContains("↑ Time")
+    composeRule.onNodeWithTag("picker_sort_NAME_AZ").performClick()
+    composeRule.onNodeWithTag("picker_sort_NAME_AZ").assertTextContains("↓ A-Z")
+
+    composeRule.onNodeWithTag("picker_tab_vibes").performClick()
+    composeRule.waitForIdle()
+    val headerBefore = composeRule.onNodeWithTag("picker_vibes_header_row", useUnmergedTree = true).getBoundsInRoot()
+    composeRule.onNodeWithTag("picker_vibe_muscle_CHEST").performClick()
+    composeRule.waitForIdle()
+    val headerAfter = composeRule.onNodeWithTag("picker_vibes_header_row", useUnmergedTree = true).getBoundsInRoot()
+    assertEquals(headerBefore.bottom - headerBefore.top, headerAfter.bottom - headerAfter.top)
+    composeRule.onNodeWithTag("picker_vibes_clear_muscles").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("picker_blank_slate_button").assertIsDisplayed()
+  }
+
+  @Test
+  fun vibesStage_at344dpWidth_rendersAllSixMusclesAndBodyCleanly() {
+    val content = TemplatePickerUiMapper.map(
+      state = TemplatePickerState(),
+      filters = PickerUiFilterState(selectedMode = PickerDeckMode.VIBES),
+      preselectedTemplateId = null,
+      isLaunching = false,
+      launchError = null,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          TemplatePickerScreenContent(
+            state = TemplatePickerUiState(loadState = UiLoadState.Success(content)),
+            onEvent = {},
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("picker_vibe_body_silhouette", useUnmergedTree = true).assertIsDisplayed()
+    MajorLiftingMuscle.entries.forEach { muscle ->
+      composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}").assertIsDisplayed()
+      composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}_status", useUnmergedTree = true).assertIsDisplayed()
+    }
+    composeRule.onNodeWithText(WorkoutFilterMuscle.SHOULDERS.displayName, useUnmergedTree = true).assertIsDisplayed()
   }
 }

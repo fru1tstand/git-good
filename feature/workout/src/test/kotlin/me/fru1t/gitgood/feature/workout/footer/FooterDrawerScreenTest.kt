@@ -157,4 +157,29 @@ class FooterDrawerScreenTest {
     composeRule.onNodeWithTag("workout_back_pause_dialog_confirm").performClick()
     assertEquals(FooterUiEvent.PauseAndReturnToHub, events.last())
   }
+
+  @Test
+  fun pinnedFooterBarOmitsChevronAndRendersMetrics() {
+    composeRule.setContent {
+      PinnedWorkoutFooterBar(
+        state = FooterUiState(
+          elapsedFormatted = "12:34",
+          timerMode = TimerMode.REST_COUNTDOWN,
+          restRemainingMs = 45_000L,
+          restRemainingFormatted = "00:45",
+          completedSets = 2,
+          totalSets = 6,
+          completedReps = 16,
+          isDrawerOpen = false,
+        ),
+        onEvent = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("workout_footer_elapsed", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_footer_secondary_timer", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_footer_progress", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("▴", useUnmergedTree = true).assertDoesNotExist()
+    composeRule.onNodeWithText("▾", useUnmergedTree = true).assertDoesNotExist()
+  }
 }

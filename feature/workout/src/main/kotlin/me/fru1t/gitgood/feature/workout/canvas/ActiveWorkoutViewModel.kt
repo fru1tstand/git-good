@@ -132,13 +132,12 @@ class ActiveWorkoutViewModel @Inject constructor(
 
       is ActiveWorkoutUiEvent.ExerciseHeaderClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(event.draftExerciseId))
       is ActiveWorkoutUiEvent.SetExerciseRir -> commands.runMutation { mutateDraftUseCase.setExerciseRir(event.draftExerciseId, event.rir) }
-      is ActiveWorkoutUiEvent.ToggleSectionReorderMode -> flagsFlow.update { it.copy(isReorderSectionsMode = event.enabled) }
       is ActiveWorkoutUiEvent.MoveSection -> moveSection(event.sectionId, event.delta)
       is ActiveWorkoutUiEvent.MoveSetRow -> moveSetRow(event.sectionId, event.setId, event.delta)
-      is ActiveWorkoutUiEvent.StartMergeSuperset -> flagsFlow.update { it.copy(supersetMergeSourceSectionId = event.sourceSectionId) }
-      is ActiveWorkoutUiEvent.ConfirmMergeSuperset -> confirmMergeSuperset(event.targetSectionId)
-      ActiveWorkoutUiEvent.CancelMergeSuperset -> flagsFlow.update { it.copy(supersetMergeSourceSectionId = null) }
-      is ActiveWorkoutUiEvent.ExtractFromSuperset -> commands.runMutation { mutateDraftUseCase.extractFromSuperset(event.sectionId, event.draftExerciseId) }
+      is ActiveWorkoutUiEvent.ReorderSections ->
+        commands.runMutation { mutateDraftUseCase.reorderSections(event.orderedSectionIds) }
+      is ActiveWorkoutUiEvent.ReorderRowsInSection ->
+        commands.runMutation { mutateDraftUseCase.reorderRowsInSection(event.sectionId, event.orderedSetIds) }
 
       is ActiveWorkoutUiEvent.EffortSliderCommitted ->
         commands.runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
@@ -158,6 +157,7 @@ class ActiveWorkoutViewModel @Inject constructor(
             NavRoute.ExerciseSelector(
               mode = ExerciseSelectorMode.RETRO_LOGGER,
               initialMuscleFilter = slotMuscle,
+              lockMuscleFilter = slotMuscle != null,
             ),
           ),
         )
@@ -215,14 +215,6 @@ class ActiveWorkoutViewModel @Inject constructor(
     val section = latestDraft?.sections?.firstOrNull { it.sectionId == sectionId } ?: return
     val ordered = ActiveWorkoutMutationHelpers.reorderRowIdsInSection(section, setId, delta) ?: return
     commands.runMutation { mutateDraftUseCase.reorderRowsInSection(sectionId, ordered) }
-  }
-
-  private fun confirmMergeSuperset(targetSectionId: String) {
-    val sourceId = flagsFlow.value.supersetMergeSourceSectionId ?: return
-    flagsFlow.update { it.copy(supersetMergeSourceSectionId = null) }
-    if (sourceId != targetSectionId) {
-      commands.runMutation { mutateDraftUseCase.mergeSuperset(sourceId, targetSectionId) }
-    }
   }
 
   private fun requestNotificationPermissionOnce() {

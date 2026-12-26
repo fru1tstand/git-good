@@ -15,23 +15,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +52,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
@@ -111,9 +116,14 @@ fun ModalScrimScaffold(
           fadeJob.join()
           slideJob.join()
           currentOnDismiss()
+          // Yield one frame so a normal unmounting host leaves composition without an alpha=1f flash.
+          withFrameNanos { }
+          if (coroutineContext.isActive) {
+            dragOffsetY.snapTo(0f)
+            scrimAlpha.snapTo(1f)
+            sheetProgress.snapTo(1f)
+          }
         } finally {
-          // If the host stays mounted after onDismiss(), reset cleanly for subsequent interactions.
-          dragOffsetY.snapTo(0f)
           isDismissing = false
         }
       }
@@ -147,7 +157,7 @@ fun ModalScrimScaffold(
         .clickable(
           interactionSource = backdropInteraction,
           indication = null,
-          onClick = { if (!isDismissing) currentOnDismiss() },
+          onClick = animatedDismiss,
         ),
     )
     Surface(
@@ -171,8 +181,8 @@ fun ModalScrimScaffold(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+          .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         // Generous drag-handle touch target for vertical drag-down-to-dismiss.
         Box(
@@ -200,7 +210,7 @@ fun ModalScrimScaffold(
                 },
               )
             }
-            .padding(vertical = 8.dp),
+            .padding(top = 2.dp, bottom = 6.dp),
           contentAlignment = Alignment.Center,
         ) {
           Box(
@@ -217,23 +227,30 @@ fun ModalScrimScaffold(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(modifier = Modifier.weight(1f)) { header() }
-          TextButton(
-            onClick = { if (!isDismissing) currentOnDismiss() },
-            colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            modifier = Modifier
-              .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
-              .testTag("scrim_dismiss")
-              .semantics { contentDescription = dismissLabel },
-          ) {
-            if (dismissLabel == "✕") {
-              GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 18.dp)
-            } else {
-              Text(text = dismissLabel, style = typography.labelSm)
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            val isCross = dismissLabel == "✕"
+            Surface(
+              onClick = animatedDismiss,
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              color = if (isCross) colors.interactive else colors.elevated,
+              modifier = (if (isCross) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
+                .testTag("scrim_dismiss")
+                .semantics { contentDescription = dismissLabel },
+            ) {
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (isCross) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              ) {
+                if (isCross) {
+                  GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
+                } else {
+                  Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
+                }
+              }
             }
           }
         }
-        HorizontalDivider(color = colors.border)
+        HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
         Column(
           modifier = Modifier
             .fillMaxWidth()
@@ -244,7 +261,7 @@ fun ModalScrimScaffold(
           content = content,
         )
         if (footer != null) {
-          HorizontalDivider(color = colors.border)
+          HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
           footer()
         }
       }
@@ -266,7 +283,9 @@ fun ModalScrimScaffold(
     onDismiss = onDismiss,
     modifier = modifier,
     dismissLabel = dismissLabel,
-    header = { Text(text = title, style = GitGoodTheme.typography.titleLg, color = GitGoodTheme.colors.inkPrimary) },
+    header = {
+      Text(title, style = GitGoodTheme.typography.titleMd.copy(fontWeight = FontWeight.Bold), color = GitGoodTheme.colors.inkPrimary)
+    },
     footer = footer,
     content = content,
   )

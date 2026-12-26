@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.StationSnapshot
@@ -191,6 +192,7 @@ class MutateDraftUseCaseImpl @Inject constructor(
     if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
       return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
     }
+    val isUnilateral = stationSnapshot.loadMode == LoadMode.UNILATERAL
     val updated = DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
       exAgg.copy(
         exercise = exAgg.exercise.copy(stationSnapshot = stationSnapshot),
@@ -201,7 +203,15 @@ class MutateDraftUseCaseImpl @Inject constructor(
             val adaptedAnchor = set.plannedAnchor?.let {
               targetHelpers.adaptAnchorUnit(it, set.stationSnapshot.inputUnit, stationSnapshot)
             }
-            set.copy(stationSnapshot = stationSnapshot, plannedAnchor = adaptedAnchor)
+            set.copy(
+              stationSnapshot = stationSnapshot,
+              plannedAnchor = adaptedAnchor,
+              isUnilateralSplit = isUnilateral,
+              actualReactiveLeft = if (isUnilateral) set.actualReactiveLeft else null,
+              actualReactiveRight = if (isUnilateral) set.actualReactiveRight else null,
+              plannedReactiveLeft = if (isUnilateral) set.plannedReactiveLeft else null,
+              plannedReactiveRight = if (isUnilateral) set.plannedReactiveRight else null,
+            )
           }
         },
       )

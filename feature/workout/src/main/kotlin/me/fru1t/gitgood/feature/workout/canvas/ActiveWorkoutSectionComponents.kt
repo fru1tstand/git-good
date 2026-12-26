@@ -8,186 +8,146 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.ui.OverflowMenuAction
-import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Obsidian planned exercise / superset section header with `💤 Ns` badge, setup summary, reorder & `⋮` overflow. */
+/**
+ * Planned exercise / superset section header matching mock (`Title` + `💤 Ns` badge).
+ * Tap opens Exercise Scrim; stationary hold-drag reorders sections; TalkBack `customActions`
+ * expose accessible Move Section Up/Down parity per ADR-016 without any visible `⋮` button.
+ */
 @Composable
 fun ActiveWorkoutSectionHeader(
   section: ActiveDraftSectionItem,
   sectionIndex: Int,
   totalSections: Int,
-  isReorderSectionsMode: Boolean,
-  mergeSourceSectionId: String?,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  dragModifier: Modifier = Modifier,
+  canClickHeader: () -> Boolean = { true },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val primary = section.exercises.first()
+  val titleText = if (section.isSupersetGroup && section.exercises.size > 1) {
+    section.exercises.joinToString(" + ") { it.customSectionTitle ?: it.canonicalName }
+  } else {
+    primary.customSectionTitle ?: primary.canonicalName
+  }
 
-  val overflowActions = buildList {
+  val talkBackActions = buildList {
     add(
-      OverflowMenuAction(
-        id = "reorder",
-        label = if (isReorderSectionsMode) "Done Reordering" else "Reorder Sections",
-      ),
+      CustomAccessibilityAction("Open exercise details") {
+        onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(primary.draftExerciseId))
+        true
+      },
     )
-    if (totalSections >= 2) {
-      when {
-        mergeSourceSectionId == null -> add(OverflowMenuAction("merge_start", "Merge Superset"))
-        mergeSourceSectionId == section.sectionId -> add(OverflowMenuAction("merge_cancel", "Cancel Superset Merge"))
-        else -> add(OverflowMenuAction("merge_confirm", "Merge Into This Section"))
-      }
+    if (sectionIndex > 0) {
+      add(
+        CustomAccessibilityAction("Move section up") {
+          onEvent(ActiveWorkoutUiEvent.MoveSection(section.sectionId, -1))
+          true
+        },
+      )
     }
-    if (section.isSupersetGroup && section.exercises.size >= 2) {
-      section.exercises.forEach { ex ->
-        add(OverflowMenuAction("extract_${ex.draftExerciseId}", "Extract ${ex.canonicalName}"))
-      }
+    if (sectionIndex < totalSections - 1) {
+      add(
+        CustomAccessibilityAction("Move section down") {
+          onEvent(ActiveWorkoutUiEvent.MoveSection(section.sectionId, 1))
+          true
+        },
+      )
     }
   }
 
-  Column(
+  val summary = buildList {
+    primary.stationSnapshot.presetName?.let { add(it) }
+    primary.setupNotes?.takeIf { it.isNotBlank() }?.let { add(it) }
+    if (primary.hasActiveInjury) add("⚠ Injury")
+    if (primary.isCutShort) add("Cut Short")
+    if (section.isSupersetGroup) add("Superset")
+  }.joinToString(" · ")
+
+  Row(
     modifier = modifier
       .fillMaxWidth()
       .padding(top = 6.dp)
-      .testTag("workout_section_${section.sectionId}_header"),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    if (mergeSourceSectionId != null && totalSections >= 2) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-      ) {
-        if (mergeSourceSectionId == section.sectionId) {
-          TextButton(
-            onClick = { onEvent(ActiveWorkoutUiEvent.CancelMergeSuperset) },
-            modifier = Modifier.testTag("workout_section_${section.sectionId}_merge_cancel"),
-          ) { Text("Cancel Merge", style = typography.monoLabelSm, color = colors.inkSecondary) }
-        } else {
-          Button(
-            onClick = { onEvent(ActiveWorkoutUiEvent.ConfirmMergeSuperset(section.sectionId)) },
-            colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
-            modifier = Modifier.testTag("workout_section_${section.sectionId}_merge_target"),
-          ) { Text("Merge Here", style = typography.monoLabelSm) }
+      .then(dragModifier)
+      .clip(RoundedCornerShape(GitGoodRadii.md))
+      .semantics { customActions = talkBackActions }
+      .testTag("workout_section_${section.sectionId}_header")
+      .clickable {
+        if (canClickHeader()) {
+          onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(primary.draftExerciseId))
         }
+      }
+      .padding(horizontal = 6.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    if (section.isSupersetGroup) {
+      Box(
+        modifier = Modifier
+          .width(4.dp)
+          .height(24.dp)
+          .clip(RoundedCornerShape(GitGoodRadii.full))
+          .background(colors.supersetColor(0)),
+      )
+    }
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .testTag("workout_exercise_${primary.draftExerciseId}_header"),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = titleText,
+        style = typography.titleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+        color = colors.inkPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (summary.isNotEmpty()) {
+        Text(
+          text = summary,
+          style = typography.labelSm,
+          color = if (primary.hasActiveInjury) colors.injury else colors.inkMuted,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
-
-    section.exercises.forEachIndexed { exIndex, exercise ->
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        if (section.isSupersetGroup) {
-          Box(
-            modifier = Modifier
-              .size(width = 4.dp, height = 28.dp)
-              .clip(RoundedCornerShape(GitGoodRadii.full))
-              .background(colors.supersetColor(exIndex)),
-          )
-        }
-        Column(
-          modifier = Modifier
-            .weight(1f)
-            .testTag("workout_exercise_${exercise.draftExerciseId}_header")
-            .clickable { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(exercise.draftExerciseId)) },
-          verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = exercise.customSectionTitle ?: exercise.canonicalName,
-              style = typography.titleMd,
-              color = colors.inkPrimary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
-            )
-            Surface(
-              shape = RoundedCornerShape(GitGoodRadii.xs),
-              color = colors.card,
-              border = BorderStroke(1.dp, colors.border),
-            ) {
-              Text(
-                text = "💤 ${exercise.restSecondsEffective}s",
-                style = typography.monoMicro,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
-          }
-          val summary = buildList {
-            exercise.stationSnapshot.presetName?.let { add(it) }
-            exercise.setupNotes?.takeIf { it.isNotBlank() }?.let { add(it) }
-            if (exercise.hasActiveInjury) add("⚠ Injury")
-            if (exercise.isCutShort) add("Cut Short")
-            if (section.isSupersetGroup) add("Superset")
-          }.joinToString(" · ")
-          if (summary.isNotEmpty()) {
-            Text(
-              text = summary,
-              style = typography.labelSm,
-              color = if (exercise.hasActiveInjury) colors.injury else colors.inkMuted,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-
-        if (exIndex == 0) {
-          if (isReorderSectionsMode) {
-            if (sectionIndex > 0) {
-              TextButton(
-                onClick = { onEvent(ActiveWorkoutUiEvent.MoveSection(section.sectionId, -1)) },
-                modifier = Modifier.testTag("workout_section_${section.sectionId}_move_up"),
-              ) { Text("↑", style = typography.monoTitleMd, color = colors.xpHi) }
-            }
-            if (sectionIndex < totalSections - 1) {
-              TextButton(
-                onClick = { onEvent(ActiveWorkoutUiEvent.MoveSection(section.sectionId, 1)) },
-                modifier = Modifier.testTag("workout_section_${section.sectionId}_move_down"),
-              ) { Text("↓", style = typography.monoTitleMd, color = colors.xpHi) }
-            }
-          }
-          RowOverflowFallbackMenu(
-            actions = overflowActions,
-            tagPrefix = "workout_section_${section.sectionId}",
-            onActionClick = { action ->
-              when {
-                action.id == "reorder" -> onEvent(ActiveWorkoutUiEvent.ToggleSectionReorderMode(!isReorderSectionsMode))
-                action.id == "merge_start" -> onEvent(ActiveWorkoutUiEvent.StartMergeSuperset(section.sectionId))
-                action.id == "merge_cancel" -> onEvent(ActiveWorkoutUiEvent.CancelMergeSuperset)
-                action.id == "merge_confirm" -> onEvent(ActiveWorkoutUiEvent.ConfirmMergeSuperset(section.sectionId))
-                action.id.startsWith("extract_") -> onEvent(
-                  ActiveWorkoutUiEvent.ExtractFromSuperset(section.sectionId, action.id.removePrefix("extract_")),
-                )
-              }
-            },
-          )
-        }
-      }
+    Surface(
+      shape = RoundedCornerShape(GitGoodRadii.sm),
+      color = colors.card,
+      border = BorderStroke(1.dp, colors.border),
+    ) {
+      Text(
+        text = "💤 ${primary.restSecondsEffective}s",
+        style = typography.monoLabelSm,
+        color = colors.inkSecondary,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+      )
     }
   }
 }

@@ -79,9 +79,13 @@ val LocalWormholeTransitionController = compositionLocalOf<WormholeTransitionCon
 fun rememberWormholeTransitionController(): WormholeTransitionController =
   remember { WormholeTransitionController() }
 
+private const val TOTAL_TRANSITION_MS = 1090L
+private const val TEXT_WIPE_START_MS = 218L // 20% of 1090ms
+private const val TEXT_WIPE_DURATION_MS = 654L // 20% -> 80% (ends at 872ms)
+
 /**
  * Edge-to-edge taut rubber-band Wormhole Rift transition banner:
- * - Rip open (`155ms`) -> vibrating energy lips + 2-layer parallax wind icons + paper wind-smack title
+ * - Rip open (`155ms`) -> vibrating energy lips + 2-layer parallax wind icons + paper wind-smack title (`20%..80%`)
  * - Midpoint route swap at `380ms` underneath the open rift
  * - Snap shut (`870ms..1090ms`) with razor-thin horizontal energy flash line.
  */
@@ -106,8 +110,8 @@ fun WormholeTransitionOverlay(
     launch { backdropAlpha.animateTo(0.78f, tween(140)) }
     launch { riftHeightFraction.animateTo(1f, tween(160, easing = openEase)) }
     launch {
-      delay(30L)
-      paperProgress.animateTo(1f, tween(790, easing = paperEase))
+      delay(TEXT_WIPE_START_MS)
+      paperProgress.animateTo(1f, tween(TEXT_WIPE_DURATION_MS.toInt(), easing = paperEase))
     }
 
     delay(380L)
@@ -121,7 +125,7 @@ fun WormholeTransitionOverlay(
       snapFlashAlpha.animateTo(0f, tween(220))
     }
 
-    delay(230L)
+    delay(TOTAL_TRANSITION_MS - 380L - 490L + 10L)
     controller.clear(active.id)
   }
 

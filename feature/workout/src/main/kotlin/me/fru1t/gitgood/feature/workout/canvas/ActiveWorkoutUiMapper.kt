@@ -34,8 +34,6 @@ data class CanvasInteractionFlags(
   val isPauseDialogVisible: Boolean = false,
   val isDiscardConfirmVisible: Boolean = false,
   val isCommitting: Boolean = false,
-  val isReorderSectionsMode: Boolean = false,
-  val supersetMergeSourceSectionId: String? = null,
   val pendingUndoToken: UndoToken? = null,
   val statusMessage: String? = null,
   val overlayTarget: OverlayTarget? = null,
@@ -126,8 +124,6 @@ object ActiveWorkoutUiMapper {
       footerState = footer,
       entryOverlay = overlay,
       unitSystem = unitSystem,
-      isReorderSectionsMode = flags.isReorderSectionsMode,
-      supersetMergeSourceSectionId = flags.supersetMergeSourceSectionId,
       pendingUndoToken = flags.pendingUndoToken,
       statusMessage = flags.statusMessage,
     )
@@ -208,6 +204,55 @@ object ActiveWorkoutUiMapper {
     }
   }
 
+  fun formatAnchorValueOnly(set: ActiveDraftSetItem): String {
+    val raw = if (set.isCompleted) {
+      set.actualAnchor ?: set.plannedAnchor
+    } else {
+      set.plannedAnchor
+    }
+    return raw?.let(NumpadValidator::formatNumber) ?: "—"
+  }
+
+  fun formatAnchorUnitOnly(
+    set: ActiveDraftSetItem,
+    exercise: ActiveDraftExerciseItem,
+  ): String = SetEntryUiMapper.anchorUnitLabel(
+    exercise.measurementProfile.anchorDimension,
+    set.stationSnapshot.inputUnit,
+  )
+
+  fun formatReactiveValueOnly(set: ActiveDraftSetItem): String {
+    if (set.isCompleted) {
+      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
+        return "${set.actualReactiveLeft}/${set.actualReactiveRight}"
+      }
+      return (set.actualReactive ?: set.plannedReactive ?: 0).toString()
+    }
+    val planned = set.plannedReactive
+    return when {
+      planned == null -> "—"
+      planned > MAX_PREDICTION_REACTIVE -> "∞"
+      set.isUnilateralSplit -> {
+        val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
+        val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
+        "$left/$right"
+      }
+      else -> planned.toString()
+    }
+  }
+
+  fun formatReactiveUnitOnly(
+    set: ActiveDraftSetItem,
+    exercise: ActiveDraftExerciseItem,
+  ): String {
+    val planned = set.plannedReactive
+    if (!set.isCompleted && planned != null && planned > MAX_PREDICTION_REACTIVE) {
+      return "heavier!"
+    }
+    if (set.isUnilateralSplit) return "L / R"
+    return SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
+  }
+
   fun formatAchievedBoxLabel(set: ActiveDraftSetItem): String {
     if (set.isCompleted) {
       return if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
@@ -218,9 +263,9 @@ object ActiveWorkoutUiMapper {
     }
     val planned = set.plannedReactive
     return when {
-      planned == null -> "[—]"
-      planned > MAX_PREDICTION_REACTIVE -> "[∞]"
-      else -> "[$planned]"
+      planned == null -> "—"
+      planned > MAX_PREDICTION_REACTIVE -> "∞"
+      else -> "$planned"
     }
   }
 

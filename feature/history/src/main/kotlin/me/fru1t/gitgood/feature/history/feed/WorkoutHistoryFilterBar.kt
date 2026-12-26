@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 
 /** Filter bar with Search, PRs toggle, Date clear-chip, Branch, Muscle, and Origin chips. */
 @Composable
@@ -50,10 +51,12 @@ internal fun HistoryFilterBar(
         .testTag("history_search_input"),
     )
 
+    val filterScrollState = rememberScrollState()
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .horizontalScroll(rememberScrollState()),
+        .horizontalEdgeFade(filterScrollState)
+        .horizontalScroll(filterScrollState),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {

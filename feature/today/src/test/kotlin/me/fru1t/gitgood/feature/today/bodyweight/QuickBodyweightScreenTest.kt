@@ -124,6 +124,7 @@ class QuickBodyweightScreenTest {
     assertTrue(events.contains(QuickBodyweightUiEvent.SaveClicked))
 
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    composeRule.waitForIdle()
     assertTrue(events.contains(QuickBodyweightUiEvent.DismissClicked))
   }
 }

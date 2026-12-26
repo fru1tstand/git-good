@@ -9,13 +9,15 @@ import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.components.displayName
-import me.fru1t.gitgood.feature.today.hub.TodayHubUiMapper
+import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
+import me.fru1t.gitgood.feature.today.common.SharedMuscleNodeMapper
 
 internal data class PickerUiFilterState(
   val selectedMode: PickerDeckMode = PickerDeckMode.ROTATIONS,
   val searchQuery: String = "",
   val selectedFilterMuscles: Set<WorkoutFilterMuscle> = emptySet(),
   val sortBy: WorkoutSortBy = WorkoutSortBy.NAME_AZ,
+  val sortDirection: WorkoutSortDirection = WorkoutSortDirection.ASC,
   val setRangeFilter: WorkoutSetRange = WorkoutSetRange.ANY,
   val selectedVibeMuscles: List<MajorLiftingMuscle> = emptyList(),
 )
@@ -101,6 +103,19 @@ internal object TemplatePickerUiMapper {
       standaloneCards.forEach { if (seen.add(it.templateId)) add(it) }
     }
     val filtered = applyWorkoutsFilterAndSort(allCombined, filters)
+    val vibeMuscleNodes: Map<MajorMuscleGroup, MuscleNodeUi> = if (state.muscleSummaries.isNotEmpty()) {
+      state.muscleSummaries.map(SharedMuscleNodeMapper::mapSummary).associateBy { it.muscleId }
+    } else {
+      SharedMuscleNodeMapper.fromReadinessFallback(state.muscleReadinessPct)
+    }
+    val vibeArmsNode = SharedMuscleNodeMapper.aggregateArmsNode(vibeMuscleNodes)
+    val vibeReadinessMap = if (state.muscleReadinessPct.isNotEmpty()) {
+      buildVibeReadinessMap(state.muscleReadinessPct)
+    } else {
+      buildVibeReadinessMap(
+        vibeMuscleNodes.mapValues { (_, node) -> node.freshnessPct.roundToInt().coerceIn(0, 100) },
+      )
+    }
 
     return TemplatePickerContent(
       selectedMode = filters.selectedMode,
@@ -118,11 +133,15 @@ internal object TemplatePickerUiMapper {
       searchQuery = filters.searchQuery,
       selectedFilterMuscles = filters.selectedFilterMuscles,
       sortBy = filters.sortBy,
+      sortDirection = filters.sortDirection,
       setRangeFilter = filters.setRangeFilter,
       selectedVibeMuscles = filters.selectedVibeMuscles,
-      vibeMuscleReadinessPct = buildVibeReadinessMap(state.muscleReadinessPct),
+      vibeMuscleReadinessPct = vibeReadinessMap,
+      vibeMuscleNodes = vibeMuscleNodes,
+      vibeArmsNode = vibeArmsNode,
+      stickFigureMode = state.stickFigureMode,
       activeDeload = state.activeDeload,
-      injuredMuscleLabels = state.injuredMuscleIds.map { TodayHubUiMapper.formatMuscleName(it) },
+      injuredMuscleLabels = state.injuredMuscleIds.map { it.displayName },
       hasAnyCommitsForCopy = state.hasAnyCommitsForCopy,
       isLaunching = isLaunching,
       launchError = launchError,
@@ -248,15 +267,26 @@ internal object TemplatePickerUiMapper {
         }
       }
       .let { filtered ->
-        when (filters.sortBy) {
-          WorkoutSortBy.NAME_AZ -> filtered.sortedBy { it.name.lowercase() }
-          WorkoutSortBy.SETS_DESC -> filtered.sortedWith(
-            compareByDescending<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() },
-          )
-          WorkoutSortBy.DURATION_ASC -> filtered.sortedWith(
-            compareBy<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() },
-          )
+        val comparator: Comparator<TemplateCardUi> = when (filters.sortBy) {
+          WorkoutSortBy.NAME_AZ -> if (filters.sortDirection == WorkoutSortDirection.ASC) {
+            compareBy { it.name.lowercase() }
+          } else {
+            compareByDescending { it.name.lowercase() }
+          }
+
+          WorkoutSortBy.SETS_DESC -> if (filters.sortDirection == WorkoutSortDirection.DESC) {
+            compareByDescending<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() }
+          } else {
+            compareBy<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() }
+          }
+
+          WorkoutSortBy.DURATION_ASC -> if (filters.sortDirection == WorkoutSortDirection.ASC) {
+            compareBy<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() }
+          } else {
+            compareByDescending<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() }
+          }
         }
+        filtered.sortedWith(comparator)
       }
   }
 }

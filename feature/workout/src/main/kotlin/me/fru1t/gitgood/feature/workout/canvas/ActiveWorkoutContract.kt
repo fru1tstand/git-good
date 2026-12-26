@@ -58,8 +58,6 @@ data class ActiveWorkoutUiState(
   val footerState: FooterUiState = FooterUiState(),
   val entryOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
   val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-  val isReorderSectionsMode: Boolean = false,
-  val supersetMergeSourceSectionId: String? = null,
   val pendingUndoToken: UndoToken? = null,
   val statusMessage: String? = null,
 )
@@ -88,19 +86,13 @@ sealed interface ActiveWorkoutUiEvent {
   data class ApplyLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
   data class DismissLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
 
-  // Section, superset, RIR, and row reorder actions
+  // Section, RIR, and row/section reorder actions
   data class ExerciseHeaderClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent
   data class SetExerciseRir(val draftExerciseId: String, val rir: RirFeedback?) : ActiveWorkoutUiEvent
-  data class ToggleSectionReorderMode(val enabled: Boolean) : ActiveWorkoutUiEvent
   data class MoveSection(val sectionId: String, val delta: Int) : ActiveWorkoutUiEvent
   data class MoveSetRow(val sectionId: String, val setId: String, val delta: Int) : ActiveWorkoutUiEvent
-  data class StartMergeSuperset(val sourceSectionId: String) : ActiveWorkoutUiEvent
-  data class ConfirmMergeSuperset(val targetSectionId: String) : ActiveWorkoutUiEvent
-  data object CancelMergeSuperset : ActiveWorkoutUiEvent
-  data class ExtractFromSuperset(
-    val sectionId: String,
-    val draftExerciseId: String,
-  ) : ActiveWorkoutUiEvent
+  data class ReorderSections(val orderedSectionIds: List<String>) : ActiveWorkoutUiEvent
+  data class ReorderRowsInSection(val sectionId: String, val orderedSetIds: List<String>) : ActiveWorkoutUiEvent
 
   // Draft effort, set count mode, pins & muscle slots
   data class EffortSliderCommitted(val value0to10: Int) : ActiveWorkoutUiEvent

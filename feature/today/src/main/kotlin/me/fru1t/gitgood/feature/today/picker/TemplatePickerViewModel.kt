@@ -95,7 +95,16 @@ class TemplatePickerViewModel @Inject constructor(
       }
 
       is TemplatePickerUiEvent.SortBySelected -> {
-        filters = filters.copy(sortBy = event.sortBy)
+        val nextDirection = if (event.sortBy == filters.sortBy) {
+          if (filters.sortDirection == WorkoutSortDirection.ASC) {
+            WorkoutSortDirection.DESC
+          } else {
+            WorkoutSortDirection.ASC
+          }
+        } else {
+          event.sortBy.defaultDirection()
+        }
+        filters = filters.copy(sortBy = event.sortBy, sortDirection = nextDirection)
         republishContent()
       }
 

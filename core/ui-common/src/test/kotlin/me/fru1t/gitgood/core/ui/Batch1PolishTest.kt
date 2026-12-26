@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
@@ -84,10 +86,36 @@ class Batch1PolishTest {
     composeRule.mainClock.advanceTimeBy(260L)
     composeRule.waitForIdle()
     assertTrue("onMidpointSwap should fire", swapped)
+    composeRule.onNodeWithText("START WORKOUT").assertExists()
 
     composeRule.mainClock.advanceTimeBy(1000L)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("wormhole_transition_overlay").assertDoesNotExist()
+  }
+
+  @Test
+  fun modalScrimScaffold_backdropClickAnimatesExitBeforeDismissCallback() {
+    var dismissCount = 0
+    composeRule.setContent {
+      GitGoodTheme {
+        ModalScrimScaffold(
+          title = "Animated Backdrop",
+          onDismiss = { dismissCount++ },
+        ) {
+          Text(text = "Sheet Content")
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onNodeWithTag("scrim_backdrop").performClick()
+    assertEquals(0, dismissCount)
+
+    composeRule.mainClock.advanceTimeBy(250L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.waitForIdle()
+    assertEquals(1, dismissCount)
   }
 
   @Test

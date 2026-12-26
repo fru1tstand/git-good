@@ -1,11 +1,8 @@
 package me.fru1t.gitgood.feature.today.picker
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -14,15 +11,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
+import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
-import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -84,6 +81,20 @@ class TemplatePickerScreenTest {
         MajorMuscleGroup.BICEPS to 60,
         MajorMuscleGroup.TRICEPS to 80,
       ),
+      muscleSummaries = listOf(
+        MuscleHubSummary(
+          muscleId = MajorMuscleGroup.CHEST,
+          capacity42d = 20.0,
+          acute7d = 0.0,
+          freshness = 1.0,
+          nonagonNormalizedScore = 1.0,
+          neglectState = NeglectState.NONE,
+          isColdStart = false,
+          readinessPct = 100f,
+          seasonalLevel = 9,
+          lifetimeLevel = 21,
+        ),
+      ),
     )
     var filters by mutableStateOf(PickerUiFilterState(selectedMode = PickerDeckMode.ROTATIONS))
     val events = mutableListOf<TemplatePickerUiEvent>()
@@ -140,19 +151,24 @@ class TemplatePickerScreenTest {
     composeRule.onNodeWithTag("picker_filter_muscle_BICEPS").assertDoesNotExist()
     composeRule.onNodeWithTag("picker_filters_toggle").performClick()
     composeRule.onNodeWithTag("picker_filters_drawer").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_sort_NAME_AZ").assertTextContains("↑ A-Z")
 
-    // Vibes tab: 6 major lifting muscles with readiness dots + ARMS expands to 2 slots
+    // Vibes tab: shared 3L/body/3R stage with levels & readiness; Blank Slate disappears once picked
     composeRule.onNodeWithTag("picker_tab_vibes").performClick()
     composeRule.onNodeWithTag("picker_vibes_pick_muscles").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_vibe_body_silhouette", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_blank_slate_button").assertIsDisplayed()
     MajorLiftingMuscle.entries.forEach { muscle ->
       composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}").assertIsDisplayed()
-      composeRule.onNodeWithTag("picker_vibe_readiness_dot_${muscle.name}", useUnmergedTree = true).assertIsDisplayed()
+      composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}_level", useUnmergedTree = true).assertIsDisplayed()
+      composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}_status", useUnmergedTree = true).assertIsDisplayed()
     }
+    composeRule.onNodeWithTag("picker_vibe_muscle_CHEST_level", useUnmergedTree = true).assertTextContains("9")
     composeRule.onNodeWithTag("picker_vibe_muscle_BICEPS").assertDoesNotExist()
 
     composeRule.onNodeWithTag("picker_vibe_muscle_CHEST").performClick()
     composeRule.onNodeWithTag("picker_vibe_muscle_ARMS").performClick()
+    composeRule.onNodeWithTag("picker_blank_slate_button").assertDoesNotExist()
     composeRule.onNodeWithTag("picker_stage_muscles_button")
       .assertIsDisplayed()
       .assertTextContains("Stage 3 Muscle Slots")
@@ -235,33 +251,5 @@ class TemplatePickerScreenTest {
     composeRule.onNodeWithText("Activate a rotation below or create a new one.").assertIsDisplayed()
     composeRule.onNodeWithText("ALL ROTATIONS").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_inactive_rotation_br_ppl").assertIsDisplayed()
-  }
-
-  @Test
-  fun vibesGrid_at344dpWidth_rendersAllSixMusclesAndDotsCleanly() {
-    val content = TemplatePickerUiMapper.map(
-      state = TemplatePickerState(),
-      filters = PickerUiFilterState(selectedMode = PickerDeckMode.VIBES),
-      preselectedTemplateId = null,
-      isLaunching = false,
-      launchError = null,
-    )
-
-    composeRule.setContent {
-      GitGoodTheme {
-        Box(modifier = Modifier.width(344.dp)) {
-          TemplatePickerScreenContent(
-            state = TemplatePickerUiState(loadState = UiLoadState.Success(content)),
-            onEvent = {},
-          )
-        }
-      }
-    }
-
-    MajorLiftingMuscle.entries.forEach { muscle ->
-      composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}").assertIsDisplayed()
-      composeRule.onNodeWithTag("picker_vibe_readiness_dot_${muscle.name}", useUnmergedTree = true).assertIsDisplayed()
-    }
-    composeRule.onNodeWithText(WorkoutFilterMuscle.SHOULDERS.displayName, useUnmergedTree = true).assertIsDisplayed()
   }
 }

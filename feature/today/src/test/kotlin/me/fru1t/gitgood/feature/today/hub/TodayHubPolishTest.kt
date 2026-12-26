@@ -59,13 +59,16 @@ class TodayHubPolishTest {
       }
     }
 
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(54.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(44.dp)
+    composeRule.onNodeWithTag("today_spoke_settings").assertHeightIsEqualTo(44.dp)
     squish = 0.5f
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(49.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(41.dp)
+    composeRule.onNodeWithTag("today_spoke_settings").assertHeightIsEqualTo(41.dp)
     squish = 1f
     composeRule.onNodeWithTag("today_primary_workout_button")
-      .assertHeightIsEqualTo(44.dp)
+      .assertHeightIsEqualTo(38.dp)
       .performClick()
+    composeRule.onNodeWithTag("today_spoke_settings").assertHeightIsEqualTo(38.dp)
     assertTrue(clicked)
 
     action = PrimaryWorkoutActionUi(
@@ -73,7 +76,8 @@ class TodayHubPolishTest {
       buttonLabel = "Resume",
       timerReadout = "12:34",
     )
-    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(54.dp)
+    composeRule.onNodeWithTag("today_primary_workout_button").assertHeightIsEqualTo(44.dp)
+    composeRule.onNodeWithTag("today_spoke_settings").assertHeightIsEqualTo(44.dp)
   }
 
   @Test

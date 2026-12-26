@@ -7,7 +7,7 @@ import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 
-/** Target field currently bound to [SweatyThumbNumpad] inside View 7 Metric Editor. */
+/** Metric field focus hint passed when opening View 7 Metric Editor. */
 enum class MetricTargetField {
   ANCHOR,
   REACTIVE,

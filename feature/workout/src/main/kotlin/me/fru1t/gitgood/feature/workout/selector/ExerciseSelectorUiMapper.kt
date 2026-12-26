@@ -1,14 +1,48 @@
 package me.fru1t.gitgood.feature.workout.selector
 
+import androidx.lifecycle.SavedStateHandle
+import androidx.navigation.toRoute
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
+import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.UiLoadState
 
+internal data class ExerciseSelectorRouteArgs(
+  val mode: ExerciseSelectorMode,
+  val initialMuscleFilter: MajorMuscleGroup?,
+  val lockedMuscle: MajorMuscleGroup?,
+)
+
 internal object ExerciseSelectorUiMapper {
+
+  fun parseRouteArgs(savedStateHandle: SavedStateHandle): ExerciseSelectorRouteArgs {
+    val navRoute = runCatching { savedStateHandle.toRoute<NavRoute.ExerciseSelector>() }.getOrNull()
+    val mode = savedStateHandle.get<ExerciseSelectorMode>("mode")
+      ?: savedStateHandle.get<String>("mode")?.let { raw ->
+        runCatching { ExerciseSelectorMode.valueOf(raw) }.getOrNull()
+      }
+      ?: navRoute?.mode
+      ?: ExerciseSelectorMode.ACTIVE_WORKOUT
+    val initialMuscle = savedStateHandle.get<MajorMuscleGroup>("initialMuscleFilter")
+      ?: savedStateHandle.get<String>("initialMuscleFilter")?.let { raw ->
+        runCatching { MajorMuscleGroup.valueOf(raw) }.getOrNull()
+      }
+      ?: navRoute?.initialMuscleFilter
+    val lockMuscle = savedStateHandle.get<Boolean>("lockMuscleFilter")
+      ?: navRoute?.lockMuscleFilter
+      ?: false
+    val lockedMuscle = if (lockMuscle) initialMuscle else null
+    return ExerciseSelectorRouteArgs(
+      mode = mode,
+      initialMuscleFilter = initialMuscle,
+      lockedMuscle = lockedMuscle,
+    )
+  }
 
   fun buildCatalogLoadState(
     visibleItems: List<ExerciseListItem>,
@@ -17,6 +51,7 @@ internal object ExerciseSelectorUiMapper {
     today: LocalDate,
     query: String,
     showHidden: Boolean,
+    selectedMuscle: MajorMuscleGroup? = null,
   ): Pair<Int, UiLoadState<ExerciseSelectorCatalogContent>> {
     val activeInjuries = windows.filter {
       it.type == RecoveryWindowType.INJURY && it.isActiveOn(today)
@@ -48,9 +83,11 @@ internal object ExerciseSelectorUiMapper {
         actionLabel = if (hiddenMatchCount > 0) "Show Hidden ($hiddenMatchCount)" else null,
       )
     }
+    val families = groupRowsIntoFamilies(rows = rows, selectedMuscle = selectedMuscle)
     return hiddenMatchCount to UiLoadState.Success(
       ExerciseSelectorCatalogContent(
         items = rows,
+        families = families,
         hiddenMatchCount = hiddenMatchCount,
       ),
     )
@@ -73,6 +110,7 @@ internal object ExerciseSelectorUiMapper {
         ExerciseSelectorRowUi(
           exerciseId = item.exercise.uuid,
           canonicalName = item.exercise.canonicalName,
+          familyId = item.activeVersion.familyId,
           familyName = item.familyName,
           primaryMusclesLabel = primarySorted
             .joinToString(", ") { formatEnumLabel(it.name) }
@@ -83,8 +121,36 @@ internal object ExerciseSelectorUiMapper {
           hasActiveInjury = hasActiveInjury,
           totalCommitsCount = item.totalCommitsCount,
           primaryMuscle = primarySorted.firstOrNull(),
+          matchedMuscles = primaryMuscles,
         )
       }
+  }
+
+  /** Groups relevance-sorted variant rows by family while preserving top-match family order. */
+  fun groupRowsIntoFamilies(
+    rows: List<ExerciseSelectorRowUi>,
+    selectedMuscle: MajorMuscleGroup?,
+  ): List<ExerciseFamilyGroupUi> {
+    val grouped = LinkedHashMap<String, MutableList<ExerciseSelectorRowUi>>()
+    for (row in rows) {
+      val key = row.familyId.ifBlank { "fam_${row.familyName.lowercase().replace(' ', '_')}" }
+      grouped.getOrPut(key) { mutableListOf() }.add(row)
+    }
+    return grouped.map { (familyId, variants) ->
+      val primaryMuscle = variants.firstNotNullOfOrNull { it.primaryMuscle }
+      ExerciseFamilyGroupUi(
+        familyId = familyId,
+        familyName = variants.first().familyName,
+        primaryMuscle = primaryMuscle,
+        variants = variants,
+        equipmentLabels = variants.map { it.equipmentLabel }.distinct(),
+        totalCommitsCount = variants.sumOf { it.totalCommitsCount },
+        isMuscleMatch = selectedMuscle != null && variants.any {
+          selectedMuscle in it.matchedMuscles || it.primaryMuscle == selectedMuscle
+        },
+        hasActiveInjury = variants.any { it.hasActiveInjury },
+      )
+    }
   }
 
   fun formatEnumLabel(raw: String): String =

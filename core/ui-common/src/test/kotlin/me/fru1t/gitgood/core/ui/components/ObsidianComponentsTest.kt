@@ -71,8 +71,19 @@ class ObsidianComponentsTest {
     composeRule.onNodeWithTag("effort_strip_reset_pins").assertIsDisplayed().performClick()
     assertEquals(1, resetCount)
 
-    effort = 9.5f
+    effort = 9.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("All-Out")
+
+    effort = 10.0f
+    composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("To Failure")
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+12.5% · To Failure")
+  }
+
+  @Test
+  fun wormholeEvaluatePaperSmack_staysTransparentAtBoundsAndOpaqueMidWipe() {
+    assertEquals(0f, evaluatePaperSmack(0f, 1000f).alpha, 0.001f)
+    assertEquals(1f, evaluatePaperSmack(0.5f, 1000f).alpha, 0.001f)
+    assertEquals(0f, evaluatePaperSmack(1f, 1000f).alpha, 0.001f)
   }
 
   @Test

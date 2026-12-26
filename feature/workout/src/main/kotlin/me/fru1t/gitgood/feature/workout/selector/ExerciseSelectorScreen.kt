@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -100,9 +101,10 @@ fun ExerciseSelectorScreenContent(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = state.selectedMuscle?.let { "Select ${it.displayName} Exercise" } ?: "Select Exercise",
+        text = state.lockedMuscle?.let { "Select ${it.displayName} Exercise" } ?: "Select Exercise",
         style = typography.titleLg,
         color = colors.inkPrimary,
+        modifier = Modifier.testTag("selector_title"),
       )
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.showMuscleSlotOption && state.isMuscleSlotPanelExpanded) {
@@ -139,7 +141,12 @@ fun ExerciseSelectorScreenContent(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text(text = actionError, style = typography.labelSm, color = colors.destructive, modifier = Modifier.weight(1f))
+          Text(
+            text = actionError,
+            style = typography.labelSm,
+            color = colors.destructive,
+            modifier = Modifier.weight(1f),
+          )
           TextButton(onClick = { onEvent(ExerciseSelectorUiEvent.DismissActionError) }) {
             Text(text = "Dismiss", style = typography.labelSm, color = colors.inkPrimary)
           }
@@ -162,15 +169,14 @@ fun ExerciseSelectorScreenContent(
         )
       }
     } else {
-      ExerciseSelectorSearchBar(
-        searchQuery = state.searchQuery,
-        onQueryChanged = { onEvent(ExerciseSelectorUiEvent.SearchQueryChanged(it)) },
-      )
+      ExerciseSelectorPinnedHeader(state = state, onEvent = onEvent)
       HorizontalDivider(color = colors.border)
 
       StateHost(
         state = state.loadState,
-        modifier = Modifier.weight(1f).fillMaxWidth(),
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth(),
         onRetry = { onEvent(ExerciseSelectorUiEvent.RetryLoad) },
         emptyContent = { emptyState ->
           Column(
@@ -181,8 +187,6 @@ fun ExerciseSelectorScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            ExerciseSelectorFilterControls(state = state, onEvent = onEvent)
-            HorizontalDivider(color = colors.border)
             Text(
               text = emptyState.message,
               style = typography.bodyMd,
@@ -214,21 +218,30 @@ fun ExerciseSelectorScreenContent(
           }
         },
       ) { catalog ->
+        val families = remember(catalog.families, catalog.items, state.selectedMuscle) {
+          catalog.families.ifEmpty {
+            ExerciseSelectorUiMapper.groupRowsIntoFamilies(catalog.items, state.selectedMuscle)
+          }
+        }
+        val autoExpandSearch = state.searchQuery.isNotBlank()
         LazyColumn(
-          modifier = Modifier.fillMaxSize().testTag("selector_list"),
+          modifier = Modifier
+            .fillMaxSize()
+            .testTag("selector_list"),
           contentPadding = PaddingValues(16.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          item(key = "filter_controls") {
-            ExerciseSelectorFilterControls(state = state, onEvent = onEvent)
-          }
-          items(catalog.items, key = { it.exerciseId }) { row ->
-            ExerciseSelectorRowCard(
-              item = row,
-              selectedMuscleFilter = state.selectedMuscle,
+          items(families, key = { it.familyId }) { family ->
+            val isExpanded = autoExpandSearch || family.familyId in state.expandedFamilyIds
+            ExerciseFamilyCard(
+              family = family,
+              isExpanded = isExpanded,
               enabled = !state.isSubmitting,
-              onClick = { onEvent(ExerciseSelectorUiEvent.ExerciseClicked(row.exerciseId)) },
-              onToggleHidden = {
+              onToggleExpand = { onEvent(ExerciseSelectorUiEvent.FamilyToggled(family.familyId)) },
+              onSelectVariant = { exerciseId ->
+                onEvent(ExerciseSelectorUiEvent.ExerciseClicked(exerciseId))
+              },
+              onToggleHidden = { row ->
                 onEvent(
                   ExerciseSelectorUiEvent.ToggleHiddenClicked(
                     exerciseId = row.exerciseId,
@@ -236,7 +249,9 @@ fun ExerciseSelectorScreenContent(
                   ),
                 )
               },
-              onEdit = { onEvent(ExerciseSelectorUiEvent.EditExerciseClicked(row.exerciseId)) },
+              onEdit = { exerciseId ->
+                onEvent(ExerciseSelectorUiEvent.EditExerciseClicked(exerciseId))
+              },
             )
           }
         }

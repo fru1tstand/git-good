@@ -1,7 +1,6 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -21,7 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -33,8 +35,6 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 internal fun MetricLoadStepperCard(
   state: SetEntryOverlayState.MetricEditor,
   anchorText: String,
-  selected: Boolean,
-  onSelect: () -> Unit,
   onStep: (Double) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -45,8 +45,8 @@ internal fun MetricLoadStepperCard(
   ObsidianCard(
     modifier = modifier.fillMaxWidth(),
     containerColor = colors.card,
-    borderColor = if (selected) colors.xp else colors.border,
-    borderWidth = if (selected) 1.5.dp else 1.dp,
+    borderColor = colors.border,
+    borderWidth = 1.dp,
     contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -57,11 +57,15 @@ internal fun MetricLoadStepperCard(
       ) {
         Text(
           text = "${state.anchorDimension.name} (${state.anchorUnitLabel})",
-          style = typography.monoMicro,
+          style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
         )
         if (state.isBodyweightRelative) {
-          Text(text = "BW-Relative (±)", style = typography.monoMicro, color = colors.inkMuted)
+          Text(
+            text = "BW = Bodyweight",
+            style = typography.monoMicro,
+            color = colors.inkMuted,
+          )
         }
       }
       Row(
@@ -78,12 +82,20 @@ internal fun MetricLoadStepperCard(
           horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier
             .weight(1f)
+            .semantics(mergeDescendants = true) {}
             .testTag("entry_field_anchor")
-            .clickable(onClick = onSelect)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         ) {
-          Text(text = anchorText.ifEmpty { "—" }, style = typography.monoDisplayLg, color = colors.inkPrimary)
-          Text(text = state.anchorUnitLabel, style = typography.labelSm, color = colors.inkSecondary)
+          Text(
+            text = anchorText.ifEmpty { "—" },
+            style = typography.monoDisplayLg.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold),
+            color = colors.inkPrimary,
+          )
+          Text(
+            text = state.anchorUnitLabel,
+            style = typography.labelSm,
+            color = colors.inkSecondary,
+          )
         }
         StepperSquareButton(
           label = "+$stepLabel",
@@ -114,7 +126,7 @@ internal fun SetMetricEditorFooter(
     ) {
       OutlinedButton(
         onClick = onSaveTarget,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
+        shape = RoundedCornerShape(GitGoodRadii.md),
         border = BorderStroke(1.dp, colors.borderStrong),
         colors = ButtonDefaults.outlinedButtonColors(
           containerColor = colors.interactive,
@@ -122,7 +134,12 @@ internal fun SetMetricEditorFooter(
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         modifier = Modifier.heightIn(min = 48.dp).testTag("entry_metric_save_target"),
-      ) { Text(text = "Save Target", style = typography.labelSm) }
+      ) {
+        Text(
+          text = "Save Target",
+          style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        )
+      }
 
       val holdLabel = if (isShortfall) "Hold to Log · [F]" else "Hold to Log"
       HoldFillButton(
@@ -132,10 +149,15 @@ internal fun SetMetricEditorFooter(
         fillColor = colors.commit,
         borderColor = colors.commit.copy(alpha = 0.65f),
         contentColor = colors.commitHi,
-        cornerRadius = GitGoodRadii.sm,
+        cornerRadius = GitGoodRadii.md,
         holdActionLabel = holdLabel,
         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("entry_metric_hold_to_log"),
-      ) { Text(text = holdLabel, style = typography.titleMd) }
+      ) {
+        Text(
+          text = holdLabel,
+          style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+        )
+      }
     }
   } else {
     Row(
@@ -145,13 +167,13 @@ internal fun SetMetricEditorFooter(
       TextButton(
         onClick = onDismiss,
         modifier = Modifier.weight(1f).testTag("entry_metric_cancel"),
-      ) { Text("Cancel", style = typography.labelSm, color = colors.inkSecondary) }
+      ) { Text("Cancel", style = typography.bodyMd, color = colors.inkSecondary) }
       Button(
         onClick = onSaveCompleted,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
+        shape = RoundedCornerShape(GitGoodRadii.md),
         colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
         modifier = Modifier.weight(1f).testTag("entry_metric_save"),
-      ) { Text("Save", style = typography.titleMd) }
+      ) { Text("Save", style = typography.titleMd.copy(fontWeight = FontWeight.Bold)) }
     }
   }
 }
@@ -167,7 +189,7 @@ internal fun AutoFailureShortfallBadge(modifier: Modifier = Modifier) {
   ) {
     Text(
       text = "Auto-lights [F]",
-      style = GitGoodTheme.typography.monoMicro,
+      style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.Bold),
       color = colors.failure,
       modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
     )
@@ -182,21 +204,24 @@ internal fun StepperSquareButton(
   compact: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
-  val minDim = if (compact) 36.dp else 48.dp
+  val dim = if (compact) 38.dp else 48.dp
   OutlinedButton(
     onClick = onClick,
-    shape = RoundedCornerShape(GitGoodRadii.sm),
+    shape = RoundedCornerShape(GitGoodRadii.md),
     border = BorderStroke(1.dp, colors.borderStrong),
     colors = ButtonDefaults.outlinedButtonColors(
       containerColor = colors.interactive,
       contentColor = colors.inkPrimary,
     ),
-    contentPadding = PaddingValues(horizontal = if (compact) 6.dp else 10.dp, vertical = 6.dp),
-    modifier = modifier.widthIn(min = minDim).heightIn(min = minDim),
+    contentPadding = PaddingValues(0.dp),
+    modifier = modifier.size(dim),
   ) {
     Text(
       text = label,
-      style = if (compact) GitGoodTheme.typography.monoLabelSm else GitGoodTheme.typography.monoTitleMd,
+      style = GitGoodTheme.typography.monoTitleMd.copy(
+        fontSize = if (compact) 15.sp else 18.sp,
+        fontWeight = FontWeight.ExtraBold,
+      ),
     )
   }
 }

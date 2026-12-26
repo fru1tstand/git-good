@@ -174,7 +174,6 @@ fun ActiveWorkoutContent(
           Column(modifier = Modifier.fillMaxWidth()) {
             val showJump = success?.nextUncompletedSetId != null &&
               !isCurrentSetVisible &&
-              !state.isReorderSectionsMode &&
               !state.footerState.showDoneButton &&
               !state.footerState.isDrawerOpen
             if (showJump) {

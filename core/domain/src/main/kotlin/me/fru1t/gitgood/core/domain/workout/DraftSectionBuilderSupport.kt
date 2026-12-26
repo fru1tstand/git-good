@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -75,6 +76,7 @@ internal object DraftSectionBuilderSupport {
       workingAnchor
     }
 
+    val isUnilateral = station.loadMode == LoadMode.UNILATERAL
     repeat(warmupCount) { idx ->
       result.add(
         DraftSet(
@@ -84,6 +86,7 @@ internal object DraftSectionBuilderSupport {
           exerciseVersionId = exerciseVersionId,
           plannedAnchor = warmupAnchor,
           plannedReactive = XpEconomyConfig.Default.warmupQuickAddReps,
+          isUnilateralSplit = isUnilateral,
           stationSnapshot = station,
           attributes = SetAttributes(warmup = true),
           predictionTier = target.predictionTier,
@@ -99,6 +102,7 @@ internal object DraftSectionBuilderSupport {
           exerciseVersionId = exerciseVersionId,
           plannedAnchor = workingAnchor,
           plannedReactive = target.predictedReactive,
+          isUnilateralSplit = isUnilateral,
           stationSnapshot = station,
           attributes = SetAttributes(),
           predictionTier = target.predictionTier,

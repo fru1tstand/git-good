@@ -4,9 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -78,7 +80,7 @@ class SetEntryModalsScreenTest {
   }
 
   @Test
-  fun metricEditorAcceptsZeroAndOver30Reps120() {
+  fun metricEditorOmitsNumpadShowsAchievedRepsAndAcceptsPresetsAndSteppers() {
     val (set, ex) = sampleSetAndExercise()
     val state = SetEntryUiMapper.buildMetricEditor(
       set = set,
@@ -92,37 +94,41 @@ class SetEntryModalsScreenTest {
       SetMetricEditorModal(state = state, onEvent = { events += it })
     }
 
-    // Enter 0 reps
-    composeRule.onNodeWithTag("numpad_clear").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_key_0").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_confirm").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_metric_numpad").assertDoesNotExist()
+    composeRule.onNodeWithText("ACHIEVED REPS").performScrollTo().assertIsDisplayed()
+
+    // Select preset "0" and Hold to Log -> 0 reps saved
+    composeRule.onNodeWithTag("entry_rep_preset_0").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_reactive").assertTextContains("0")
+    composeRule.onNodeWithTag("entry_metric_hold_to_log").performTouchInput { longClick() }
     val zeroSave = events.last() as SetEntryUiEvent.SaveMetrics
     assertEquals(0, zeroSave.reactiveValue)
     assertTrue(zeroSave.isCustomAchievedCompletion)
 
-    // Enter 120 reps (> 30)
-    composeRule.onNodeWithTag("numpad_clear").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_key_1").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_key_2").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_key_0").performScrollTo().performClick()
-    composeRule.onNodeWithTag("numpad_confirm").performScrollTo().performClick()
-    val highRepSave = events.last() as SetEntryUiEvent.SaveMetrics
-    assertEquals(120, highRepSave.reactiveValue)
+    // Step load up (+5) and reps up (+1) via flanked steppers
+    composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_reps_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_metric_hold_to_log").performTouchInput { longClick() }
+    val steppedSave = events.last() as SetEntryUiEvent.SaveMetrics
+    assertEquals(55.0, steppedSave.anchorValue!!, 0.001)
+    assertEquals(1, steppedSave.reactiveValue)
   }
 
   @Test
-  fun metricEditorAllowsNegativeAnchorOnlyForBodyweightRelativeAndSupportsUnilateralSplit() {
-    val (nonBwSet, nonBwEx) = sampleSetAndExercise(isBodyweightRelative = false)
+  fun metricEditorClampsNonBwLoadAtZeroAndAllowsNegativeBwLoadWithUnilateralSplit() {
+    val (baseSet, baseEx) = sampleSetAndExercise(isBodyweightRelative = false)
+    val nonBwZeroSet = baseSet.copy(plannedAnchor = 0.0)
     val nonBwState = SetEntryUiMapper.buildMetricEditor(
-      set = nonBwSet,
-      exercise = nonBwEx,
+      set = nonBwZeroSet,
+      exercise = baseEx.copy(sets = listOf(nonBwZeroSet)),
       isCustomAchievedCompletion = false,
       initialField = MetricTargetField.ANCHOR,
     )
-    val (bwSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
+    val (bwBaseSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
+    val bwZeroSet = bwBaseSet.copy(plannedAnchor = 0.0)
     val bwState = SetEntryUiMapper.buildMetricEditor(
-      set = bwSet,
-      exercise = bwEx,
+      set = bwZeroSet,
+      exercise = bwEx.copy(sets = listOf(bwZeroSet)),
       isCustomAchievedCompletion = false,
       initialField = MetricTargetField.ANCHOR,
     )
@@ -136,21 +142,25 @@ class SetEntryModalsScreenTest {
       )
     }
 
-    // Non-bodyweight exercise hides sign toggle
-    composeRule.onNodeWithTag("numpad_sign").assertDoesNotExist()
+    // Non-bodyweight exercise clamps load at 0 when stepping minus
+    composeRule.onNodeWithTag("entry_load_minus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_anchor").assertTextContains("0")
 
-    // Bodyweight-relative exercise shows sign toggle and paired L/R fields; Save Target pins changed anchor
+    // Bodyweight-relative exercise allows negative anchor and exposes paired L/R steppers
     useBw = true
-    composeRule.onNodeWithTag("numpad_sign").performScrollTo().assertIsDisplayed().performClick()
-    composeRule.onNodeWithTag("entry_field_left").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_field_right").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_load_minus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_left_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_right_minus").performScrollTo().performClick()
     composeRule.onNodeWithTag("entry_metric_save_target").performClick()
 
     val saved = events.last() as SetEntryUiEvent.SavePlannedTarget
-    assertEquals(-50.0, saved.anchorValue!!, 0.001)
-    assertEquals(8, saved.leftReactive)
-    assertEquals(7, saved.rightReactive)
+    assertEquals(-5.0, saved.anchorValue!!, 0.001)
+    assertEquals(9, saved.leftReactive)
+    assertEquals(6, saved.rightReactive)
     assertTrue(saved.pinAnchor)
+    assertTrue(saved.pinReactive)
   }
 
   @Test

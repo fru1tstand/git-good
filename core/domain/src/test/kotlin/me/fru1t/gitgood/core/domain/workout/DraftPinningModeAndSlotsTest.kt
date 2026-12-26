@@ -6,10 +6,13 @@ import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.settings.FullDataSnapshot
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
+import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.domain.management.PortabilitySnapshotMapper
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.RecoveryWindowType
@@ -255,5 +258,42 @@ class DraftPinningModeAndSlotsTest {
     val rebuilt = PortabilitySnapshotMapper.rebuildDraftAggregate(snap)!!
     assertEquals(listOf("ms_a", "ms_b"), rebuilt.muscleSlots.map { it.id })
     assertNull(PortabilitySnapshotMapper.validateSnapshot(snap))
+  }
+
+  @Test
+  fun unilateralLoadModeDefaultsIsUnilateralSplitAcrossDraftLifecycle() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    val uniPreset = SyntheticFixtures.stationPreset(id = "station_uni_db", name = "Unilateral DB", loadMode = LoadMode.UNILATERAL)
+    harness.exerciseStore.upsertStationPreset(uniPreset)
+    val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_uni_curl", canonicalName = "Synthetic Unilateral Curl", equipmentType = EquipmentType.DUMBBELL, familyId = "fam_row_1",
+    )
+    harness.exerciseStore.upsertExerciseAndVersion(uniEx.copy(defaultStationPresetId = uniPreset.id), uniVer)
+    harness.commitStore.upsertCommitAggregate(SyntheticFixtures.commitAggregate(commitId = "c_uni_hist", exerciseId = "ex_uni_curl", setCount = 3))
+
+    assertTrue(harness.startDraftUseCase.start(LaunchSource.BlankSlate, effortSlider = 5) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_uni_curl") is AppResult.Ok)
+    val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 3 && it.all { s -> s.isUnilateralSplit } })
+
+    assertTrue(harness.mutateDraftUseCase.addPlannedSets(dexId, AddSetsRequest.QuickAdd(QuickAddPillType.WARMUP_SINGLE)) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.addPlannedSets(dexId, AddSetsRequest.Manual(anchor = 25.0, reactive = 10, count = 1)) is AppResult.Ok)
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 5 && it.all { s -> s.isUnilateralSplit } })
+
+    assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_press_1") is AppResult.Ok)
+    val pressEx = harness.draftStore.getActiveDraft()!!.sections[1].exercises.single()
+    assertTrue(pressEx.sets.none { it.isUnilateralSplit })
+
+    val uniSnap = SyntheticFixtures.stationSnapshot(presetId = uniPreset.id, loadMode = LoadMode.UNILATERAL)
+    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(pressEx.exercise.id, uniSnap) is AppResult.Ok)
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.all { it.isUnilateralSplit })
+
+    assertTrue(harness.mutateDraftUseCase.setEffortSlider(10) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.setSetCountMode(DraftSetCountMode.AUTO) is AppResult.Ok)
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.let { it.size == 4 && it.all { s -> s.isUnilateralSplit } })
+
+    val totalSnap = SyntheticFixtures.stationSnapshot(loadMode = LoadMode.TOTAL)
+    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(pressEx.exercise.id, totalSnap) is AppResult.Ok)
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.none { it.isUnilateralSplit })
   }
 }

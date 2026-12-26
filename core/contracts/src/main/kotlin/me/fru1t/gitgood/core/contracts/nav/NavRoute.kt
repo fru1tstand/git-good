@@ -187,6 +187,7 @@ sealed interface NavRoute {
   data class ExerciseSelector(
     val mode: ExerciseSelectorMode,
     val initialMuscleFilter: MajorMuscleGroup? = null,
+    val lockMuscleFilter: Boolean = false,
   ) : NavRoute
 
   @Serializable

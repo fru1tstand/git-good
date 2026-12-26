@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,6 +136,7 @@ internal fun WormholeRiftBanner(
         Box(contentAlignment = Alignment.Center) {
           Text(
             text = config.label,
+            modifier = Modifier.clearAndSetSemantics {},
             style = baseLabelStyle.copy(
               shadow = Shadow(
                 color = Color.Black.copy(alpha = 0.90f),

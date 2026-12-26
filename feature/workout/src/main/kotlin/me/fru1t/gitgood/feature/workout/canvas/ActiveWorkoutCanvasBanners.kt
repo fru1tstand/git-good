@@ -25,8 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -69,7 +71,7 @@ fun CanvasSessionEyebrow(
         )
         Text(
           text = if (isDraftStaging) "Draft · $title" else "Active Workout · $title",
-          style = typography.monoLabelSm,
+          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -77,8 +79,8 @@ fun CanvasSessionEyebrow(
         )
       }
       Text(
-        text = if (isDraftStaging) "Timer starts on Set 1" else "Hold [n] to log",
-        style = typography.monoMicro,
+        text = if (isDraftStaging) "Timer starts on Set 1" else "Hold header to reorder",
+        style = typography.monoLabelSm.copy(fontSize = 11.sp),
         color = colors.inkMuted,
         modifier = Modifier.testTag("workout_eyebrow_hint"),
       )
@@ -155,7 +157,7 @@ fun WorkoutSessionWarningsBanner(
   }
 }
 
-/** Per-exercise Quick RIR selector (`Easy 4+` / `Med ~2` / `Hard 0–1`), never mutating `[F]`. */
+/** Per-exercise Quick RIR selector (`Easy 4+` / `Med ~2` / `Hard 0–1`), collapsing cleanly after choice. */
 @Composable
 fun QuickRirSelectorRow(
   draftExerciseId: String,
@@ -167,17 +169,24 @@ fun QuickRirSelectorRow(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val isAnswered = selectedRir != null
   ObsidianCard(
-    containerColor = colors.card,
-    borderColor = colors.border,
-    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+    containerColor = if (isAnswered) colors.card.copy(alpha = 0.55f) else colors.card,
+    borderColor = if (isAnswered) colors.border.copy(alpha = 0.6f) else colors.commitSoftBorder,
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isAnswered) 6.dp else 10.dp),
     modifier = modifier.fillMaxWidth().testTag("workout_rir_$draftExerciseId"),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (isAnswered) 4.dp else 8.dp)) {
       Text(
-        text = "$exerciseName · Effort RIR",
-        style = typography.labelSm,
-        color = colors.inkSecondary,
+        text = exerciseName,
+        style = if (isAnswered) {
+          typography.labelSm
+        } else {
+          typography.bodyMd.copy(fontWeight = FontWeight.Bold)
+        },
+        color = if (isAnswered) colors.inkMuted else colors.inkPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.clickable(onClick = onHeaderClick),
       )
       Row(
@@ -191,23 +200,44 @@ fun QuickRirSelectorRow(
         ).forEach { (rir, label, accent) ->
           val selected = selectedRir == rir
           val nextValue = if (selected) null else rir
+          val btnContainer = when {
+            selected && isAnswered -> colors.softFill(accent, 0.14f)
+            selected -> colors.softFill(accent, 0.24f)
+            isAnswered -> colors.canvas.copy(alpha = 0.45f)
+            else -> colors.interactive
+          }
+          val btnBorder = when {
+            selected && isAnswered -> colors.softBorder(accent, 0.35f)
+            selected -> accent
+            isAnswered -> colors.border.copy(alpha = 0.45f)
+            else -> colors.borderStrong
+          }
+          val btnInk = when {
+            selected && isAnswered -> accent.copy(alpha = 0.78f)
+            selected -> accent
+            isAnswered -> colors.inkMuted
+            else -> colors.inkSecondary
+          }
           Surface(
             onClick = { onSelect(nextValue) },
             shape = RoundedCornerShape(GitGoodRadii.sm),
-            color = if (selected) colors.softFill(accent, 0.22f) else colors.interactive,
-            border = BorderStroke(1.dp, if (selected) accent else colors.border),
+            color = btnContainer,
+            border = BorderStroke(1.dp, btnBorder),
             modifier = Modifier
               .weight(1f)
               .testTag("workout_rir_${draftExerciseId}_${rir.name.lowercase()}"),
           ) {
             Box(
               contentAlignment = Alignment.Center,
-              modifier = Modifier.padding(vertical = 7.dp),
+              modifier = Modifier.padding(vertical = if (isAnswered) 5.dp else 8.dp),
             ) {
               Text(
                 text = label,
-                style = typography.monoLabelSm,
-                color = if (selected) accent else colors.inkSecondary,
+                style = typography.monoLabelSm.copy(
+                  fontSize = if (isAnswered) 10.sp else 12.sp,
+                  fontWeight = if (selected || !isAnswered) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = btnInk,
               )
             }
           }

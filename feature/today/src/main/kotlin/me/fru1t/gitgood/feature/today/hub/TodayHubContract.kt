@@ -12,6 +12,8 @@ import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
 
+typealias MuscleNodeUi = me.fru1t.gitgood.feature.today.common.MuscleNodeUi
+
 @Immutable
 data class TodayHubUiState(
   val loadState: UiLoadState<TodayHubContent> = UiLoadState.Loading,
@@ -87,24 +89,6 @@ data class RecoveryBannerItemUi(
 data class InjuryCheckinBannerUi(
   val windowId: String,
   val summary: String,
-)
-
-@Immutable
-data class MuscleNodeUi(
-  val muscleId: MajorMuscleGroup,
-  val label: String,
-  val nonagonScore: Float = 0f,
-  val nonagonScoreLabel: String,
-  val freshnessPct: Float = 100f,
-  val freshnessLabel: String,
-  val seasonalLevel: Int = 1,
-  val neglectState: NeglectState,
-  val isColdStart: Boolean,
-  val lifetimeLevel: Int = 1,
-  val seasonalXp: Int = 0,
-  val seasonalXpToNext: Int = 120,
-  val lifetimeXp: Int = 0,
-  val lifetimeXpToNext: Int = 150,
 )
 
 @Immutable

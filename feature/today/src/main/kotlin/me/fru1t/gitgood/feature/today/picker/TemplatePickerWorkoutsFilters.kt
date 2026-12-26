@@ -2,25 +2,29 @@ package me.fru1t.gitgood.feature.today.picker
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -35,24 +39,27 @@ internal fun FilterPillChip(
   onClick: () -> Unit,
 ) {
   val colors = GitGoodTheme.colors
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(GitGoodRadii.full),
-    color = if (selected) colors.xp else colors.card,
-    border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
-    modifier = Modifier
-      .heightIn(min = 40.dp)
-      .testTag(tag),
-  ) {
-    Box(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-      contentAlignment = Alignment.Center,
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = onClick,
+      shape = RoundedCornerShape(GitGoodRadii.full),
+      color = if (selected) colors.xp else colors.card,
+      border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
+      modifier = Modifier
+        .heightIn(min = 30.dp)
+        .testTag(tag),
     ) {
-      Text(
-        text = label,
-        style = GitGoodTheme.typography.monoLabelSm,
-        color = if (selected) colors.inkInverse else colors.inkSecondary,
-      )
+      Row(
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = label,
+          style = GitGoodTheme.typography.monoLabelSm,
+          color = if (selected) colors.inkInverse else colors.inkSecondary,
+          maxLines = 1,
+        )
+      }
     }
   }
 }
@@ -61,6 +68,7 @@ internal fun FilterPillChip(
 @Composable
 internal fun WorkoutsFilterDrawer(
   sortBy: WorkoutSortBy,
+  sortDirection: WorkoutSortDirection,
   setRangeFilter: WorkoutSetRange,
   onSortSelect: (WorkoutSortBy) -> Unit,
   onSetRangeSelect: (WorkoutSetRange) -> Unit,
@@ -75,23 +83,36 @@ internal fun WorkoutsFilterDrawer(
     containerColor = colors.card,
     borderColor = colors.borderStrong,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = "SORT BY", style = typography.monoLabelSm, color = colors.inkMuted)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "SORT BY",
+          style = typography.monoMicro,
+          color = colors.inkMuted,
+          modifier = Modifier.width(64.dp),
+        )
         FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f),
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           listOf(
             WorkoutSortBy.NAME_AZ to "A-Z",
             WorkoutSortBy.SETS_DESC to "Sets",
             WorkoutSortBy.DURATION_ASC to "Time",
-          ).forEach { (option, label) ->
+          ).forEach { (option, baseLabel) ->
+            val isSelected = sortBy == option
+            val dir = if (isSelected) sortDirection else option.defaultDirection()
+            val arrow = if (dir == WorkoutSortDirection.ASC) "↑" else "↓"
             FilterPillChip(
-              label = label,
-              selected = sortBy == option,
+              label = "$arrow $baseLabel",
+              selected = isSelected,
               tag = "picker_sort_${option.name}",
               onClick = { onSortSelect(option) },
             )
@@ -99,10 +120,20 @@ internal fun WorkoutsFilterDrawer(
         }
       }
       HorizontalDivider(color = colors.border)
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = "SETS", style = typography.monoLabelSm, color = colors.inkMuted)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "SETS",
+          style = typography.monoMicro,
+          color = colors.inkMuted,
+          modifier = Modifier.width(64.dp),
+        )
         FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f),
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           listOf(

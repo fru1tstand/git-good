@@ -10,10 +10,12 @@ import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.workout.InactiveBranchPickerGroup
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
+import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
@@ -131,6 +133,19 @@ class TemplatePickerViewModelTest {
       val filtered = (vm.uiState.value.loadState as UiLoadState.Success).data.filteredWorkouts
       assertEquals(listOf("tpl_ppl_push"), filtered.map { it.templateId })
 
+      // Sort direction toggling (#8)
+      vm.onEvent(TemplatePickerUiEvent.FilterMuscleToggled(null))
+      val ascNames = (vm.uiState.value.loadState as UiLoadState.Success).data.filteredWorkouts.map { it.name }
+      assertEquals(ascNames.sortedBy { it.lowercase() }, ascNames)
+      vm.onEvent(TemplatePickerUiEvent.SortBySelected(WorkoutSortBy.NAME_AZ))
+      val descContent = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(WorkoutSortDirection.DESC, descContent.sortDirection)
+      assertEquals(ascNames.sortedByDescending { it.lowercase() }, descContent.filteredWorkouts.map { it.name })
+      vm.onEvent(TemplatePickerUiEvent.SortBySelected(WorkoutSortBy.SETS_DESC))
+      assertEquals(WorkoutSortDirection.DESC, (vm.uiState.value.loadState as UiLoadState.Success).data.sortDirection)
+      vm.onEvent(TemplatePickerUiEvent.SortBySelected(WorkoutSortBy.SETS_DESC))
+      assertEquals(WorkoutSortDirection.ASC, (vm.uiState.value.loadState as UiLoadState.Success).data.sortDirection)
+
       // Launch inactive rotation template with explicit branchId
       vm.onEvent(TemplatePickerUiEvent.TemplateSelected("tpl_ppl_push", isBranchTemplate = true, explicitBranchId = "branch_2"))
       advanceUntilIdle()
@@ -204,5 +219,63 @@ class TemplatePickerViewModelTest {
       assertEquals(LaunchSource.BlankSlate to 4, startDraft.recordedStarts[1])
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
     }
+  }
+
+  @Test
+  fun muscleSummariesAndStickFigureMode_propagateToVibeNodesAndArmsRollup() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (vm, _) = createViewModel(
+      pickerState = TemplatePickerState(
+        stickFigureMode = true,
+        muscleSummaries = listOf(
+          MuscleHubSummary(
+            muscleId = MajorMuscleGroup.CHEST,
+            capacity42d = 20.0,
+            acute7d = 5.0,
+            freshness = 0.88,
+            nonagonNormalizedScore = 1.1,
+            neglectState = NeglectState.NONE,
+            isColdStart = false,
+            readinessPct = 88f,
+            seasonalLevel = 11,
+            lifetimeLevel = 23,
+          ),
+          MuscleHubSummary(
+            muscleId = MajorMuscleGroup.BICEPS,
+            capacity42d = 12.0,
+            acute7d = 6.0,
+            freshness = 0.70,
+            nonagonNormalizedScore = 0.9,
+            neglectState = NeglectState.NONE,
+            isColdStart = false,
+            readinessPct = 70f,
+            seasonalLevel = 8,
+            lifetimeLevel = 16,
+          ),
+          MuscleHubSummary(
+            muscleId = MajorMuscleGroup.TRICEPS,
+            capacity42d = 12.0,
+            acute7d = 2.0,
+            freshness = 0.90,
+            nonagonNormalizedScore = 1.0,
+            neglectState = NeglectState.NONE,
+            isColdStart = false,
+            readinessPct = 90f,
+            seasonalLevel = 10,
+            lifetimeLevel = 20,
+          ),
+        ),
+      ),
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val emptyContent = vm.uiState.value.emptyContent!!
+    assertTrue(emptyContent.stickFigureMode)
+    assertEquals(11, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.seasonalLevel)
+    assertEquals(23, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.lifetimeLevel)
+    assertEquals(88f, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.freshnessPct)
+    assertEquals(80f, emptyContent.vibeArmsNode?.freshnessPct)
+    assertEquals(9, emptyContent.vibeArmsNode?.seasonalLevel)
   }
 }

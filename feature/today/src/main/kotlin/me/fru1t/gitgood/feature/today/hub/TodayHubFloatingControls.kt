@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,8 +26,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
@@ -45,11 +49,11 @@ internal fun FloatingTopRightControls(
   val typography = GitGoodTheme.typography
   val isIdle = action.derivedState == DerivedDraftState.IDLE && pendingLootbox == null
   val clampedSquish = if (isIdle) squishRatio.coerceIn(0f, 1f) else 0f
-  val ctaHeight = if (isIdle) lerp(54.dp, 44.dp, clampedSquish) else 54.dp
-  val ctaHorizontalPad = if (isIdle) lerp(20.dp, 16.dp, clampedSquish) else 14.dp
-  val ctaVerticalPad = if (isIdle) lerp(8.dp, 5.dp, clampedSquish) else 6.dp
-  val contentSpacing = if (isIdle) lerp(8.dp, 6.dp, clampedSquish) else 8.dp
-  val contentScale = if (isIdle) 1f - (clampedSquish * 0.1f) else 1f
+  val buttonHeight = if (isIdle) lerp(44.dp, 38.dp, clampedSquish) else 44.dp
+  val ctaHorizontalPad = if (isIdle) lerp(16.dp, 13.dp, clampedSquish) else 13.dp
+  val ctaVerticalPad = if (isIdle) lerp(6.dp, 4.dp, clampedSquish) else 4.dp
+  val contentSpacing = if (isIdle) lerp(7.dp, 5.dp, clampedSquish) else 7.dp
+  val contentScale = if (isIdle) 1f - (clampedSquish * 0.08f) else 1f
   val ctaShape = RoundedCornerShape(GitGoodRadii.md)
 
   val style = when {
@@ -97,32 +101,34 @@ internal fun FloatingTopRightControls(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Surface(
-      onClick = onSettingsClick,
-      shape = ctaShape,
-      color = colors.elevated,
-      border = BorderStroke(1.dp, colors.borderStrong),
-      shadowElevation = 6.dp,
-      modifier = Modifier
-        .size(48.dp)
-        .testTag("today_spoke_settings"),
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        GitGoodIcon(
-          icon = GitGoodIconType.SETTINGS,
-          contentDescription = "Settings",
-          tint = colors.inkPrimary,
-          size = 22.dp,
-        )
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+      Surface(
+        onClick = onSettingsClick,
+        shape = ctaShape,
+        color = colors.elevated,
+        border = BorderStroke(1.dp, colors.borderStrong),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+          .size(buttonHeight)
+          .testTag("today_spoke_settings"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          GitGoodIcon(
+            icon = GitGoodIconType.SETTINGS,
+            contentDescription = "Settings",
+            tint = colors.inkPrimary,
+            size = if (isIdle && clampedSquish > 0.5f) 18.dp else 20.dp,
+          )
+        }
       }
     }
 
     // Use clickable Box rather than M3 Surface(onClick) so scroll-squish height interpolation
-    // stays exact (54dp -> 44dp) while keeping gym-proof touch targets.
+    // stays exact (44dp -> 38dp) and matches the Settings button height.
     Box(
       contentAlignment = Alignment.Center,
       modifier = Modifier
-        .height(ctaHeight)
+        .height(buttonHeight)
         .shadow(elevation = 8.dp, shape = ctaShape)
         .clip(ctaShape)
         .background(style.bg)
@@ -160,7 +166,7 @@ internal fun FloatingTopRightControls(
             style = if (isIdle) {
               typography.titleMd.copy(fontWeight = FontWeight.Bold)
             } else {
-              typography.bodyMd.copy(fontWeight = FontWeight.Bold)
+              typography.bodyMd.copy(fontWeight = FontWeight.Bold, lineHeight = 16.sp)
             },
             color = colors.inkInverse,
             maxLines = 1,
@@ -169,7 +175,7 @@ internal fun FloatingTopRightControls(
           if (style.subtitle != null) {
             Text(
               text = style.subtitle,
-              style = typography.monoLabelSm,
+              style = typography.monoLabelSm.copy(lineHeight = 14.sp),
               color = colors.inkInverse.copy(alpha = 0.85f),
               maxLines = 1,
               modifier = Modifier.testTag(style.subtitleTag),

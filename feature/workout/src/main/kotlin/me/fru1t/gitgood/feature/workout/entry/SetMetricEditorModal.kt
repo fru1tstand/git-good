@@ -7,26 +7,25 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
-import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.SweatyThumbNumpad
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
  * View 7 — Obsidian Forge Inline Entry & Custom Achieved modal.
- * Exposes flanked Load & Reps (or L/R) steppers, quick rep presets, auto-`[F]` shortfall indicator,
- * [SweatyThumbNumpad], and dual bottom actions for incomplete sets (`Save Target` with implicit
- * field-level pinning + `Hold to Log` via [HoldFillButton]) or `Save` for already-completed sets.
+ * Exposes flanked Load & Reps (or L/R) steppers, centered bold rep presets, auto-`[F]` shortfall
+ * indicator, and bottom actions (`Save Target` with implicit field-level pinning + `Hold to Log`
+ * via [HoldFillButton]) or `Save` for already-completed sets.
  */
 @Composable
 fun SetMetricEditorModal(
@@ -37,7 +36,6 @@ fun SetMetricEditorModal(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
 
-  var activeField by remember(state.setId, state.initialField) { mutableStateOf(state.initialField) }
   var anchorText by remember(state.setId, state.initialAnchorText) { mutableStateOf(state.initialAnchorText) }
   var reactiveText by remember(state.setId, state.initialReactiveText) { mutableStateOf(state.initialReactiveText) }
   var leftText by remember(state.setId, state.initialReactiveLeftText) { mutableStateOf(state.initialReactiveLeftText) }
@@ -121,13 +119,13 @@ fun SetMetricEditorModal(
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
           text = state.exerciseName,
-          style = typography.titleMd,
+          style = typography.titleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
           color = colors.inkPrimary,
           modifier = Modifier.testTag("entry_metric_exercise_name"),
         )
         Text(
           text = "Set ${state.setNumber}" + if (state.isCompleted) " · Completed" else "",
-          style = typography.monoLabelSm,
+          style = typography.monoLabelSm.copy(fontWeight = FontWeight.SemiBold),
           color = colors.inkSecondary,
           modifier = Modifier.testTag("entry_metric_set_number"),
         )
@@ -147,8 +145,6 @@ fun SetMetricEditorModal(
     MetricLoadStepperCard(
       state = state,
       anchorText = anchorText,
-      selected = activeField == MetricTargetField.ANCHOR,
-      onSelect = { activeField = MetricTargetField.ANCHOR },
       onStep = ::stepAnchor,
     )
 
@@ -157,9 +153,7 @@ fun SetMetricEditorModal(
       reactiveText = reactiveText,
       leftText = leftText,
       rightText = rightText,
-      activeField = activeField,
       isShortfall = isShortfall,
-      onSelectField = { activeField = it },
       onStepSingle = { delta ->
         touchedReactive = true
         localError = null
@@ -205,59 +199,6 @@ fun SetMetricEditorModal(
           )
         }
       }
-    }
-
-    key(activeField) {
-      val mode = if (activeField == MetricTargetField.ANCHOR) {
-        NumpadMode.ANCHOR_DECIMAL
-      } else {
-        NumpadMode.REACTIVE_INTEGER
-      }
-      val initialText = when (activeField) {
-        MetricTargetField.ANCHOR -> anchorText
-        MetricTargetField.REACTIVE -> reactiveText
-        MetricTargetField.LEFT_REACTIVE -> leftText
-        MetricTargetField.RIGHT_REACTIVE -> rightText
-      }
-      val step = if (activeField == MetricTargetField.ANCHOR) state.incrementStep else 1.0
-      val allowNegative = activeField == MetricTargetField.ANCHOR && state.allowNegativeAnchor
-      val unitLabel = if (activeField == MetricTargetField.ANCHOR) {
-        state.anchorUnitLabel
-      } else {
-        state.reactiveUnitLabel
-      }
-
-      SweatyThumbNumpad(
-        mode = mode,
-        initialText = initialText,
-        incrementStep = step,
-        allowNegativeLoad = allowNegative,
-        unitLabel = unitLabel,
-        confirmLabel = if (state.isCustomAchievedCompletion) "Complete" else "Save",
-        onValueTextChanged = { updated ->
-          localError = null
-          when (activeField) {
-            MetricTargetField.ANCHOR -> {
-              touchedAnchor = true
-              anchorText = updated
-            }
-            MetricTargetField.REACTIVE -> {
-              touchedReactive = true
-              reactiveText = updated
-            }
-            MetricTargetField.LEFT_REACTIVE -> {
-              touchedReactive = true
-              leftText = updated
-            }
-            MetricTargetField.RIGHT_REACTIVE -> {
-              touchedReactive = true
-              rightText = updated
-            }
-          }
-        },
-        onConfirm = { submitMetrics(forceCompletion = state.isCustomAchievedCompletion) },
-        modifier = Modifier.testTag("entry_metric_numpad"),
-      )
     }
   }
 }

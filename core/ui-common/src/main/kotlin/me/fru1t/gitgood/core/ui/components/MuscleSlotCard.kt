@@ -5,19 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -70,10 +75,10 @@ fun MuscleSlotCard(
           ),
         )
       }
-      .padding(14.dp)
+      .padding(12.dp)
       .testTag(tagPrefix),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -91,7 +96,7 @@ fun MuscleSlotCard(
             ) {
               Text(
                 text = "✦ ${muscle.displayName} Slot",
-                style = typography.titleMd,
+                style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
                 color = colors.xpHi,
               )
               Surface(
@@ -101,7 +106,7 @@ fun MuscleSlotCard(
               ) {
                 Text(
                   text = "×${targetWorkingSets.coerceAtLeast(1)} sets",
-                  style = typography.monoLabelSm,
+                  style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
                   color = colors.xpHi,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
@@ -121,7 +126,7 @@ fun MuscleSlotCard(
         IconButton(
           onClick = onRemove,
           modifier = Modifier
-            .size(44.dp)
+            .size(40.dp)
             .testTag("${tagPrefix}_remove")
             .semantics { contentDescription = "Remove ${muscle.displayName} slot" },
         ) {
@@ -134,33 +139,37 @@ fun MuscleSlotCard(
         }
       }
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedButton(
-          onClick = onPickExercise,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.borderStrong),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkPrimary,
-          ),
-          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("${tagPrefix}_pick"),
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text(text = "Pick Exercise", style = typography.labelSm)
-        }
+          OutlinedButton(
+            onClick = onPickExercise,
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            border = BorderStroke(1.dp, colors.borderStrong),
+            colors = ButtonDefaults.outlinedButtonColors(
+              containerColor = colors.interactive,
+              contentColor = colors.inkPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_pick"),
+          ) {
+            Text(text = "Pick Exercise", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+          }
 
-        Button(
-          onClick = onAutoFill,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = colors.xp,
-            contentColor = colors.inkInverse,
-          ),
-          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("${tagPrefix}_autofill"),
-        ) {
-          Text(text = "✦ Auto-Fill", style = typography.labelSm)
+          Button(
+            onClick = onAutoFill,
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = colors.xp,
+              contentColor = colors.inkInverse,
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_autofill"),
+          ) {
+            Text(text = "✦ Auto-Fill", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+          }
         }
       }
     }

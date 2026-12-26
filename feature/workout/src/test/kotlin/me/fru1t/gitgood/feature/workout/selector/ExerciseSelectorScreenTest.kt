@@ -4,9 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -17,6 +21,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,17 +39,36 @@ class ExerciseSelectorScreenTest {
   private fun sampleRow(
     id: String = "ex_1",
     name: String = "Synthetic Barbell Bench",
+    familyId: String = "fam_1",
+    familyName: String = "Horizontal Press",
+    equipmentLabel: String = "Barbell",
     hasActiveInjury: Boolean = false,
   ) = ExerciseSelectorRowUi(
     exerciseId = id,
     canonicalName = name,
-    familyName = "Horizontal Press",
+    familyId = familyId,
+    familyName = familyName,
     primaryMusclesLabel = "Chest",
     movementVerbLabel = "Press",
-    equipmentLabel = "Barbell",
+    equipmentLabel = equipmentLabel,
     isHidden = false,
     hasActiveInjury = hasActiveInjury,
     totalCommitsCount = 3,
+    primaryMuscle = MajorMuscleGroup.CHEST,
+  )
+
+  private fun sampleFamily(
+    rows: List<ExerciseSelectorRowUi> = listOf(sampleRow()),
+    isMuscleMatch: Boolean = false,
+  ) = ExerciseFamilyGroupUi(
+    familyId = rows.first().familyId,
+    familyName = rows.first().familyName,
+    primaryMuscle = rows.first().primaryMuscle,
+    variants = rows,
+    equipmentLabels = rows.map { it.equipmentLabel }.distinct(),
+    totalCommitsCount = rows.sumOf { it.totalCommitsCount },
+    isMuscleMatch = isMuscleMatch,
+    hasActiveInjury = rows.any { it.hasActiveInjury },
   )
 
   @Test
@@ -56,7 +80,7 @@ class ExerciseSelectorScreenTest {
           mode = mode,
           showMuscleSlotOption = mode == ExerciseSelectorMode.TEMPLATE_BUILDER,
           loadState = UiLoadState.Success(
-            ExerciseSelectorCatalogContent(items = listOf(sampleRow())),
+            ExerciseSelectorCatalogContent(items = listOf(sampleRow()), families = listOf(sampleFamily())),
           ),
         ),
         onEvent = {},
@@ -77,8 +101,6 @@ class ExerciseSelectorScreenTest {
 
     mode = ExerciseSelectorMode.TEMPLATE_BUILDER
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("selector_list")
-      .performScrollToNode(hasTestTag("selector_add_muscle_slot_button"))
     composeRule.onNodeWithTag("selector_add_muscle_slot_button").assertIsDisplayed()
   }
 
@@ -95,7 +117,7 @@ class ExerciseSelectorScreenTest {
           slotSubRegion = MuscleSubRegion.LATS,
           slotMovementVerb = MovementVerb.PULLDOWN,
           loadState = UiLoadState.Success(
-            ExerciseSelectorCatalogContent(items = listOf(sampleRow())),
+            ExerciseSelectorCatalogContent(items = listOf(sampleRow()), families = listOf(sampleFamily())),
           ),
         ),
         onEvent = { events += it },
@@ -112,28 +134,124 @@ class ExerciseSelectorScreenTest {
   }
 
   @Test
-  fun emptyHiddenMatchesDisplaysCountAndShowHiddenAction() {
-    val events = mutableListOf<ExerciseSelectorUiEvent>()
+  fun titleIsStaticWhenUnlockedAndMuscleSpecificOnlyWhenLocked() {
+    var locked by mutableStateOf<MajorMuscleGroup?>(null)
     composeRule.setContent {
       ExerciseSelectorScreenContent(
         state = ExerciseSelectorUiState(
-          hiddenMatchCount = 2,
-          loadState = UiLoadState.Empty(
-            message = "No visible exercises match (2 hidden matches).",
-            actionLabel = "Show Hidden (2)",
+          selectedMuscle = MajorMuscleGroup.CHEST,
+          lockedMuscle = locked,
+          loadState = UiLoadState.Success(
+            ExerciseSelectorCatalogContent(items = listOf(sampleRow()), families = listOf(sampleFamily())),
+          ),
+        ),
+        onEvent = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("selector_title").assertTextEquals("Select Exercise")
+    composeRule.onNodeWithTag("selector_filter_muscle_CHEST").assertIsEnabled()
+
+    locked = MajorMuscleGroup.CHEST
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("selector_title").assertTextEquals("Select Chest Exercise")
+    composeRule.onNodeWithTag("selector_filter_muscle_CHEST").assertIsNotEnabled()
+    composeRule.onNodeWithTag("selector_muscle_chips")
+      .performScrollToNode(hasTestTag("selector_filter_muscle_BACK"))
+    composeRule.onNodeWithTag("selector_filter_muscle_BACK").assertIsNotEnabled()
+  }
+
+  @Test
+  fun pinnedHeaderHasCompactAddButtonAndCollapsibleTableFilters() {
+    val events = mutableListOf<ExerciseSelectorUiEvent>()
+    var expanded by mutableStateOf(false)
+    composeRule.setContent {
+      ExerciseSelectorScreenContent(
+        state = ExerciseSelectorUiState(
+          isFiltersExpanded = expanded,
+          selectedVerb = MovementVerb.PRESS,
+          loadState = UiLoadState.Success(
+            ExerciseSelectorCatalogContent(items = listOf(sampleRow()), families = listOf(sampleFamily())),
           ),
         ),
         onEvent = { events += it },
       )
     }
 
-    composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
-    composeRule.onNodeWithTag("selector_empty_message")
-      .performScrollTo()
-      .assertTextContains("2 hidden matches", substring = true)
-    composeRule.onNodeWithTag("selector_empty_show_hidden_button").performScrollTo().performClick()
+    composeRule.onNodeWithTag("selector_add_new_exercise_button").assertIsDisplayed().performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.AddNewExerciseClicked))
+
+    composeRule.onNodeWithTag("selector_filters_drawer").assertDoesNotExist()
+    composeRule.onNodeWithTag("selector_filters_toggle").performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.ToggleFiltersExpanded))
+
+    expanded = true
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("selector_filters_drawer").assertIsDisplayed()
+    composeRule.onNodeWithTag("selector_show_hidden_chip").assertTextContains("Show hidden exercises")
+    composeRule.onNodeWithTag("selector_show_hidden_chip").performClick()
     assertTrue(events.contains(ExerciseSelectorUiEvent.ShowHiddenToggled))
 
+    composeRule.onNodeWithTag("selector_clear_filters_button").assertIsDisplayed().performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.ClearFiltersClicked))
+  }
+
+  @Test
+  fun familyCardExpandsToRevealVariantsAndDispatchesSelection() {
+    val events = mutableListOf<ExerciseSelectorUiEvent>()
+    var expandedIds by mutableStateOf(emptySet<String>())
+    val variants = listOf(
+      sampleRow(id = "ex_bb", name = "Barbell Bench", equipmentLabel = "Barbell"),
+      sampleRow(id = "ex_db", name = "Dumbbell Bench", equipmentLabel = "Dumbbell"),
+    )
+    composeRule.setContent {
+      ExerciseSelectorScreenContent(
+        state = ExerciseSelectorUiState(
+          expandedFamilyIds = expandedIds,
+          loadState = UiLoadState.Success(
+            ExerciseSelectorCatalogContent(
+              items = variants,
+              families = listOf(sampleFamily(rows = variants, isMuscleMatch = true)),
+            ),
+          ),
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.onNodeWithTag("selector_family_fam_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("selector_row_ex_bb").assertDoesNotExist()
+    composeRule.onNodeWithTag("selector_family_fam_1").performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.FamilyToggled("fam_1")))
+
+    expandedIds = setOf("fam_1")
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("selector_row_ex_bb").assertIsDisplayed()
+    composeRule.onNodeWithTag("selector_row_ex_db").assertIsDisplayed().performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.ExerciseClicked("ex_db")))
+  }
+
+  @Test
+  fun emptyHiddenMatchesDisplaysCountWithoutDuplicateFilterControls() {
+    val events = mutableListOf<ExerciseSelectorUiEvent>()
+    composeRule.setContent {
+      ExerciseSelectorScreenContent(
+        state = ExerciseSelectorUiState(
+          hiddenMatchCount = 2,
+          loadState = UiLoadState.Empty("No visible exercises match (2 hidden matches).", "Show Hidden (2)"),
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    assertEquals(1, composeRule.onAllNodesWithTag("selector_muscle_chips").fetchSemanticsNodes().size)
+    composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("selector_empty_message").performScrollTo().assertTextContains("2 hidden matches", substring = true)
+    composeRule.onNodeWithTag("selector_empty_show_hidden_button").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.ShowHiddenToggled))
     composeRule.onNodeWithTag("selector_empty_add_new_button").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseSelectorUiEvent.AddNewExerciseClicked))
   }
@@ -141,13 +259,13 @@ class ExerciseSelectorScreenTest {
   @Test
   fun successRowShowsInjuryBadgeAndOverflowActionsWork() {
     val events = mutableListOf<ExerciseSelectorUiEvent>()
+    val row = sampleRow(id = "ex_bench", hasActiveInjury = true)
     composeRule.setContent {
       ExerciseSelectorScreenContent(
         state = ExerciseSelectorUiState(
+          expandedFamilyIds = setOf("fam_1"),
           loadState = UiLoadState.Success(
-            ExerciseSelectorCatalogContent(
-              items = listOf(sampleRow(id = "ex_bench", hasActiveInjury = true)),
-            ),
+            ExerciseSelectorCatalogContent(items = listOf(row), families = listOf(sampleFamily(rows = listOf(row)))),
           ),
         ),
         onEvent = { events += it },
@@ -157,10 +275,8 @@ class ExerciseSelectorScreenTest {
     composeRule.onNodeWithTag("selector_search_input").performTextInput("Bench")
     assertTrue(events.contains(ExerciseSelectorUiEvent.SearchQueryChanged("Bench")))
 
-    composeRule.onNodeWithTag("selector_list")
-      .performScrollToNode(hasTestTag("selector_row_ex_bench"))
-    composeRule.onNodeWithTag("selector_row_ex_bench_injury_badge", useUnmergedTree = true)
-      .assertIsDisplayed()
+    composeRule.onNodeWithTag("selector_list").performScrollToNode(hasTestTag("selector_row_ex_bench"))
+    composeRule.onNodeWithTag("selector_row_ex_bench_injury_badge", useUnmergedTree = true).assertIsDisplayed()
 
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_trigger").performClick()
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_toggle_hidden").performClick()

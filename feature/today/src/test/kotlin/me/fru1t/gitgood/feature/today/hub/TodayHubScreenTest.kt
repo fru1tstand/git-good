@@ -73,6 +73,8 @@ class TodayHubScreenTest {
       emptyContent = emptyContent,
     )
     composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_spoke_nav_section").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_spoke_settings").assertIsDisplayed()
     composeRule.onNodeWithTag("today_primary_state_label", useUnmergedTree = true).assertTextContains("Start")
     composeRule.onNodeWithTag("today_primary_workout_button").performClick()
     assertTrue(events.contains(TodayHubUiEvent.PrimaryWorkoutActionClicked))
