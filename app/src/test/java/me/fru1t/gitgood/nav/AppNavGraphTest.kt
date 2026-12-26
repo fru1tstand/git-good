@@ -72,7 +72,7 @@ class AppNavGraphTest {
       NavRoute.TemplatePicker("tpl_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.TemplatePicker>() == true },
       NavRoute.QuickBodyweightModal("bw_1", BodyweightCallerContext.TODAY_HUB) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.QuickBodyweightModal>() == true },
       NavRoute.ActiveWorkout to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ActiveWorkout>() == true },
-      NavRoute.Debrief("commit_1", "seg_1", DebriefLaunchMode.HISTORY_REPLAY) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.Debrief>() == true },
+      NavRoute.Debrief("commit_1", "seg_1", DebriefLaunchMode.LIVE) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.Debrief>() == true },
       NavRoute.BranchesHub to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.BranchesHub>() == true },
       NavRoute.ManualTemplateBuilder("tpl_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ManualTemplateBuilder>() == true },
       NavRoute.ManualBranchBuilder("br_1", "prop_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ManualBranchBuilder>() == true },

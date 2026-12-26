@@ -175,7 +175,7 @@ class MutateDraftPlanningActions @Inject constructor(
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
     val slotId = "mslot_${UUID.randomUUID()}"
-    val nextOrder = (draftAgg.muscleSlots.maxOfOrNull { it.sortOrder } ?: -1) + 1
+    val nextOrder = MutateDraftStructureActions.nextCanvasSortOrder(draftAgg)
     val newSlot = DraftMuscleSlot(
       id = slotId,
       majorMuscleId = muscleId,
@@ -192,9 +192,7 @@ class MutateDraftPlanningActions @Inject constructor(
     if (draftAgg.muscleSlots.none { it.id == slotId }) {
       return AppResult.Err(AppError.NotFound("DraftMuscleSlot", slotId))
     }
-    val remaining = draftAgg.muscleSlots
-      .filterNot { it.id == slotId }
-      .mapIndexed { idx, slot -> slot.copy(sortOrder = idx) }
+    val remaining = draftAgg.muscleSlots.filterNot { it.id == slotId }
     persistDraft(draftAgg.copy(muscleSlots = remaining))
     return AppResult.Ok(Unit)
   }
@@ -255,7 +253,7 @@ class MutateDraftPlanningActions @Inject constructor(
       section = DraftSection(
         id = sectionId,
         draftId = draftAgg.draft.id,
-        sortOrder = draftAgg.sections.size,
+        sortOrder = slot.sortOrder,
       ),
       exercises = listOf(
         DraftExerciseAggregate(
@@ -274,12 +272,10 @@ class MutateDraftPlanningActions @Inject constructor(
       ),
     )
 
-    val remainingSlots = draftAgg.muscleSlots
-      .filterNot { it.id == slot.id }
-      .mapIndexed { idx, s -> s.copy(sortOrder = idx) }
+    val remainingSlots = draftAgg.muscleSlots.filterNot { it.id == slot.id }
     persistDraft(
       draftAgg.copy(
-        sections = draftAgg.sections + newSection,
+        sections = (draftAgg.sections + newSection).sortedBy { it.section.sortOrder },
         muscleSlots = remainingSlots,
       ),
     )

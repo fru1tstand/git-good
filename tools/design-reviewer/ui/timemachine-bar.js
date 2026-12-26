@@ -5,10 +5,31 @@ export function initTimeMachineBar(ctx) {
     state.timeMachineBusy = active;
     el.tmProgressBar.classList.toggle('hidden', !active);
     el.tmProgressText.textContent = text;
-    el.tmLoadDayBtn.disabled = active || !state.selectedBackup || !state.selectedDate;
+    const noDay = !state.selectedBackup || !state.selectedDate;
+    el.tmLoadDayBtn.disabled = active || noDay;
+    el.tmStageTodayBtn.disabled = active || noDay;
+    el.tmFinishTodayBtn.disabled = active || noDay;
+    el.tmSetClockBtn.disabled = active || !el.tmClockInput.value;
+    el.tmResetClockBtn.disabled = active;
+    el.tmClockInput.disabled = active;
     el.jumpRouteBtn.disabled = active || !el.routeSelect.value;
     el.seedScenarioBtn.disabled = active || !el.scenarioSelect.value;
     el.clearSimBtn.disabled = active;
+  }
+
+  function renderClockStatus() {
+    const pinned = state.lastTimeMachine?.pinnedClockDate || '';
+    if (pinned) {
+      el.tmClockStatus.textContent = `Pinned: ${pinned}`;
+      el.tmClockStatus.classList.add('pinned');
+      el.tmClockStatus.classList.remove('muted');
+      if (!el.tmClockInput.value) el.tmClockInput.value = pinned;
+    } else {
+      el.tmClockStatus.textContent = 'Real Time';
+      el.tmClockStatus.classList.remove('pinned');
+      el.tmClockStatus.classList.add('muted');
+    }
+    el.tmSetClockBtn.disabled = state.timeMachineBusy || !el.tmClockInput.value;
   }
 
   function renderBackups() {
@@ -51,7 +72,10 @@ export function initTimeMachineBar(ctx) {
     const idx = state.dates.findIndex((d) => d.date === state.selectedDate);
     el.tmPrevDayBtn.disabled = idx === -1 || idx >= state.dates.length - 1;
     el.tmNextDayBtn.disabled = idx <= 0;
-    el.tmLoadDayBtn.disabled = !state.selectedDate || state.timeMachineBusy;
+    const disableDayActions = !state.selectedDate || state.timeMachineBusy;
+    el.tmLoadDayBtn.disabled = disableDayActions;
+    el.tmStageTodayBtn.disabled = disableDayActions;
+    el.tmFinishTodayBtn.disabled = disableDayActions;
   }
 
   function renderRoutesAndScenarios() {
@@ -141,6 +165,81 @@ export function initTimeMachineBar(ctx) {
       renderDates();
     }
   });
+
+  el.tmClockInput.addEventListener('input', () => renderClockStatus());
+
+  el.tmSetClockBtn.addEventListener('click', async () => {
+    const clockDate = el.tmClockInput.value;
+    if (!clockDate) return showToast('Select a mock clock date first', 'error');
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    setProgress(true, `Pinning App Clock to ${clockDate}…`);
+    try {
+      await runSerialized(() => callTool('set_app_clock', {
+        device: state.selectedDevice,
+        clockDate,
+        autoSnap: false,
+      }));
+      state.lastTimeMachine = { ...(state.lastTimeMachine || {}), mode: 'app_clock', pinnedClockDate: clockDate };
+      renderClockStatus();
+      ctx.enterLiveMode?.();
+      showToast(`App Clock pinned to ${clockDate}`, 'ok');
+    } catch (err) {
+      showBanner(`Set clock failed: ${err.message}`, 'error');
+    } finally {
+      setProgress(false);
+    }
+  });
+
+  el.tmResetClockBtn.addEventListener('click', async () => {
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    setProgress(true, 'Resetting App Clock to real time…');
+    try {
+      await runSerialized(() => callTool('set_app_clock', {
+        device: state.selectedDevice,
+        clear: true,
+        autoSnap: false,
+      }));
+      state.lastTimeMachine = null;
+      renderClockStatus();
+      ctx.enterLiveMode?.();
+      showToast('App Clock reset to real time', 'ok');
+    } catch (err) {
+      showBanner(`Reset clock failed: ${err.message}`, 'error');
+    } finally {
+      setProgress(false);
+    }
+  });
+
+  async function applyFitnotesToToday(mode) {
+    if (!state.selectedBackup || !state.selectedDate) return;
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    const verb = mode === 'finish' ? 'Saving finished workout' : 'Staging workout';
+    setProgress(true, `${verb} from ${state.selectedDate}…`);
+    try {
+      const res = await runSerialized(() => callTool('apply_fitnotes_workout', {
+        backupName: state.selectedBackup,
+        date: state.selectedDate,
+        mode,
+        device: state.selectedDevice,
+        autoSnap: false,
+      }, { timeout: 300_000 }));
+      ctx.enterLiveMode?.();
+      const targetNote = res.appliedClockDate ? `on mocked ${res.appliedClockDate}` : 'on today';
+      showToast(
+        mode === 'finish'
+          ? `Saved & finalized ${res.setCount} sets ${targetNote}`
+          : `Staged ${res.setCount} sets ${targetNote}`,
+        'ok',
+      );
+    } catch (err) {
+      showBanner(`Apply FitNotes workout failed: ${err.message}`, 'error');
+    } finally {
+      setProgress(false);
+    }
+  }
+
+  el.tmStageTodayBtn.addEventListener('click', () => applyFitnotesToToday('stage'));
+  el.tmFinishTodayBtn.addEventListener('click', () => applyFitnotesToToday('finish'));
 
   el.tmLoadDayBtn.addEventListener('click', async () => {
     if (!state.selectedBackup || !state.selectedDate) return;
@@ -257,6 +356,7 @@ export function initTimeMachineBar(ctx) {
   });
 
   ctx.renderTimeMachine = () => {
+    renderClockStatus();
     renderBackups();
     renderDates();
     renderRoutesAndScenarios();

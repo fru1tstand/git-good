@@ -33,7 +33,6 @@ data class DebriefContent(
   val localDateLabel: String,
   val originType: OriginType,
   val launchMode: DebriefLaunchMode,
-  val isReadOnlyHistory: Boolean,
   val finalizationStatus: FinalizationStatus,
   val lootboxOpened: Boolean,
   val elapsedDurationLabel: String,
@@ -241,17 +240,12 @@ sealed interface DebriefUiEvent {
   data object CloseCalibrationDiffDrawer : DebriefUiEvent
   data class TapMuscleRow(val muscleId: MajorMuscleGroup) : DebriefUiEvent
   data class TapExerciseRow(val muscleId: MajorMuscleGroup?, val exerciseId: String) : DebriefUiEvent
-  data object AmendCommitClicked : DebriefUiEvent
   data object DoneClicked : DebriefUiEvent
 }
 
 /** One-shot navigation effects emitted by [me.fru1t.gitgood.feature.debrief.viewmodel.DebriefViewModel]. */
 sealed interface DebriefUiEffect {
   data object NavigateToTodayHub : DebriefUiEffect
-  data class NavigateToCommitDetail(
-    val commitId: String,
-    val startInAmendMode: Boolean,
-  ) : DebriefUiEffect
   data class NavigateToMuscleDeepDive(
     val muscleId: MajorMuscleGroup,
     val initialExerciseId: String? = null,

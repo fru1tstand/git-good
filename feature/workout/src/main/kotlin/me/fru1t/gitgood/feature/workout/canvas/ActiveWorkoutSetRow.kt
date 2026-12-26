@@ -170,7 +170,7 @@ fun ActiveWorkoutSetRow(
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(supersetAccent))
             }
             Column(
-              modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 7.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               if (isSupersetGroup || isPrAnticipation || set.wasSwapped) {

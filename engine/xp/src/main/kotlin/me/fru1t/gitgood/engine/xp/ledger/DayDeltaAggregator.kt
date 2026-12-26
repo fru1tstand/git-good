@@ -105,13 +105,15 @@ object DayDeltaAggregator {
     config: XpEconomyConfig,
   ): DayAggregationDeltaResult {
     val targetPerMuscleA: Map<MajorMuscleGroup, Int>
-    val targetBucketB: Int
+    val targetRepeatableB: Int
+    val targetCycleB: Int
     val updatedStreakState: StreakState
     val combinedMultiplier: Double
 
     if (dayFinalizedSegments.isEmpty()) {
       targetPerMuscleA = MajorMuscleGroup.entries.associateWith { 0 }
-      targetBucketB = 0
+      targetRepeatableB = 0
+      targetCycleB = 0
       updatedStreakState = streakState
       combinedMultiplier = MultiplierCalculator.computeFromInputs(
         inputs = multipliers,
@@ -153,7 +155,8 @@ object DayDeltaAggregator {
       )
 
       targetPerMuscleA = bucketAResult.perMuscleXp
-      targetBucketB = bucketBResult.totalXp
+      targetRepeatableB = bucketBResult.repeatableDayXp
+      targetCycleB = bucketBResult.cycleBonusesXp
       combinedMultiplier = bucketAResult.multiplierBreakdown.combinedMultiplier
     }
 
@@ -166,7 +169,10 @@ object DayDeltaAggregator {
         .filter { it.bucket == XpBucket.A && it.muscleId == muscle }
         .sumOf { it.xpDelta }
     }
-    val priorB = priorWorkoutEntries
+    val priorRepeatableB = priorWorkoutEntries
+      .filter { it.bucket == XpBucket.B && !it.id.contains("_b_cycle_") }
+      .sumOf { it.xpDelta }
+    val priorAllB = priorWorkoutEntries
       .filter { it.bucket == XpBucket.B }
       .sumOf { it.xpDelta }
 
@@ -174,67 +180,61 @@ object DayDeltaAggregator {
     val emitted = mutableListOf<LedgerEntry>()
     val labelPrefix = if (sourceType == LedgerSourceType.AMEND_DELTA) "Amend" else "Workout"
 
-    var bucketADeltaTotal = 0
-    for (muscle in MajorMuscleGroup.entries) {
-      val delta = targetPerMuscleA.getValue(muscle) - priorAByMuscle.getValue(muscle)
-      if (delta != 0) {
-        bucketADeltaTotal += delta
-        emitted += LedgerEntry(
-          id = uniqueEntryId(
-            existingIds = existingIds,
-            sourceType = sourceType,
-            localDate = localDate,
-            attributedSegmentId = attributedSegmentId,
-            attributedCommitId = attributedCommitId,
-            bucketTag = "a_${muscle.name.lowercase()}",
-            nowUtcMillis = nowUtcMillis,
-          ),
-          localDate = localDate,
-          createdAtUtc = nowUtcMillis,
-          seasonId = seasonId,
-          countsTowardSeasonal = countsTowardSeasonal,
-          sourceType = sourceType,
-          bucket = XpBucket.A,
-          xpDelta = delta,
-          muscleId = muscle,
-          commitId = attributedCommitId,
-          segmentId = attributedSegmentId,
-          description = "$labelPrefix Bucket A (${muscle.name})",
-        )
-      }
-    }
-
-    val bucketBDelta = targetBucketB - priorB
-    if (bucketBDelta != 0) {
+    fun emit(tag: String, bucket: XpBucket, delta: Int, muscle: MajorMuscleGroup?, desc: String) {
       emitted += LedgerEntry(
-        id = uniqueEntryId(
-          existingIds = existingIds,
-          sourceType = sourceType,
-          localDate = localDate,
-          attributedSegmentId = attributedSegmentId,
-          attributedCommitId = attributedCommitId,
-          bucketTag = "b",
-          nowUtcMillis = nowUtcMillis,
-        ),
+        id = uniqueEntryId(existingIds, sourceType, localDate, attributedSegmentId, attributedCommitId, tag, nowUtcMillis),
         localDate = localDate,
         createdAtUtc = nowUtcMillis,
         seasonId = seasonId,
         countsTowardSeasonal = countsTowardSeasonal,
         sourceType = sourceType,
-        bucket = XpBucket.B,
-        xpDelta = bucketBDelta,
-        muscleId = null,
+        bucket = bucket,
+        xpDelta = delta,
+        muscleId = muscle,
         commitId = attributedCommitId,
         segmentId = attributedSegmentId,
-        description = "$labelPrefix Bucket B (Nominal & Consistency)",
+        description = desc,
       )
+    }
+
+    var bucketADeltaTotal = 0
+    for (muscle in MajorMuscleGroup.entries) {
+      val rawDelta = targetPerMuscleA.getValue(muscle) - priorAByMuscle.getValue(muscle)
+      val delta = if (sourceType == LedgerSourceType.COMMIT) rawDelta.coerceAtLeast(0) else rawDelta
+      if (delta != 0) {
+        bucketADeltaTotal += delta
+        emit("a_${muscle.name.lowercase()}", XpBucket.A, delta, muscle, "$labelPrefix Bucket A (${muscle.name})")
+      }
+    }
+
+    var bucketBDeltaTotal = 0
+    if (sourceType == LedgerSourceType.COMMIT) {
+      val repeatableBDelta = (targetRepeatableB - priorRepeatableB).coerceAtLeast(0)
+      if (repeatableBDelta > 0) {
+        bucketBDeltaTotal += repeatableBDelta
+        emit("b", XpBucket.B, repeatableBDelta, null, "$labelPrefix Bucket B (Nominal & Consistency)")
+      }
+      val hasPriorCycle = attributedSegmentId != null && priorWorkoutEntries.any {
+        it.bucket == XpBucket.B && it.id.contains("_b_cycle_") && it.segmentId == attributedSegmentId
+      }
+      val cycleBDelta = if (hasPriorCycle) 0 else targetCycleB.coerceAtLeast(0)
+      if (cycleBDelta > 0) {
+        bucketBDeltaTotal += cycleBDelta
+        emit("b_cycle", XpBucket.B, cycleBDelta, null, "Workout Bucket B (Cycle Completion Bonus)")
+      }
+    } else {
+      val amendBDelta = if (dayFinalizedSegments.isEmpty()) -priorAllB else targetRepeatableB - priorRepeatableB
+      if (amendBDelta != 0) {
+        bucketBDeltaTotal = amendBDelta
+        emit("b", XpBucket.B, amendBDelta, null, "$labelPrefix Bucket B (Nominal & Consistency)")
+      }
     }
 
     return DayAggregationDeltaResult(
       newLedgerEntries = emitted,
-      totalDeltaXp = bucketADeltaTotal + bucketBDelta,
+      totalDeltaXp = bucketADeltaTotal + bucketBDeltaTotal,
       bucketADeltaXp = bucketADeltaTotal,
-      bucketBDeltaXp = bucketBDelta,
+      bucketBDeltaXp = bucketBDeltaTotal,
       updatedStreakState = updatedStreakState,
       combinedMultiplier = combinedMultiplier,
     )

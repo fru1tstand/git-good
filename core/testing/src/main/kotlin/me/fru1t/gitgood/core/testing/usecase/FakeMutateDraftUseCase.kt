@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
@@ -29,6 +30,7 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   var nextUndoTokenResult: AppResult<UndoToken>? = null
 
   val recordedCalls = mutableListOf<String>()
+  val reorderedCanvasItems = mutableListOf<List<CanvasOrderEntry>>()
 
   override suspend fun addExerciseSection(exerciseId: String): AppResult<String> {
     recordedCalls.add("addExerciseSection($exerciseId)")
@@ -81,6 +83,12 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
 
   override suspend fun reorderSections(orderedSectionIds: List<String>): AppResult<Unit> {
     recordedCalls.add("reorderSections($orderedSectionIds)")
+    return nextUnitResult
+  }
+
+  override suspend fun reorderCanvasItems(orderedItems: List<CanvasOrderEntry>): AppResult<Unit> {
+    reorderedCanvasItems.add(orderedItems)
+    recordedCalls.add("reorderCanvasItems($orderedItems)")
     return nextUnitResult
   }
 

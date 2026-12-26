@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionOverlay
+import me.fru1t.gitgood.core.ui.components.evaluatePaperSmack
 import me.fru1t.gitgood.core.ui.components.layoffStripes
 import me.fru1t.gitgood.core.ui.components.recoveryStripes
 import me.fru1t.gitgood.core.ui.components.rememberWormholeTransitionController
@@ -91,6 +92,16 @@ class Batch1PolishTest {
     composeRule.mainClock.advanceTimeBy(1000L)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("wormhole_transition_overlay").assertDoesNotExist()
+  }
+
+  @Test
+  fun wormholeEvaluatePaperSmack_staysTransparentAtBoundsAndOpaqueMidWipe() {
+    assertEquals(0f, evaluatePaperSmack(0f, 1000f).alpha, 0.001f)
+    assertEquals(1f, evaluatePaperSmack(0.20f, 1000f).alpha, 0.001f)
+    assertEquals(1f, evaluatePaperSmack(0.50f, 1000f).alpha, 0.001f)
+    assertEquals(1f, evaluatePaperSmack(0.80f, 1000f).alpha, 0.001f)
+    assertEquals(0f, evaluatePaperSmack(0.95f, 1000f).alpha, 0.001f)
+    assertEquals(0f, evaluatePaperSmack(1f, 1000f).alpha, 0.001f)
   }
 
   @Test

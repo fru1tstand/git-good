@@ -55,15 +55,15 @@ private fun TodayHubEmptyUnfoldedPreview() = GitGoodTheme { TodayHubContentView(
 
 @Preview(name = "Holo Character Card Folded (344dp)", widthDp = 344, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayCharacterHoloCardFoldedPreview() = TodayCharacterCardPreviewShell(level = 12, balance = 84, cardio = 74)
+private fun TodayCharacterHoloCardFoldedPreview() = TodayCharacterCardPreviewShell(level = 12, balance = 84, cardio = 74, todayCheckinLogged = false)
 
 @Preview(name = "Holo Character Card Phone (390dp)", widthDp = 390, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayCharacterHoloCardPhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true)
+private fun TodayCharacterHoloCardPhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true, todayCheckinLogged = false)
 
 @Preview(name = "Holo Character Card Unfolded (674dp)", widthDp = 674, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TodayCharacterHoloCardUnfoldedPreview() = TodayCharacterCardPreviewShell(level = 19, balance = 91, cardio = 88, includeNeglect = true)
+private fun TodayCharacterHoloCardUnfoldedPreview() = TodayCharacterCardPreviewShell(level = 19, balance = 91, cardio = 88, includeNeglect = true, todayCheckinLogged = false)
 
 @Composable
 private fun TodayCharacterCardPreviewShell(
@@ -72,12 +72,13 @@ private fun TodayCharacterCardPreviewShell(
   cardio: Int,
   includeNeglect: Boolean = false,
   peakFresh: Boolean = false,
+  todayCheckinLogged: Boolean = true,
 ) {
   GitGoodTheme {
     Box(modifier = Modifier.padding(12.dp)) {
       UnifiedCharacterCard(
         summary = sampleCharacter(level, 1_840, 2_200, level + 15, 3_420, 4_000, 19, cardio, balance, includeNeglect = includeNeglect, peakFresh = peakFresh),
-        bodyweightCard = BodyweightCardUi("176.2 lb", "EWMA · logged today", todayCheckinLogged = true),
+        bodyweightCard = BodyweightCardUi("176.2 lb", if (todayCheckinLogged) "EWMA · logged today" else "EWMA · 2d ago", todayCheckinLogged = todayCheckinLogged),
         onBodyweightClick = {},
         onHeaderClick = {},
         onMuscleClick = {},

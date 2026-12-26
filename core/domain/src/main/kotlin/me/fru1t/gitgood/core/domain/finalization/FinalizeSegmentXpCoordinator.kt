@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.domain.finalization
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
@@ -68,6 +69,7 @@ internal object FinalizeSegmentXpCoordinator {
           finalizedSegAgg.sections.flatMap { it.exercises }.flatMap { it.sets },
         ),
       ),
+      weekStartDay = prefs.weekStartDay,
       branchTemplateStore = branchTemplateStore,
     )
 
@@ -130,6 +132,7 @@ internal object FinalizeSegmentXpCoordinator {
     versionsById: Map<String, ExerciseVersion>,
     cycleOutcome: CycleEvaluationOutcome,
     isFirstCommitOfWeek: Boolean,
+    weekStartDay: DayOfWeek,
     branchTemplateStore: BranchTemplateStore,
   ) = buildList {
     for (commitAgg in allCommits) {
@@ -140,12 +143,22 @@ internal object FinalizeSegmentXpCoordinator {
         val tplExpected = seg.segment.workoutTemplateId?.let { tplId ->
           branchTemplateStore.getTemplateMuscleBaselines(tplId).associate { it.muscleId to it.expectedLoad }
         }.orEmpty()
+        val segQualifying = StreakCalculator.isQualifyingStreakDay(
+          seg.sections.flatMap { it.exercises }.flatMap { it.sets },
+        )
         add(
           FinalizeSegmentHelpers.toDaySegmentXpInput(
             segAgg = seg,
             versionsById = versionsById,
             expectedMuscleLoads = tplExpected,
             expectedSystemicLoad = tplExpected.values.sum().takeIf { it > 0.0 },
+            isFirstCommitOfWeek = FinalizeSegmentHelpers.isFirstCommitOfWeek(
+              commitDate = localDate,
+              weekStartDay = weekStartDay,
+              allCommits = allCommits,
+              targetSegmentId = seg.segment.id,
+              hasQualifyingWorkingSet = segQualifying,
+            ),
           ),
         )
       }

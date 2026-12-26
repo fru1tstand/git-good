@@ -14,10 +14,10 @@ import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
-import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -42,35 +42,21 @@ internal class ActiveWorkoutCommandHandler(
   private var undoExpiryJob: Job? = null
   private var optimisticSeq: Long = 0L
 
-  fun handleFooterEvent(event: FooterUiEvent) {
-    when (event) {
-      FooterUiEvent.OpenDrawer -> flagsFlow.update { it.copy(isDrawerOpen = true) }
-      FooterUiEvent.CloseDrawer -> flagsFlow.update { it.copy(isDrawerOpen = false) }
-      FooterUiEvent.DoneClicked, FooterUiEvent.FinishEarlyClicked -> finishWorkout()
-      is FooterUiEvent.EffortSliderCommitted -> runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
-      FooterUiEvent.ToggleSetCountMode -> toggleSetCountMode()
-      FooterUiEvent.ResetManualPins -> {
-        flagsFlow.update { it.copy(pendingTargetPropagation = null) }
-        runMutation { mutateDraftUseCase.resetManualPins() }
-      }
-      is FooterUiEvent.SelectTimerMode -> when (event.mode) {
-        TimerMode.REST_COUNTDOWN -> timerServiceController.pauseStopwatch()
-        TimerMode.STOPWATCH -> timerServiceController.startStopwatch()
-      }
-      is FooterUiEvent.AdjustRestSeconds -> timerServiceController.adjustRest(event.deltaSec)
-      FooterUiEvent.StartManualRest -> startManualRest()
-      FooterUiEvent.SkipRest -> timerServiceController.skipRest()
-      FooterUiEvent.ToggleStopwatch ->
-        if (timerServiceController.timerState.value.stopwatchRunning) timerServiceController.pauseStopwatch()
-        else timerServiceController.startStopwatch()
-      FooterUiEvent.ResetStopwatch -> timerServiceController.resetStopwatch()
-      FooterUiEvent.PauseAndReturnToHub -> pauseAndExit()
-      FooterUiEvent.DismissPauseDialog -> flagsFlow.update { it.copy(isPauseDialogVisible = false) }
-      FooterUiEvent.RequestDiscardWorkout -> flagsFlow.update { it.copy(isDiscardConfirmVisible = true) }
-      FooterUiEvent.DismissDiscardConfirm -> flagsFlow.update { it.copy(isDiscardConfirmVisible = false) }
-      FooterUiEvent.ConfirmDiscardWorkout -> discardWorkout()
-    }
-  }
+  fun handleFooterEvent(event: FooterUiEvent) = handleActiveWorkoutFooterEvent(
+    event = event,
+    flagsFlow = flagsFlow,
+    timerServiceController = timerServiceController,
+    mutateDraftUseCase = mutateDraftUseCase,
+    runMutation = ::runMutation,
+    onToggleSetCountMode = ::toggleSetCountMode,
+    onStartManualRest = ::startManualRest,
+    onPauseAndExit = ::pauseAndExit,
+    onFinishWorkout = ::finishWorkout,
+    onDiscardWorkout = ::discardWorkout,
+  )
+
+  fun reorderCanvasItems(orderedEntries: List<CanvasOrderEntry>) =
+    runMutation { mutateDraftUseCase.reorderCanvasItems(orderedEntries) }
 
   fun handleEntryEvent(event: SetEntryUiEvent) {
     when (event) {

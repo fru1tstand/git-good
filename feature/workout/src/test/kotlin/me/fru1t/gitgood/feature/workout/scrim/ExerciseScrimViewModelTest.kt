@@ -31,6 +31,8 @@ import me.fru1t.gitgood.core.testing.usecase.FakeCompleteSetUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveExerciseScrimUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -246,5 +248,80 @@ class ExerciseScrimViewModelTest {
     vm.onEvent(ExerciseScrimUiEvent.UndoDeleteSet)
     advanceUntilIdle()
     assertTrue(mutateDraft.recordedCalls.contains("restoreDeletedSet(undo_2)"))
+  }
+
+  @Test
+  fun dismissAndReplace_flushPendingNotesAndRestInput_andEmitSmartSwapSameFamily() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val exStore = FakeExerciseStore(
+      initialExercises = listOf(ex),
+      initialVersions = listOf(ver),
+      initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+    )
+    val mutateDraft = FakeMutateDraftUseCase()
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(sampleContext(setupNotes = "Old notes")),
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = exStore,
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+
+      // Edit notes and rest input WITHOUT clicking Save/Done, then dismiss
+      vm.onEvent(ExerciseScrimUiEvent.SetupNotesChanged("Pin 4"))
+      vm.onEvent(ExerciseScrimUiEvent.RestInputChanged("105"))
+      vm.onEvent(ExerciseScrimUiEvent.DismissScrimClicked)
+      advanceUntilIdle()
+
+      assertEquals(ExerciseScrimUiEffect.Dismissed, awaitItem())
+      assertEquals("Pin 4", exStore.getExerciseWithVersions(ex.uuid)?.exercise?.setupNotes)
+      assertTrue(mutateDraft.recordedCalls.contains("setDraftRestOverride(dex_1, 105)"))
+
+      // Step rest seconds and replace exercise via SmartSwap(defaultSameFamilyOnly = true)
+      vm.onEvent(ExerciseScrimUiEvent.StepRestSeconds(-30))
+      advanceUntilIdle()
+      assertTrue(mutateDraft.recordedCalls.contains("setDraftRestOverride(dex_1, 75)"))
+
+      vm.onEvent(ExerciseScrimUiEvent.ReplaceExerciseClicked)
+      advanceUntilIdle()
+      assertEquals(
+        ExerciseScrimUiEffect.OpenSmartSwap(draftSetId = "set_1", defaultSameFamilyOnly = true),
+        awaitItem(),
+      )
+    }
+  }
+
+  @Test
+  fun setEntryOverlays_openAndSaveNoteAndMetricsCleanly() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val mutateDraft = FakeMutateDraftUseCase()
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(sampleContext()),
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ExerciseScrimUiEvent.OpenNoteEditor("set_1"))
+    val noteContent = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(noteContent.activeSetOverlay is SetEntryOverlayState.NoteEditor)
+
+    vm.onEvent(ExerciseScrimUiEvent.SetEntry(SetEntryUiEvent.SaveNote("set_1", "Pause at bottom")))
+    advanceUntilIdle()
+    val afterSave = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(SetEntryOverlayState.None, afterSave.activeSetOverlay)
+    assertTrue(mutateDraft.recordedCalls.contains("setSetNote(set_1, Pause at bottom)"))
   }
 }

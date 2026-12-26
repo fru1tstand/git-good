@@ -117,7 +117,8 @@ internal fun CommitSummaryCard(
           )
           Text(
             text = buildString {
-              append("${row.completedSetsCount} sets · +${row.totalXpAwarded} XP")
+              val xpSign = if (row.totalXpAwarded >= 0) "+" else ""
+              append("${row.completedSetsCount} sets · $xpSign${row.totalXpAwarded} XP")
               if (row.segmentCount > 1) append(" · ${row.segmentCount} segments")
               row.branchName?.let { append(" · $it") }
             },

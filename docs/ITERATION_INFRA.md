@@ -73,32 +73,35 @@ A feedback bundle is either a single JSON object or an array of objects under `i
 | `appVersion` | No | Installed debug build version string. |
 | `deviceModel` | No | Hardware/AVD model label for breakpoint triage. |
 
-> **Compatibility with `tools/design-reviewer/` (`Git Good Lab`):** `tools/design-reviewer/mcp-server.mjs` and fallback `tools/design-reviewer/server.mjs` auto-sync **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) for legacy comment flows via `lib/session-store.mjs`, while the MCP App's durable draft queue (`lib/draft-store.mjs` under `${PLUGIN_DATA}`) and immutable per-batch dispatch (`.design-review/batches/<batchId>/` via `lib/feedback-batch.mjs` + `.agents/plugins/gitgood-lab/sidecars/dispatcher/`) isolate concurrent Swarm fix conversations from active feedback capture. The `gitgood-lab` Antigravity plugin (`ui://gitgood-lab/app.html`) exposes `open_beta_lab` (`aux_pane` + `global` entrypoints), `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`, and `update_model_catalog` to agents alongside 35 app-only device control, draft-queue, dispatch-catalog, and FitNotes Time-Machine tools.
+> **Compatibility with `tools/design-reviewer/` (`Git Good Lab`):** `tools/design-reviewer/mcp-server.mjs` and fallback `tools/design-reviewer/server.mjs` auto-sync **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) for legacy comment flows via `lib/session-store.mjs`, while the MCP App's durable draft queue (`lib/draft-store.mjs` under `${PLUGIN_DATA}`) and immutable per-batch dispatch (`.design-review/batches/<batchId>/` via `lib/feedback-batch.mjs` + `.agents/plugins/gitgood-lab/sidecars/dispatcher/`) isolate concurrent Swarm fix conversations from active feedback capture. The `gitgood-lab` Antigravity plugin (`ui://gitgood-lab/app.html`) exposes `open_beta_lab` (`aux_pane` + `global` entrypoints), `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`, and `update_model_catalog` to agents alongside app-only device control, draft-queue, dispatch-catalog, and FitNotes Time-Machine tools (`set_app_clock`, `apply_fitnotes_workout`, `load_fitnotes_day`, etc.).
 
 ---
 
 ## 2. Offline Simulation (`:tools:sim`) ↔ Device Time-Machine Loop
 
-`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection (either via CLI or directly from **Git Good Lab**'s `load_fitnotes_day`, `jump_route_or_scenario`, and `clear_device_sim_data` tools):
+`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection (either via CLI or directly from **Git Good Lab**'s `load_fitnotes_day`, `set_app_clock`, `apply_fitnotes_workout`, `jump_route_or_scenario`, and `clear_device_sim_data` tools):
 
 ```text
   .fitnotes backup (or synthetic test DB)
           │
           ▼
    :tools:sim (JVM CLI)  ───────►  build/sim-reports/ (gitignored)
-     • replay  → report.html + summary.json (MAE/bias, XP share, curves, drift)
-     • trace   → per-set step-by-step prediction / chip / debrief readout
-     • diff    → A/B baseline vs XpEconomyConfig override JSON (diff.json + diff.html)
+     • replay          → report.html + summary.json (MAE/bias, XP share, curves, drift)
+     • trace           → per-set step-by-step prediction / chip / debrief readout
+     • diff            → A/B baseline vs XpEconomyConfig override JSON (diff.json + diff.html)
      • export-snapshot --date T
-          │
           ├── snapshot.json (FullDataSnapshot through Day T-1)
-          └── day_workout.json (schemaVersion = 1: ordered Day T sets/exercises/notes)
+          └── day_workout.json (schemaVersion = 1: ordered Day T sets/exercises/notes incl. cardio)
+     • export-day --date T
+          └── day_workout.json (fast single-day extraction without T-1 replay)
           │
           ▼  (adb push to /sdcard/Android/data/me.fru1t.gitgood/files/sim/)
    app/src/debug/ (Time-Machine + launch extras, launched via am start -S -W)
-     • debug_clock_date=T
+     • debug_clock_date=T (persisted in debug SharedPreferences across cold relaunches)
+     • debug_clock_clear=true (resets persisted mock clock back to real time)
      • debug_snapshot_path=.../snapshot.json
      • debug_workout_queue_path=.../day_workout.json
+     • debug_workout_action=queue | stage | finish_finalized (stage/finish onto today without wiping Room)
      • debug_route=TodayHub | ActiveWorkout | ...
      • debug_scenario=empty | mid_workout_pr | stale_draft | pending_debrief
           │

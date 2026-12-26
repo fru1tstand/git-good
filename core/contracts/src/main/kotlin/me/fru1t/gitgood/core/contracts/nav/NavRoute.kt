@@ -8,7 +8,6 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 enum class DebriefLaunchMode {
   LIVE,
   PENDING_LOOTBOX,
-  HISTORY_REPLAY,
 }
 
 /** Caller screen context for the Quick Bodyweight Entry modal. */
@@ -193,6 +192,7 @@ sealed interface NavRoute {
   @Serializable
   data class SmartSwap(
     val draftSetId: String,
+    val defaultSameFamilyOnly: Boolean = false,
   ) : NavRoute
 
   @Serializable

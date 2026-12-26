@@ -23,6 +23,7 @@ enum class GitGoodIconType(@get:DrawableRes val resId: Int) {
   PLAY(R.drawable.ic_gg_play),
   CHEVRON_DOWN(R.drawable.ic_gg_chevron_down),
   SEARCH(R.drawable.ic_gg_search),
+  PLAYER(R.drawable.ic_gg_player),
   TAB_ROTATIONS(R.drawable.ic_gg_tab_rotations),
   TAB_WORKOUTS(R.drawable.ic_gg_tab_workouts),
   TAB_VIBES(R.drawable.ic_gg_tab_vibes),

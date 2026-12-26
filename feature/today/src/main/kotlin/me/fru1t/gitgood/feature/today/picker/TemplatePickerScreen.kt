@@ -109,7 +109,7 @@ fun TemplatePickerScreenContent(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(16.dp),
+              .padding(horizontal = 8.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(text = emptyState.message, color = colors.inkSecondary)
@@ -148,7 +148,7 @@ internal fun TemplatePickerBody(
       modifier = Modifier
         .fillMaxSize()
         .testTag("picker_list"),
-      contentPadding = PaddingValues(16.dp),
+      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       if (content.activeDeload || content.injuredMuscleLabels.isNotEmpty()) {

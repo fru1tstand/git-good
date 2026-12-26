@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.mutableIntStateOf
 import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
@@ -134,6 +135,47 @@ class UiCommonPrimitivesTest {
 
     composeRule.onNodeWithContentDescription("✕").assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
+    composeRule.waitForIdle()
+    assertEquals(1, dismissCount)
+  }
+
+  @Test
+  fun stateHost_customEmptyContentRendersInsideStateEmpty() {
+    composeRule.setContent {
+      GitGoodTheme {
+        StateHost(
+          state = UiLoadState.Empty(message = "Ignored"),
+          emptyContent = { Text("Custom Empty Card", modifier = Modifier.testTag("custom_empty")) },
+        ) {}
+      }
+    }
+
+    composeRule.onNodeWithTag("state_empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("custom_empty").assertIsDisplayed()
+  }
+
+  @Test
+  fun modalScrimScaffold_optInHandleHintHiddenDismissAndDismissSignalWork() {
+    var dismissCount = 0
+    var signal by mutableIntStateOf(0)
+    composeRule.setContent {
+      GitGoodTheme {
+        ModalScrimScaffold(
+          onDismiss = { dismissCount++ },
+          showDismissButton = false,
+          dragHandleHint = "Swipe down to save",
+          dismissSignal = signal,
+          header = { Text("Exercise Header") },
+        ) {
+          Text("Body")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("scrim_dismiss").assertDoesNotExist()
+    composeRule.onNodeWithTag("scrim_drag_handle_hint").assertTextContains("Swipe down to save")
+
+    signal = 1
     composeRule.waitForIdle()
     assertEquals(1, dismissCount)
   }

@@ -80,7 +80,7 @@ class DebriefFinalizedScreenTest {
     state = DebriefUiState(
       loadState = UiLoadState.Success(
         uiFinalizedContent(
-          launchMode = DebriefLaunchMode.HISTORY_REPLAY,
+          launchMode = DebriefLaunchMode.LIVE,
           lootboxOpened = true,
           isSoleZeroRep = false,
           totalSegments = 2,
@@ -101,7 +101,7 @@ class DebriefFinalizedScreenTest {
     state = DebriefUiState(
       loadState = UiLoadState.Success(
         uiFinalizedContent(
-          launchMode = DebriefLaunchMode.HISTORY_REPLAY,
+          launchMode = DebriefLaunchMode.LIVE,
           lootboxOpened = true,
           isSoleZeroRep = false,
           totalSegments = 2,
@@ -113,8 +113,7 @@ class DebriefFinalizedScreenTest {
     composeRule.onNodeWithTag("debrief_loot_bucket_a").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_loot_bucket_b").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_loot_level_ups").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("debrief_amend_commit_button").performScrollTo().performClick()
-    assertTrue(events.contains(DebriefUiEvent.AmendCommitClicked))
+    composeRule.onNodeWithTag("debrief_amend_commit_button").assertDoesNotExist()
   }
 
   @Test

@@ -114,22 +114,6 @@ private fun SummaryMetaCard(content: DebriefContent) {
           )
         }
       }
-
-      if (content.isReadOnlyHistory) {
-        Surface(
-          shape = RoundedCornerShape(GitGoodRadii.xs),
-          color = colors.elevated,
-          border = BorderStroke(1.dp, colors.borderStrong),
-          modifier = Modifier.testTag("debrief_history_readonly_badge"),
-        ) {
-          Text(
-            text = "History Replay · Read-Only XP",
-            style = typography.monoMicro,
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-          )
-        }
-      }
     }
   }
 }

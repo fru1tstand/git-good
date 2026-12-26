@@ -105,7 +105,7 @@ fun MuscleSlotCard(
                 border = BorderStroke(1.dp, colors.xpSoftBorder),
               ) {
                 Text(
-                  text = "×${targetWorkingSets.coerceAtLeast(1)} sets",
+                  text = "${targetWorkingSets.coerceAtLeast(1)} sets",
                   style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
                   color = colors.xpHi,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

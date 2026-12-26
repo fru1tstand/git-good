@@ -40,6 +40,7 @@ internal suspend fun runCli(args: Array<String>): Int {
       "trace" -> handleTrace(flags, catalogPath)
       "diff" -> handleDiff(flags, catalogPath)
       "export-snapshot" -> handleExportSnapshot(flags, catalogPath)
+      "export-day" -> handleExportDay(flags, catalogPath)
       "--help", "-h", "help" -> {
         printUsage()
         0
@@ -142,6 +143,23 @@ private suspend fun handleExportSnapshot(flags: Map<String, String>, catalogPath
   return 0
 }
 
+private fun handleExportDay(flags: Map<String, String>, catalogPath: String?): Int {
+  val dbPath = requireFlag(flags, "--db")
+  val targetDate = LocalDate.parse(requireFlag(flags, "--date"))
+  val outDir = File(requireFlag(flags, "--out")).apply { mkdirs() }
+  val bundle = loadBundle(File(dbPath))
+
+  val exported = SimSnapshotExporter.exportDay(
+    bundle = bundle,
+    targetDate = targetDate,
+    outDir = outDir,
+    catalogPath = catalogPath,
+  )
+  println("Exported Day-T workout queue for $targetDate (${exported.dayWorkout.exercises.size} exercises, ${exported.dayWorkout.sets.size} sets)")
+  println("Wrote Day-T workout queue: ${exported.dayWorkoutFile.absolutePath}")
+  return 0
+}
+
 private fun loadBundle(dbFile: File) = when (val res = FitNotesJvmSqliteReader().read(dbFile)) {
   is AppResult.Ok -> res.value
   is AppResult.Err -> error("Failed reading FitNotes DB '${dbFile.path}': ${res.error}")
@@ -174,6 +192,7 @@ private fun printUsage() {
       trace           --db <path.fitnotes> --date YYYY-MM-DD [--catalog <curated_exercises.json>]
       diff            --db <path.fitnotes> --config <override.json> --out <dir> [--catalog <curated_exercises.json>]
       export-snapshot --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <curated_exercises.json>]
+      export-day      --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <curated_exercises.json>]
     """.trimIndent(),
   )
 }

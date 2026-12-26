@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
@@ -89,69 +90,81 @@ fun CanvasSessionEyebrow(
   }
 }
 
-/** Session-level banners for synergist pre-fatigue warnings and missing bodyweight prompts. */
+/** Compact per-exercise missing-bodyweight banner rendered under bodyweight-relative exercises. */
 @Composable
-fun WorkoutSessionWarningsBanner(
-  warnings: List<SynergistPreFatigueWarning>,
-  missingBodyweight: Boolean,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+fun MissingBodyweightBanner(
+  onLogBodyweight: () -> Unit,
   modifier: Modifier = Modifier,
+  tag: String = "workout_missing_bw_banner",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ObsidianCard(
+    onClick = onLogBodyweight,
+    containerColor = colors.legendarySoftFill,
+    borderColor = colors.legendarySoftBorder,
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    modifier = modifier.fillMaxWidth().testTag(tag),
   ) {
-    if (missingBodyweight) {
-      ObsidianCard(
-        onClick = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
-        containerColor = colors.legendarySoftFill,
-        borderColor = colors.legendarySoftBorder,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        modifier = Modifier.fillMaxWidth().testTag("workout_missing_bw_banner"),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "Bodyweight missing — showing added load",
+        style = typography.labelSm,
+        color = colors.legendaryHi,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+      )
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Surface(
+          onClick = onLogBodyweight,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = colors.interactive,
+          border = BorderStroke(1.dp, colors.legendarySoftBorder),
+          modifier = Modifier.testTag("workout_log_bw_button"),
         ) {
           Text(
-            text = "Bodyweight missing for relative exercise (showing relative load).",
-            style = typography.labelSm,
+            text = "Log BW",
+            style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
             color = colors.legendaryHi,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
           )
-          OutlinedButton(
-            onClick = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
-            border = BorderStroke(1.dp, colors.legendarySoftBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.interactive,
-              contentColor = colors.legendaryHi,
-            ),
-            modifier = Modifier.testTag("workout_log_bw_button"),
-          ) { Text("Log BW", style = typography.monoLabelSm) }
         }
       }
     }
-    if (warnings.isNotEmpty()) {
-      ObsidianCard(
-        containerColor = colors.roughDaySurface,
-        borderColor = colors.roughDayBorder.copy(alpha = 0.40f),
-        contentPadding = PaddingValues(12.dp),
-        modifier = Modifier.fillMaxWidth().testTag("workout_synergist_warnings"),
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(text = "SYNERGIST PRE-FATIGUE", style = typography.monoMicro, color = colors.roughDayBorder)
-          warnings.forEach { warning ->
-            Text(
-              text = "• ${warning.message}",
-              style = typography.labelSm,
-              color = colors.roughDayInk,
-              modifier = Modifier.testTag("workout_synergist_warning_${warning.muscleId.name.lowercase()}"),
-            )
-          }
-        }
+  }
+}
+
+/** Session-level synergist pre-fatigue warnings banner. */
+@Composable
+fun WorkoutSessionWarningsBanner(
+  warnings: List<SynergistPreFatigueWarning>,
+  modifier: Modifier = Modifier,
+) {
+  if (warnings.isEmpty()) return
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  ObsidianCard(
+    containerColor = colors.roughDaySurface,
+    borderColor = colors.roughDayBorder.copy(alpha = 0.40f),
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+    modifier = modifier.fillMaxWidth().testTag("workout_synergist_warnings"),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(
+        text = "SYNERGIST PRE-FATIGUE",
+        style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+        color = colors.roughDayBorder,
+      )
+      warnings.forEach { warning ->
+        Text(
+          text = "• ${warning.message}",
+          style = typography.labelSm,
+          color = colors.roughDayInk,
+          modifier = Modifier.testTag("workout_synergist_warning_${warning.muscleId.name.lowercase()}"),
+        )
       }
     }
   }

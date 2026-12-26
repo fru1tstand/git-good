@@ -32,6 +32,7 @@ internal object ExerciseScrimUiMapper {
     unitSystem: UnitSystem,
     priorContent: ExerciseScrimContent?,
     ghostPreview: GhostOverloadPreview?,
+    activeOverlayTarget: ScrimOverlayTarget? = null,
   ): ExerciseScrimContent {
     val reactiveDim = context.activeVersion.measurementProfile.reactiveDimension
     val unitClass = context.activeVersion.measurementProfile.anchorUnitClass
@@ -40,11 +41,10 @@ internal object ExerciseScrimUiMapper {
     val reactiveInput = if (sameExercise) priorContent.manualReactiveInput else ""
     val manualValidation = validateManualInput(anchorInput, reactiveInput, context.isBodyweightRelative)
 
-    val notesInput = if (sameExercise && priorContent.isSavingNotes) {
-      priorContent.setupNotesInput
-    } else {
-      context.setupNotes.orEmpty()
-    }
+    val notesDirty = sameExercise && (priorContent.isSavingNotes || priorContent.setupNotesDirty)
+    val notesInput = if (notesDirty) priorContent.setupNotesInput else context.setupNotes.orEmpty()
+    val restDirty = sameExercise && priorContent.restInputDirty
+    val restInput = if (restDirty) priorContent.restInput else context.draftRestSeconds.toString()
     val (est1RmTrend, volumeTrend) = ExerciseScrimContextMapper.mapTrends(context, unitSystem)
 
     return ExerciseScrimContent(
@@ -54,18 +54,20 @@ internal object ExerciseScrimUiMapper {
       customSectionTitle = context.customSectionTitle,
       draftRestSeconds = context.draftRestSeconds,
       restLabel = UnitFormatters.formatDuration(context.draftRestSeconds),
-      showRestPicker = priorContent?.showRestPicker ?: false,
+      restInput = restInput,
+      restInputDirty = restDirty,
       stationLabel = formatStationBadge(context.stationSnapshot),
       stationSnapshot = context.stationSnapshot,
       setupNotesInput = notesInput,
-      isSavingNotes = priorContent?.isSavingNotes ?: false,
-      setupNotesStatus = priorContent?.setupNotesStatus,
+      setupNotesDirty = sameExercise && priorContent.setupNotesDirty,
+      isSavingNotes = sameExercise && priorContent.isSavingNotes,
+      setupNotesStatus = if (sameExercise) priorContent.setupNotesStatus else null,
       isCutShort = context.isCutShort,
       isBodyweightRelative = context.isBodyweightRelative,
       missingBodyweight = context.isBodyweightRelative && context.bwEffKg == null,
       bwEffLabel = context.bwEffKg?.let { UnitFormatters.formatWeight(it, unitSystem) },
       todaySets = context.todaySets.mapIndexed { idx, item ->
-        mapTodaySet(item, idx + 1, reactiveDim, unitSystem)
+        ScrimSetOverlayMapper.mapTodaySet(item, idx + 1, context, unitSystem)
       },
       quickAddPills = context.quickAddPills.map {
         mapQuickAddPill(it, context.stationSnapshot.inputUnit, reactiveDim)
@@ -73,7 +75,7 @@ internal object ExerciseScrimUiMapper {
       showTier0Notice = context.calibrationCard.predictionTier == 0 && context.multiDayHistory.isEmpty(),
       manualAnchorInput = anchorInput,
       manualReactiveInput = reactiveInput,
-      manualWarmupChecked = priorContent?.manualWarmupChecked ?: false,
+      manualWarmupChecked = sameExercise && priorContent.manualWarmupChecked,
       manualInputError = manualValidation.error,
       isAddSetEnabled = manualValidation.isAddEnabled,
       ghostPreview = mapGhostPreview(
@@ -89,19 +91,17 @@ internal object ExerciseScrimUiMapper {
       selectedPinnedTupleKey = context.selectedPinnedTupleKey,
       projectionCurve = ExerciseScrimContextMapper.mapProjection(context, context.stationSnapshot.inputUnit),
       todayScatterPoints = mapScatterPoints(context.todaySets),
-      showAllProjectionPoints = priorContent?.showAllProjectionPoints ?: false,
+      showAllProjectionPoints = sameExercise && priorContent.showAllProjectionPoints,
       multiDayHistory = ExerciseScrimContextMapper.mapHistoryDays(context.multiDayHistory, reactiveDim, unitSystem),
       prTable = ExerciseScrimContextMapper.mapPrTable(context, unitSystem),
       est1RmTrend = est1RmTrend,
       volumeTrend = volumeTrend,
       calibrationCard = ExerciseScrimContextMapper.mapCalibrationCard(context.calibrationCard, unitClass, unitSystem),
       versionHistory = ExerciseScrimContextMapper.mapVersions(context),
-      versionHistoryExpanded = priorContent?.versionHistoryExpanded ?: false,
-      editingSetMetrics = priorContent?.editingSetMetrics,
-      editingSetNote = priorContent?.editingSetNote,
-      editingSetSplit = priorContent?.editingSetSplit,
-      pendingUndoToken = priorContent?.pendingUndoToken,
-      bannerMessage = priorContent?.bannerMessage,
+      versionHistoryExpanded = sameExercise && priorContent.versionHistoryExpanded,
+      activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget),
+      pendingUndoToken = if (sameExercise) priorContent.pendingUndoToken else null,
+      bannerMessage = if (sameExercise) priorContent.bannerMessage else null,
     )
   }
 
@@ -203,47 +203,6 @@ internal object ExerciseScrimUiMapper {
     is AppError.Conflict -> error.details
     is AppError.NotFound -> "${error.entity} not found."
     else -> "Unable to complete action."
-  }
-
-  private fun mapTodaySet(
-    item: ActiveDraftSetItem,
-    displayNumber: Int,
-    reactiveDim: ReactiveDimension,
-    unitSystem: UnitSystem,
-  ): ScrimTodaySetUi {
-    val activeAnchor = if (item.isCompleted) item.actualAnchor ?: item.plannedAnchor else item.plannedAnchor
-    val activeReactive = if (item.isCompleted) item.actualReactive ?: item.plannedReactive else item.plannedReactive
-    val anchorStr = activeAnchor?.let { UnitFormatters.formatInputValue(it, item.stationSnapshot.inputUnit) } ?: "—"
-    val unitShort = ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)
-    val reactiveStr = when {
-      item.isUnilateralSplit -> "L:${item.actualReactiveLeft ?: 0} / R:${item.actualReactiveRight ?: 0} $unitShort"
-      activeReactive != null -> "$activeReactive $unitShort"
-      else -> "—"
-    }
-    return ScrimTodaySetUi(
-      setId = item.setId,
-      displayNumber = displayNumber,
-      isCompleted = item.isCompleted,
-      anchorLabel = anchorStr,
-      reactiveLabel = reactiveStr,
-      effectiveLoadLabel = UnitFormatters.formatWeight(item.effectiveLoadPreviewSi, unitSystem),
-      rawAnchorValue = activeAnchor,
-      rawReactiveValue = activeReactive,
-      isUnilateralSplit = item.isUnilateralSplit,
-      leftReactive = item.actualReactiveLeft,
-      rightReactive = item.actualReactiveRight,
-      tagsLabel = ExerciseScrimContextMapper.buildTagsLabel(item.attributes, item.isPrFlagged, item.wasSwapped),
-      isWarmup = item.attributes.warmup,
-      isDropSet = item.attributes.dropSet,
-      isFailure = item.attributes.failure,
-      isFinisher = item.attributes.finisher,
-      isRestPause = item.attributes.restPause,
-      note = item.note,
-      liveAdjustmentLabel = item.liveAdjustmentChip?.let {
-        "${UnitFormatters.formatInputValue(it.suggestedAnchor, item.stationSnapshot.inputUnit)} × ${it.suggestedReactive}"
-      },
-      liveAdjustmentReason = item.liveAdjustmentChip?.reason,
-    )
   }
 
   private fun mapQuickAddPill(

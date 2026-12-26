@@ -42,22 +42,44 @@ class DebugLaunchExtrasTest {
     assertEquals(DebugScenario.MID_WORKOUT_PR, request.scenario)
     assertEquals("/sdcard/Download/snapshot.json", request.snapshotPath)
     assertEquals(LocalDate.of(2026, 3, 15), request.clockDate)
+    assertFalse(request.clearClock)
     assertEquals("/sdcard/Download/day_workout.json", request.workoutQueuePath)
+    assertEquals(DebugWorkoutAction.QUEUE, request.workoutAction)
     assertTrue(request.warnings.isEmpty())
   }
 
   @Test
-  fun parse_invalidDateAndScenario_collectWarningsWithoutThrowing() {
+  fun parse_clockClearAndWorkoutActions_extractsCorrectly() {
+    val intent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_CLOCK_CLEAR, "true")
+      putExtra(DebugLaunchExtras.EXTRA_WORKOUT_ACTION, "finish_finalized")
+    }
+    val request = DebugLaunchExtras.parse(intent)
+    assertTrue(request.hasAnyAction)
+    assertTrue(request.clearClock)
+    assertEquals(DebugWorkoutAction.FINISH_FINALIZED, request.workoutAction)
+    assertTrue(request.warnings.isEmpty())
+
+    val stageIntent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_WORKOUT_ACTION, "stage")
+    }
+    assertEquals(DebugWorkoutAction.STAGE, DebugLaunchExtras.parse(stageIntent).workoutAction)
+  }
+
+  @Test
+  fun parse_invalidDateScenarioAndAction_collectWarningsWithoutThrowing() {
     val intent = Intent().apply {
       putExtra(DebugLaunchExtras.EXTRA_CLOCK_DATE, "not-a-date")
       putExtra(DebugLaunchExtras.EXTRA_SCENARIO, "nonexistent_mode")
+      putExtra(DebugLaunchExtras.EXTRA_WORKOUT_ACTION, "bad_action")
     }
 
     val request = DebugLaunchExtras.parse(intent)
     assertTrue(request.hasAnyAction)
     assertNull(request.clockDate)
     assertNull(request.scenario)
-    assertEquals(2, request.warnings.size)
+    assertEquals(DebugWorkoutAction.QUEUE, request.workoutAction)
+    assertEquals(3, request.warnings.size)
   }
 
   @Test
@@ -81,6 +103,10 @@ class DebugLaunchExtrasTest {
     assertEquals(
       NavRoute.Debrief("commit_42", "seg_99", DebriefLaunchMode.LIVE),
       DebugLaunchExtras.parseRoute("Debrief", context),
+    )
+    assertEquals(
+      NavRoute.Debrief("commit_latest", "debug_segment", DebriefLaunchMode.LIVE),
+      DebugLaunchExtras.parseRoute("Debrief", context.copy(pendingDebrief = null)),
     )
     assertEquals(NavRoute.SmartSwap("set_123"), DebugLaunchExtras.parseRoute("smart_swap", context))
     assertEquals(NavRoute.DataLabOverview, DebugLaunchExtras.parseRoute("datalab", context))

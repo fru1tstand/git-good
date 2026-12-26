@@ -4,7 +4,7 @@
  *
  * Exposes `ui://gitgood-lab/app.html`, 5 model-visible tools (`open_beta_lab`,
  * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`,
- * `update_model_catalog`), and 35 app-only tools (`visibility: ["app"]`)
+ * `update_model_catalog`), and 37 app-only tools (`visibility: ["app"]`)
  * backed by shared `./lib/*` services.
  */
 
@@ -378,6 +378,26 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
   appTool('list_fitnotes_backups', 'List .fitnotes backup filenames in training_data/ (zero file contents).', {}, async () => okResult(fitnotes.listFitnotesBackups())),
   appTool('list_fitnotes_dates', 'List aggregate workout dates and set/exercise counts from a FitNotes backup (zero PII).', { backupName: str() }, async (args) => okResult(fitnotes.listFitnotesDates(args)), ['backupName']),
   appTool('load_fitnotes_day', 'Export Day T-1 snapshot + Day T queue via :tools:sim and launch Time-Machine on device.', { backupName: str(), date: str(), device: str(), route: str(), autoSnap: bool() }, async (args) => okResult(await fitnotes.loadFitnotesDay(args)), ['backupName', 'date']),
+  appTool(
+    'set_app_clock',
+    'Pin or reset the debug app clock date without wiping Room.',
+    { device: str(), clockDate: str('Target YYYY-MM-DD date.'), clear: bool('Clear persisted mock clock back to real time.'), route: str(), autoSnap: bool() },
+    async (args) => okResult(await fitnotes.setAppClock(args)),
+  ),
+  appTool(
+    'apply_fitnotes_workout',
+    'Export a single FitNotes workout day via :tools:sim export-day and stage or finish+finalize it on today without wiping Room.',
+    {
+      backupName: str(),
+      date: str('Source FitNotes workout date (YYYY-MM-DD).'),
+      mode: { type: 'string', enum: ['stage', 'finish'], description: 'Stage into ActiveWorkout or finish and finalize.' },
+      device: str(),
+      route: str(),
+      autoSnap: bool(),
+    },
+    async (args) => okResult(await fitnotes.applyFitnotesWorkout(args)),
+    ['backupName', 'date'],
+  ),
   appTool('jump_route_or_scenario', 'Launch a DebugLaunchExtras route, clockDate, or DB-wiping scenario (requires confirmWipe: true for scenarios).', { device: str(), route: str(), scenario: { type: 'string', enum: SCENARIOS.map((s) => s.id) }, clockDate: str(), confirmWipe: bool(), autoSnap: bool() }, async (args) => okResult(await fitnotes.jumpRouteOrScenario(args))),
   appTool('clear_device_sim_data', 'Remove /sdcard/Android/data/me.fru1t.gitgood/files/sim on device and optionally reset app.', { device: str(), resetApp: bool(), clearLocalExport: bool() }, async (args) => okResult(await fitnotes.clearDeviceSimData(args))),
   ];

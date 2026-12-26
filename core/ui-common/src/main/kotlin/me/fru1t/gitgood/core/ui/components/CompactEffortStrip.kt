@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,12 +47,14 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Plain-English intensity tier for the discrete `0..10` Session Effort slider. */
+/** Holistic plain-English intensity tier for the discrete `0..10` Session Effort slider. */
 fun effortIntensityLabel(effortValue: Float): String =
   when (effortValue.roundToInt().coerceIn(0, 10)) {
-    in 0..2 -> "Recovery"
-    in 3..5 -> "Steady"
-    in 6..8 -> "Hard Push"
+    in 0..1 -> "Recovery"
+    in 2..4 -> "Light"
+    5 -> "Maintaining"
+    6 -> "Improvement"
+    in 7..8 -> "Hard Push"
     9 -> "All-Out"
     else -> "To Failure"
   }
@@ -67,9 +70,6 @@ fun defaultEstimatedRir(effortValue: Float): Int =
 /**
  * Compact discrete Session Effort (`0–10`) control strip shared by View 5 (`Draft` top bar) and
  * View 6 (Footer Drawer).
- *
- * Displays the plain-English intensity band (shaking red `"To Failure"` at 10), inline `Sets: 3`
- * <-> `Sets: Auto` & conditional `↺ Auto` pills, discrete snapped `0..10` slider, and summary.
  */
 @Composable
 fun CompactEffortStrip(
@@ -89,11 +89,10 @@ fun CompactEffortStrip(
   val typography = GitGoodTheme.typography
   val haptic = LocalHapticFeedback.current
   val discrete = effortValue.coerceIn(0f, 10f).roundToInt()
-  val clampedEffort = discrete.toFloat()
   val isToFailure = discrete == 10
-  val intensityLabel = effortIntensityLabel(clampedEffort)
-  val deltaPct = overloadDeltaPct ?: defaultOverloadDeltaPct(clampedEffort)
-  val rir = estimatedRir ?: defaultEstimatedRir(clampedEffort)
+  val intensityLabel = effortIntensityLabel(discrete.toFloat())
+  val deltaPct = overloadDeltaPct ?: defaultOverloadDeltaPct(discrete.toFloat())
+  val rir = estimatedRir ?: defaultEstimatedRir(discrete.toFloat())
 
   var lastDiscrete by remember { mutableIntStateOf(discrete) }
   LaunchedEffect(discrete) { lastDiscrete = discrete }
@@ -103,10 +102,7 @@ fun CompactEffortStrip(
     rememberInfiniteTransition(label = "effort_failure_shake").animateFloat(
       initialValue = -2.5f,
       targetValue = 2.5f,
-      animationSpec = infiniteRepeatable(
-        animation = tween(durationMillis = 85, easing = LinearEasing),
-        repeatMode = RepeatMode.Reverse,
-      ),
+      animationSpec = infiniteRepeatable(tween(85, easing = LinearEasing), RepeatMode.Reverse),
       label = "effort_failure_shake_dp",
     )
   } else {
@@ -114,29 +110,23 @@ fun CompactEffortStrip(
   }
 
   val bandAccent = when (discrete) {
-    in 0..2 -> colors.deload
-    in 3..5 -> colors.commit
-    in 6..8 -> colors.resume
+    in 0..1 -> colors.deload
+    in 2..4 -> colors.xp
+    5 -> colors.commit
+    6 -> colors.commitHi
+    in 7..8 -> colors.resume
     9 -> colors.cardio
     else -> colors.destructive
   }
   val deltaSign = if (deltaPct >= 0f) "+" else ""
   val deltaFormatted = String.format(Locale.US, "%s%.1f%%", deltaSign, deltaPct)
   val summaryText = buildAnnotatedString {
-    withStyle(SpanStyle(color = bandAccent, fontWeight = FontWeight.Bold)) {
-      append(deltaFormatted)
-    }
-    withStyle(SpanStyle(color = colors.inkSecondary)) {
-      append(" · ")
-    }
+    withStyle(SpanStyle(color = bandAccent, fontWeight = FontWeight.Bold)) { append(deltaFormatted) }
+    withStyle(SpanStyle(color = colors.inkSecondary)) { append(" · ") }
     if (isToFailure) {
-      withStyle(SpanStyle(color = colors.destructive, fontWeight = FontWeight.Bold)) {
-        append("To Failure")
-      }
+      withStyle(SpanStyle(color = colors.destructive, fontWeight = FontWeight.Bold)) { append("To Failure") }
     } else {
-      withStyle(SpanStyle(color = colors.inkSecondary)) {
-        append("~$rir RIR")
-      }
+      withStyle(SpanStyle(color = colors.inkSecondary)) { append("~$rir RIR") }
     }
   }
 
@@ -145,17 +135,17 @@ fun CompactEffortStrip(
     containerColor = colors.elevated,
     borderColor = if (isToFailure) colors.destructiveSoftBorder else colors.borderStrong,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(
           modifier = Modifier.weight(1f),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
@@ -163,17 +153,16 @@ fun CompactEffortStrip(
             style = typography.bodyMd.copy(fontWeight = FontWeight.Bold),
             color = colors.inkPrimary,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
           )
           Surface(
             shape = RoundedCornerShape(GitGoodRadii.full),
             color = colors.softFill(bandAccent, alpha = 0.16f),
             border = BorderStroke(1.dp, colors.softBorder(bandAccent, alpha = 0.45f)),
             modifier = Modifier
-              .graphicsLayer {
-                if (shakeOffsetState != null) {
-                  translationX = shakeOffsetState.value.dp.toPx()
-                }
-              }
+              .graphicsLayer { if (shakeOffsetState != null) translationX = shakeOffsetState.value.dp.toPx() }
               .semantics(mergeDescendants = true) {}
               .testTag("${tagPrefix}_intensity"),
           ) {
@@ -182,38 +171,24 @@ fun CompactEffortStrip(
               style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
               color = bandAccent,
               maxLines = 1,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              softWrap = false,
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             )
           }
         }
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (hasManualPins) {
-            EffortActionPill(
-              label = "↺ Auto",
-              onClick = onResetManualPins,
-              containerColor = colors.legendarySoftFill,
-              borderColor = colors.legendarySoftBorder,
-              contentColor = colors.legendaryHi,
-              modifier = Modifier.testTag("${tagPrefix}_reset_pins"),
-            )
-          }
-          EffortActionPill(
-            label = if (isFixedThreeSets) "Sets: 3" else "Sets: Auto",
-            onClick = onToggleSetCountMode,
-            containerColor = if (isFixedThreeSets) colors.interactive else colors.xpSoftFill,
-            borderColor = if (isFixedThreeSets) colors.borderStrong else colors.xpSoftBorder,
-            contentColor = if (isFixedThreeSets) colors.inkPrimary else colors.xpHi,
-            modifier = Modifier.testTag("${tagPrefix}_set_mode_toggle"),
-          )
-        }
+        EffortActionPill(
+          label = if (isFixedThreeSets) "Working sets: 3" else "Working sets: Auto",
+          onClick = onToggleSetCountMode,
+          containerColor = if (isFixedThreeSets) colors.interactive else colors.xpSoftFill,
+          borderColor = if (isFixedThreeSets) colors.borderStrong else colors.xpSoftBorder,
+          contentColor = if (isFixedThreeSets) colors.inkPrimary else colors.xpHi,
+          modifier = Modifier.testTag("${tagPrefix}_set_mode_toggle"),
+        )
       }
 
       CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Slider(
-          value = clampedEffort,
+          value = discrete.toFloat(),
           onValueChange = { raw ->
             val snapped = raw.roundToInt().coerceIn(0, 10)
             if (snapped != lastDiscrete) {
@@ -232,10 +207,7 @@ fun CompactEffortStrip(
             activeTickColor = colors.canvas.copy(alpha = 0.55f),
             inactiveTickColor = colors.inkMuted.copy(alpha = 0.55f),
           ),
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(30.dp)
-            .testTag("${tagPrefix}_slider"),
+          modifier = Modifier.fillMaxWidth().height(30.dp).testTag("${tagPrefix}_slider"),
         )
       }
 
@@ -249,12 +221,24 @@ fun CompactEffortStrip(
           style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
           modifier = Modifier.testTag("${tagPrefix}_summary"),
         )
-        Text(
-          text = if (hasManualPins) "● Pinned targets held" else "Tap any target to pin",
-          style = typography.monoMicro,
-          color = colors.inkMuted,
-          maxLines = 1,
-        )
+        if (hasManualPins) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(text = "● Pinned", style = typography.monoMicro, color = colors.inkMuted, maxLines = 1)
+            EffortActionPill(
+              label = "↺ Auto",
+              onClick = onResetManualPins,
+              containerColor = colors.legendarySoftFill,
+              borderColor = colors.legendarySoftBorder,
+              contentColor = colors.legendaryHi,
+              modifier = Modifier.testTag("${tagPrefix}_reset_pins"),
+            )
+          }
+        } else {
+          Text(text = "Tap any target to pin", style = typography.monoMicro, color = colors.inkMuted, maxLines = 1)
+        }
       }
     }
   }
@@ -282,7 +266,8 @@ private fun EffortActionPill(
         style = GitGoodTheme.typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
         color = contentColor,
         maxLines = 1,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        softWrap = false,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
       )
     }
   }

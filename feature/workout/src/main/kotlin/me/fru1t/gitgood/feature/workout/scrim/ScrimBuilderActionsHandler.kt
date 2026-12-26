@@ -17,8 +17,9 @@ import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.SetAttributes
 
 /**
- * Handles header edits (draft rest override, non-versioning setup notes), quick-add / manual
- * set creation, tap-to-copy history, and 250ms-debounced ghost overload computation.
+ * Handles header edits (draft rest override + inline rest commit, non-versioning setup notes,
+ * flush-on-dismiss), quick-add / manual set creation, tap-to-copy history, and 250ms-debounced
+ * ghost overload computation.
  */
 internal class ScrimBuilderActionsHandler(
   private val observeExerciseScrimUseCase: ObserveExerciseScrimUseCase,
@@ -40,11 +41,43 @@ internal class ScrimBuilderActionsHandler(
 
   fun confirmDraftRestOverride(restSeconds: Int) {
     val id = currentContent()?.draftExerciseId ?: return
-    updateContent { it.copy(showRestPicker = false) }
+    val clamped = restSeconds.coerceIn(MIN_REST_SEC, MAX_REST_SEC)
+    updateContent { it.copy(restInput = clamped.toString(), restInputDirty = false) }
     scope.launch(dispatchers.io) {
-      when (val res = mutateDraftUseCase.setDraftRestOverride(id, restSeconds)) {
-        is AppResult.Ok -> emitEffect(ExerciseScrimUiEffect.ShowToast("Draft rest timer set to ${restSeconds}s"))
+      when (val res = mutateDraftUseCase.setDraftRestOverride(id, clamped)) {
+        is AppResult.Ok -> emitEffect(ExerciseScrimUiEffect.ShowToast("Draft rest timer set to ${clamped}s"))
         is AppResult.Err -> updateContent { it.copy(bannerMessage = ExerciseScrimUiMapper.formatAppError(res.error)) }
+      }
+    }
+  }
+
+  fun stepRestSeconds(deltaSec: Int) {
+    val content = currentContent() ?: return
+    val base = content.restInput.trim().toIntOrNull() ?: content.draftRestSeconds
+    val next = (base + deltaSec).coerceIn(MIN_REST_SEC, MAX_REST_SEC)
+    updateContent { it.copy(restInput = next.toString(), restInputDirty = false) }
+    scope.launch(dispatchers.io) {
+      val res = mutateDraftUseCase.setDraftRestOverride(content.draftExerciseId, next)
+      if (res is AppResult.Err) {
+        updateContent { it.copy(bannerMessage = ExerciseScrimUiMapper.formatAppError(res.error)) }
+      }
+    }
+  }
+
+  fun commitRestInput() {
+    val content = currentContent() ?: return
+    val parsed = content.restInput.trim().toIntOrNull()
+    if (parsed == null) {
+      updateContent { it.copy(restInput = content.draftRestSeconds.toString(), restInputDirty = false) }
+      return
+    }
+    val clamped = parsed.coerceIn(MIN_REST_SEC, MAX_REST_SEC)
+    updateContent { it.copy(restInput = clamped.toString(), restInputDirty = false) }
+    if (clamped == (latestContext()?.draftRestSeconds ?: content.draftRestSeconds)) return
+    scope.launch(dispatchers.io) {
+      val res = mutateDraftUseCase.setDraftRestOverride(content.draftExerciseId, clamped)
+      if (res is AppResult.Err) {
+        updateContent { it.copy(bannerMessage = ExerciseScrimUiMapper.formatAppError(res.error)) }
       }
     }
   }
@@ -52,17 +85,55 @@ internal class ScrimBuilderActionsHandler(
   fun saveSetupNotes() {
     val content = currentContent() ?: return
     val newNotes = content.setupNotesInput.trim().ifEmpty { null }
-    if (newNotes == latestContext()?.setupNotes) return
-    updateContent { it.copy(isSavingNotes = true) }
-    scope.launch(dispatchers.io) {
-      val detail = exerciseStore.getExerciseWithVersions(content.exerciseId)
-      if (detail == null) {
-        updateContent { it.copy(isSavingNotes = false, bannerMessage = "Exercise not found.") }
-        return@launch
-      }
-      exerciseStore.upsertExerciseAndVersion(detail.exercise.copy(setupNotes = newNotes), detail.activeVersion)
-      updateContent { it.copy(isSavingNotes = false, setupNotesStatus = "Saved") }
+    if (newNotes == latestContext()?.setupNotes) {
+      updateContent { it.copy(setupNotesDirty = false) }
+      return
     }
+    updateContent { it.copy(isSavingNotes = true, setupNotesDirty = false) }
+    scope.launch(dispatchers.io) {
+      persistSetupNotes(content.exerciseId, newNotes)
+    }
+  }
+
+  fun flushPendingHeaderEditsAndEmit(effect: ExerciseScrimUiEffect) {
+    val content = currentContent()
+    if (content == null) {
+      emitEffect(effect)
+      return
+    }
+    val newNotes = content.setupNotesInput.trim().ifEmpty { null }
+    val notesNeedSave = content.setupNotesDirty || newNotes != latestContext()?.setupNotes
+    val restToSave = content.restInput.trim().toIntOrNull()
+      ?.coerceIn(MIN_REST_SEC, MAX_REST_SEC)
+      ?.takeIf {
+        content.restInputDirty && it != (latestContext()?.draftRestSeconds ?: content.draftRestSeconds)
+      }
+
+    if (!notesNeedSave && restToSave == null) {
+      emitEffect(effect)
+      return
+    }
+
+    scope.launch(dispatchers.io) {
+      if (notesNeedSave) {
+        persistSetupNotes(content.exerciseId, newNotes)
+      }
+      if (restToSave != null) {
+        updateContent { it.copy(restInput = restToSave.toString(), restInputDirty = false) }
+        mutateDraftUseCase.setDraftRestOverride(content.draftExerciseId, restToSave)
+      }
+      emitEffect(effect)
+    }
+  }
+
+  private suspend fun persistSetupNotes(exerciseId: String, newNotes: String?) {
+    val detail = exerciseStore.getExerciseWithVersions(exerciseId)
+    if (detail == null) {
+      updateContent { it.copy(isSavingNotes = false, bannerMessage = "Exercise not found.") }
+      return
+    }
+    exerciseStore.upsertExerciseAndVersion(detail.exercise.copy(setupNotes = newNotes), detail.activeVersion)
+    updateContent { it.copy(isSavingNotes = false, setupNotesDirty = false, setupNotesStatus = "Saved") }
   }
 
   fun addQuickSets(pillType: QuickAddPillType) {
@@ -177,5 +248,10 @@ internal class ScrimBuilderActionsHandler(
         )
       }
     }
+  }
+
+  companion object {
+    const val MIN_REST_SEC = 15
+    const val MAX_REST_SEC = 360
   }
 }

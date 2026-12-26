@@ -1,12 +1,9 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,11 +20,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
 import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.ui.components.SetAttributePills
+import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
@@ -70,19 +68,11 @@ internal fun SetRowHeaderBadges(
       }
     }
     if (set.wasSwapped) {
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.xs),
-        color = colors.xpSoftFill,
-        border = BorderStroke(1.dp, colors.xpSoftBorder),
+      SetStatusTagPill(
+        label = "SWAPPED",
+        accent = colors.xpHi,
         modifier = Modifier.testTag("workout_set_${set.setId}_swapped_badge"),
-      ) {
-        Text(
-          text = "SWAPPED",
-          style = typography.monoMicro,
-          color = colors.xpHi,
-          modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-        )
-      }
+      )
     }
   }
 }
@@ -95,60 +85,13 @@ internal fun SetInlineAttributePills(
   modifier: Modifier = Modifier,
   compact: Boolean = false,
 ) {
-  val colors = GitGoodTheme.colors
-  val pills = listOf(
-    Triple("W", set.attributes.warmup, colors.warmup),
-    Triple("D", set.attributes.dropSet, colors.dropset),
-    Triple("F", set.attributes.failure, colors.failure),
+  SetAttributePills(
+    attributes = set.attributes,
+    compact = compact,
+    showInactiveWdf = true,
+    onClick = onClick,
+    modifier = modifier.testTag("workout_set_${set.setId}_attributes"),
   )
-  Row(
-    horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    modifier = modifier
-      .testTag("workout_set_${set.setId}_attributes")
-      .clickable(onClick = onClick),
-  ) {
-    pills.forEach { (code, active, accent) ->
-      AttributeCodeChip(code = code, active = active, accent = accent, compact = compact)
-    }
-    if (set.attributes.restPause) {
-      AttributeCodeChip(code = "RP", active = true, accent = colors.modifier, compact = compact)
-    }
-    if (set.attributes.finisher) {
-      AttributeCodeChip(code = "FIN", active = true, accent = colors.modifier, compact = compact)
-    }
-  }
-}
-
-@Composable
-private fun AttributeCodeChip(
-  code: String,
-  active: Boolean,
-  accent: Color,
-  compact: Boolean,
-) {
-  val colors = GitGoodTheme.colors
-  val minDim = if (compact) 20.dp else 24.dp
-  Surface(
-    shape = RoundedCornerShape(6.dp),
-    color = if (active) colors.softFill(accent, 0.20f) else colors.canvas.copy(alpha = 0.55f),
-    border = BorderStroke(1.dp, if (active) colors.softBorder(accent, 0.55f) else colors.border),
-    modifier = Modifier.defaultMinSize(minWidth = minDim, minHeight = minDim),
-  ) {
-    Box(
-      contentAlignment = Alignment.Center,
-      modifier = Modifier.padding(horizontal = if (code.length > 1) 4.dp else 0.dp),
-    ) {
-      Text(
-        text = code,
-        style = GitGoodTheme.typography.monoLabelSm.copy(
-          fontSize = if (compact) 9.5.sp else 11.sp,
-          fontWeight = FontWeight.ExtraBold,
-        ),
-        color = if (active) accent else colors.inkMuted,
-      )
-    }
-  }
 }
 
 /** Non-destructive 1-tap Live Adjustment suggestion chip surfaced on planned rows. */

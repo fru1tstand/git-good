@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
@@ -95,7 +96,7 @@ internal fun FlankSkillBadge(
   ObsidianCard(
     modifier = Modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = 76.dp)
+      .defaultMinSize(minHeight = 50.dp)
       .then(glowModifier)
       .testTag(tagPrefix),
     onClick = if (enabled) onClick else null,
@@ -105,10 +106,10 @@ internal fun FlankSkillBadge(
     cornerRadius = GitGoodRadii.md,
     contentPadding = PaddingValues(
       horizontal = if (compact) 8.dp else 10.dp,
-      vertical = 8.dp,
+      vertical = 6.dp,
     ),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
@@ -140,14 +141,14 @@ internal fun FlankSkillBadge(
           ) {
             Text(
               text = "$seasonalLevel",
-              style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
+              style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp),
               color = if (isNeglected) colors.neglectedInk else colors.inkPrimary,
               maxLines = 1,
               modifier = Modifier.testTag("${tagPrefix}_level"),
             )
             Text(
               text = "/$lifetimeLevel",
-              style = typography.monoLabelSm,
+              style = typography.monoLabelSm.copy(lineHeight = 14.sp),
               color = colors.inkMuted,
               maxLines = 1,
               modifier = Modifier.testTag("${tagPrefix}_lifetime"),
@@ -155,7 +156,7 @@ internal fun FlankSkillBadge(
           }
           Text(
             text = label,
-            style = typography.labelSm,
+            style = typography.labelSm.copy(lineHeight = 14.sp),
             color = when {
               isSelected -> colors.inkPrimary
               isNeglected -> colors.neglectedInk
@@ -190,7 +191,7 @@ internal fun FlankSkillBadge(
         }
         Text(
           text = if (isNeglected) "—" else "${readinessPct.roundToInt()}%",
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+          style = typography.monoLabelSm.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
           color = style.ink,
           maxLines = 1,
           modifier = Modifier.testTag("${tagPrefix}_status"),

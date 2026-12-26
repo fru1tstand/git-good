@@ -88,7 +88,7 @@ private fun debriefEmptyState(): DebriefUiState = DebriefUiState(
 
 private fun debriefNormalPendingState(): DebriefUiState = DebriefUiState(
   loadState = UiLoadState.Success(
-    baseDebriefContent(FinalizationStatus.PENDING_DEBRIEF, DebriefLaunchMode.LIVE, lootboxOpened = false, isReadOnly = false).copy(
+    baseDebriefContent(FinalizationStatus.PENDING_DEBRIEF, DebriefLaunchMode.LIVE, lootboxOpened = false).copy(
       unansweredRirExercises = listOf(
         UnansweredRirItem("ce_1", "ex_bench", "Barbell Bench Press", null, 3, RirFeedback.MODERATE),
         UnansweredRirItem("ce_2", "ex_row", "Seated Cable Row", null, 3, null),
@@ -106,7 +106,7 @@ private fun debriefNormalPendingState(): DebriefUiState = DebriefUiState(
 
 private fun debriefDenseFinalizedState(): DebriefUiState = DebriefUiState(
   loadState = UiLoadState.Success(
-    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true, isReadOnly = false).copy(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true).copy(
       totalSegmentsInCommit = 2,
       availableSegmentIds = listOf("seg_1", "seg_2"),
       overallSentiment = WorkoutSentiment.GREAT,
@@ -142,7 +142,7 @@ private fun debriefDenseFinalizedState(): DebriefUiState = DebriefUiState(
 
 private fun debriefPrReadyState(): DebriefUiState = DebriefUiState(
   loadState = UiLoadState.Success(
-    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true, isReadOnly = false).copy(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.LIVE, lootboxOpened = true).copy(
       overallSentiment = WorkoutSentiment.GREAT,
       workoutDiff = sampleWorkoutDiff(includePrs = true),
       muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
@@ -163,7 +163,7 @@ private fun debriefPrReadyState(): DebriefUiState = DebriefUiState(
 
 private fun debriefLootboxState(): DebriefUiState = DebriefUiState(
   loadState = UiLoadState.Success(
-    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.PENDING_LOOTBOX, lootboxOpened = false, isReadOnly = true).copy(
+    baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.PENDING_LOOTBOX, lootboxOpened = false).copy(
       workoutDiff = sampleWorkoutDiff(includePrs = true),
       muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
       muscleStaminaItems = sampleStaminaItems(capacityHigh = true),
@@ -179,7 +179,6 @@ private fun baseDebriefContent(
   status: FinalizationStatus,
   launchMode: DebriefLaunchMode,
   lootboxOpened: Boolean,
-  isReadOnly: Boolean,
 ): DebriefContent = DebriefContent(
   commitId = "cm_preview",
   segmentId = "seg_1",
@@ -189,7 +188,6 @@ private fun baseDebriefContent(
   localDateLabel = "Wed · Mar 18, 2026",
   originType = OriginType.TEMPLATE,
   launchMode = launchMode,
-  isReadOnlyHistory = isReadOnly,
   finalizationStatus = status,
   lootboxOpened = lootboxOpened,
   elapsedDurationLabel = "46:12",

@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.contracts.debrief.FinalizeSegmentUseCase
+import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.settings.ImportDataFileUseCase
@@ -38,6 +39,7 @@ internal interface DebugEntryPoint {
   fun completeSet(): CompleteSetUseCase
   fun finishWorkout(): FinishWorkoutUseCase
   fun finalizeSegment(): FinalizeSegmentUseCase
+  fun markLootboxOpened(): MarkLootboxOpenedUseCase
   fun runLazyCatchUp(): RunLazyCatchUpUseCase
   fun importDataFile(): ImportDataFileUseCase
 }

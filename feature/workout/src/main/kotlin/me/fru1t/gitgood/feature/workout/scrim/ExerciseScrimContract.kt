@@ -6,8 +6,12 @@ import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 
 /** Top-level UI state for View 8 (Unified Exercise Bottom Scrim). */
 @Immutable
@@ -24,10 +28,12 @@ data class ExerciseScrimContent(
   val customSectionTitle: String?,
   val draftRestSeconds: Int,
   val restLabel: String,
-  val showRestPicker: Boolean = false,
+  val restInput: String = draftRestSeconds.toString(),
+  val restInputDirty: Boolean = false,
   val stationLabel: String,
   val stationSnapshot: StationSnapshot,
   val setupNotesInput: String,
+  val setupNotesDirty: Boolean = false,
   val isSavingNotes: Boolean = false,
   val setupNotesStatus: String? = null,
   val isCutShort: Boolean,
@@ -55,12 +61,13 @@ data class ExerciseScrimContent(
   val calibrationCard: ScrimCalibrationUi,
   val versionHistory: List<ScrimVersionUi>,
   val versionHistoryExpanded: Boolean = false,
-  val editingSetMetrics: ScrimSetEditDialogState? = null,
-  val editingSetNote: ScrimSetNoteDialogState? = null,
-  val editingSetSplit: ScrimSetSplitDialogState? = null,
+  val activeSetOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
   val pendingUndoToken: UndoToken? = null,
   val bannerMessage: String? = null,
-)
+) {
+  val firstIncompleteSetId: String?
+    get() = todaySets.firstOrNull { !it.isCompleted }?.setId
+}
 
 @Immutable
 data class ScrimTodaySetUi(
@@ -69,6 +76,16 @@ data class ScrimTodaySetUi(
   val isCompleted: Boolean,
   val anchorLabel: String,
   val reactiveLabel: String,
+  val anchorValueText: String = "—",
+  val anchorUnitText: String = "",
+  val reactiveValueText: String = "—",
+  val reactiveUnitText: String = "",
+  val achievedBoxLabel: String = "—",
+  val isAnchorPinned: Boolean = false,
+  val isReactivePinned: Boolean = false,
+  val isPrFlagged: Boolean = false,
+  val wasSwapped: Boolean = false,
+  val isTooLightReactive: Boolean = false,
   val effectiveLoadLabel: String,
   val rawAnchorValue: Double?,
   val rawReactiveValue: Int?,
@@ -76,11 +93,7 @@ data class ScrimTodaySetUi(
   val leftReactive: Int?,
   val rightReactive: Int?,
   val tagsLabel: String,
-  val isWarmup: Boolean,
-  val isDropSet: Boolean,
-  val isFailure: Boolean,
-  val isFinisher: Boolean,
-  val isRestPause: Boolean,
+  val attributes: SetAttributes = SetAttributes(),
   val note: String?,
   val liveAdjustmentLabel: String?,
   val liveAdjustmentReason: String?,
@@ -177,39 +190,29 @@ data class ScrimVersionUi(
   val createdAtUtc: Long,
 )
 
-@Immutable
-data class ScrimSetEditDialogState(
-  val setId: String,
-  val anchorInput: String,
-  val reactiveInput: String,
-  val markCompleted: Boolean,
-  val error: String? = null,
-)
+/** Internal target descriptor for View 7 overlay modals hosted inside View 8. */
+internal sealed interface ScrimOverlayTarget {
+  data class MetricEditor(
+    val setId: String,
+    val isCustomAchievedCompletion: Boolean,
+    val initialField: MetricTargetField,
+  ) : ScrimOverlayTarget
 
-@Immutable
-data class ScrimSetNoteDialogState(
-  val setId: String,
-  val noteInput: String,
-)
-
-@Immutable
-data class ScrimSetSplitDialogState(
-  val setId: String,
-  val enabled: Boolean,
-  val leftInput: String,
-  val rightInput: String,
-  val error: String? = null,
-)
+  data class AttributesPopover(val setId: String) : ScrimOverlayTarget
+  data class NoteEditor(val setId: String) : ScrimOverlayTarget
+}
 
 /** All user & lifecycle events handled by [ExerciseScrimViewModel]. */
 sealed interface ExerciseScrimUiEvent {
   data class LoadExercise(val draftExerciseId: String) : ExerciseScrimUiEvent
   data object RetryLoad : ExerciseScrimUiEvent
   data object DismissScrimClicked : ExerciseScrimUiEvent
+  data object ReplaceExerciseClicked : ExerciseScrimUiEvent
 
   // Header controls
-  data object OpenRestPicker : ExerciseScrimUiEvent
-  data object DismissRestPicker : ExerciseScrimUiEvent
+  data class RestInputChanged(val text: String) : ExerciseScrimUiEvent
+  data object CommitRestInput : ExerciseScrimUiEvent
+  data class StepRestSeconds(val deltaSec: Int) : ExerciseScrimUiEvent
   data class ConfirmDraftRestOverride(val restSeconds: Int) : ExerciseScrimUiEvent
   data object OpenStationSheet : ExerciseScrimUiEvent
   data class SetupNotesChanged(val text: String) : ExerciseScrimUiEvent
@@ -220,27 +223,23 @@ sealed interface ExerciseScrimUiEvent {
 
   // Set builder: today's sets
   data class ToggleSetComplete(val setId: String) : ExerciseScrimUiEvent
-  data class OpenEditSetMetrics(val setId: String) : ExerciseScrimUiEvent
-  data class EditSetDialogAnchorChanged(val text: String) : ExerciseScrimUiEvent
-  data class EditSetDialogReactiveChanged(val text: String) : ExerciseScrimUiEvent
-  data object ConfirmEditSetMetrics : ExerciseScrimUiEvent
-  data object DismissEditSetMetrics : ExerciseScrimUiEvent
+  data class CompleteSetAsPlanned(val setId: String) : ExerciseScrimUiEvent
+  data class UncompleteSet(val setId: String) : ExerciseScrimUiEvent
+  data class OpenMetricEditor(
+    val setId: String,
+    val focusAnchor: Boolean,
+    val isCustomAchievedCompletion: Boolean,
+  ) : ExerciseScrimUiEvent
+
+  data class OpenAttributesPopover(val setId: String) : ExerciseScrimUiEvent
+  data class OpenNoteEditor(val setId: String) : ExerciseScrimUiEvent
+  data class ToggleUnilateralSplit(val setId: String) : ExerciseScrimUiEvent
+  data class SetEntry(val event: SetEntryUiEvent) : ExerciseScrimUiEvent
   data class ToggleSetAttribute(val setId: String, val attribute: SetAttribute) : ExerciseScrimUiEvent
-  data class OpenSetNoteDialog(val setId: String) : ExerciseScrimUiEvent
-  data class SetNoteDialogChanged(val text: String) : ExerciseScrimUiEvent
-  data object ConfirmSetNote : ExerciseScrimUiEvent
-  data object DismissSetNoteDialog : ExerciseScrimUiEvent
-  data class OpenSetSplitDialog(val setId: String) : ExerciseScrimUiEvent
-  data class SetSplitDialogEnabledChanged(val enabled: Boolean) : ExerciseScrimUiEvent
-  data class SetSplitDialogLeftChanged(val text: String) : ExerciseScrimUiEvent
-  data class SetSplitDialogRightChanged(val text: String) : ExerciseScrimUiEvent
-  data object ConfirmSetSplit : ExerciseScrimUiEvent
-  data object DismissSetSplitDialog : ExerciseScrimUiEvent
   data class DeleteSet(val setId: String) : ExerciseScrimUiEvent
   data object UndoDeleteSet : ExerciseScrimUiEvent
   data class ApplyLiveAdjustment(val setId: String) : ExerciseScrimUiEvent
   data class DismissLiveAdjustment(val setId: String) : ExerciseScrimUiEvent
-  data class OpenSmartSwap(val setId: String) : ExerciseScrimUiEvent
 
   // Quick-add & manual set builder
   data class QuickAddClicked(val pillType: QuickAddPillType) : ExerciseScrimUiEvent
@@ -275,6 +274,10 @@ sealed interface ExerciseScrimUiEffect {
     val callerContext: BodyweightCallerContext = BodyweightCallerContext.ACTIVE_WORKOUT,
   ) : ExerciseScrimUiEffect
 
-  data class OpenSmartSwap(val draftSetId: String) : ExerciseScrimUiEffect
+  data class OpenSmartSwap(
+    val draftSetId: String,
+    val defaultSameFamilyOnly: Boolean = true,
+  ) : ExerciseScrimUiEffect
+
   data class ShowToast(val message: String) : ExerciseScrimUiEffect
 }

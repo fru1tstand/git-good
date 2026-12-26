@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
@@ -294,5 +295,17 @@ class ActiveWorkoutViewModelMutationsTest {
       assertTrue(slotMutate.recordedCalls.contains("fillMuscleSlot(slot_chest_1, ex_picked)"))
       cancelAndIgnoreRemainingEvents()
     }
+
+    // Intermixed canvas reorder + MoveSection + MoveCanvasSlot dispatch reorderCanvasItems
+    val mixedEntries = listOf(
+      CanvasOrderEntry.MuscleSlot("slot_chest_1"),
+      CanvasOrderEntry.Section("sec_1"),
+    )
+    slotVm.onEvent(ActiveWorkoutUiEvent.CanvasItemsReordered(mixedEntries))
+    slotVm.onEvent(ActiveWorkoutUiEvent.MoveSection("sec_1", 1))
+    slotVm.onEvent(ActiveWorkoutUiEvent.MoveCanvasSlot("slot_chest_1", -1))
+    advanceUntilIdle()
+    assertTrue(slotMutate.reorderedCanvasItems.contains(mixedEntries))
+    assertEquals(3, slotMutate.reorderedCanvasItems.size)
   }
 }

@@ -3,10 +3,11 @@ package me.fru1t.gitgood.feature.workout.scrim
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -15,91 +16,121 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.contracts.workout.SetAttribute
-import me.fru1t.gitgood.core.ui.OverflowMenuAction
-import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
-import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.HoldFillButton
+import me.fru1t.gitgood.core.ui.components.SetAttributePills
+import me.fru1t.gitgood.core.ui.components.WorkoutSetMetricPair
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+/**
+ * View 8 set row matching `ActiveWorkoutSetRow` / `CompletedWorkoutSetRow` without a `⋮` menu
+ * (ADR-017), exposing inline Note + Delete controls and TalkBack `customActions` parity.
+ */
 @Composable
 internal fun ScrimTodaySetRow(
   setUi: ScrimTodaySetUi,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  ObsidianCard(
-    containerColor = if (setUi.isCompleted) colors.completed else colors.card,
-    borderColor = if (setUi.isCompleted) colors.border.copy(alpha = 0.6f) else colors.border,
-    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-    modifier = Modifier.fillMaxWidth().testTag("scrim_set_row_${setUi.setId}"),
+  val isPr = setUi.isPrFlagged
+  val isCompleted = setUi.isCompleted
+
+  val rowShape = RoundedCornerShape(if (isCompleted) GitGoodRadii.sm else GitGoodRadii.md)
+  val containerColor = when {
+    isCompleted -> colors.completed
+    isPr -> colors.legendarySoftFill
+    else -> colors.card
+  }
+  val borderStroke = when {
+    isCompleted -> BorderStroke(1.dp, colors.border.copy(alpha = 0.65f))
+    isPr -> BorderStroke(1.dp, colors.legendarySoftBorder)
+    else -> BorderStroke(1.dp, colors.border)
+  }
+
+  val talkBackActions = buildScrimSetRowTalkBackActions(setUi, onEvent)
+
+  Surface(
+    shape = rowShape,
+    color = containerColor,
+    contentColor = if (isCompleted) colors.inkSecondary else colors.inkPrimary,
+    border = borderStroke,
+    modifier = modifier
+      .fillMaxWidth()
+      .semantics { customActions = talkBackActions }
+      .testTag("scrim_set_row_${setUi.setId}"),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = if (isCompleted) 8.dp else 10.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      ScrimSetRowMetaStrip(setUi = setUi, onEvent = onEvent)
+
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          val prefix = if (setUi.isCompleted) "✓" else "○"
-          Text(
-            text = "$prefix #${setUi.displayNumber}: ${setUi.anchorLabel} × ${setUi.reactiveLabel}",
-            style = typography.monoBodyMd,
-            color = if (setUi.isCompleted) colors.inkSecondary else colors.inkPrimary,
-          )
-          Text(
-            text = "L_eff: ${setUi.effectiveLoadLabel} ${setUi.tagsLabel}".trim(),
-            style = typography.monoMicro,
-            color = colors.inkMuted,
-          )
-        }
-        Surface(
-          onClick = { onEvent(ExerciseScrimUiEvent.ToggleSetComplete(setUi.setId)) },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          color = if (setUi.isCompleted) colors.commitSoftFill else colors.interactive,
-          border = BorderStroke(1.dp, if (setUi.isCompleted) colors.commitSoftBorder else colors.borderStrong),
-          modifier = Modifier.testTag("scrim_set_complete_${setUi.setId}"),
-        ) {
-          Text(
-            text = if (setUi.isCompleted) "Undo" else "Done",
-            style = typography.monoLabelSm,
-            color = if (setUi.isCompleted) colors.commitHi else colors.inkPrimary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-          )
-        }
-        RowOverflowFallbackMenu(
-          actions = listOf(
-            OverflowMenuAction("edit", "Edit Metrics"),
-            OverflowMenuAction("warmup", if (setUi.isWarmup) "Remove Warmup" else "Mark Warmup"),
-            OverflowMenuAction("dropset", if (setUi.isDropSet) "Remove Drop Set" else "Mark Drop Set"),
-            OverflowMenuAction("failure", if (setUi.isFailure) "Remove Failure" else "Mark Failure"),
-            OverflowMenuAction("finisher", if (setUi.isFinisher) "Remove Finisher" else "Mark Finisher"),
-            OverflowMenuAction("restpause", if (setUi.isRestPause) "Remove Rest-Pause" else "Mark Rest-Pause"),
-            OverflowMenuAction("split", "Unilateral L/R Split"),
-            OverflowMenuAction("note", "Edit Note"),
-            OverflowMenuAction("swap", "Smart Swap"),
-            OverflowMenuAction("delete", "Delete Set", isDestructive = true),
-          ),
-          onActionClick = { action ->
-            when (action.id) {
-              "edit" -> onEvent(ExerciseScrimUiEvent.OpenEditSetMetrics(setUi.setId))
-              "warmup" -> onEvent(ExerciseScrimUiEvent.ToggleSetAttribute(setUi.setId, SetAttribute.WARMUP))
-              "dropset" -> onEvent(ExerciseScrimUiEvent.ToggleSetAttribute(setUi.setId, SetAttribute.DROP_SET))
-              "failure" -> onEvent(ExerciseScrimUiEvent.ToggleSetAttribute(setUi.setId, SetAttribute.FAILURE))
-              "finisher" -> onEvent(ExerciseScrimUiEvent.ToggleSetAttribute(setUi.setId, SetAttribute.FINISHER))
-              "restpause" -> onEvent(ExerciseScrimUiEvent.ToggleSetAttribute(setUi.setId, SetAttribute.REST_PAUSE))
-              "split" -> onEvent(ExerciseScrimUiEvent.OpenSetSplitDialog(setUi.setId))
-              "note" -> onEvent(ExerciseScrimUiEvent.OpenSetNoteDialog(setUi.setId))
-              "swap" -> onEvent(ExerciseScrimUiEvent.OpenSmartSwap(setUi.setId))
-              "delete" -> onEvent(ExerciseScrimUiEvent.DeleteSet(setUi.setId))
-            }
+        WorkoutSetMetricPair(
+          anchorValue = setUi.anchorValueText,
+          anchorUnit = setUi.anchorUnitText,
+          reactiveValue = setUi.reactiveValueText,
+          reactiveUnit = setUi.reactiveUnitText,
+          isAnchorPinned = setUi.isAnchorPinned,
+          isReactivePinned = setUi.isReactivePinned,
+          isUnilateralSplit = setUi.isUnilateralSplit,
+          isTooLightReactive = setUi.isTooLightReactive,
+          isDimmed = isCompleted,
+          anchorModifier = Modifier.testTag("scrim_set_${setUi.setId}_anchor_metric"),
+          reactiveModifier = Modifier.testTag("scrim_set_${setUi.setId}_reactive_metric"),
+          onAnchorClick = {
+            onEvent(
+              ExerciseScrimUiEvent.OpenMetricEditor(
+                setId = setUi.setId,
+                focusAnchor = true,
+                isCustomAchievedCompletion = false,
+              ),
+            )
           },
-          tagPrefix = "scrim_set_${setUi.setId}",
+          onReactiveClick = {
+            onEvent(
+              ExerciseScrimUiEvent.OpenMetricEditor(
+                setId = setUi.setId,
+                focusAnchor = false,
+                isCustomAchievedCompletion = false,
+              ),
+            )
+          },
+          onReactiveLongClick = { onEvent(ExerciseScrimUiEvent.ToggleUnilateralSplit(setUi.setId)) },
+          modifier = Modifier.weight(1f),
+        )
+
+        SetAttributePills(
+          attributes = setUi.attributes,
+          compact = isCompleted,
+          showInactiveWdf = true,
+          onClick = { onEvent(ExerciseScrimUiEvent.OpenAttributesPopover(setUi.setId)) },
+          modifier = Modifier.testTag("scrim_set_${setUi.setId}_attributes"),
+        )
+
+        ScrimSetHoldCompleteButton(setUi = setUi, onEvent = onEvent)
+      }
+
+      setUi.note?.let { noteText ->
+        Text(
+          text = "Note: $noteText",
+          style = typography.bodyMd,
+          color = colors.inkSecondary,
         )
       }
-      setUi.note?.let { Text("Note: $it", style = typography.labelSm, color = colors.inkSecondary) }
+
       setUi.liveAdjustmentLabel?.let { adj ->
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -107,7 +138,7 @@ internal fun ScrimTodaySetRow(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            "✦ Adjust: $adj (${setUi.liveAdjustmentReason.orEmpty()})",
+            text = "✦ Adjust: $adj (${setUi.liveAdjustmentReason.orEmpty()})",
             style = typography.monoLabelSm,
             color = colors.xpHi,
             modifier = Modifier.weight(1f),
@@ -115,13 +146,89 @@ internal fun ScrimTodaySetRow(
           TextButton(
             onClick = { onEvent(ExerciseScrimUiEvent.ApplyLiveAdjustment(setUi.setId)) },
             modifier = Modifier.testTag("scrim_set_apply_adj_${setUi.setId}"),
-          ) { Text("Apply", style = typography.monoLabelSm, color = colors.commitHi) }
+          ) { Text("Apply", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold), color = colors.commitHi) }
           TextButton(
             onClick = { onEvent(ExerciseScrimUiEvent.DismissLiveAdjustment(setUi.setId)) },
             modifier = Modifier.testTag("scrim_set_dismiss_adj_${setUi.setId}"),
-          ) { Text("Dismiss", style = typography.monoLabelSm, color = colors.inkMuted) }
+          ) { Text("Dismiss", style = typography.bodyMd, color = colors.inkMuted) }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun ScrimSetHoldCompleteButton(
+  setUi: ScrimTodaySetUi,
+  onEvent: (ExerciseScrimUiEvent) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val isPr = setUi.isPrFlagged
+
+  if (setUi.isCompleted) {
+    HoldFillButton(
+      onHoldComplete = { onEvent(ExerciseScrimUiEvent.UncompleteSet(setUi.setId)) },
+      onShortTap = {
+        onEvent(
+          ExerciseScrimUiEvent.OpenMetricEditor(
+            setId = setUi.setId,
+            focusAnchor = false,
+            isCustomAchievedCompletion = false,
+          ),
+        )
+      },
+      holdDurationMs = 450L,
+      resetFillOnComplete = false,
+      containerColor = if (isPr) colors.legendarySoftFill else colors.commitSoftFill,
+      fillColor = colors.destructive,
+      borderColor = if (isPr) colors.legendarySoftBorder else colors.commitSoftBorder,
+      contentColor = if (isPr) colors.legendaryHi else colors.commitHi,
+      cornerRadius = GitGoodRadii.sm,
+      holdActionLabel = "Hold to un-complete set",
+      shortTapActionLabel = "Edit completed set",
+      modifier = Modifier
+        .widthIn(min = 42.dp)
+        .height(34.dp)
+        .testTag("scrim_set_complete_${setUi.setId}"),
+    ) {
+      Text(
+        text = setUi.achievedBoxLabel,
+        style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+        modifier = Modifier.padding(horizontal = 6.dp),
+      )
+    }
+  } else {
+    HoldFillButton(
+      onHoldComplete = { onEvent(ExerciseScrimUiEvent.CompleteSetAsPlanned(setUi.setId)) },
+      onShortTap = {
+        onEvent(
+          ExerciseScrimUiEvent.OpenMetricEditor(
+            setId = setUi.setId,
+            focusAnchor = false,
+            isCustomAchievedCompletion = true,
+          ),
+        )
+      },
+      holdDurationMs = 450L,
+      resetFillOnComplete = false,
+      containerColor = if (isPr) colors.legendarySoftFill else colors.interactive,
+      fillColor = if (isPr) colors.legendary else colors.commit,
+      borderColor = if (isPr) colors.legendary else colors.borderStrong,
+      contentColor = if (isPr) colors.legendaryHi else colors.inkPrimary,
+      cornerRadius = GitGoodRadii.sm,
+      holdActionLabel = "Complete set as planned",
+      shortTapActionLabel = "Custom achieved entry",
+      modifier = Modifier
+        .widthIn(min = 48.dp)
+        .height(42.dp)
+        .testTag("scrim_set_complete_${setUi.setId}"),
+    ) {
+      Text(
+        text = setUi.achievedBoxLabel,
+        style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
+        modifier = Modifier.padding(horizontal = 8.dp),
+      )
     }
   }
 }

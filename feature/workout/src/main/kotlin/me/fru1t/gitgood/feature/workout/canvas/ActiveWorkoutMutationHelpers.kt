@@ -2,15 +2,49 @@ package me.fru1t.gitgood.feature.workout.canvas
 
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 
 /** Pure state calculation helpers supporting [ActiveWorkoutViewModel] mutations. */
 internal object ActiveWorkoutMutationHelpers {
+
+  fun buildOrderedCanvasItems(
+    sections: List<ActiveDraftSectionItem>,
+    muscleSlots: List<ActiveDraftMuscleSlotItem>,
+  ): List<CanvasListItem> = buildList {
+    sections.filter { it.plannedSets.isNotEmpty() }.forEach { add(CanvasListItem.SectionItem(it)) }
+    muscleSlots.forEach { add(CanvasListItem.SlotItem(it)) }
+  }.sortedWith(
+    compareBy<CanvasListItem>(
+      { it.sortOrder },
+      { if (it is CanvasListItem.SectionItem) 0 else 1 },
+    ),
+  )
+
+  fun reorderCanvasEntriesByMove(
+    sections: List<ActiveDraftSectionItem>,
+    muscleSlots: List<ActiveDraftMuscleSlotItem>,
+    targetEntry: CanvasOrderEntry,
+    delta: Int,
+  ): List<CanvasOrderEntry>? {
+    val visibleEntries = buildOrderedCanvasItems(sections, muscleSlots).map { it.entry }
+    val index = visibleEntries.indexOf(targetEntry)
+    val targetIndex = index + delta
+    if (index < 0 || targetIndex !in visibleEntries.indices) return null
+    val reorderedVisible = visibleEntries.toMutableList().apply {
+      add(targetIndex, removeAt(index))
+    }
+    val hiddenCompletedOnly = sections
+      .filter { it.plannedSets.isEmpty() }
+      .map { CanvasOrderEntry.Section(it.sectionId) }
+    return hiddenCompletedOnly + reorderedVisible
+  }
 
   fun reorderSectionIds(
     sections: List<ActiveDraftSectionItem>,

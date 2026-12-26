@@ -3,6 +3,8 @@ package me.fru1t.gitgood.feature.workout.footer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,7 +15,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
+import me.fru1t.gitgood.core.model.DraftSetCountMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -119,9 +124,12 @@ class FooterDrawerScreenTest {
       .performTouchInput { swipeRight(startX = width * 0.25f, endX = width * 0.9f) }
     assertTrue(events.any { it is FooterUiEvent.EffortSliderCommitted })
 
-    footerState = footerState.copy(hasManualPins = true)
+    footerState = footerState.copy(hasManualPins = true, setCountMode = DraftSetCountMode.FIXED_3)
+    composeRule.onNodeWithText("Working sets: 3", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("footer_drawer_effort_set_mode_toggle").performScrollTo().performClick()
     assertEquals(FooterUiEvent.ToggleSetCountMode, events.last())
+    footerState = footerState.copy(setCountMode = DraftSetCountMode.AUTO)
+    composeRule.onNodeWithText("Working sets: Auto", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("footer_drawer_effort_reset_pins").performScrollTo().performClick()
     assertEquals(FooterUiEvent.ResetManualPins, events.last())
   }
@@ -159,7 +167,7 @@ class FooterDrawerScreenTest {
   }
 
   @Test
-  fun pinnedFooterBarOmitsChevronAndRendersMetrics() {
+  fun pinnedFooterBarOmitsChevronAndCentersThreeEqualColumnsOnFoldedWidth() {
     composeRule.setContent {
       PinnedWorkoutFooterBar(
         state = FooterUiState(
@@ -170,16 +178,35 @@ class FooterDrawerScreenTest {
           completedSets = 2,
           totalSets = 6,
           completedReps = 16,
+          showDoneButton = true,
           isDrawerOpen = false,
         ),
         onEvent = {},
+        modifier = Modifier.width(344.dp),
       )
     }
 
-    composeRule.onNodeWithTag("workout_footer_elapsed", useUnmergedTree = true).assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_footer_secondary_timer", useUnmergedTree = true).assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_footer_progress", useUnmergedTree = true).assertIsDisplayed()
+    val barBounds = composeRule.onNodeWithTag("workout_footer_bar", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val elapsedBounds = composeRule.onNodeWithTag("workout_footer_elapsed", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val secondaryBounds = composeRule.onNodeWithTag("workout_footer_secondary_timer", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val progressBounds = composeRule.onNodeWithTag("workout_footer_progress", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    composeRule.onNodeWithTag("workout_footer_done_button").assertIsDisplayed()
     composeRule.onNodeWithText("▴", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithText("▾", useUnmergedTree = true).assertDoesNotExist()
+
+    val barCenterX = (barBounds.left + barBounds.right) / 2f
+    val secondaryCenterX = (secondaryBounds.left + secondaryBounds.right) / 2f
+    val leftGap = secondaryCenterX - ((elapsedBounds.left + elapsedBounds.right) / 2f)
+    val rightGap = ((progressBounds.left + progressBounds.right) / 2f) - secondaryCenterX
+    assertTrue("Middle column should stay centered inside pill", abs(barCenterX - secondaryCenterX) < 12f)
+    assertTrue("Columns should be evenly spaced", abs(leftGap - rightGap) < 12f)
   }
 }

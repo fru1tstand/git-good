@@ -91,6 +91,7 @@ data class ActiveDraftMuscleSlotItem(
   val targetWorkingSets: Int,
   val suggestedExerciseId: String? = null,
   val suggestedExerciseName: String? = null,
+  val sortOrder: Int = 0,
 )
 
 /** Session-level synergist pre-fatigue alert surfaced on `View 5`. */

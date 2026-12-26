@@ -3,9 +3,9 @@
 > Auto-generated from `docs/**/*.md` — **do not edit manually**. Jump directly to the exact `Lstart–Lend` range instead of reading full specs.
 > Query sections locally: `node tools/scripts/docs-index.mjs query "<terms>"` · Manual refresh: `node tools/scripts/docs-index.mjs`
 
-## 1. Active Docs (11 files, 141.9 KB)
+## 1. Active Docs (11 files, 144.5 KB)
 
-### `docs/CODEBASE_MAP.md` (108 lines, 14.4 KB)
+### `docs/CODEBASE_MAP.md` (108 lines, 14.8 KB)
 
 | Lines | Heading |
 | :---: | :--- |
@@ -18,17 +18,17 @@
 | L88–L98 | 6. Design System & Obsidian Forge Tokens |
 | L99–L108 | 7. Simulation, Debug & Review Tooling |
 
-### `docs/ITERATION_INFRA.md` (127 lines, 8.0 KB)
+### `docs/ITERATION_INFRA.md` (130 lines, 8.5 KB)
 
 | Lines | Heading |
 | :---: | :--- |
-| L1–L127 | Git Good — Iteration Infrastructure (`docs/ITERATION_INFRA.md`) |
+| L1–L130 | Git Good — Iteration Infrastructure (`docs/ITERATION_INFRA.md`) |
 | L7–L79 | 1. Companion On-Device Feedback Bundle Contract (`gitgood-feedback`) |
 | L11–L24 | ↳ 1.1 How `gg_route:<Route>` Maps to Source Code |
 | L25–L79 | ↳ 1.2 `gitgood-feedback` JSON Schema (v1) |
-| L80–L119 | 2. Offline Simulation (`:tools:sim`) ↔ Device Time-Machine Loop |
-| L112–L119 | ↳ Privacy & Storage Rules |
-| L120–L127 | 3. Optional Future MCP Apps (`gitgood-sim-lab`) |
+| L80–L122 | 2. Offline Simulation (`:tools:sim`) ↔ Device Time-Machine Loop |
+| L115–L122 | ↳ Privacy & Storage Rules |
+| L123–L130 | 3. Optional Future MCP Apps (`gitgood-sim-lab`) |
 
 ### `docs/v1 impl API_CONTRACTS.md` (111 lines, 21.9 KB)
 
@@ -71,12 +71,12 @@
 | L121–L133 | 3. Stored vs. Frozen vs. Derived Classification & Security Invariants |
 | L134–L143 | 4. Key Data Lifecycle & Edge-Case Invariants |
 
-### `docs/v1 impl DECISIONS.md` (88 lines, 14.9 KB)
+### `docs/v1 impl DECISIONS.md` (95 lines, 16.7 KB)
 
 | Lines | Heading |
 | :---: | :--- |
-| L1–L88 | Git Good — Architecture Decision Records (`v1 impl DECISIONS.md`) |
-| L7–L88 | TL;DR — Quick Reference for Implementor Sub-Agents |
+| L1–L95 | Git Good — Architecture Decision Records (`v1 impl DECISIONS.md`) |
+| L7–L95 | TL;DR — Quick Reference for Implementor Sub-Agents |
 | L25–L28 | ↳ ADR-001: Google-Recommended MVVM Multi-Module Slices + `:core:domain` + `:core:testing` |
 | L29–L32 | ↳ ADR-002: Pure JVM Core/Engines/Domain (Java 11, `javax.inject`) — No `:backtest` Module |
 | L33–L36 | ↳ ADR-003: Single-Pass Atomic Debrief Finalization + Single-Flight `Mutex` Lazy Catch-Up |
@@ -93,6 +93,7 @@
 | L77–L80 | ↳ ADR-014: Structural-First Compose UI & Mandatory `⋮` Accessibility Fallbacks |
 | L81–L84 | ↳ ADR-015: HTTP Client & Automated Test Infrastructure |
 | L85–L88 | ↳ ADR-016: View 5 Gesture-First Canvas & Effort=10 Failure Band *(Supersedes ADR-014 for Active Workout)* |
+| L89–L95 | ↳ ADR-017: View 8 Gesture/Modal Parity, Commit XP Monotonicity & Single-Use Debrief |
 
 ### `docs/v1 INTERACTION_SPEC.md` (66 lines, 8.7 KB)
 

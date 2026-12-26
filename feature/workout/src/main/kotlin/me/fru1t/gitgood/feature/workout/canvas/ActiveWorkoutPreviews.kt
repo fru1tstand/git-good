@@ -147,9 +147,9 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
         hasManualPins = true,
         sections = listOf(
           ActiveDraftSectionItem("sec_ss", 0, true, listOf(curlFull, triFull), listOf(curlDone, triDone), listOf(curlNext, triNext)),
-          ActiveDraftSectionItem("sec_dip", 1, false, listOf(dipFull), emptyList(), listOf(dipSet)),
+          ActiveDraftSectionItem("sec_dip", 2, false, listOf(dipFull), emptyList(), listOf(dipSet)),
         ),
-        muscleSlots = listOf(ActiveDraftMuscleSlotItem("slot_core", MajorMuscleGroup.CORE, 3, "ex_plank", "Weighted Plank")),
+        muscleSlots = listOf(ActiveDraftMuscleSlotItem("slot_core", MajorMuscleGroup.CORE, 3, "ex_plank", "Weighted Plank", sortOrder = 1)),
         unifiedCompletedSets = listOf(
           CompletedCanvasSetRow("sec_ss", curlDone, curlFull, true, 0),
           CompletedCanvasSetRow("sec_ss", triDone, triFull, true, 1),

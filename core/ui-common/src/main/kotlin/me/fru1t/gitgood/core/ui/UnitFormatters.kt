@@ -9,7 +9,9 @@ import me.fru1t.gitgood.core.model.AchievementDefinition
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.AchievementMetricUnit
 import me.fru1t.gitgood.core.model.AchievementProgress
+import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.UnitSystem
 
@@ -24,6 +26,42 @@ object UnitFormatters {
   fun distanceUnitLabel(unitSystem: UnitSystem): String = when (unitSystem) {
     UnitSystem.IMPERIAL -> "mi"
     UnitSystem.METRIC -> "km"
+  }
+
+  /** Display unit label for an exercise's [AnchorDimension], localized via [inputUnit] / [unitSystem]. */
+  fun anchorUnitLabel(
+    dimension: AnchorDimension,
+    inputUnit: InputUnit,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): String = when (dimension) {
+    AnchorDimension.LOAD -> when (inputUnit) {
+      InputUnit.LB -> "lb"
+      InputUnit.KG -> "kg"
+      InputUnit.PSI -> "psi"
+      InputUnit.LEVEL -> "Level"
+    }
+    AnchorDimension.DURATION -> "s"
+    AnchorDimension.DISTANCE -> distanceUnitLabel(unitSystem)
+    AnchorDimension.SPEED -> when (unitSystem) {
+      UnitSystem.IMPERIAL -> "mph"
+      UnitSystem.METRIC -> "km/h"
+    }
+    AnchorDimension.INCLINE -> "%"
+    AnchorDimension.LEVEL -> "Level"
+    AnchorDimension.RESISTANCE_PSI -> "psi"
+    AnchorDimension.TEMPO -> "s"
+    AnchorDimension.REPS -> "reps"
+  }
+
+  /** Display unit label for an exercise's [ReactiveDimension]. */
+  fun reactiveUnitLabel(
+    dimension: ReactiveDimension,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): String = when (dimension) {
+    ReactiveDimension.REPS -> "reps"
+    ReactiveDimension.DURATION -> "s"
+    ReactiveDimension.DISTANCE -> distanceUnitLabel(unitSystem)
+    ReactiveDimension.CYCLES -> "cycles"
   }
 
   fun formatWeightValue(kg: Double, unitSystem: UnitSystem, decimals: Int = 1): String {

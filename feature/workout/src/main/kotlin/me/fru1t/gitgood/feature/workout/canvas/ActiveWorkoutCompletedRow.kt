@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
+import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -119,19 +120,11 @@ fun CompletedWorkoutSetRow(
                 .clickable { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(row.exercise.draftExerciseId)) },
             )
             if (row.isAutoSuperset) {
-              Surface(
-                shape = RoundedCornerShape(GitGoodRadii.xs),
-                color = colors.softFill(supersetAccent, alpha = 0.16f),
-                border = BorderStroke(1.dp, colors.softBorder(supersetAccent, alpha = 0.45f)),
+              SetStatusTagPill(
+                label = "SUPERSET",
+                accent = supersetAccent,
                 modifier = Modifier.testTag("workout_set_${set.setId}_superset_pill"),
-              ) {
-                Text(
-                  text = "SUPERSET",
-                  style = typography.monoMicro,
-                  color = supersetAccent,
-                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                )
-              }
+              )
             }
             if (set.isPrFlagged) {
               Text(

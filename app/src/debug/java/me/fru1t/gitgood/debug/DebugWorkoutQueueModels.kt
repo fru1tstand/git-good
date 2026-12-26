@@ -2,8 +2,13 @@ package me.fru1t.gitgood.debug
 
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.MetricDimension
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 
 /**
@@ -33,6 +38,8 @@ internal data class DebugQueuedExercisePayload(
   val canonicalName: String? = null,
   val supersetGroupId: String? = null,
   val restSeconds: Int? = null,
+  val category: String? = null,
+  val isCardio: Boolean = false,
   val sets: List<DebugQueuedSetPayload> = emptyList(),
 )
 
@@ -52,6 +59,8 @@ internal data class DebugQueuedSetPayload(
   val reactive: Int? = null,
   val distanceMeters: Double? = null,
   val durationSeconds: Double? = null,
+  val category: String? = null,
+  val isCardio: Boolean = false,
   val isFailure: Boolean = false,
   val isWarmup: Boolean = false,
   val isDropSet: Boolean = false,
@@ -68,6 +77,11 @@ internal data class DebugQueuedSet(
   val exerciseName: String?,
   val weightKg: Double?,
   val reps: Int?,
+  val distanceMeters: Double? = null,
+  val durationSeconds: Int? = null,
+  val category: String? = null,
+  val isCardio: Boolean = false,
+  val supersetGroupId: String? = null,
   val attributes: SetAttributes,
   val note: String?,
   val restSeconds: Int?,
@@ -75,9 +89,15 @@ internal data class DebugQueuedSet(
   val displayLabel: String
     get() {
       val name = exerciseName ?: exerciseId ?: "Exercise"
+      val suffix = if (attributes.failure) " [F]" else if (attributes.warmup) " [W]" else ""
+      if (distanceMeters != null || durationSeconds != null) {
+        val distText = distanceMeters?.let { "${(it / 1000.0).formatCompact()}km" }
+        val durText = durationSeconds?.let { "${it}s" }
+        val metric = listOfNotNull(distText, durText).joinToString(" · ")
+        return "$name $metric$suffix".trim()
+      }
       val load = weightKg?.let { "${it.formatCompact()}kg" } ?: "BW"
       val repText = reps?.let { "×$it" } ?: ""
-      val suffix = if (attributes.failure) " [F]" else if (attributes.warmup) " [W]" else ""
       return "$name $load$repText$suffix"
     }
 
@@ -89,6 +109,7 @@ internal data class DebugQueuedSet(
 internal data class DebugWorkoutQueue(
   val date: LocalDate?,
   val workoutName: String?,
+  val workoutNote: String? = null,
   val sets: List<DebugQueuedSet>,
 )
 
@@ -125,6 +146,8 @@ internal object DebugWorkoutQueueParser {
           fallbackExerciseId = null,
           fallbackExerciseName = null,
           fallbackRestSeconds = fallbackRest,
+          fallbackCategory = null,
+          fallbackIsCardio = false,
         )
       }
     } else {
@@ -136,6 +159,8 @@ internal object DebugWorkoutQueueParser {
             fallbackExerciseId = exId,
             fallbackExerciseName = exName,
             fallbackRestSeconds = exercise.restSeconds,
+            fallbackCategory = exercise.category,
+            fallbackIsCardio = exercise.isCardio,
           )
         }
       }
@@ -144,6 +169,7 @@ internal object DebugWorkoutQueueParser {
     return DebugWorkoutQueue(
       date = parsedDate,
       workoutName = payload.workoutName ?: payload.name,
+      workoutNote = payload.workoutNote?.takeIf { it.isNotBlank() },
       sets = normalized,
     )
   }
@@ -152,11 +178,18 @@ internal object DebugWorkoutQueueParser {
     fallbackExerciseId: String?,
     fallbackExerciseName: String?,
     fallbackRestSeconds: Int?,
+    fallbackCategory: String?,
+    fallbackIsCardio: Boolean,
   ): DebugQueuedSet = DebugQueuedSet(
     exerciseId = exerciseId?.takeIf { it.isNotBlank() } ?: fallbackExerciseId,
     exerciseName = (exerciseName ?: canonicalName)?.takeIf { it.isNotBlank() } ?: fallbackExerciseName,
     weightKg = weightKg ?: anchor,
     reps = reps ?: reactive,
+    distanceMeters = distanceMeters,
+    durationSeconds = durationSeconds?.roundToInt(),
+    category = category?.takeIf { it.isNotBlank() } ?: fallbackCategory,
+    isCardio = isCardio || fallbackIsCardio || distanceMeters != null || durationSeconds != null,
+    supersetGroupId = supersetGroupId?.takeIf { it.isNotBlank() },
     attributes = SetAttributes(
       warmup = isWarmup,
       dropSet = isDropSet,
@@ -167,4 +200,58 @@ internal object DebugWorkoutQueueParser {
     note = note?.takeIf { it.isNotBlank() },
     restSeconds = restSeconds ?: fallbackRestSeconds,
   )
+}
+
+/** Normalized target/actual metric pair + pinned dimensions resolved for a queued set. */
+internal data class DebugResolvedMetrics(
+  val anchor: Double?,
+  val reactive: Int?,
+  val pinnedValues: Map<MetricDimension, Double> = emptyMap(),
+)
+
+internal fun DebugQueuedSet.resolveMetrics(profile: MeasurementProfile?): DebugResolvedMetrics {
+  if (profile == null) return DebugResolvedMetrics(anchor = weightKg, reactive = reps)
+  val dist = distanceMeters
+  val dur = durationSeconds
+  return when (profile.anchorDimension) {
+    AnchorDimension.LOAD -> DebugResolvedMetrics(
+      anchor = weightKg,
+      reactive = if (profile.reactiveDimension == ReactiveDimension.DURATION) dur ?: reps else reps,
+    )
+    AnchorDimension.DISTANCE -> DebugResolvedMetrics(
+      anchor = dist ?: weightKg,
+      reactive = if (profile.reactiveDimension == ReactiveDimension.DURATION) dur ?: reps else reps ?: dur,
+    )
+    AnchorDimension.SPEED -> if (dist != null && dur != null && dur > 0) {
+      DebugResolvedMetrics(
+        anchor = dist / dur.toDouble(),
+        reactive = dur,
+        pinnedValues = mapOf(MetricDimension.DISTANCE_M to dist),
+      )
+    } else {
+      DebugResolvedMetrics(
+        anchor = weightKg ?: dist,
+        reactive = dur ?: reps,
+        pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE_M to dist) else emptyMap(),
+      )
+    }
+    AnchorDimension.DURATION -> DebugResolvedMetrics(
+      anchor = dur?.toDouble() ?: weightKg,
+      reactive = if (profile.reactiveDimension == ReactiveDimension.DISTANCE) dist?.roundToInt() ?: reps else reps,
+      pinnedValues = if (dist != null && profile.reactiveDimension != ReactiveDimension.DISTANCE) {
+        mapOf(MetricDimension.DISTANCE_M to dist)
+      } else {
+        emptyMap()
+      },
+    )
+    else -> DebugResolvedMetrics(
+      anchor = weightKg,
+      reactive = when (profile.reactiveDimension) {
+        ReactiveDimension.DURATION -> dur ?: reps
+        ReactiveDimension.DISTANCE -> dist?.roundToInt() ?: reps
+        else -> reps
+      },
+      pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE_M to dist) else emptyMap(),
+    )
+  }
 }

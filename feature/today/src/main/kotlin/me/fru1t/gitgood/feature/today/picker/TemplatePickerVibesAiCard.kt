@@ -58,7 +58,7 @@ internal fun AiLocalPlannerCard(
     containerColor = colors.roughDaySurface,
     borderColor = colors.softBorder(colors.failure, 0.50f),
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       StatusPillBadge(

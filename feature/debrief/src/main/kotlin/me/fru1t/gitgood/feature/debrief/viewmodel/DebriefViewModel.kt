@@ -31,7 +31,6 @@ import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
 import me.fru1t.gitgood.core.contracts.debrief.ObserveDebriefUseCase
 import me.fru1t.gitgood.core.contracts.debrief.SaveDebriefInputUseCase
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -115,11 +114,6 @@ class DebriefViewModel @Inject constructor(
       is DebriefUiEvent.TapExerciseRow -> {
         val targetMuscle = event.muscleId ?: return
         _effects.tryEmit(DebriefUiEffect.NavigateToMuscleDeepDive(targetMuscle, event.exerciseId))
-      }
-      DebriefUiEvent.AmendCommitClicked -> {
-        if (launchMode == DebriefLaunchMode.HISTORY_REPLAY && commitId.isNotBlank()) {
-          _effects.tryEmit(DebriefUiEffect.NavigateToCommitDetail(commitId, startInAmendMode = true))
-        }
       }
       DebriefUiEvent.DoneClicked -> emitDoneNavigation()
     }
@@ -246,18 +240,10 @@ class DebriefViewModel @Inject constructor(
   }
 
   private fun emitDoneNavigation() {
-    when (launchMode) {
-      DebriefLaunchMode.HISTORY_REPLAY -> _effects.tryEmit(
-        DebriefUiEffect.NavigateToCommitDetail(commitId = commitId, startInAmendMode = false),
-      )
-      DebriefLaunchMode.LIVE,
-      DebriefLaunchMode.PENDING_LOOTBOX,
-      -> _effects.tryEmit(DebriefUiEffect.NavigateToTodayHub)
-    }
+    _effects.tryEmit(DebriefUiEffect.NavigateToTodayHub)
   }
 
   private fun currentPendingEditableContent(): DebriefContent? {
-    if (launchMode == DebriefLaunchMode.HISTORY_REPLAY) return null
     val content = (uiState.value.loadState as? UiLoadState.Success)?.data ?: return null
     return content.takeIf { it.finalizationStatus == FinalizationStatus.PENDING_DEBRIEF }
   }

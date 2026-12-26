@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +27,8 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * Unified `"Add Exercise"` card containing tappable muscle chips for all 9 canonical
- * [MajorMuscleGroup]s plus a full search / all-exercises action.
+ * Dimmed `"Add Exercise"` utility card containing an inline `"All"` player-silhouette pill and
+ * tappable muscle chips for all 9 canonical [MajorMuscleGroup]s.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -40,7 +38,7 @@ fun AddExerciseMuscleCard(
   modifier: Modifier = Modifier,
   title: String = "Add Exercise",
   subtitle: String? = "Tap a muscle to stage a slot or browse exercises",
-  searchLabel: String = "Search All",
+  searchLabel: String = "All",
   muscles: List<MajorMuscleGroup> = MajorMuscleGroup.entries,
   highlightedMuscles: Set<MajorMuscleGroup> = emptySet(),
   tagPrefix: String = "add_exercise_card",
@@ -50,45 +48,24 @@ fun AddExerciseMuscleCard(
 
   ObsidianCard(
     modifier = modifier.fillMaxWidth().testTag(tagPrefix),
-    containerColor = colors.card,
-    borderColor = colors.borderStrong,
+    containerColor = colors.completed,
+    borderColor = colors.border.copy(alpha = 0.70f),
     cornerRadius = GitGoodRadii.md,
     contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = title,
+          style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+          color = colors.inkSecondary,
+        )
+        if (subtitle != null) {
           Text(
-            text = title,
-            style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
-            color = colors.inkPrimary,
+            text = subtitle,
+            style = typography.labelSm,
+            color = colors.inkMuted,
           )
-          if (subtitle != null) {
-            Text(
-              text = subtitle,
-              style = typography.labelSm,
-              color = colors.inkSecondary,
-            )
-          }
-        }
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-          OutlinedButton(
-            onClick = onSearchAllClick,
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            border = BorderStroke(1.dp, colors.xpSoftBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.xpSoftFill,
-              contentColor = colors.xpHi,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.testTag("${tagPrefix}_search"),
-          ) {
-            Text(text = searchLabel, style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
-          }
         }
       }
 
@@ -98,15 +75,49 @@ fun AddExerciseMuscleCard(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          Surface(
+            onClick = onSearchAllClick,
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            color = colors.xpSoftFill.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, colors.xpSoftBorder.copy(alpha = 0.65f)),
+            modifier = Modifier.testTag("${tagPrefix}_search"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              GitGoodIcon(
+                icon = GitGoodIconType.PLAYER,
+                contentDescription = null,
+                tint = colors.xpHi.copy(alpha = 0.85f),
+                size = 15.dp,
+              )
+              Text(
+                text = searchLabel,
+                style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = colors.xpHi.copy(alpha = 0.85f),
+              )
+            }
+          }
+
           muscles.forEach { muscle ->
             val highlighted = muscle in highlightedMuscles
             Surface(
               onClick = { onMuscleClick(muscle) },
               shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (highlighted) colors.xpSoftFill else colors.interactive,
+              color = if (highlighted) {
+                colors.xpSoftFill.copy(alpha = 0.70f)
+              } else {
+                colors.card.copy(alpha = 0.85f)
+              },
               border = BorderStroke(
                 width = 1.dp,
-                color = if (highlighted) colors.xpSoftBorder else colors.border,
+                color = if (highlighted) {
+                  colors.xpSoftBorder.copy(alpha = 0.75f)
+                } else {
+                  colors.border.copy(alpha = 0.75f)
+                },
               ),
               modifier = Modifier.testTag("${tagPrefix}_muscle_${muscle.name.lowercase()}"),
             ) {
@@ -117,13 +128,21 @@ fun AddExerciseMuscleCard(
               ) {
                 MuscleIcon(
                   muscle = muscle,
-                  tint = if (highlighted) colors.xpHi else colors.xp,
+                  tint = if (highlighted) {
+                    colors.xpHi.copy(alpha = 0.90f)
+                  } else {
+                    colors.xp.copy(alpha = 0.72f)
+                  },
                   size = 15.dp,
                 )
                 Text(
                   text = muscle.displayName,
                   style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                  color = if (highlighted) colors.xpHi else colors.inkPrimary,
+                  color = if (highlighted) {
+                    colors.xpHi.copy(alpha = 0.90f)
+                  } else {
+                    colors.inkSecondary
+                  },
                 )
               }
             }

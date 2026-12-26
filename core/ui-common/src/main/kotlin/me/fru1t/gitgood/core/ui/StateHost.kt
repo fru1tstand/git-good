@@ -85,9 +85,9 @@ fun <T> StateHost(
       Box(
         modifier = modifier
           .fillMaxWidth()
-          .padding(16.dp)
+          .then(if (emptyContent == null) Modifier.padding(16.dp) else Modifier)
           .testTag("state_empty"),
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (emptyContent != null) Alignment.TopStart else Alignment.Center,
       ) {
         if (emptyContent != null) {
           emptyContent(state)

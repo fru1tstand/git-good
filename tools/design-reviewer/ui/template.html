@@ -66,14 +66,28 @@
 
     <!-- Time-Machine, Route Jumper & Scenario Strip -->
     <section id="timeMachineStrip" class="tm-strip" aria-label="Time-Machine and Navigation Controls">
+      <div class="tm-group tm-clock">
+        <span class="tm-label tm-label-clock">App Clock</span>
+        <input id="tmClockInput" class="select-input select-sm tabular tm-date-input" type="date" title="Mock app clock date (persists across restarts)" aria-label="App mock clock date" />
+        <button id="tmSetClockBtn" class="btn btn-xp btn-sm" type="button" title="Pin debug app clock without wiping Room">Set Date</button>
+        <button id="tmResetClockBtn" class="btn btn-ghost btn-sm" type="button" title="Clear persisted mock clock back to real time">Reset Clock</button>
+        <span id="tmClockStatus" class="tm-clock-badge mono muted">Real Time</span>
+      </div>
+
       <div class="tm-group tm-fitnotes">
-        <span class="tm-label">Time-Machine</span>
+        <span class="tm-label">FitNotes</span>
         <select id="tmBackupSelect" class="select-input select-sm" title="FitNotes .fitnotes backup in training_data/" aria-label="FitNotes backup"></select>
         <button id="tmPrevDayBtn" class="btn btn-ghost btn-sm" type="button" title="Previous (older) workout date">◀ Prev Day</button>
         <select id="tmDateSelect" class="select-input select-sm tabular" title="Workout date (YYYY-MM-DD)" aria-label="Workout date"></select>
         <button id="tmNextDayBtn" class="btn btn-ghost btn-sm" type="button" title="Next (newer) workout date">Next Day ▶</button>
-        <button id="tmLoadDayBtn" class="btn btn-commit btn-sm" type="button" title="Export Day T-1 snapshot, push to device, and launch Day T">
-          Load Day T on Phone
+        <button id="tmStageTodayBtn" class="btn btn-xp btn-sm" type="button" title="Stage selected FitNotes workout onto current Today without wiping Room">
+          Stage to Today
+        </button>
+        <button id="tmFinishTodayBtn" class="btn btn-legendary btn-sm" type="button" title="Stage, complete, and finalize selected FitNotes workout onto current Today without wiping Room">
+          Save Finished
+        </button>
+        <button id="tmLoadDayBtn" class="btn btn-commit btn-sm" type="button" title="Wipe Room DB, restore Day T-1 snapshot, and launch Day T queue">
+          Load Day T (Wipe &amp; Replay)
         </button>
       </div>
 

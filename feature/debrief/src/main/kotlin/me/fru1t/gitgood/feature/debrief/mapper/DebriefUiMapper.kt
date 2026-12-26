@@ -140,7 +140,6 @@ internal object DebriefUiMapper {
       localDateLabel = snapshot.localDate.format(dateFormatter),
       originType = snapshot.originType,
       launchMode = launchMode,
-      isReadOnlyHistory = launchMode == DebriefLaunchMode.HISTORY_REPLAY,
       finalizationStatus = snapshot.finalizationStatus,
       lootboxOpened = snapshot.lootboxOpened,
       elapsedDurationLabel = UnitFormatters.formatDurationMs(snapshot.elapsedDurationMs),

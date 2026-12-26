@@ -188,15 +188,16 @@ class AmendCommitUseCaseImpl @Inject constructor(
         injuredMuscles = recovery.injuredMuscles,
         config = config,
       )
-      val xpResult = xpLedgerEngine.computeDayAggregationDelta(
+      val xpResult = xpLedgerEngine.computeAmendOrDeleteDelta(
         localDate = localDate,
         seasonId = existingCommit.commit.seasonId,
         countsTowardSeasonal = countsTowardSeasonal,
-        dayFinalizedSegments = dayInputs,
+        remainingDayFinalizedSegments = dayInputs,
         priorDayLedger = priorDayLedger,
         streakState = streakState,
         multipliers = multipliers,
         nowUtcMillis = nowUtc,
+        attributedCommitId = commitId,
         config = config,
       )
       val amendEntries = xpResult.newLedgerEntries.map { entry ->

@@ -107,7 +107,7 @@ internal fun NoActiveRotationCard(hasAnyRotations: Boolean) {
           ),
         )
       }
-      .padding(16.dp)
+      .padding(horizontal = 12.dp, vertical = 14.dp)
       .testTag("picker_no_rotations_card"),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
@@ -144,7 +144,7 @@ internal fun InactiveRotationCard(
     containerColor = colors.card,
     borderColor = if (expanded) colors.xpSoftBorder else colors.border,
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Surface(

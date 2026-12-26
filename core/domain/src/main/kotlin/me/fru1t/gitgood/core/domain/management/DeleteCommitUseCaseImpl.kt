@@ -115,15 +115,17 @@ class DeleteCommitUseCaseImpl @Inject constructor(
         injuredMuscles = recovery.injuredMuscles,
         config = config,
       )
-      val xpResult = xpLedgerEngine.computeDayAggregationDelta(
+      val xpResult = xpLedgerEngine.computeAmendOrDeleteDelta(
         localDate = localDate,
         seasonId = seasonId,
         countsTowardSeasonal = countsTowardSeasonal,
-        dayFinalizedSegments = remainingDayInputs,
+        remainingDayFinalizedSegments = remainingDayInputs,
         priorDayLedger = priorDayLedger,
         streakState = streakState,
         multipliers = multipliers,
         nowUtcMillis = nowUtc,
+        attributedCommitId = commitId,
+        attributedSegmentId = null,
         config = config,
       )
       val reversingEntries = xpResult.newLedgerEntries.map { entry ->

@@ -65,6 +65,16 @@ data class UnilateralSplitPatch(
   val rightReactive: Int? = null,
 )
 
+/** Unified canvas entry for intermixed section and unresolved muscle-slot reordering. */
+@Serializable
+sealed interface CanvasOrderEntry {
+  @Serializable
+  data class Section(val sectionId: String) : CanvasOrderEntry
+
+  @Serializable
+  data class MuscleSlot(val slotId: String) : CanvasOrderEntry
+}
+
 /**
  * Handles all structural, metric, attribute, ordering, superset, and configuration mutations
  * against the active workout [Draft].
@@ -102,6 +112,8 @@ interface MutateDraftUseCase {
   suspend fun restoreDeletedSet(token: UndoToken): AppResult<Unit>
 
   suspend fun reorderSections(orderedSectionIds: List<String>): AppResult<Unit>
+
+  suspend fun reorderCanvasItems(orderedItems: List<CanvasOrderEntry>): AppResult<Unit>
 
   suspend fun reorderRowsInSection(
     sectionId: String,

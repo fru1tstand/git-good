@@ -12,7 +12,6 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.history.AmendReceipt
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
-import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
@@ -77,7 +76,7 @@ class CommitDetailViewModelTest {
   }
 
   @Test
-  fun multiSegmentCommit_rendersAllSegmentsAndReplaysHistoryDebrief() = runTest {
+  fun multiSegmentCommit_rendersAllSegmentsAndNetXpSummaries() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val base = SyntheticFixtures.commitAggregate(commitId = "c_multi", setCount = 2)
     val seg0 = base.segments.first()
@@ -98,17 +97,7 @@ class CommitDetailViewModelTest {
     val content = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(2, content.segments.size)
     assertEquals("Evening finisher", content.segments[1].debriefNote)
-
-    vm.effects.test {
-      vm.onEvent(CommitDetailUiEvent.ReplayDebriefClicked("c_multi_seg_1"))
-      assertEquals(
-        CommitDetailUiEffect.Navigate(
-          NavRoute.Debrief("c_multi", "c_multi_seg_1", DebriefLaunchMode.HISTORY_REPLAY),
-        ),
-        awaitItem(),
-      )
-      cancelAndIgnoreRemainingEvents()
-    }
+    assertTrue(content.netXpSummaries.isNotEmpty())
   }
 
   @Test

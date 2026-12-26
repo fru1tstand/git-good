@@ -28,6 +28,20 @@ internal enum class DebugScenario(val key: String) {
   }
 }
 
+/** Action applied when `debug_workout_queue_path` is passed on launch. */
+internal enum class DebugWorkoutAction(val key: String) {
+  QUEUE("queue"),
+  STAGE("stage"),
+  FINISH_FINALIZED("finish_finalized");
+
+  companion object {
+    fun fromKey(raw: String): DebugWorkoutAction? {
+      val normalized = raw.trim().lowercase().replace('-', '_')
+      return entries.firstOrNull { it.key == normalized }
+    }
+  }
+}
+
 /** Dynamic IDs supplied when deep-linking into parameterized routes after seeding or launch. */
 internal data class DebugRouteContext(
   val activeDraftId: String? = null,
@@ -42,7 +56,9 @@ internal data class DebugLaunchRequest(
   val scenario: DebugScenario? = null,
   val snapshotPath: String? = null,
   val clockDate: LocalDate? = null,
+  val clearClock: Boolean = false,
   val workoutQueuePath: String? = null,
+  val workoutAction: DebugWorkoutAction = DebugWorkoutAction.QUEUE,
   val warnings: List<String> = emptyList(),
 ) {
   val hasAnyAction: Boolean
@@ -50,6 +66,7 @@ internal data class DebugLaunchRequest(
       scenario != null ||
       snapshotPath != null ||
       clockDate != null ||
+      clearClock ||
       workoutQueuePath != null ||
       warnings.isNotEmpty()
 }
@@ -60,7 +77,9 @@ internal object DebugLaunchExtras {
   const val EXTRA_SCENARIO = "debug_scenario"
   const val EXTRA_SNAPSHOT_PATH = "debug_snapshot_path"
   const val EXTRA_CLOCK_DATE = "debug_clock_date"
+  const val EXTRA_CLOCK_CLEAR = "debug_clock_clear"
   const val EXTRA_WORKOUT_QUEUE_PATH = "debug_workout_queue_path"
+  const val EXTRA_WORKOUT_ACTION = "debug_workout_action"
 
   fun parse(intent: Intent?): DebugLaunchRequest {
     if (intent == null) return DebugLaunchRequest()
@@ -83,16 +102,29 @@ internal object DebugLaunchExtras {
         null
       }
     }
+    val clearClock = intent.getBooleanExtra(EXTRA_CLOCK_CLEAR, false) ||
+      intent.getStringExtra(EXTRA_CLOCK_CLEAR)?.trim()?.equals("true", ignoreCase = true) == true
     val workoutQueuePath = intent.getStringExtra(EXTRA_WORKOUT_QUEUE_PATH)
       ?.trim()
       ?.takeIf { it.isNotEmpty() }
+    val rawAction = intent.getStringExtra(EXTRA_WORKOUT_ACTION)?.trim()?.takeIf { it.isNotEmpty() }
+    val workoutAction = if (rawAction == null) {
+      DebugWorkoutAction.QUEUE
+    } else {
+      DebugWorkoutAction.fromKey(rawAction) ?: run {
+        warnings += "Unknown debug_workout_action '$rawAction'."
+        DebugWorkoutAction.QUEUE
+      }
+    }
 
     return DebugLaunchRequest(
       rawRoute = rawRoute,
       scenario = scenario,
       snapshotPath = snapshotPath,
       clockDate = clockDate,
+      clearClock = clearClock,
       workoutQueuePath = workoutQueuePath,
+      workoutAction = workoutAction,
       warnings = warnings,
     )
   }
@@ -122,7 +154,7 @@ internal object DebugLaunchExtras {
       "debrief" -> NavRoute.Debrief(
         commitId = pending?.commitId ?: context.latestCommitId ?: "debug_commit",
         segmentId = pending?.segmentId ?: "debug_segment",
-        mode = if (pending != null) DebriefLaunchMode.LIVE else DebriefLaunchMode.HISTORY_REPLAY,
+        mode = DebriefLaunchMode.LIVE,
       )
       "brancheshub", "branches" -> NavRoute.BranchesHub
       "manualtemplatebuilder", "templatebuilder" -> NavRoute.ManualTemplateBuilder()

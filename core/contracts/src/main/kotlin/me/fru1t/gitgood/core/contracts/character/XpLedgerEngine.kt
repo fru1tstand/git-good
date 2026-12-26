@@ -156,6 +156,20 @@ interface XpLedgerEngine {
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): DayAggregationDeltaResult
 
+  fun computeAmendOrDeleteDelta(
+    localDate: LocalDate,
+    seasonId: SeasonId,
+    countsTowardSeasonal: Boolean,
+    remainingDayFinalizedSegments: List<DaySegmentXpInput>,
+    priorDayLedger: List<LedgerEntry>,
+    streakState: StreakState,
+    multipliers: MultiplierInputs,
+    nowUtcMillis: Long,
+    attributedCommitId: String? = remainingDayFinalizedSegments.lastOrNull()?.segment?.commitId,
+    attributedSegmentId: String? = remainingDayFinalizedSegments.lastOrNull()?.segment?.id,
+    config: XpEconomyConfig = XpEconomyConfig.Default,
+  ): DayAggregationDeltaResult
+
   fun computeWeeklyCloseBonus(
     weekEndDate: LocalDate,
     seasonId: SeasonId,

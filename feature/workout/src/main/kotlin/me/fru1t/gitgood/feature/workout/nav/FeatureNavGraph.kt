@@ -72,9 +72,14 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
           onOpenBodyweightModal = { callerContext ->
             navController.navigate(NavRoute.QuickBodyweightModal(callerContext = callerContext))
           },
-          onOpenSmartSwap = { draftSetId ->
+          onOpenSmartSwap = { draftSetId, sameFamilyOnly ->
             activeScrimDraftExerciseId = null
-            navController.navigate(NavRoute.SmartSwap(draftSetId = draftSetId))
+            navController.navigate(
+              NavRoute.SmartSwap(
+                draftSetId = draftSetId,
+                defaultSameFamilyOnly = sameFamilyOnly,
+              ),
+            )
           },
           onShowToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
         )

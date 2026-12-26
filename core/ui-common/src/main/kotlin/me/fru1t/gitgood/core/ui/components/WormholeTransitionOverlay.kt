@@ -79,15 +79,16 @@ val LocalWormholeTransitionController = compositionLocalOf<WormholeTransitionCon
 fun rememberWormholeTransitionController(): WormholeTransitionController =
   remember { WormholeTransitionController() }
 
-private const val TOTAL_TRANSITION_MS = 1090L
-private const val TEXT_WIPE_START_MS = 218L // 20% of 1090ms
-private const val TEXT_WIPE_DURATION_MS = 654L // 20% -> 80% (ends at 872ms)
+private const val TOTAL_TRANSITION_MS = 1150L
+private const val MIDPOINT_SWAP_MS = 380L
+private const val RIFT_CLOSE_START_MS = 1010L
 
 /**
  * Edge-to-edge taut rubber-band Wormhole Rift transition banner:
- * - Rip open (`155ms`) -> vibrating energy lips + 2-layer parallax wind icons + paper wind-smack title (`20%..80%`)
+ * - Rip open (`160ms`) while linear `0..1` title timeline begins (`8%..20%` wind-in, `20%..80%`
+ *   slow readable wipe, `80%..92%` wind-out)
  * - Midpoint route swap at `380ms` underneath the open rift
- * - Snap shut (`870ms..1090ms`) with razor-thin horizontal energy flash line.
+ * - Snap shut (`1010ms..1150ms`) with razor-thin horizontal energy flash line.
  */
 @Composable
 fun WormholeTransitionOverlay(
@@ -105,27 +106,23 @@ fun WormholeTransitionOverlay(
   LaunchedEffect(active.id) {
     val openEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
     val closeEase = CubicBezierEasing(0.7f, 0f, 0.84f, 0f)
-    val paperEase = CubicBezierEasing(0.22f, 0.61f, 0.36f, 1f)
 
     launch { backdropAlpha.animateTo(0.78f, tween(140)) }
     launch { riftHeightFraction.animateTo(1f, tween(160, easing = openEase)) }
-    launch {
-      delay(TEXT_WIPE_START_MS)
-      paperProgress.animateTo(1f, tween(TEXT_WIPE_DURATION_MS.toInt(), easing = paperEase))
-    }
+    launch { paperProgress.animateTo(1f, tween(TOTAL_TRANSITION_MS.toInt(), easing = LinearEasing)) }
 
-    delay(380L)
+    delay(MIDPOINT_SWAP_MS)
     active.onMidpointSwap()
 
-    delay(490L)
-    launch { backdropAlpha.animateTo(0f, tween(200)) }
-    launch { riftHeightFraction.animateTo(0f, tween(150, easing = closeEase)) }
+    delay(RIFT_CLOSE_START_MS - MIDPOINT_SWAP_MS)
+    launch { backdropAlpha.animateTo(0f, tween(140)) }
+    launch { riftHeightFraction.animateTo(0f, tween(140, easing = closeEase)) }
     launch {
       snapFlashAlpha.snapTo(0.95f)
-      snapFlashAlpha.animateTo(0f, tween(220))
+      snapFlashAlpha.animateTo(0f, tween(160))
     }
 
-    delay(TOTAL_TRANSITION_MS - 380L - 490L + 10L)
+    delay(TOTAL_TRANSITION_MS - RIFT_CLOSE_START_MS + 20L)
     controller.clear(active.id)
   }
 

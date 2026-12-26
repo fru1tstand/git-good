@@ -9,11 +9,13 @@ import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.model.DraftExercise
+import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
 
 /** Structural section, set-addition, ordering, and superset merge/extract mutations on [DraftAggregate]. */
@@ -50,7 +52,11 @@ class MutateDraftStructureActions @Inject constructor(
       respectMode = true,
     )
     val newSection = DraftSectionAggregate(
-      section = DraftSection(id = sectionId, draftId = draftAgg.draft.id, sortOrder = draftAgg.sections.size),
+      section = DraftSection(
+        id = sectionId,
+        draftId = draftAgg.draft.id,
+        sortOrder = nextCanvasSortOrder(draftAgg),
+      ),
       exercises = listOf(
         DraftExerciseAggregate(
           exercise = DraftExercise(
@@ -125,6 +131,49 @@ class MutateDraftStructureActions @Inject constructor(
       ),
     )
     return AppResult.Ok(Unit)
+  }
+
+  suspend fun reorderCanvasItems(orderedItems: List<CanvasOrderEntry>): AppResult<Unit> {
+    val draftAgg = draftStore.getActiveDraft()
+      ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
+    val sectionsById = draftAgg.sections.associateBy { it.section.id }
+    val slotsById = draftAgg.muscleSlots.associateBy { it.id }
+    val seenSections = LinkedHashSet<String>()
+    val seenSlots = LinkedHashSet<String>()
+    val nextSections = mutableListOf<DraftSectionAggregate>()
+    val nextSlots = mutableListOf<DraftMuscleSlot>()
+    var nextOrder = 0
+
+    for (entry in orderedItems) {
+      when (entry) {
+        is CanvasOrderEntry.Section -> {
+          val sec = sectionsById[entry.sectionId] ?: continue
+          if (seenSections.add(sec.section.id)) {
+            nextSections += sec.copy(section = sec.section.copy(sortOrder = nextOrder++))
+          }
+        }
+        is CanvasOrderEntry.MuscleSlot -> {
+          val slot = slotsById[entry.slotId] ?: continue
+          if (seenSlots.add(slot.id)) {
+            nextSlots += slot.copy(sortOrder = nextOrder++)
+          }
+        }
+      }
+    }
+    draftAgg.sections.filter { it.section.id !in seenSections }.sortedBy { it.section.sortOrder }
+      .forEach { sec -> nextSections += sec.copy(section = sec.section.copy(sortOrder = nextOrder++)) }
+    draftAgg.muscleSlots.filter { it.id !in seenSlots }.sortedBy { it.sortOrder }
+      .forEach { slot -> nextSlots += slot.copy(sortOrder = nextOrder++) }
+
+    persistDraft(draftAgg.copy(sections = nextSections, muscleSlots = nextSlots))
+    return AppResult.Ok(Unit)
+  }
+
+  internal companion object {
+    fun nextCanvasSortOrder(draftAgg: DraftAggregate): Int = maxOf(
+      draftAgg.sections.maxOfOrNull { it.section.sortOrder } ?: -1,
+      draftAgg.muscleSlots.maxOfOrNull { it.sortOrder } ?: -1,
+    ) + 1
   }
 
   suspend fun reorderRowsInSection(sectionId: String, orderedSetIds: List<String>): AppResult<Unit> {

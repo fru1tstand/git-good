@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,104 +33,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Locale
-import me.fru1t.gitgood.core.ui.components.GitGoodIcon
-import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
-
-@Composable
-internal fun BodyweightCornerChip(
-  card: BodyweightCardUi,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  compact: Boolean = false,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(GitGoodRadii.md),
-    color = colors.canvas,
-    border = BorderStroke(1.dp, if (!card.todayCheckinLogged) colors.commitSoftBorder else colors.border),
-    modifier = modifier.defaultMinSize(minHeight = 56.dp).testTag("today_bodyweight_card"),
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 9.dp),
-      horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(
-        modifier = Modifier.weight(1f, fill = false),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "BODYWEIGHT",
-            style = typography.labelSm,
-            color = colors.inkMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          if (!card.todayCheckinLogged) {
-            Surface(
-              shape = RoundedCornerShape(GitGoodRadii.full),
-              color = colors.commitSoftFill,
-              border = BorderStroke(1.dp, colors.commitSoftBorder),
-              modifier = Modifier.testTag("today_bodyweight_xp_badge"),
-            ) {
-              Text(
-                text = "+20 XP",
-                style = if (compact) typography.monoMicro else typography.monoLabelSm,
-                color = colors.commitHi,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
-          }
-        }
-        Text(
-          text = card.formattedBwEff ?: "Not logged",
-          style = typography.monoTitleMd.copy(fontWeight = FontWeight.Bold),
-          color = colors.inkPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.testTag("today_bodyweight_value"),
-        )
-        card.sourceLabel?.let { source ->
-          Text(
-            text = source,
-            style = typography.labelSm,
-            color = colors.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("today_bodyweight_source"),
-          )
-        }
-      }
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.interactive,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        modifier = Modifier.size(if (compact) 32.dp else 36.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          GitGoodIcon(
-            icon = GitGoodIconType.ADD,
-            contentDescription = "Log bodyweight",
-            tint = colors.commitHi,
-            size = 18.dp,
-          )
-        }
-      }
-    }
-  }
-}
 
 @Composable
 internal fun AthleteXpStrip(

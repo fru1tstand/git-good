@@ -21,23 +21,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Dashed drop-slot ghost + floating lifted card rendered in the outer overlay [Box] during drag. */
 @Composable
 internal fun BoxScope.DragReorderOverlayLayer(
-  visibleSections: List<ActiveDraftSectionItem>,
+  canvasItems: List<CanvasListItem>,
   controller: ActiveWorkoutDragController,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
-  val secDrag = controller.sectionDragState
-  if (secDrag != null) {
-    val draggedSection = visibleSections.firstOrNull { it.sectionId == secDrag.sectionId }
-    val targetSectionId = visibleSections.getOrNull(secDrag.targetIdx)?.sectionId
-    val ghostTargetY = ((targetSectionId?.let { controller.sectionSlotRootYs[it] } ?: secDrag.anchorCardRootY) -
+  val canvasDrag = controller.canvasDragState
+  if (canvasDrag != null) {
+    val draggedItem = canvasItems.firstOrNull { it.canvasKey == canvasDrag.canvasKey }
+    val targetCanvasKey = canvasItems.getOrNull(canvasDrag.targetIdx)?.canvasKey
+    val ghostTargetY = ((targetCanvasKey?.let { controller.canvasSlotRootYs[it] } ?: canvasDrag.anchorCardRootY) -
       controller.containerRootTopY)
     val animatedGhostY by animateFloatAsState(
       targetValue = ghostTargetY,
@@ -65,28 +64,38 @@ internal fun BoxScope.DragReorderOverlayLayer(
         .testTag("workout_section_drop_ghost"),
     )
 
-    if (draggedSection != null) {
-      val baseY = (controller.sectionSlotRootYs[secDrag.sectionId] ?: secDrag.anchorCardRootY) -
-        controller.containerRootTopY
-      CollapsedSectionDragCard(
-        section = draggedSection,
+    val baseY = (controller.canvasSlotRootYs[canvasDrag.canvasKey] ?: canvasDrag.anchorCardRootY) -
+      controller.containerRootTopY
+    val overlayModifier = Modifier
+      .padding(horizontal = 14.dp)
+      .zIndex(30f)
+      .graphicsLayer {
+        translationY = baseY + canvasDrag.deltaY
+        scaleX = 1.03f
+        scaleY = 1.03f
+      }
+    when (draggedItem) {
+      is CanvasListItem.SectionItem -> CollapsedSectionDragCard(
+        section = draggedItem.section,
         isDragged = true,
-        modifier = Modifier
-          .padding(horizontal = 14.dp)
-          .zIndex(30f)
-          .graphicsLayer {
-            translationY = baseY + secDrag.deltaY
-            scaleX = 1.03f
-            scaleY = 1.03f
-          }
-          .testTag("workout_section_drag_overlay"),
+        modifier = overlayModifier.testTag("workout_section_drag_overlay"),
       )
+      is CanvasListItem.SlotItem -> CollapsedMuscleSlotDragCard(
+        slot = draggedItem.slot,
+        isDragged = true,
+        modifier = overlayModifier.testTag("workout_slot_drag_overlay"),
+      )
+      null -> Unit
     }
   }
 
   val rowDrag = controller.rowDragState
   if (rowDrag != null) {
-    val section = visibleSections.firstOrNull { it.sectionId == rowDrag.sectionId }
+    val section = canvasItems
+      .asSequence()
+      .filterIsInstance<CanvasListItem.SectionItem>()
+      .firstOrNull { it.section.sectionId == rowDrag.sectionId }
+      ?.section
     val set = section?.plannedSets?.firstOrNull { it.setId == rowDrag.setId }
     if (section != null && set != null) {
       val baseY = (controller.rowSlotRootYs[rowDrag.setId] ?: rowDrag.anchorRowRootY) -

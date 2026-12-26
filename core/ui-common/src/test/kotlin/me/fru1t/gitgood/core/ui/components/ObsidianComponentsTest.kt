@@ -34,7 +34,7 @@ class ObsidianComponentsTest {
 
   @Test
   fun compactEffortStrip_rendersBandsToggleAndConditionalResetPill() {
-    var effort by mutableStateOf(2.0f)
+    var effort by mutableStateOf(1.0f)
     var fixedThree by mutableStateOf(true)
     var hasPins by mutableStateOf(false)
     var toggleCount = 0
@@ -57,12 +57,19 @@ class ObsidianComponentsTest {
     }
 
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Recovery")
-    composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Sets: 3")
+    composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Working sets: 3")
     composeRule.onNodeWithTag("effort_strip_reset_pins").assertDoesNotExist()
 
     composeRule.onNodeWithTag("effort_strip_set_mode_toggle").performClick()
     assertEquals(1, toggleCount)
-    composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Sets: Auto")
+    composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Working sets: Auto")
+
+    effort = 3.0f
+    composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Light")
+    effort = 5.0f
+    composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Maintaining")
+    effort = 6.0f
+    composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Improvement")
 
     effort = 7.0f
     hasPins = true
@@ -77,13 +84,6 @@ class ObsidianComponentsTest {
     effort = 10.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("To Failure")
     composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+12.5% · To Failure")
-  }
-
-  @Test
-  fun wormholeEvaluatePaperSmack_staysTransparentAtBoundsAndOpaqueMidWipe() {
-    assertEquals(0f, evaluatePaperSmack(0f, 1000f).alpha, 0.001f)
-    assertEquals(1f, evaluatePaperSmack(0.5f, 1000f).alpha, 0.001f)
-    assertEquals(0f, evaluatePaperSmack(1f, 1000f).alpha, 0.001f)
   }
 
   @Test
@@ -106,6 +106,8 @@ class ObsidianComponentsTest {
     }
 
     composeRule.onNodeWithText("✦ Chest Slot").assertIsDisplayed()
+    composeRule.onNodeWithText("3 sets").assertIsDisplayed()
+    composeRule.onNodeWithText("×3 sets").assertDoesNotExist()
     composeRule.onNodeWithTag("muscle_slot_chest_suggestion")
       .assertTextContains("Incline Dumbbell Press", substring = true)
     composeRule.onNodeWithTag("muscle_slot_chest_pick").performClick()
@@ -138,7 +140,7 @@ class ObsidianComponentsTest {
     }
     composeRule.onNodeWithTag("add_exercise_card_muscle_back").performClick()
     composeRule.onNodeWithTag("add_exercise_card_muscle_legs").performClick()
-    composeRule.onNodeWithTag("add_exercise_card_search").performClick()
+    composeRule.onNodeWithTag("add_exercise_card_search").assertTextContains("All").performClick()
 
     assertEquals(listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.LEGS), clickedMuscles)
     assertEquals(1, searchClicks)

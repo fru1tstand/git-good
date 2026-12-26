@@ -49,6 +49,14 @@ private fun TemplatePickerEmptyFoldedPreview() {
   }
 }
 
+@Preview(name = "Template Picker Empty Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplatePickerEmptyUnfoldedPreview() {
+  GitGoodTheme {
+    TemplatePickerScreenContent(state = pickerEmptyState(), onEvent = {})
+  }
+}
+
 @Preview(name = "Template Picker Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
 private fun TemplatePickerFoldedPreview() {

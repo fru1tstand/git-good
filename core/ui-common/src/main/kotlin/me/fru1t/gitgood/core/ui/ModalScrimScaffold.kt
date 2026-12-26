@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,10 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -67,20 +62,23 @@ private val ScrimSlideEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private const val SCRIM_FADE_MS = 240
 private const val SHEET_SLIDE_MS = 260
 private const val SHEET_EXIT_MS = 200
-private const val DISMISS_VELOCITY_THRESHOLD_PX_PER_SEC = 900f
 
 /**
  * Obsidian Forge bottom-scrim container with:
  * - `240ms` scrim fade-in (`scrim_backdrop`)
  * - `260ms` `CubicBezier(0.22, 1, 0.36, 1)` slide-up sheet entrance (`scrim_sheet`)
  * - vertical drag-down-to-dismiss gesture on the top drag handle (`scrim_drag_handle`)
- * - dismiss button (`scrim_dismiss`), scrollable body (`scrim_body`), and optional footer slot.
+ * - optional dismiss button (`scrim_dismiss`), optional drag handle hint (`scrim_drag_handle_hint`),
+ *   scrollable body (`scrim_body`), and optional footer slot.
  */
 @Composable
 fun ModalScrimScaffold(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
   dismissLabel: String = "Close",
+  showDismissButton: Boolean = true,
+  dragHandleHint: String? = null,
+  dismissSignal: Int = 0,
   header: @Composable () -> Unit,
   footer: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
@@ -144,6 +142,10 @@ fun ModalScrimScaffold(
     }
   }
 
+  LaunchedEffect(dismissSignal) {
+    if (dismissSignal > 0) animatedDismiss()
+  }
+
   Box(
     modifier = modifier.fillMaxSize(),
     contentAlignment = Alignment.BottomCenter,
@@ -184,67 +186,41 @@ fun ModalScrimScaffold(
           .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Generous drag-handle touch target for vertical drag-down-to-dismiss.
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("scrim_drag_handle")
-            .pointerInput(dismissThresholdPx) {
-              val velocityTracker = VelocityTracker()
-              detectVerticalDragGestures(
-                onDragStart = { velocityTracker.resetTracking() },
-                onVerticalDrag = { change, dragAmount ->
-                  if (isDismissing) return@detectVerticalDragGestures
-                  velocityTracker.addPosition(change.uptimeMillis, change.position)
-                  val nextOffset = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                  if (nextOffset > 0f || dragOffsetY.value > 0f) change.consume()
-                  scope.launch { dragOffsetY.snapTo(nextOffset) }
-                },
-                onDragCancel = snapBack,
-                onDragEnd = {
-                  if (isDismissing) return@detectVerticalDragGestures
-                  val velocityY = velocityTracker.calculateVelocity().y
-                  val shouldDismiss = dragOffsetY.value >= dismissThresholdPx ||
-                    (velocityY >= DISMISS_VELOCITY_THRESHOLD_PX_PER_SEC && dragOffsetY.value > 12f)
-                  if (shouldDismiss) animatedDismiss() else snapBack()
-                },
-              )
-            }
-            .padding(top = 2.dp, bottom = 6.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Box(
-            modifier = Modifier
-              .width(36.dp)
-              .height(4.dp)
-              .clip(RoundedCornerShape(GitGoodRadii.full))
-              .background(colors.borderStrong),
-          )
-        }
+        ScrimDragHandle(
+          dragOffsetY = dragOffsetY,
+          dismissThresholdPx = dismissThresholdPx,
+          isDismissing = isDismissing,
+          scope = scope,
+          onDismiss = animatedDismiss,
+          onSnapBack = snapBack,
+          hint = dragHandleHint,
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Box(modifier = Modifier.weight(1f)) { header() }
-          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            val isCross = dismissLabel == "✕"
-            Surface(
-              onClick = animatedDismiss,
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (isCross) colors.interactive else colors.elevated,
-              modifier = (if (isCross) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
-                .testTag("scrim_dismiss")
-                .semantics { contentDescription = dismissLabel },
-            ) {
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = if (isCross) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          if (showDismissButton) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+              val isCross = dismissLabel == "✕"
+              Surface(
+                onClick = animatedDismiss,
+                shape = RoundedCornerShape(GitGoodRadii.sm),
+                color = if (isCross) colors.interactive else colors.elevated,
+                modifier = (if (isCross) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
+                  .testTag("scrim_dismiss")
+                  .semantics { contentDescription = dismissLabel },
               ) {
-                if (isCross) {
-                  GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
-                } else {
-                  Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = if (isCross) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                  if (isCross) {
+                    GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
+                  } else {
+                    Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
+                  }
                 }
               }
             }

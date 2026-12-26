@@ -169,7 +169,6 @@ private fun baseLootContent(opened: Boolean, withLevelUp: Boolean): DebriefConte
   localDateLabel = "Wed · Mar 18, 2026",
   originType = OriginType.TEMPLATE,
   launchMode = if (opened) DebriefLaunchMode.LIVE else DebriefLaunchMode.PENDING_LOOTBOX,
-  isReadOnlyHistory = false,
   finalizationStatus = FinalizationStatus.FINALIZED,
   lootboxOpened = opened,
   elapsedDurationLabel = "44:10",

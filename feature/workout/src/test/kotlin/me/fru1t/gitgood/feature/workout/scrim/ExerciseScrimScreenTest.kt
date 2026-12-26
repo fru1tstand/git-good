@@ -1,16 +1,27 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcher
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +41,8 @@ class ExerciseScrimScreenTest {
     tier0: Boolean = false,
     isInfinity: Boolean = false,
     isAddEnabled: Boolean = false,
+    allCompleted: Boolean = false,
+    activeOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
   ): ExerciseScrimContent = ExerciseScrimContent(
     draftExerciseId = "dex_1",
     exerciseId = "ex_1",
@@ -48,9 +61,14 @@ class ExerciseScrimScreenTest {
       ScrimTodaySetUi(
         setId = "set_1",
         displayNumber = 1,
-        isCompleted = false,
+        isCompleted = allCompleted,
         anchorLabel = "135 lb",
         reactiveLabel = "8 reps",
+        anchorValueText = "135",
+        anchorUnitText = "lb",
+        reactiveValueText = "8",
+        reactiveUnitText = "reps",
+        achievedBoxLabel = if (allCompleted) "✓ 8" else "8",
         effectiveLoadLabel = "135 lb",
         rawAnchorValue = 135.0,
         rawReactiveValue = 8,
@@ -58,11 +76,6 @@ class ExerciseScrimScreenTest {
         leftReactive = null,
         rightReactive = null,
         tagsLabel = "",
-        isWarmup = false,
-        isDropSet = false,
-        isFailure = false,
-        isFinisher = false,
-        isRestPause = false,
         note = null,
         liveAdjustmentLabel = null,
         liveAdjustmentReason = null,
@@ -95,6 +108,7 @@ class ExerciseScrimScreenTest {
     volumeTrend = emptyList(),
     calibrationCard = ScrimCalibrationUi("1.020", "CHEST: 1.020", "0.210", "CHEST: 200 lb", "Tier 2", 6, "±5%"),
     versionHistory = listOf(ScrimVersionUi("v1", 1, 1.0, "CHEST (1.00)", 1000L)),
+    activeSetOverlay = activeOverlay,
   )
 
   @Test
@@ -112,7 +126,7 @@ class ExerciseScrimScreenTest {
   }
 
   @Test
-  fun successState_rendersTier0MissingBwInfinityOverflowMenusAndVersionToggle() {
+  fun successState_rendersScrimRedesignTalkBackActionsHistoryOverflowAndReplace() {
     val events = mutableListOf<ExerciseScrimUiEvent>()
     composeRule.setContent {
       ExerciseScrimScreenContent(
@@ -123,6 +137,19 @@ class ExerciseScrimScreenTest {
       )
     }
 
+    // Header: Swipe down to save hint, no Done button, no 💤 pill, top-right Replace button
+    composeRule.onNodeWithTag("scrim_drag_handle_hint").assertTextContains("Swipe down to save")
+    composeRule.onNodeWithTag("scrim_dismiss").assertDoesNotExist()
+    composeRule.onNodeWithText("💤 90s").assertDoesNotExist()
+    composeRule.onNodeWithTag("scrim_replace_button").assertIsDisplayed().assertIsEnabled().performClick()
+    assertTrue(events.contains(ExerciseScrimUiEvent.ReplaceExerciseClicked))
+
+    // 2+2 Rest steppers
+    composeRule.onNodeWithTag("scrim_rest_minus_30").performScrollTo().performClick()
+    composeRule.onNodeWithTag("scrim_rest_plus_5").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(-30)))
+    assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(5)))
+
     composeRule.onNodeWithTag("scrim_missing_bw_banner").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_log_bodyweight_button").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.OpenQuickBodyweight))
@@ -132,15 +159,19 @@ class ExerciseScrimScreenTest {
     composeRule.onNodeWithTag("scrim_ghost_summary").performScrollTo().assertTextContains("∞", substring = true)
     composeRule.onNodeWithTag("scrim_add_set_button").performScrollTo().assertIsEnabled()
 
-    // Overflow parity on today's set row
-    composeRule.onNodeWithTag("scrim_set_set_1_overflow_trigger").performScrollTo().performClick()
-    composeRule.onNodeWithTag("scrim_set_set_1_overflow_delete").performClick()
+    // Today set row has zero ⋮ overflow menu, TalkBack customActions, and inline Delete + Note
+    composeRule.onNodeWithTag("scrim_set_set_1_overflow_trigger").assertDoesNotExist()
+    val setRowSemantics = composeRule.onNodeWithTag("scrim_set_row_set_1").fetchSemanticsNode().config
+    val customActionLabels = setRowSemantics[SemanticsActions.CustomActions].map { it.label }
+    assertTrue(customActionLabels.containsAll(listOf("Edit set metrics", "Edit attributes", "Edit note", "Toggle L/R split", "Complete set", "Delete set")))
+
+    composeRule.onNodeWithTag("scrim_set_set_1_delete").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.DeleteSet("set_1")))
 
     // Curve tab renders Canvas curve
     composeRule.onNodeWithTag("scrim_projection_canvas").performScrollTo().assertIsDisplayed()
 
-    // Switch to History tab -> Overflow parity on history row
+    // Switch to History tab -> Overflow parity on history row remains intact
     composeRule.onNodeWithTag("scrim_tab_history").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_history_set_c_1_0_overflow_trigger").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_history_set_c_1_0_overflow_copy_set").performClick()
@@ -150,6 +181,48 @@ class ExerciseScrimScreenTest {
     composeRule.onNodeWithTag("scrim_tab_versions").performScrollTo().performClick()
     composeRule.onNodeWithTag("scrim_version_history_toggle").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.ToggleVersionHistory))
+  }
+
+  @Test
+  fun backHandler_closesOverlayFirstThenDismissesScrim_andReplaceDisabledWhenAllCompleted() {
+    val events = mutableListOf<ExerciseScrimUiEvent>()
+    var overlay by mutableStateOf<SetEntryOverlayState>(
+      SetEntryOverlayState.NoteEditor(
+        setId = "set_1",
+        exerciseName = "Synthetic Pull-Up",
+        initialNote = "Keep tight",
+      ),
+    )
+    var backDispatcher: OnBackPressedDispatcher? = null
+
+    composeRule.setContent {
+      backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+      ExerciseScrimScreenContent(
+        state = ExerciseScrimUiState(
+          UiLoadState.Success(baseContent(allCompleted = true, activeOverlay = overlay)),
+        ),
+        onEvent = { ev ->
+          events += ev
+          if (ev is ExerciseScrimUiEvent.SetEntry && ev.event is SetEntryUiEvent.Dismiss) {
+            overlay = SetEntryOverlayState.None
+          }
+        },
+      )
+    }
+
+    composeRule.onNodeWithTag("scrim_replace_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("entry_note_modal").assertIsDisplayed()
+
+    // First Back closes only the inner NoteEditor overlay
+    composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+    composeRule.waitForIdle()
+    assertEquals(ExerciseScrimUiEvent.SetEntry(SetEntryUiEvent.Dismiss), events.last())
+    assertFalse(events.contains(ExerciseScrimUiEvent.DismissScrimClicked))
+
+    // Second Back animates scrim close and dispatches DismissScrimClicked
+    composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+    composeRule.waitForIdle()
+    assertTrue(events.contains(ExerciseScrimUiEvent.DismissScrimClicked))
   }
 
   @Test

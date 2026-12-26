@@ -84,7 +84,7 @@ class DebriefViewModelFinalizedTest {
   }
 
   @Test
-  fun historyReplay_isReadOnlyAndNavigatesToAmendOrCommitDetail() = runTest {
+  fun finalizedSession_ignoresPendingEditsAndDoneNavigatesToTodayHub() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val observeUseCase = FakeObserveDebriefUseCase(finalizedSnapshot(lootboxOpened = true))
     val saveUseCase = FakeSaveDebriefInputUseCase()
@@ -93,33 +93,24 @@ class DebriefViewModelFinalizedTest {
       observeUseCase = observeUseCase,
       saveUseCase = saveUseCase,
       finalizeUseCase = finalizeUseCase,
-      mode = DebriefLaunchMode.HISTORY_REPLAY,
+      mode = DebriefLaunchMode.LIVE,
       dispatchers = FakeDispatcherProvider(dispatcher),
     )
 
     vm.effects.test {
       advanceUntilIdle()
       val content = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertTrue(content.isReadOnlyHistory)
+      assertTrue(content.lootboxOpened)
 
-      // Read-only guard ignores debrief mutations
+      // Finalized guard ignores debrief mutations
       vm.onEvent(DebriefUiEvent.SelectSentiment(WorkoutSentiment.DRAINED))
       vm.onEvent(DebriefUiEvent.CloseDebriefAndFinalize)
       advanceUntilIdle()
       assertTrue(saveUseCase.recordedSaves.isEmpty())
       assertTrue(finalizeUseCase.recordedSegmentIds.isEmpty())
 
-      vm.onEvent(DebriefUiEvent.AmendCommitClicked)
-      assertEquals(
-        DebriefUiEffect.NavigateToCommitDetail(commitId = "commit_1", startInAmendMode = true),
-        awaitItem(),
-      )
-
       vm.onEvent(DebriefUiEvent.DoneClicked)
-      assertEquals(
-        DebriefUiEffect.NavigateToCommitDetail(commitId = "commit_1", startInAmendMode = false),
-        awaitItem(),
-      )
+      assertEquals(DebriefUiEffect.NavigateToTodayHub, awaitItem())
     }
   }
 

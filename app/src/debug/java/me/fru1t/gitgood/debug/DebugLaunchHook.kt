@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.EntryPointAccessors
@@ -50,6 +51,8 @@ internal object DebugLaunchHook {
   }
 
   fun handleIntent(activity: ComponentActivity, intent: Intent?) {
+    // Hydrate persisted Time-Machine clock BEFORE early-return so cold relaunches keep mock date.
+    PlatformClockOverride.hydrateIfNeeded(activity.applicationContext)
     val request = DebugLaunchExtras.parse(intent)
     if (!request.hasAnyAction) {
       suppressNextAutoCatchUp = false
@@ -62,8 +65,12 @@ internal object DebugLaunchHook {
     )
     ioDispatcher = entryPoint.dispatchers().io
 
-    // Pin Time-Machine clock synchronously before setContent / lazy catch-up / TodayHub observe.
-    request.clockDate?.let { PlatformClockOverride.pinDate(it) }
+    if (request.clearClock) {
+      PlatformClockOverride.clear(context = activity.applicationContext)
+    }
+    request.clockDate?.let {
+      PlatformClockOverride.pinDate(it, context = activity.applicationContext)
+    }
     suppressNextAutoCatchUp = request.scenario == DebugScenario.PENDING_DEBRIEF
 
     if (request.warnings.isNotEmpty()) {
@@ -77,6 +84,9 @@ internal object DebugLaunchHook {
       mutateDraft = entryPoint.mutateDraft(),
       completeSet = entryPoint.completeSet(),
       finishWorkout = entryPoint.finishWorkout(),
+      draftStore = entryPoint.draftStore(),
+      finalizeSegment = entryPoint.finalizeSegment(),
+      markLootboxOpened = entryPoint.markLootboxOpened(),
     )
     activeQueuePlayer = player
 
@@ -112,7 +122,9 @@ internal object DebugLaunchHook {
             } else {
               val receipt = (res as AppResult.Ok).value
               statusBanner.value = "Restored ${receipt.restoredCommitCount} commits."
-              request.clockDate?.let { PlatformClockOverride.pinDate(it) }
+              request.clockDate?.let {
+                PlatformClockOverride.pinDate(it, context = activity.applicationContext)
+              }
               if (request.scenario != DebugScenario.PENDING_DEBRIEF) {
                 entryPoint.runLazyCatchUp().runIfNeeded()
               }
@@ -129,12 +141,18 @@ internal object DebugLaunchHook {
             entryPoint.runLazyCatchUp().runIfNeeded()
             statusBanner.value = "Clock pinned: ${request.clockDate}"
           }
+          request.clearClock -> {
+            entryPoint.runLazyCatchUp().runIfNeeded()
+            statusBanner.value = "Clock reset to real time"
+          }
         }
 
         if (request.workoutQueuePath != null) {
           val queueRes = player.loadFromPath(activity.applicationContext, request.workoutQueuePath)
           if (queueRes is AppResult.Err) {
             statusBanner.value = "Queue failed: ${queueRes.error}"
+          } else {
+            executeWorkoutAction(request.workoutAction, player, entryPoint.clockProvider().currentLocalDate())
           }
         }
 
@@ -156,25 +174,14 @@ internal object DebugLaunchHook {
     scenarioResult: DebugScenarioResult?,
   ): DebugRouteContext {
     val activeDraft = entryPoint.observeActiveDraft().observe().first()
-    val firstSetId = activeDraft?.sections
-      ?.flatMap { it.exercises }
-      ?.flatMap { it.sets }
-      ?.firstOrNull()
-      ?.setId
+    val firstSetId = activeDraft?.sections?.flatMap { it.exercises }?.flatMap { it.sets }?.firstOrNull()?.setId
     val pendingSeg = scenarioResult?.pendingDebrief
       ?: entryPoint.commitStore().getPendingDebriefSegments().firstOrNull()?.let { ref ->
-        me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef(
-          commitId = ref.commitId,
-          segmentId = ref.segmentId,
-          localDate = ref.localDate,
-          originType = ref.originType,
-        )
+        me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef(ref.commitId, ref.segmentId, ref.localDate, ref.originType)
       }
     val latestCommitId = pendingSeg?.commitId
       ?: entryPoint.commitStore().getCommitsFromDate(LocalDate.of(1970, 1, 1))
-        .maxByOrNull { it.commit.localDate }
-        ?.commit
-        ?.id
+        .maxByOrNull { it.commit.localDate }?.commit?.id
 
     return DebugRouteContext(
       activeDraftId = scenarioResult?.activeDraftId ?: activeDraft?.draftId,
@@ -208,6 +215,7 @@ internal object DebugLaunchHook {
     val queue by queueState.collectAsState()
     val banner by statusBanner.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     if (pinnedDate == null && !queue.isLoaded && banner.isNullOrBlank()) return
 
@@ -219,11 +227,8 @@ internal object DebugLaunchHook {
         val player = activeQueuePlayer ?: return@DebugOverlay
         val io = ioDispatcher ?: return@DebugOverlay
         scope.launch {
-          val res = withContext(io) { player.simulateNextSet() }
-          if (res is AppResult.Ok) {
-            navController.navigate(NavRoute.ActiveWorkout) {
-              launchSingleTop = true
-            }
+          if (withContext(io) { player.simulateNextSet() } is AppResult.Ok) {
+            navController.navigate(NavRoute.ActiveWorkout) { launchSingleTop = true }
           }
         }
       },
@@ -234,20 +239,14 @@ internal object DebugLaunchHook {
           val res = withContext(io) { player.simulateNextWorkout() }
           if (res is AppResult.Ok) {
             val ref = res.value
-            navController.navigate(
-              NavRoute.Debrief(
-                commitId = ref.commitId,
-                segmentId = ref.segmentId,
-                mode = DebriefLaunchMode.LIVE,
-              ),
-            ) {
+            navController.navigate(NavRoute.Debrief(ref.commitId, ref.segmentId, DebriefLaunchMode.LIVE)) {
               launchSingleTop = true
             }
           }
         }
       },
       onClearClock = {
-        PlatformClockOverride.clear()
+        PlatformClockOverride.clear(context = context)
         statusBanner.value = null
       },
       onDismissAndClear = {
@@ -256,5 +255,23 @@ internal object DebugLaunchHook {
       },
       modifier = modifier,
     )
+  }
+
+  private suspend fun executeWorkoutAction(
+    action: DebugWorkoutAction,
+    player: DebugWorkoutQueuePlayer,
+    today: LocalDate,
+  ) {
+    when (action) {
+      DebugWorkoutAction.QUEUE -> Unit
+      DebugWorkoutAction.STAGE -> when (val res = player.stageAll()) {
+        is AppResult.Ok -> statusBanner.value = "Staged ${res.value.setCount} sets on $today"
+        is AppResult.Err -> statusBanner.value = "Stage failed: ${res.error}"
+      }
+      DebugWorkoutAction.FINISH_FINALIZED -> when (val res = player.finishAll(finalize = true)) {
+        is AppResult.Ok -> statusBanner.value = "Saved finished workout (${res.value.setCount} sets) on $today"
+        is AppResult.Err -> statusBanner.value = "Finish failed: ${res.error}"
+      }
+    }
   }
 }

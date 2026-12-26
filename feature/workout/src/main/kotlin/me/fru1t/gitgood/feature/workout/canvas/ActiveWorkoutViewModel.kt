@@ -22,6 +22,7 @@ import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
@@ -137,10 +138,12 @@ class ActiveWorkoutViewModel @Inject constructor(
 
       is ActiveWorkoutUiEvent.ExerciseHeaderClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(event.draftExerciseId))
       is ActiveWorkoutUiEvent.SetExerciseRir -> commands.runMutation { mutateDraftUseCase.setExerciseRir(event.draftExerciseId, event.rir) }
-      is ActiveWorkoutUiEvent.MoveSection -> moveSection(event.sectionId, event.delta)
+      is ActiveWorkoutUiEvent.MoveSection -> moveCanvasEntry(CanvasOrderEntry.Section(event.sectionId), event.delta)
+      is ActiveWorkoutUiEvent.MoveCanvasSlot -> moveCanvasEntry(CanvasOrderEntry.MuscleSlot(event.slotId), event.delta)
       is ActiveWorkoutUiEvent.MoveSetRow -> moveSetRow(event.sectionId, event.setId, event.delta)
       is ActiveWorkoutUiEvent.ReorderSections ->
         commands.runMutation { mutateDraftUseCase.reorderSections(event.orderedSectionIds) }
+      is ActiveWorkoutUiEvent.CanvasItemsReordered -> commands.reorderCanvasItems(event.orderedEntries)
       is ActiveWorkoutUiEvent.ReorderRowsInSection ->
         commands.runMutation { mutateDraftUseCase.reorderRowsInSection(event.sectionId, event.orderedSetIds) }
 
@@ -214,13 +217,15 @@ class ActiveWorkoutViewModel @Inject constructor(
     commands.runMutation { mutateDraftUseCase.splitUnilateral(setId, split) }
   }
 
-  private fun moveSection(sectionId: String, delta: Int) {
-    val ordered = ActiveWorkoutMutationHelpers.reorderSectionIds(
-      sections = latestDraft?.sections ?: return,
-      sectionId = sectionId,
+  private fun moveCanvasEntry(targetEntry: CanvasOrderEntry, delta: Int) {
+    val draft = latestDraft ?: return
+    val ordered = ActiveWorkoutMutationHelpers.reorderCanvasEntriesByMove(
+      sections = draft.sections,
+      muscleSlots = draft.muscleSlots,
+      targetEntry = targetEntry,
       delta = delta,
     ) ?: return
-    commands.runMutation { mutateDraftUseCase.reorderSections(ordered) }
+    commands.reorderCanvasItems(ordered)
   }
 
   private fun moveSetRow(sectionId: String, setId: String, delta: Int) {

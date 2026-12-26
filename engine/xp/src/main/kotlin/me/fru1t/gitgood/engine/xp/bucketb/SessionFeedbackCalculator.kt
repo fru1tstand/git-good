@@ -37,14 +37,35 @@ object SessionFeedbackCalculator {
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): Int {
     if (daySegments.isEmpty()) return 0
-    val entries = daySegments.flatMap { seg ->
-      seg.exercises.map { ex -> FeedbackEntry(ex, seg.setsByExerciseId[ex.id].orEmpty()) }
+    val scale = min(dayCapacityRatio.coerceAtLeast(0.0), 1.0)
+    if (scale <= 0.0) return 0
+
+    var combinedTotal = 0.0
+    var combinedRated = 0.0
+    var bestSegRatio = 0.0
+    var anyCleanCompleted = false
+
+    for (seg in daySegments) {
+      if (seg.exercises.isEmpty()) continue
+      val segEntries = seg.exercises.map { ex -> FeedbackEntry(ex, seg.setsByExerciseId[ex.id].orEmpty()) }
+      val stats = evaluateEntries(segEntries)
+      combinedTotal += stats.totalStimulus
+      combinedRated += stats.ratedStimulus
+      if (stats.totalStimulus > 0.0) {
+        bestSegRatio = maxOf(bestSegRatio, stats.ratedStimulus / stats.totalStimulus)
+      }
+      if (stats.allCompleted) {
+        anyCleanCompleted = true
+      }
     }
-    return computeFromEntries(
-      entries = entries,
-      allSentimentsPresent = daySegments.all { it.segment.overallSentiment != null },
-      hasUnloggedSets = false,
-      capacityRatio = dayCapacityRatio,
+    if (daySegments.all { it.exercises.isEmpty() }) return 0
+
+    val combinedRatio = if (combinedTotal > 0.0) combinedRated / combinedTotal else 0.0
+    return finishFeedbackCalculation(
+      ratedRatio = maxOf(combinedRatio, bestSegRatio),
+      allSentimentsPresent = daySegments.any { it.segment.overallSentiment != null },
+      allCompleted = anyCleanCompleted,
+      scale = scale,
       config = config,
     )
   }
@@ -59,10 +80,21 @@ object SessionFeedbackCalculator {
     val scale = min(capacityRatio.coerceAtLeast(0.0), 1.0)
     if (scale <= 0.0 || entries.isEmpty()) return 0
 
+    val stats = evaluateEntries(entries)
+    val ratedRatio = if (stats.totalStimulus > 0.0) stats.ratedStimulus / stats.totalStimulus else 0.0
+    return finishFeedbackCalculation(
+      ratedRatio = ratedRatio,
+      allSentimentsPresent = allSentimentsPresent,
+      allCompleted = !hasUnloggedSets && stats.allCompleted,
+      scale = scale,
+      config = config,
+    )
+  }
+
+  private fun evaluateEntries(entries: List<FeedbackEntry>): EntryFeedbackStats {
     var totalStimulus = 0.0
     var ratedStimulus = 0.0
-    var allCompleted = !hasUnloggedSets
-
+    var allCompleted = entries.isNotEmpty()
     for ((exercise, sets) in entries) {
       val workingSets = sets.filter { it.attributes.isEligibleForXp }
       val exStimulus = workingSets.sumOf { it.setStimulus.coerceAtLeast(0.0) }
@@ -70,23 +102,32 @@ object SessionFeedbackCalculator {
       if (exercise.rirFeedback != null) {
         ratedStimulus += exStimulus
       }
-      val hasWorkedSet = workingSets.any { it.rawReactive > 0 }
-      if (exercise.isCutShort || !hasWorkedSet) {
+      if (exercise.isCutShort || workingSets.none { it.rawReactive > 0 }) {
         allCompleted = false
       }
     }
+    return EntryFeedbackStats(totalStimulus, ratedStimulus, allCompleted)
+  }
 
-    val exercisePool = if (totalStimulus > 0.0) {
-      config.feedbackExercisePoolMaxXp * (ratedStimulus / totalStimulus)
-    } else {
-      0.0
-    }
+  private fun finishFeedbackCalculation(
+    ratedRatio: Double,
+    allSentimentsPresent: Boolean,
+    allCompleted: Boolean,
+    scale: Double,
+    config: XpEconomyConfig,
+  ): Int {
+    val exercisePool = config.feedbackExercisePoolMaxXp * ratedRatio
     val sentimentXp = if (allSentimentsPresent) config.feedbackSentimentXp else 0.0
     val completedXp = if (allCompleted) config.feedbackAllCompletedXp else 0.0
-
     val rawTotal = min(config.feedbackMaxXp, exercisePool + sentimentXp + completedXp)
     return round(rawTotal * scale).toInt()
   }
+
+  private data class EntryFeedbackStats(
+    val totalStimulus: Double,
+    val ratedStimulus: Double,
+    val allCompleted: Boolean,
+  )
 
   private data class FeedbackEntry(
     val exercise: CommitExercise,

@@ -17,9 +17,6 @@ fun NavGraphBuilder.debriefNavGraph(navController: NavHostController) {
           }
         }
       },
-      onNavigateToCommitDetail = { detailRoute ->
-        navController.navigate(detailRoute)
-      },
       onNavigateToMuscleDeepDive = { deepDiveRoute ->
         navController.navigate(deepDiveRoute)
       },

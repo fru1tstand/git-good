@@ -40,7 +40,7 @@ internal fun rememberDebriefIntroState(
   scrollState: ScrollState,
 ): DebriefIntroState {
   // Phase B Intro Choreography State (Body Nonagon -> Sequential Skill Cards -> Portal Hatch -> Below Cards)
-  val shouldAnimateIntro = isFinalized && (replayUnopenedChest || (!content.lootboxOpened && !content.isReadOnlyHistory))
+  val shouldAnimateIntro = isFinalized && (replayUnopenedChest || !content.lootboxOpened)
   val state = remember(content.segmentId, isFinalized, replayKey) {
     DebriefIntroState(
       shouldAnimateIntro = shouldAnimateIntro,

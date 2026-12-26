@@ -68,6 +68,8 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'list_fitnotes_backups',
   'list_fitnotes_dates',
   'load_fitnotes_day',
+  'set_app_clock',
+  'apply_fitnotes_workout',
   'jump_route_or_scenario',
   'clear_device_sim_data',
 ];
@@ -166,10 +168,12 @@ function createMockExecRunner(repoRoot) {
         return { stdout: '', stderr: '' };
       }
     }
-    if (joined.includes('export-snapshot')) {
+    if (joined.includes('export-snapshot') || joined.includes('export-day')) {
       const outDir = path.join(repoRoot, 'build', 'sim-reports', 'day-t');
       fs.mkdirSync(outDir, { recursive: true });
-      fs.writeFileSync(path.join(outDir, 'snapshot.json'), JSON.stringify({ commits: [{ id: 'c1' }] }));
+      if (joined.includes('export-snapshot')) {
+        fs.writeFileSync(path.join(outDir, 'snapshot.json'), JSON.stringify({ commits: [{ id: 'c1' }] }));
+      }
       fs.writeFileSync(
         path.join(outDir, 'day_workout.json'),
         JSON.stringify({ exercises: [{ name: 'HIDDEN_EX' }], sets: [{ reps: 5 }, { reps: 5 }] }),
@@ -215,7 +219,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 35 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 40);
+      assert.equal(listedTools.tools.length, 42);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -793,6 +797,33 @@ test('FitNotes backups, PII-safe SQLite dates, scenario confirmWipe guard, Time-
     assert.equal(clearedSim.structuredContent.ok, true);
     assert.equal(fs.existsSync(path.join(tmpDir, 'build', 'sim-reports', 'day-t')), false);
 
+    // set_app_clock + apply_fitnotes_workout (PII-free, non-destructive)
+    const pinnedClock = await conn.client.callTool({
+      name: 'set_app_clock',
+      arguments: { clockDate: '2026-04-12', autoSnap: false },
+    });
+    assert.equal(pinnedClock.structuredContent.ok, true);
+    assert.equal(pinnedClock.structuredContent.clockDate, '2026-04-12');
+    assert.ok(calls.some((c) => c.args.includes('debug_clock_date') && c.args.includes('2026-04-12')));
+
+    const staged = await conn.client.callTool({
+      name: 'apply_fitnotes_workout',
+      arguments: { backupName: 'synthetic_test.fitnotes', date: '2026-04-10', mode: 'stage', autoSnap: false },
+    });
+    assert.equal(staged.structuredContent.ok, true);
+    assert.equal(staged.structuredContent.mode, 'stage');
+    assert.equal(staged.structuredContent.appliedClockDate, '2026-04-12');
+    assert.equal(staged.structuredContent.setCount, 2);
+    assert.equal(staged.structuredContent.exerciseCount, 1);
+    assert.doesNotMatch(JSON.stringify(staged), /HIDDEN_EX/);
+
+    const clearedClock = await conn.client.callTool({
+      name: 'set_app_clock',
+      arguments: { clear: true, autoSnap: false },
+    });
+    assert.equal(clearedClock.structuredContent.cleared, true);
+    assert.ok(calls.some((c) => c.args.includes('debug_clock_clear') && c.args.includes('true')));
+
     // Interactive controls & deploy
     assert.equal((await conn.client.callTool({ name: 'send_tap', arguments: { x: 120, y: 240 } })).structuredContent.ok, true);
     assert.equal((await conn.client.callTool({ name: 'send_swipe', arguments: { x1: 100, y1: 500, x2: 100, y2: 100 } })).structuredContent.ok, true);
@@ -831,7 +862,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 40);
+    assert.equal(tools.tools.length, 42);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -893,7 +924,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 40);
+    assert.equal(tools.tools.length, 42);
     const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
     assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {

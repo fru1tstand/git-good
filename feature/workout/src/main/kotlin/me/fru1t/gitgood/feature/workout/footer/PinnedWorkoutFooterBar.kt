@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,13 +98,16 @@ fun PinnedWorkoutFooterBar(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+          .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
           Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Box(
@@ -118,12 +122,15 @@ fun PinnedWorkoutFooterBar(
               text = if (state.isPaused) "PAUSED" else "ELAPSED",
               style = typography.monoMicro,
               color = colors.inkSecondary,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
             )
           }
           Text(
             text = state.elapsedFormatted,
             style = typography.monoTitleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
             color = colors.inkPrimary,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             modifier = Modifier.testTag("workout_footer_elapsed"),
           )
@@ -140,17 +147,23 @@ fun PinnedWorkoutFooterBar(
           TimerMode.REST_COUNTDOWN -> if (isRestActive) state.restRemainingFormatted else "00:00"
           TimerMode.STOPWATCH -> state.stopwatchFormatted
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
           Text(
             text = secondaryHeader,
             style = typography.monoMicro,
             color = colors.inkSecondary,
+            textAlign = TextAlign.Center,
             maxLines = 1,
           )
           Text(
             text = secondaryValue,
             style = typography.monoTitleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
             color = if (isRestActive) colors.resume else colors.inkSecondary,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             modifier = Modifier.testTag("workout_footer_secondary_timer"),
           )
@@ -159,19 +172,22 @@ fun PinnedWorkoutFooterBar(
         FooterVerticalDivider()
 
         Column(
-          horizontalAlignment = Alignment.End,
+          horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(2.dp),
-          modifier = Modifier.weight(1f, fill = false),
+          modifier = Modifier.weight(1f),
         ) {
           Text(
             text = "PROGRESS",
             style = typography.monoMicro,
             color = colors.inkSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
           )
           Text(
             text = "${state.completedSets}/${state.totalSets} sets · ${state.completedReps}r",
             style = typography.monoBodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
             color = colors.inkPrimary,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("workout_footer_progress"),
@@ -214,7 +230,7 @@ fun PinnedWorkoutFooterBar(
 private fun FooterVerticalDivider() {
   Box(
     modifier = Modifier
-      .padding(horizontal = 8.dp)
+      .padding(horizontal = 4.dp)
       .width(1.dp)
       .height(26.dp)
       .background(GitGoodTheme.colors.border),

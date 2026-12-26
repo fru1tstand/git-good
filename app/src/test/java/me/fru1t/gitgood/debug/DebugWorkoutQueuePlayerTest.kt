@@ -9,17 +9,23 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.debrief.FinalizeSegmentUseCase
+import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
+import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
+import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.seedloader.CatalogSeedLoader
+import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,6 +55,9 @@ class DebugWorkoutQueuePlayerTest {
   @Inject lateinit var mutateDraft: MutateDraftUseCase
   @Inject lateinit var completeSet: CompleteSetUseCase
   @Inject lateinit var finishWorkout: FinishWorkoutUseCase
+  @Inject lateinit var draftStore: DraftStore
+  @Inject lateinit var finalizeSegment: FinalizeSegmentUseCase
+  @Inject lateinit var markLootboxOpened: MarkLootboxOpenedUseCase
   @Inject lateinit var timerController: TimerServiceController
   @Inject lateinit var fakeClock: FakeClockProvider
 
@@ -70,6 +79,9 @@ class DebugWorkoutQueuePlayerTest {
       mutateDraft = mutateDraft,
       completeSet = completeSet,
       finishWorkout = finishWorkout,
+      draftStore = draftStore,
+      finalizeSegment = finalizeSegment,
+      markLootboxOpened = markLootboxOpened,
     )
   }
 
@@ -172,5 +184,67 @@ class DebugWorkoutQueuePlayerTest {
     assertEquals(55.0, queue.sets[1].weightKg)
     assertEquals(8, queue.sets[1].reps)
     assertTrue(queue.sets[1].attributes.failure)
+  }
+
+  @Test
+  fun stageAllAndFinishAll_supportsCardioPinnedDistanceAndFinalizesCleanly() = runBlocking {
+    val bench = exerciseStore.getAllExercises().first { !it.exercise.isHidden }
+    val running = exerciseStore.getAllExercises().first {
+      it.exercise.canonicalName == "Running (Outdoor)"
+    }
+    // Create an existing open draft first to verify stageAll discards it cleanly.
+    startDraft.start(LaunchSource.BlankSlate, effortSlider = 5)
+
+    val json = """
+      {
+        "schemaVersion": 1,
+        "date": "2026-04-20",
+        "sets": [
+          {
+            "setIndex": 0,
+            "exerciseId": "${bench.exercise.uuid}",
+            "exerciseName": "${bench.exercise.canonicalName}",
+            "weightKg": 80.0,
+            "reps": 8,
+            "note": "Strong opener"
+          },
+          {
+            "setIndex": 1,
+            "exerciseId": "${running.exercise.uuid}",
+            "exerciseName": "${running.exercise.canonicalName}",
+            "distanceMeters": 5000.0,
+            "durationSeconds": 1500
+          }
+        ]
+      }
+    """.trimIndent()
+
+    player.loadFromJson(json)
+    val staged = (player.stageAll() as AppResult.Ok).value
+    assertEquals(2, staged.exerciseCount)
+    assertEquals(2, staged.setCount)
+
+    val activeDraft = observeActiveDraft.observe().first()!!
+    assertEquals(DraftState.DRAFT, activeDraft.state)
+    assertEquals(2, activeDraft.totalSetRowsCount)
+    val runSet = activeDraft.sections
+      .flatMap { it.exercises }
+      .first { it.exerciseId == running.exercise.uuid }
+      .sets
+      .single()
+    assertEquals(5000.0, runSet.pinnedValues[MetricDimension.DISTANCE_M]!!, 0.01)
+    assertEquals(5000.0 / 1500.0, runSet.plannedAnchor!!, 0.001)
+    assertEquals(1500, runSet.plannedReactive)
+
+    // Reload and run finishAll(finalize = true)
+    player.loadFromJson(json)
+    val finished = (player.finishAll(finalize = true) as AppResult.Ok).value
+    assertTrue(finished.finalized)
+    assertEquals(2, finished.setCount)
+
+    val commit = commitStore.observeCommitDetail(finished.ref.commitId).first()!!
+    val segment = commit.segments.single().segment
+    assertEquals(FinalizationStatus.FINALIZED, segment.finalizationStatus)
+    assertTrue(segment.lootboxOpened)
   }
 }

@@ -8,20 +8,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.debrief.FinalizeSegmentUseCase
+import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
+import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
-import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
-import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.model.PrType
 
@@ -49,34 +48,43 @@ internal data class DebugStepOutcome(
 )
 
 /**
- * Drives `day_workout.json` queues through live `StartDraftUseCase`, `MutateDraftUseCase`,
- * `CompleteSetUseCase`, and `FinishWorkoutUseCase` so engineers can watch Compose UI react set-by-set.
+ * Thread-safe facade driving `day_workout.json` queues through [DebugWorkoutQueueExecutor]
+ * and exposing reactive [DebugQueueUiState] for the debug overlay.
  */
 internal class DebugWorkoutQueuePlayer(
-  private val exerciseStore: ExerciseStore,
-  private val startDraft: StartDraftUseCase,
-  private val observeActiveDraft: ObserveActiveDraftUseCase,
-  private val mutateDraft: MutateDraftUseCase,
-  private val completeSet: CompleteSetUseCase,
+  exerciseStore: ExerciseStore,
+  startDraft: StartDraftUseCase,
+  observeActiveDraft: ObserveActiveDraftUseCase,
+  mutateDraft: MutateDraftUseCase,
+  completeSet: CompleteSetUseCase,
   private val finishWorkout: FinishWorkoutUseCase,
+  draftStore: DraftStore? = null,
+  finalizeSegment: FinalizeSegmentUseCase? = null,
+  markLootboxOpened: MarkLootboxOpenedUseCase? = null,
 ) {
   private val mutex = Mutex()
   private var queuedSets: List<DebugQueuedSet> = emptyList()
   private var cursor: Int = 0
+  private val executor = DebugWorkoutQueueExecutor(
+    exerciseStore = exerciseStore,
+    draftStore = draftStore,
+    startDraft = startDraft,
+    observeActiveDraft = observeActiveDraft,
+    mutateDraft = mutateDraft,
+    completeSet = completeSet,
+    finishWorkout = finishWorkout,
+    finalizeSegment = finalizeSegment,
+    markLootboxOpened = markLootboxOpened,
+  )
 
   private val _state = MutableStateFlow(DebugQueueUiState())
   val state: StateFlow<DebugQueueUiState> = _state.asStateFlow()
 
-  suspend fun loadFromPath(
-    context: Context,
-    pathOrUri: String,
-  ): AppResult<DebugQueueUiState> {
+  suspend fun loadFromPath(context: Context, pathOrUri: String): AppResult<DebugQueueUiState> {
     val rawText = try {
       val parsed = Uri.parse(pathOrUri)
       if (!parsed.scheme.isNullOrBlank() && parsed.scheme != "file") {
-        context.contentResolver.openInputStream(parsed)
-          ?.bufferedReader(Charsets.UTF_8)
-          ?.use { it.readText() }
+        context.contentResolver.openInputStream(parsed)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
           ?: return fail("Unable to open queue URI: $pathOrUri")
       } else {
         val file = if (parsed.scheme == "file") File(parsed.path.orEmpty()) else File(pathOrUri)
@@ -112,14 +120,10 @@ internal class DebugWorkoutQueuePlayer(
     AppResult.Ok(nextState)
   }
 
-  suspend fun simulateNextSet(): AppResult<DebugStepOutcome> = mutex.withLock {
-    simulateNextSetLocked()
-  }
+  suspend fun simulateNextSet(): AppResult<DebugStepOutcome> = mutex.withLock { simulateNextSetLocked() }
 
   suspend fun simulateNextWorkout(): AppResult<PendingDebriefRef> = mutex.withLock {
-    if (queuedSets.isEmpty()) {
-      return@withLock AppResult.Err(AppError.ValidationError("queue", "No workout queue is loaded."))
-    }
+    if (queuedSets.isEmpty()) return@withLock fail("No workout queue is loaded.")
     _state.value = _state.value.copy(isBusy = true)
     try {
       while (cursor < queuedSets.size) {
@@ -132,18 +136,66 @@ internal class DebugWorkoutQueuePlayer(
           _state.value = _state.value.copy(
             isBusy = false,
             lastPendingDebrief = ref,
-            lastMessage = "Finished workout → pending debrief (${ref.segmentId.takeLast(6)}).",
+            lastMessage = "Finished workout -> pending debrief (${ref.segmentId.takeLast(6)}).",
           )
           AppResult.Ok(ref)
         }
         is AppResult.Err -> {
-          _state.value = _state.value.copy(
-            isBusy = false,
-            lastMessage = "Finish failed: ${finishRes.error}",
-          )
+          _state.value = _state.value.copy(isBusy = false, lastMessage = "Finish failed: ${finishRes.error}")
           finishRes
         }
       }
+    } finally {
+      if (_state.value.isBusy) _state.value = _state.value.copy(isBusy = false)
+    }
+  }
+
+  suspend fun stageAll(): AppResult<DebugStageOutcome> = mutex.withLock {
+    _state.value = _state.value.copy(isBusy = true)
+    try {
+      val result = executor.stageAll(queuedSets)
+      when (result) {
+        is AppResult.Ok -> {
+          queuedSets = emptyList()
+          cursor = 0
+          _state.value = _state.value.copy(
+            isLoaded = false,
+            isBusy = false,
+            completedCount = 0,
+            totalCount = 0,
+            nextSetLabel = null,
+            lastMessage = "Staged ${result.value.setCount} sets.",
+          )
+        }
+        is AppResult.Err -> _state.value = _state.value.copy(isBusy = false, lastMessage = "Stage failed: ${result.error}")
+      }
+      result
+    } finally {
+      if (_state.value.isBusy) _state.value = _state.value.copy(isBusy = false)
+    }
+  }
+
+  suspend fun finishAll(finalize: Boolean = true): AppResult<DebugFinishOutcome> = mutex.withLock {
+    _state.value = _state.value.copy(isBusy = true)
+    try {
+      val result = executor.finishAll(queuedSets, finalize = finalize)
+      when (result) {
+        is AppResult.Ok -> {
+          queuedSets = emptyList()
+          cursor = 0
+          _state.value = _state.value.copy(
+            isLoaded = false,
+            isBusy = false,
+            completedCount = 0,
+            totalCount = 0,
+            nextSetLabel = null,
+            lastPendingDebrief = result.value.ref,
+            lastMessage = "Saved finished workout (${result.value.setCount} sets).",
+          )
+        }
+        is AppResult.Err -> _state.value = _state.value.copy(isBusy = false, lastMessage = "Finish failed: ${result.error}")
+      }
+      result
     } finally {
       if (_state.value.isBusy) _state.value = _state.value.copy(isBusy = false)
     }
@@ -160,73 +212,15 @@ internal class DebugWorkoutQueuePlayer(
       return AppResult.Err(AppError.ValidationError("queue", "All queued sets are already completed."))
     }
     val step = queuedSets[cursor]
-    val resolvedExerciseId = resolveExerciseId(step)
-      ?: return fail("No catalog exercise matched '${step.exerciseName ?: step.exerciseId}'.")
-
-    var activeDraft = observeActiveDraft.observe().first()
-    if (activeDraft == null) {
-      val startRes = startDraft.start(LaunchSource.BlankSlate, effortSlider = 5)
-      if (startRes is AppResult.Err) return startRes
-      activeDraft = observeActiveDraft.observe().first()
-        ?: return fail("Draft failed to start for queued workout.")
+    val res = executor.executeStep(step, queueFinishedAfter = (cursor + 1) >= queuedSets.size)
+    if (res is AppResult.Err) {
+      _state.value = _state.value.copy(lastMessage = res.error.toString())
+      return res
     }
-
-    val existingDraftExercise = activeDraft.sections
-      .flatMap { it.exercises }
-      .firstOrNull { it.exerciseId == resolvedExerciseId }
-
-    val draftExerciseId = if (existingDraftExercise != null) {
-      existingDraftExercise.draftExerciseId
-    } else {
-      val addSectionRes = mutateDraft.addExerciseSection(resolvedExerciseId)
-      if (addSectionRes is AppResult.Err) return addSectionRes
-      val addedSectionId = (addSectionRes as AppResult.Ok).value
-      val afterAdd = observeActiveDraft.observe().first()
-      afterAdd?.sections
-        ?.firstOrNull { it.sectionId == addedSectionId }
-        ?.exercises
-        ?.firstOrNull { it.exerciseId == resolvedExerciseId }
-        ?.draftExerciseId
-        ?: return fail("Added section '$addedSectionId' did not contain exercise '$resolvedExerciseId'.")
-    }
-
-    val refreshedDraft = observeActiveDraft.observe().first()
-    val refreshedEx = refreshedDraft?.sections
-      ?.flatMap { it.exercises }
-      ?.firstOrNull { it.draftExerciseId == draftExerciseId }
-
-    val targetSet = refreshedEx?.sets?.firstOrNull { !it.isCompleted }
-    val setId = if (targetSet != null) {
-      syncAttributes(targetSet.setId, targetSet.attributes, step.attributes)
-      targetSet.setId
-    } else {
-      val addSetsRes = mutateDraft.addPlannedSets(
-        draftExerciseId = draftExerciseId,
-        request = AddSetsRequest.Manual(
-          anchor = step.weightKg,
-          reactive = step.reps,
-          count = 1,
-          attributes = step.attributes,
-        ),
-      )
-      if (addSetsRes is AppResult.Err) return addSetsRes
-      (addSetsRes as AppResult.Ok).value.single()
-    }
-
-    step.note?.let { mutateDraft.setSetNote(setId, it) }
-
-    val completionRes = completeSet.completeWithCustom(
-      setId = setId,
-      actualAnchor = step.weightKg,
-      actualReactive = step.reps,
-    )
-    if (completionRes is AppResult.Err) return completionRes
-    val receipt = (completionRes as AppResult.Ok).value
-
+    val outcome = (res as AppResult.Ok).value
     cursor += 1
-    val finished = cursor >= queuedSets.size
-    val prSuffix = if (receipt.triggeredPrTypes.isNotEmpty()) {
-      " · PR(${receipt.triggeredPrTypes.joinToString(",")})"
+    val prSuffix = if (outcome.triggeredPrTypes.isNotEmpty()) {
+      " · PR(${outcome.triggeredPrTypes.joinToString(",")})"
     } else {
       ""
     }
@@ -235,42 +229,7 @@ internal class DebugWorkoutQueuePlayer(
       nextSetLabel = queuedSets.getOrNull(cursor)?.displayLabel,
       lastMessage = "Logged ${step.displayLabel}$prSuffix",
     )
-    return AppResult.Ok(
-      DebugStepOutcome(
-        completedSetId = setId,
-        label = step.displayLabel,
-        triggeredPrTypes = receipt.triggeredPrTypes,
-        queueFinished = finished,
-      ),
-    )
-  }
-
-  private suspend fun resolveExerciseId(step: DebugQueuedSet): String? {
-    val all = exerciseStore.getAllExercises()
-    if (all.isEmpty()) return null
-    val id = step.exerciseId?.trim()
-    if (!id.isNullOrEmpty()) {
-      all.firstOrNull { it.exercise.uuid == id }?.let { return it.exercise.uuid }
-    }
-    val name = step.exerciseName?.trim()?.lowercase()
-    if (!name.isNullOrEmpty()) {
-      all.firstOrNull { it.exercise.canonicalName.lowercase() == name }?.let { return it.exercise.uuid }
-      all.firstOrNull { ex -> ex.exercise.synonyms.any { it.lowercase() == name } }?.let { return it.exercise.uuid }
-      all.firstOrNull { it.exercise.canonicalName.lowercase().contains(name) }?.let { return it.exercise.uuid }
-    }
-    return null
-  }
-
-  private suspend fun syncAttributes(
-    setId: String,
-    current: me.fru1t.gitgood.core.model.SetAttributes,
-    desired: me.fru1t.gitgood.core.model.SetAttributes,
-  ) {
-    if (current.warmup != desired.warmup) mutateDraft.toggleSetAttribute(setId, SetAttribute.WARMUP)
-    if (current.dropSet != desired.dropSet) mutateDraft.toggleSetAttribute(setId, SetAttribute.DROP_SET)
-    if (current.failure != desired.failure) mutateDraft.toggleSetAttribute(setId, SetAttribute.FAILURE)
-    if (current.finisher != desired.finisher) mutateDraft.toggleSetAttribute(setId, SetAttribute.FINISHER)
-    if (current.restPause != desired.restPause) mutateDraft.toggleSetAttribute(setId, SetAttribute.REST_PAUSE)
+    return res
   }
 
   private fun fail(message: String): AppResult.Err {

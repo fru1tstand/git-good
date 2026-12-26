@@ -127,6 +127,7 @@ class ActiveDraftMapperHelper @Inject constructor(
           targetWorkingSets = slot.targetWorkingSets,
           suggestedExerciseId = suggested?.exercise?.uuid,
           suggestedExerciseName = suggested?.exercise?.canonicalName,
+          sortOrder = slot.sortOrder,
         )
       }
   }

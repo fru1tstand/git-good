@@ -3,9 +3,12 @@ package me.fru1t.gitgood.tools.sim
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import me.fru1t.gitgood.core.contracts.history.FitNotesParsedBundle
+import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutRow
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.DataFilePortabilityGateway
 import me.fru1t.gitgood.core.contracts.settings.FullDataSnapshot
 import me.fru1t.gitgood.core.model.DistanceUnit
@@ -16,6 +19,11 @@ internal data class ExportSnapshotResult(
   val snapshotFile: File,
   val dayWorkoutFile: File,
   val snapshot: FullDataSnapshot,
+  val dayWorkout: DayWorkoutQueue,
+)
+
+internal data class ExportDayResult(
+  val dayWorkoutFile: File,
   val dayWorkout: DayWorkoutQueue,
 )
 
@@ -47,33 +55,48 @@ internal object SimSnapshotExporter {
     outDir: File,
   ): ExportSnapshotResult {
     outDir.mkdirs()
-
     val snapshot = buildFullDataSnapshot(harness, targetDate)
-    val dayWorkout = buildDayWorkoutQueue(
-      harness = harness,
-      seedResult = seedResult,
-      bundle = bundle,
-      targetDate = targetDate,
-    )
-
+    val allExercises = harness.exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
+    val dayWorkout = buildDayWorkoutQueue(allExercises, seedResult.exerciseIdByFitNotesName, bundle, targetDate)
     val snapshotFile = File(outDir, "snapshot.json")
-    snapshotFile.writeText(
-      portabilityJson.encodeToString(FullDataSnapshot.serializer(), snapshot),
-      Charsets.UTF_8,
-    )
-
+    snapshotFile.writeText(portabilityJson.encodeToString(FullDataSnapshot.serializer(), snapshot), Charsets.UTF_8)
     val dayWorkoutFile = File(outDir, "day_workout.json")
-    dayWorkoutFile.writeText(
-      prettyJson.encodeToString(DayWorkoutQueue.serializer(), dayWorkout),
-      Charsets.UTF_8,
-    )
+    dayWorkoutFile.writeText(prettyJson.encodeToString(DayWorkoutQueue.serializer(), dayWorkout), Charsets.UTF_8)
+    return ExportSnapshotResult(snapshotFile, dayWorkoutFile, snapshot, dayWorkout)
+  }
 
-    return ExportSnapshotResult(
-      snapshotFile = snapshotFile,
-      dayWorkoutFile = dayWorkoutFile,
-      snapshot = snapshot,
-      dayWorkout = dayWorkout,
-    )
+  /** Fast single-day extractor for `export-day` (skips full T-1 simulation replay). */
+  fun exportDay(
+    bundle: FitNotesParsedBundle,
+    targetDate: LocalDate,
+    outDir: File,
+    catalogPath: String? = null,
+  ): ExportDayResult {
+    outDir.mkdirs()
+    val allExercises = SimCatalogLoader.loadSeedRecords(catalogPath, createdAtUtc = 0L).asExerciseIndex()
+    val dayRows = bundle.workoutRows.filter { it.localDate == targetDate }
+    val exerciseIdByName = resolveDayExerciseMapping(dayRows, allExercises)
+    val dayWorkout = buildDayWorkoutQueue(allExercises, exerciseIdByName, bundle, targetDate)
+    val dayWorkoutFile = File(outDir, "day_workout.json")
+    dayWorkoutFile.writeText(prettyJson.encodeToString(DayWorkoutQueue.serializer(), dayWorkout), Charsets.UTF_8)
+    return ExportDayResult(dayWorkoutFile, dayWorkout)
+  }
+
+  private fun resolveDayExerciseMapping(
+    dayRows: List<FitNotesWorkoutRow>,
+    allExercises: Map<String, ExerciseWithActiveVersion>,
+  ): Map<String, String> {
+    fun norm(raw: String): String = raw.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+    val byCanonical = allExercises.values.associateBy { norm(it.exercise.canonicalName) }
+    val result = LinkedHashMap<String, String>()
+    for (rawName in dayRows.map { it.exerciseName.trim() }.filter { it.isNotEmpty() }.distinct()) {
+      val n = norm(rawName)
+      val matched = byCanonical[n] ?: allExercises.values.firstOrNull { entry ->
+        entry.exercise.synonyms.any { norm(it) == n }
+      }
+      result[rawName] = matched?.exercise?.uuid ?: "sim_custom_${SimCatalogLoader.slugify(rawName)}"
+    }
+    return result
   }
 
   suspend fun buildFullDataSnapshot(
@@ -157,16 +180,15 @@ internal object SimSnapshotExporter {
     )
   }
 
-  private suspend fun buildDayWorkoutQueue(
-    harness: SimHarness,
-    seedResult: SimCatalogSeedResult,
+  private fun buildDayWorkoutQueue(
+    allExercises: Map<String, ExerciseWithActiveVersion>,
+    exerciseIdByFitNotesName: Map<String, String>,
     bundle: FitNotesParsedBundle,
     targetDate: LocalDate,
   ): DayWorkoutQueue {
-    val allExercises = harness.exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-    val warmupKeys = SimReplayRunner.inferWarmupRowKeys(bundle.workoutRows)
-    val dayIndexed = bundle.workoutRows.withIndex()
-      .filter { it.value.localDate == targetDate }
+    val dayRows = bundle.workoutRows.filter { it.localDate == targetDate }
+    val warmupKeys = SimReplayRunner.inferWarmupRowKeys(dayRows)
+    val dayIndexed = dayRows.withIndex()
       .sortedBy { it.value.orderInWorkout }
 
     val dayTime = bundle.workoutTimes.firstOrNull { it.localDate == targetDate }
@@ -191,7 +213,7 @@ internal object SimSnapshotExporter {
     var globalSetIndex = 0
 
     groupedByEx.entries.forEachIndexed { exOrder, (rawName, items) ->
-      val exId = seedResult.exerciseIdByFitNotesName[rawName]
+      val exId = exerciseIdByFitNotesName[rawName]
         ?: "sim_custom_${SimCatalogLoader.slugify(rawName)}"
       val catalogEntry = allExercises[exId]
       val canonicalName = catalogEntry?.exercise?.canonicalName ?: rawName

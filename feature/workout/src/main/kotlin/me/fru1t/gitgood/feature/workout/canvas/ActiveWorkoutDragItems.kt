@@ -36,36 +36,40 @@ internal const val DRAG_DISPLACEMENT_MS = 220
 internal val COLLAPSED_CARD_HEIGHT = 52.dp
 
 /**
- * Persistent outer header slot container keeping `pointerInput(sectionId)` mounted while
+ * Persistent outer header slot container keeping `pointerInput` mounted while
  * inner content morphs between [ActiveWorkoutSectionHeader] and [CollapsedSectionDragCard].
  */
 @Composable
 internal fun SectionDragListItem(
   section: ActiveDraftSectionItem,
-  sectionIndex: Int,
-  visibleSections: List<ActiveDraftSectionItem>,
+  canvasIndex: Int,
+  canvasItems: List<CanvasListItem>,
   allSections: List<ActiveDraftSectionItem>,
   controller: ActiveWorkoutDragController,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val secDrag = controller.sectionDragState
-  val headerDragModifier = Modifier.sectionHeaderHoldDrag(
-    sectionId = section.sectionId,
-    sectionIndex = sectionIndex,
-    visibleSections = visibleSections,
+  val canvasDrag = controller.canvasDragState
+  val canvasKey = "sec_${section.sectionId}"
+  val headerDragModifier = Modifier.canvasItemHoldDrag(
+    canvasKey = canvasKey,
+    isSlot = false,
+    itemIndex = canvasIndex,
+    canvasItems = canvasItems,
     allSections = allSections,
     controller = controller,
-    onReorderSections = { ordered -> onEvent(ActiveWorkoutUiEvent.ReorderSections(ordered)) },
+    onReorderCanvasItems = { ordered -> onEvent(ActiveWorkoutUiEvent.CanvasItemsReordered(ordered)) },
   )
 
   Box(modifier = modifier.fillMaxWidth().then(headerDragModifier)) {
-    if (secDrag != null) {
-      val isDraggingThis = secDrag.sectionId == section.sectionId
+    if (canvasDrag != null) {
+      val isDraggingThis = canvasDrag.canvasKey == canvasKey
       val targetShiftPx = when {
         isDraggingThis -> 0f
-        secDrag.fromIdx < secDrag.targetIdx && sectionIndex in (secDrag.fromIdx + 1)..secDrag.targetIdx -> -secDrag.pitchPx
-        secDrag.fromIdx > secDrag.targetIdx && sectionIndex in secDrag.targetIdx until secDrag.fromIdx -> secDrag.pitchPx
+        canvasDrag.fromIdx < canvasDrag.targetIdx && canvasIndex in (canvasDrag.fromIdx + 1)..canvasDrag.targetIdx ->
+          -canvasDrag.pitchPx
+        canvasDrag.fromIdx > canvasDrag.targetIdx && canvasIndex in canvasDrag.targetIdx until canvasDrag.fromIdx ->
+          canvasDrag.pitchPx
         else -> 0f
       }
       val animatedShiftY by animateFloatAsState(
@@ -84,8 +88,8 @@ internal fun SectionDragListItem(
     } else {
       ActiveWorkoutSectionHeader(
         section = section,
-        sectionIndex = sectionIndex,
-        totalSections = visibleSections.size,
+        sectionIndex = canvasIndex,
+        totalSections = canvasItems.size,
         onEvent = onEvent,
         canClickHeader = { !controller.suppressNextHeaderClick },
       )

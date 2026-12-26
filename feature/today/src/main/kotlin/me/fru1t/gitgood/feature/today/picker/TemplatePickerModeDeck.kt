@@ -134,8 +134,8 @@ internal fun PickerModeDeck(
         )
       }
       .border(1.dp, colors.borderStrong, dockShape)
-      .padding(6.dp)
-      .testTag("picker_mode_deck"),
+      .testTag("picker_mode_deck")
+      .padding(4.dp),
   ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
       val slotWidth = maxWidth / tabs.size

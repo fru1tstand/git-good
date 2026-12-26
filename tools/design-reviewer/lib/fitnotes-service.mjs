@@ -155,6 +155,126 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
     }
   }
 
+  async function setAppClock({ device, clockDate, clear = false, route, autoSnap = false } = {}) {
+    const isClear = Boolean(clear);
+    if (!isClear) assertIsoDate(clockDate, 'clockDate');
+    const hasRoute = typeof route === 'string' && route.trim().length > 0;
+    if (hasRoute) assertValidRoute(route);
+
+    const serial = await adb.resolveTargetSerial(device);
+    const amArgs = ['-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY];
+    if (isClear) {
+      amArgs.push('--es', 'debug_clock_clear', 'true');
+    } else {
+      amArgs.push('--es', 'debug_clock_date', clockDate);
+    }
+    if (hasRoute) amArgs.push('--es', 'debug_route', route);
+    await runAdb(amArgs, { timeout: 20000 });
+
+    const prev = store.readSession().lastTimeMachine;
+    const nextState = isClear
+      ? null
+      : {
+          ...(prev && typeof prev === 'object' ? prev : {}),
+          mode: 'app_clock',
+          pinnedClockDate: clockDate,
+          ...(hasRoute ? { route } : {}),
+          uiStateHint: `Clock pinned: ${clockDate}`,
+        };
+    store.setLastTimeMachine(nextState);
+
+    const baseResult = {
+      ok: true,
+      serial,
+      cleared: isClear,
+      clockDate: isClear ? null : clockDate,
+      route: hasRoute ? route : null,
+    };
+    if (autoSnap === true) {
+      await sleep(1400);
+      const snapRes = await adb.snapScreen({ device: serial, stateContext: nextState });
+      return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+    }
+    return baseResult;
+  }
+
+  async function applyFitnotesWorkout({ backupName, date, mode = 'stage', device, route, autoSnap = false } = {}) {
+    if (mode !== 'stage' && mode !== 'finish') {
+      throw createCodedError(`Invalid mode '${mode}': expected 'stage' or 'finish'`, 'INVALID_ARGUMENT');
+    }
+    if (timeMachineInProgress) throw createCodedError('A Time-Machine load is already running.', 'BUSY');
+    timeMachineInProgress = true;
+    try {
+      const dbPath = resolveJailedFitnotesPath(backupName, paths.trainingDataDir);
+      assertIsoDate(date, 'date');
+      const targetRoute = (typeof route === 'string' && route.trim().length > 0)
+        ? route.trim()
+        : (mode === 'finish' ? 'TodayHub' : 'ActiveWorkout');
+      assertValidRoute(targetRoute);
+      const serial = await adb.resolveTargetSerial(device);
+
+      fs.mkdirSync(paths.simDayTDir, { recursive: true });
+      const simCmd = process.execPath;
+      const simArgs = [
+        path.join(paths.repoRoot, 'tools', 'scripts', 'sim.mjs'),
+        'export-day', '--db', dbPath, '--date', date, '--out', paths.simDayTDir,
+      ];
+      await runExec(simCmd, simArgs, { cwd: paths.repoRoot, timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+
+      const dayWorkoutJsonPath = path.join(paths.simDayTDir, 'day_workout.json');
+      if (!fs.existsSync(dayWorkoutJsonPath) || !fs.statSync(dayWorkoutJsonPath).size) {
+        throw createCodedError('sim export-day did not produce day_workout.json', 'EXPORT_FAILED');
+      }
+      const dayWorkoutData = JSON.parse(fs.readFileSync(dayWorkoutJsonPath, 'utf8'));
+      const setCount = Array.isArray(dayWorkoutData.sets) ? dayWorkoutData.sets.length : 0;
+      const exerciseCount = Array.isArray(dayWorkoutData.exercises) ? dayWorkoutData.exercises.length : 0;
+      if (setCount === 0) {
+        throw createCodedError(`No workout sets found on ${date}`, 'NO_WORKOUT_ON_DATE');
+      }
+
+      const deviceQueuePath = `${DEVICE_SIM_DIR}/gg_day_workout.json`;
+      const workoutAction = mode === 'finish' ? 'finish_finalized' : 'stage';
+      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
+      await runAdb([
+        '-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY,
+        '--es', 'debug_workout_queue_path', deviceQueuePath,
+        '--es', 'debug_workout_action', workoutAction,
+        '--es', 'debug_route', targetRoute,
+      ], { timeout: 20000 });
+
+      const prev = store.readSession().lastTimeMachine;
+      const appliedClockDate = prev?.pinnedClockDate || null;
+      const stateContext = {
+        ...(prev && typeof prev === 'object' ? prev : {}),
+        mode: mode === 'finish' ? 'fitnotes_finish_today' : 'fitnotes_stage_today',
+        backupName,
+        route: targetRoute,
+        uiStateHint: `${mode === 'finish' ? 'Saved finished' : 'Staged'} FitNotes (${date})`,
+      };
+      store.setLastTimeMachine(stateContext);
+
+      const baseResult = {
+        ok: true,
+        mode,
+        sourceDate: date,
+        appliedClockDate,
+        setCount,
+        exerciseCount,
+        route: targetRoute,
+        serial,
+      };
+      if (autoSnap === true) {
+        await sleep(1600);
+        const snapRes = await adb.snapScreen({ device: serial, stateContext });
+        return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+      }
+      return baseResult;
+    } finally {
+      timeMachineInProgress = false;
+    }
+  }
+
   async function jumpRouteOrScenario({ device, route, scenario, clockDate, confirmWipe = false, autoSnap = true } = {}) {
     const hasScenario = typeof scenario === 'string' && scenario.trim().length > 0;
     const hasRoute = typeof route === 'string' && route.trim().length > 0;
@@ -212,5 +332,13 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
     return { ok: true, serial, clearedDeviceDir: true, resetApp: Boolean(resetApp), clearedLocalExport: Boolean(clearLocalExport) };
   }
 
-  return { listFitnotesBackups, listFitnotesDates, loadFitnotesDay, jumpRouteOrScenario, clearDeviceSimData };
+  return {
+    listFitnotesBackups,
+    listFitnotesDates,
+    loadFitnotesDay,
+    setAppClock,
+    applyFitnotesWorkout,
+    jumpRouteOrScenario,
+    clearDeviceSimData,
+  };
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import java.time.LocalDate
 import java.time.YearMonth
@@ -91,5 +92,38 @@ class WorkoutHistoryScreenTest {
     composeRule.onNodeWithTag("history_commit_c_1_overflow_trigger").performClick()
     composeRule.onNodeWithTag("history_commit_c_1_overflow_amend").performClick()
     assertTrue(events.contains(WorkoutHistoryUiEvent.AmendCommitClicked("c_1")))
+  }
+
+  @Test
+  fun feedRow_negativeXpRendersWithoutDoublePlusMinusSign() {
+    val row = CommitRowUi(
+      commitId = "c_neg",
+      localDate = LocalDate.of(2026, 1, 15),
+      localDateLabel = "2026-01-15",
+      zoneLabel = "UTC (UTC+0)",
+      segmentCount = 1,
+      originSummary = "TEMPLATE",
+      completedSetsCount = 3,
+      totalXpAwarded = -30,
+    )
+    val content = WorkoutHistoryContent(
+      pickerMode = false,
+      viewMode = HistoryViewMode.FEED,
+      commits = listOf(row),
+      activeYearMonth = YearMonth.of(2026, 1),
+    )
+    composeRule.setContent {
+      WorkoutHistoryScreen(
+        state = WorkoutHistoryUiState(
+          pickerMode = false,
+          viewMode = HistoryViewMode.FEED,
+          loadState = UiLoadState.Success(content),
+        ),
+        onEvent = {},
+      )
+    }
+
+    composeRule.onNodeWithText("3 sets · -30 XP").assertIsDisplayed()
+    composeRule.onNodeWithText("+-30 XP", substring = true).assertDoesNotExist()
   }
 }

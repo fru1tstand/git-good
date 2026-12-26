@@ -31,7 +31,6 @@ import me.fru1t.gitgood.core.contracts.history.CopyCommitToDraftUseCase
 import me.fru1t.gitgood.core.contracts.history.DeleteCommitUseCase
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
-import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
@@ -95,7 +94,6 @@ class CommitDetailViewModel @Inject constructor(
     when (event) {
       CommitDetailUiEvent.RetryLoad -> observeCommit()
       CommitDetailUiEvent.NavigateBackClicked -> _effects.tryEmit(CommitDetailUiEffect.NavigateBack)
-      is CommitDetailUiEvent.ReplayDebriefClicked -> replayDebrief(event.segmentId)
       CommitDetailUiEvent.CopyToTodayClicked -> attemptCopyToToday(discardExistingDraft = false)
       CommitDetailUiEvent.ConfirmDiscardAndCopy -> {
         showCopyConflictDialog = false; attemptCopyToToday(discardExistingDraft = true)
@@ -235,16 +233,6 @@ class CommitDetailViewModel @Inject constructor(
     }
   }
 
-  private fun replayDebrief(requestedSegmentId: String?) {
-    val agg = latestAggregate ?: return
-    val segmentId = requestedSegmentId ?: agg.segments.firstOrNull()?.segment?.id ?: return
-    _effects.tryEmit(
-      CommitDetailUiEffect.Navigate(
-        NavRoute.Debrief(agg.commit.id, segmentId, DebriefLaunchMode.HISTORY_REPLAY),
-      ),
-    )
-  }
-
   private fun attemptCopyToToday(discardExistingDraft: Boolean) {
     if (isCopying) return
     isCopying = true; actionError = null; publishCurrent()
@@ -278,7 +266,7 @@ class CommitDetailViewModel @Inject constructor(
     val agg = latestAggregate ?: return
     val currentSeason = SeasonId.fromLocalDate(clockProvider.currentLocalDate())
     val base = CommitDetailUiMapper.mapToReadContent(
-      agg, latestLedger, branchNames, templateNames, currentUnitSystem, currentSeason,
+      agg, latestLedger, branchNames, templateNames, currentUnitSystem, currentSeason, exercisesById,
     )
     _uiState.value = CommitDetailUiState(
       loadState = UiLoadState.Success(

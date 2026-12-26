@@ -52,7 +52,7 @@ class XpLedgerEngineImpl @Inject constructor() : XpLedgerEngine {
     config = config,
   )
 
-  fun computeAmendOrDeleteDelta(
+  override fun computeAmendOrDeleteDelta(
     localDate: LocalDate,
     seasonId: SeasonId,
     countsTowardSeasonal: Boolean,
@@ -61,9 +61,9 @@ class XpLedgerEngineImpl @Inject constructor() : XpLedgerEngine {
     streakState: StreakState,
     multipliers: MultiplierInputs,
     nowUtcMillis: Long,
-    attributedCommitId: String? = remainingDayFinalizedSegments.lastOrNull()?.segment?.commitId,
-    attributedSegmentId: String? = remainingDayFinalizedSegments.lastOrNull()?.segment?.id,
-    config: XpEconomyConfig = XpEconomyConfig.Default,
+    attributedCommitId: String?,
+    attributedSegmentId: String?,
+    config: XpEconomyConfig,
   ): DayAggregationDeltaResult = DayDeltaAggregator.computeAmendOrDeleteDelta(
     localDate = localDate,
     seasonId = seasonId,

@@ -40,7 +40,7 @@ internal fun PickerRecoveryBanner(
     containerColor = colors.roughDaySurface,
     borderColor = if (activeDeload) colors.softBorder(colors.deload, 0.45f) else colors.softBorder(colors.injury, 0.45f),
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
       if (activeDeload) {
@@ -88,7 +88,7 @@ internal fun UnifiedWorkoutLaunchCard(
     borderColor = border,
     borderWidth = if (isHighlighted || item.isPreselected) 1.5.dp else 1.dp,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(

@@ -34,7 +34,6 @@ internal fun WormholeTransitionKind.toVisualConfig(): WormholeVisualConfig = whe
     bgEdge = Color(0xFF061812),
     bgCenter = Color(0xFF0D2D21),
   )
-
   WormholeTransitionKind.RESUME_WORKOUT -> WormholeVisualConfig(
     kind = this,
     label = "RESUME WORKOUT",
@@ -44,7 +43,6 @@ internal fun WormholeTransitionKind.toVisualConfig(): WormholeVisualConfig = whe
     bgEdge = Color(0xFF1E1306),
     bgCenter = Color(0xFF331F09),
   )
-
   WormholeTransitionKind.FAST_FORWARD -> WormholeVisualConfig(
     kind = this,
     label = "FAST FORWARD",
@@ -54,7 +52,6 @@ internal fun WormholeTransitionKind.toVisualConfig(): WormholeVisualConfig = whe
     bgEdge = Color(0xFF091326),
     bgCenter = Color(0xFF152142),
   )
-
   WormholeTransitionKind.DEBRIEF -> WormholeVisualConfig(
     kind = this,
     label = "DEBRIEF",
@@ -75,44 +72,60 @@ internal data class PaperSmackTransform(
   val alpha: Float,
 )
 
-internal fun evaluatePaperSmack(p: Float, widthPx: Float): PaperSmackTransform {
-  return when {
-    p < 0.11f -> {
-      val t = p / 0.11f
-      PaperSmackTransform(
-        tx = lerp(widthPx * 0.95f, 14f, t),
-        ty = 0f,
-        sx = lerp(1.18f, 0.95f, t),
-        sy = lerp(0.92f, 1.06f, t),
-        tiltDeg = lerp(-8f, 3f, t),
-        alpha = t.coerceIn(0f, 1f),
-      )
-    }
-
-    p < 0.79f -> {
-      val t = (p - 0.11f) / 0.68f
-      PaperSmackTransform(
-        tx = lerp(14f, -18f, t),
-        ty = if (t < 0.5f) -1.5f else 1.5f,
-        sx = lerp(0.98f, 1.03f, t),
-        sy = 1f,
-        tiltDeg = lerp(1f, -3.5f, t),
-        alpha = 1f,
-      )
-    }
-
-    else -> {
-      val t = ((p - 0.79f) / 0.21f).coerceIn(0f, 1f)
-      PaperSmackTransform(
-        tx = lerp(-18f, -widthPx * 1.15f, t),
-        ty = 0f,
-        sx = lerp(1.03f, 1.24f, t),
-        sy = lerp(1f, 0.9f, t),
-        tiltDeg = lerp(-3.5f, -12f, t),
-        alpha = (1f - t).coerceIn(0f, 1f),
-      )
-    }
+/** Evaluates linear `0..1` title motion: `< 8%` hidden, `8%..20%` wind-in, `20%..80%` readable wipe, `80%..92%` wind-out. */
+internal fun evaluatePaperSmack(p: Float, widthPx: Float): PaperSmackTransform = when {
+  p < 0.08f -> PaperSmackTransform(
+    tx = widthPx * 0.95f,
+    ty = 0f,
+    sx = 1.18f,
+    sy = 0.92f,
+    tiltDeg = -8f,
+    alpha = 0f,
+  )
+  p < 0.20f -> {
+    val t = (p - 0.08f) / 0.12f
+    val inv = 1f - t
+    val eased = 1f - inv * inv * inv
+    PaperSmackTransform(
+      tx = lerp(widthPx * 0.95f, 18f, eased),
+      ty = 0f,
+      sx = lerp(1.18f, 0.98f, eased),
+      sy = lerp(0.92f, 1f, eased),
+      tiltDeg = lerp(-8f, 1.5f, eased),
+      alpha = (t * 2.2f).coerceIn(0f, 1f),
+    )
   }
+  p <= 0.80f -> {
+    val t = (p - 0.20f) / 0.60f
+    PaperSmackTransform(
+      tx = lerp(18f, -18f, t),
+      ty = lerp(-1.5f, 1.5f, t),
+      sx = lerp(0.98f, 1.02f, t),
+      sy = 1f,
+      tiltDeg = lerp(1.5f, -2.5f, t),
+      alpha = 1f,
+    )
+  }
+  p <= 0.92f -> {
+    val t = (p - 0.80f) / 0.12f
+    val eased = t * t
+    PaperSmackTransform(
+      tx = lerp(-18f, -widthPx * 1.15f, eased),
+      ty = 0f,
+      sx = lerp(1.02f, 1.24f, eased),
+      sy = lerp(1f, 0.9f, eased),
+      tiltDeg = lerp(-2.5f, -12f, eased),
+      alpha = (1f - t).coerceIn(0f, 1f),
+    )
+  }
+  else -> PaperSmackTransform(
+    tx = -widthPx * 1.15f,
+    ty = 0f,
+    sx = 1.24f,
+    sy = 0.9f,
+    tiltDeg = -12f,
+    alpha = 0f,
+  )
 }
 
 private data class WindParticleSpec(
@@ -121,24 +134,21 @@ private data class WindParticleSpec(
   val speedMul: Float,
   val phaseOffset: Float,
   val alpha: Float,
-  val spinSign: Float,
 )
 
 private val WIND_PARTICLES = listOf(
-  // Far layer (smaller, dimmer, slower)
-  WindParticleSpec(0.14f, 13f, 1.0f, 0.10f, 0.22f, -1f),
-  WindParticleSpec(0.30f, 15f, 0.92f, 0.42f, 0.19f, -1f),
-  WindParticleSpec(0.48f, 12f, 1.08f, 0.71f, 0.24f, -1f),
-  WindParticleSpec(0.66f, 15f, 0.88f, 0.25f, 0.18f, -1f),
-  WindParticleSpec(0.82f, 14f, 1.02f, 0.58f, 0.22f, -1f),
-  WindParticleSpec(0.22f, 14f, 0.96f, 0.86f, 0.20f, -1f),
-  WindParticleSpec(0.56f, 13f, 1.05f, 0.34f, 0.25f, -1f),
-  // Near parallax layer (larger, brighter, faster)
-  WindParticleSpec(0.12f, 28f, 1.85f, 0.18f, 0.36f, -1f),
-  WindParticleSpec(0.36f, 34f, 2.05f, 0.52f, 0.42f, -1f),
-  WindParticleSpec(0.58f, 26f, 1.72f, 0.81f, 0.38f, -1f),
-  WindParticleSpec(0.76f, 32f, 1.94f, 0.31f, 0.35f, -1f),
-  WindParticleSpec(0.26f, 24f, 1.65f, 0.67f, 0.40f, -1f),
+  WindParticleSpec(0.14f, 13f, 1.0f, 0.10f, 0.22f),
+  WindParticleSpec(0.30f, 15f, 0.92f, 0.42f, 0.19f),
+  WindParticleSpec(0.48f, 12f, 1.08f, 0.71f, 0.24f),
+  WindParticleSpec(0.66f, 15f, 0.88f, 0.25f, 0.18f),
+  WindParticleSpec(0.82f, 14f, 1.02f, 0.58f, 0.22f),
+  WindParticleSpec(0.22f, 14f, 0.96f, 0.86f, 0.20f),
+  WindParticleSpec(0.56f, 13f, 1.05f, 0.34f, 0.25f),
+  WindParticleSpec(0.12f, 28f, 1.85f, 0.18f, 0.36f),
+  WindParticleSpec(0.36f, 34f, 2.05f, 0.52f, 0.42f),
+  WindParticleSpec(0.58f, 26f, 1.72f, 0.81f, 0.38f),
+  WindParticleSpec(0.76f, 32f, 1.94f, 0.31f, 0.35f),
+  WindParticleSpec(0.26f, 24f, 1.65f, 0.67f, 0.40f),
 )
 
 internal fun DrawScope.drawWindLinesAndParallaxParticles(
@@ -149,49 +159,32 @@ internal fun DrawScope.drawWindLinesAndParallaxParticles(
   val w = size.width
   val h = size.height
 
-  // Subtle horizontal wind speed lines
   val lineGap = 11.dp.toPx()
   var y = lineGap
   while (y < h) {
-    drawLine(
-      color = config.accent.copy(alpha = 0.14f),
-      start = Offset(0f, y),
-      end = Offset(w, y),
-      strokeWidth = 1.dp.toPx(),
-    )
+    drawLine(config.accent.copy(alpha = 0.14f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
     y += lineGap
   }
 
-  // 28dp inner edge glow (matches CSS inset 0 0 28px cfg.glow)
   val innerGlowPx = 28.dp.toPx().coerceAtMost(h * 0.5f)
   if (innerGlowPx > 0.5f) {
     drawRect(
-      brush = Brush.verticalGradient(
-        colors = listOf(config.glow.copy(alpha = 0.42f), Color.Transparent),
-        startY = 0f,
-        endY = innerGlowPx,
-      ),
+      brush = Brush.verticalGradient(listOf(config.glow.copy(alpha = 0.42f), Color.Transparent), 0f, innerGlowPx),
       topLeft = Offset.Zero,
       size = Size(w, innerGlowPx),
     )
     drawRect(
-      brush = Brush.verticalGradient(
-        colors = listOf(Color.Transparent, config.glow.copy(alpha = 0.42f)),
-        startY = h - innerGlowPx,
-        endY = h,
-      ),
+      brush = Brush.verticalGradient(listOf(Color.Transparent, config.glow.copy(alpha = 0.42f)), h - innerGlowPx, h),
       topLeft = Offset(0f, h - innerGlowPx),
       size = Size(w, innerGlowPx),
     )
   }
 
-  // 2-layer parallax spinning icons flying right -> left
   WIND_PARTICLES.forEach { p ->
     val t = ((windClock * p.speedMul) + p.phaseOffset) % 1f
     val px = w + 48.dp.toPx() - t * (w + 112.dp.toPx())
     val py = h * p.topFrac + (sin((t * 6.283f).toDouble()).toFloat() * 3.dp.toPx())
     val sz = p.sizeDp.dp.toPx()
-    val rot = p.spinSign * (t * 360f)
     val edgeFade = when {
       t < 0.08f -> t / 0.08f
       t > 0.90f -> (1f - t) / 0.10f
@@ -199,17 +192,12 @@ internal fun DrawScope.drawWindLinesAndParallaxParticles(
     }.coerceIn(0f, 1f)
 
     translate(left = px - sz / 2f, top = py - sz / 2f) {
-      rotate(degrees = rot, pivot = Offset(sz / 2f, sz / 2f)) {
-        drawStateActionGlyph(
-          kind = config.kind,
-          color = config.accentHi.copy(alpha = p.alpha * edgeFade),
-          sizePx = sz,
-        )
+      rotate(degrees = -(t * 360f), pivot = Offset(sz / 2f, sz / 2f)) {
+        drawStateActionGlyph(config.kind, config.accentHi.copy(alpha = p.alpha * edgeFade), sz)
       }
     }
   }
 
-  // Top & Bottom vibrating taut rubber-band energy lips
   val lipJitter = lipPhase * 1.8.dp.toPx()
   val topLip = Path().apply {
     moveTo(0f, 1.5.dp.toPx())
@@ -219,12 +207,11 @@ internal fun DrawScope.drawWindLinesAndParallaxParticles(
     moveTo(0f, h - 1.5.dp.toPx())
     quadraticTo(w * 0.5f, h - 7.dp.toPx() - lipJitter, w, h - 1.5.dp.toPx())
   }
-  drawPath(topLip, color = config.accent.copy(alpha = 0.25f), style = Stroke(width = 10.dp.toPx()))
-  drawPath(topLip, color = config.accent.copy(alpha = 0.55f), style = Stroke(width = 5.dp.toPx()))
-  drawPath(topLip, color = config.accentHi, style = Stroke(width = 2.6.dp.toPx()))
-  drawPath(botLip, color = config.accent.copy(alpha = 0.25f), style = Stroke(width = 10.dp.toPx()))
-  drawPath(botLip, color = config.accent.copy(alpha = 0.55f), style = Stroke(width = 5.dp.toPx()))
-  drawPath(botLip, color = config.accentHi, style = Stroke(width = 2.6.dp.toPx()))
+  listOf(topLip, botLip).forEach { lip ->
+    drawPath(lip, color = config.accent.copy(alpha = 0.25f), style = Stroke(width = 10.dp.toPx()))
+    drawPath(lip, color = config.accent.copy(alpha = 0.55f), style = Stroke(width = 5.dp.toPx()))
+    drawPath(lip, color = config.accentHi, style = Stroke(width = 2.6.dp.toPx()))
+  }
 }
 
 internal fun DrawScope.drawStateActionGlyph(
@@ -235,31 +222,11 @@ internal fun DrawScope.drawStateActionGlyph(
   when (kind) {
     WormholeTransitionKind.START_WORKOUT,
     WormholeTransitionKind.RESUME_WORKOUT,
-    -> {
-      val path = Path().apply {
-        moveTo(sizePx * 0.22f, sizePx * 0.15f)
-        lineTo(sizePx * 0.86f, sizePx * 0.50f)
-        lineTo(sizePx * 0.22f, sizePx * 0.85f)
-        close()
-      }
-      drawPath(path, color = color)
-    }
+    -> drawPath(trianglePath(sizePx * 0.22f, sizePx * 0.86f, sizePx * 0.15f, sizePx * 0.85f), color)
 
     WormholeTransitionKind.FAST_FORWARD -> {
-      val left = Path().apply {
-        moveTo(sizePx * 0.12f, sizePx * 0.20f)
-        lineTo(sizePx * 0.50f, sizePx * 0.50f)
-        lineTo(sizePx * 0.12f, sizePx * 0.80f)
-        close()
-      }
-      val right = Path().apply {
-        moveTo(sizePx * 0.50f, sizePx * 0.20f)
-        lineTo(sizePx * 0.88f, sizePx * 0.50f)
-        lineTo(sizePx * 0.50f, sizePx * 0.80f)
-        close()
-      }
-      drawPath(left, color = color)
-      drawPath(right, color = color)
+      drawPath(trianglePath(sizePx * 0.12f, sizePx * 0.50f, sizePx * 0.20f, sizePx * 0.80f), color)
+      drawPath(trianglePath(sizePx * 0.50f, sizePx * 0.88f, sizePx * 0.20f, sizePx * 0.80f), color)
     }
 
     WormholeTransitionKind.DEBRIEF -> {
@@ -272,35 +239,22 @@ internal fun DrawScope.drawStateActionGlyph(
         lineTo(sizePx * 0.14f, sizePx * 0.32f)
         close()
       }
-      drawPath(
-        path = cube,
-        color = color,
-        style = Stroke(
-          width = (sizePx * 0.10f).coerceAtLeast(1.5f),
-          cap = StrokeCap.Round,
-          join = StrokeJoin.Round,
-        ),
-      )
-      drawLine(
-        color = color,
-        start = Offset(sizePx * 0.14f, sizePx * 0.32f),
-        end = Offset(sizePx * 0.50f, sizePx * 0.52f),
-        strokeWidth = (sizePx * 0.08f).coerceAtLeast(1.2f),
-      )
-      drawLine(
-        color = color,
-        start = Offset(sizePx * 0.86f, sizePx * 0.32f),
-        end = Offset(sizePx * 0.50f, sizePx * 0.52f),
-        strokeWidth = (sizePx * 0.08f).coerceAtLeast(1.2f),
-      )
-      drawLine(
-        color = color,
-        start = Offset(sizePx * 0.50f, sizePx * 0.52f),
-        end = Offset(sizePx * 0.50f, sizePx * 0.90f),
-        strokeWidth = (sizePx * 0.08f).coerceAtLeast(1.2f),
-      )
+      val strokeW = (sizePx * 0.10f).coerceAtLeast(1.5f)
+      val innerW = (sizePx * 0.08f).coerceAtLeast(1.2f)
+      val center = Offset(sizePx * 0.50f, sizePx * 0.52f)
+      drawPath(cube, color, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
+      drawLine(color, Offset(sizePx * 0.14f, sizePx * 0.32f), center, innerW)
+      drawLine(color, Offset(sizePx * 0.86f, sizePx * 0.32f), center, innerW)
+      drawLine(color, center, Offset(sizePx * 0.50f, sizePx * 0.90f), innerW)
     }
   }
+}
+
+private fun trianglePath(xLeft: Float, xRight: Float, yTop: Float, yBottom: Float): Path = Path().apply {
+  moveTo(xLeft, yTop)
+  lineTo(xRight, (yTop + yBottom) * 0.5f)
+  lineTo(xLeft, yBottom)
+  close()
 }
 
 private fun lerp(start: Float, stop: Float, fraction: Float): Float =

@@ -59,6 +59,8 @@ class StartDraftTemplateBuilder @Inject constructor(
     val selectedExerciseIds = LinkedHashSet<String>()
     val cumulativeStimulus = LinkedHashMap<MajorMuscleGroup, Double>()
     val unresolvedSlots = mutableListOf<DraftMuscleSlot>()
+    val sectionSortOrders = LinkedHashMap<String, Int>()
+    var nextCanvasOrder = 0
 
     for (item in template.items.sortedBy { it.sortOrder }) {
       val resolved = when (item.itemType) {
@@ -80,7 +82,7 @@ class StartDraftTemplateBuilder @Inject constructor(
                 id = item.id,
                 majorMuscleId = major,
                 targetWorkingSets = item.targetSetCount.coerceAtLeast(1),
-                sortOrder = unresolvedSlots.size,
+                sortOrder = nextCanvasOrder++,
               ),
             )
           }
@@ -120,11 +122,15 @@ class StartDraftTemplateBuilder @Inject constructor(
 
       val secIdx = item.supersetGroupId?.let { groupId ->
         supersetIndices.getOrPut(groupId) {
-          sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+          val secId = "sec_${UUID.randomUUID()}"
+          sectionSortOrders[secId] = nextCanvasOrder++
+          sectionBuilders.add(SectionAccumulator(secId))
           sectionBuilders.lastIndex
         }
       } ?: run {
-        sectionBuilders.add(SectionAccumulator("sec_${UUID.randomUUID()}"))
+        val secId = "sec_${UUID.randomUUID()}"
+        sectionSortOrders[secId] = nextCanvasOrder++
+        sectionBuilders.add(SectionAccumulator(secId))
         sectionBuilders.lastIndex
       }
 
@@ -150,6 +156,14 @@ class StartDraftTemplateBuilder @Inject constructor(
       )
     }
 
+    val finalizedSections = DraftSectionBuilderSupport.finalizeSections(draftId, sectionBuilders).map { secAgg ->
+      secAgg.copy(
+        section = secAgg.section.copy(
+          sortOrder = sectionSortOrders[secAgg.section.id] ?: secAgg.section.sortOrder,
+        ),
+      )
+    }
+
     return DraftAggregate(
       draft = Draft(
         id = draftId,
@@ -162,7 +176,7 @@ class StartDraftTemplateBuilder @Inject constructor(
         startedAtUtc = nowUtc,
         lastActivityAtUtc = nowUtc,
       ),
-      sections = DraftSectionBuilderSupport.finalizeSections(draftId, sectionBuilders),
+      sections = finalizedSections,
       muscleSlots = unresolvedSlots,
     )
   }

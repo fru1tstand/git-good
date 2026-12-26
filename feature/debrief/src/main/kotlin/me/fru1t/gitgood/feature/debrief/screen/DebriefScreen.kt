@@ -54,7 +54,6 @@ import me.fru1t.gitgood.feature.debrief.viewmodel.DebriefViewModel
 @Composable
 fun DebriefRoute(
   onNavigateToTodayHub: () -> Unit,
-  onNavigateToCommitDetail: (NavRoute.CommitDetail) -> Unit,
   onNavigateToMuscleDeepDive: (NavRoute.MuscleDeepDive) -> Unit,
   modifier: Modifier = Modifier,
   viewModel: DebriefViewModel = hiltViewModel(),
@@ -65,14 +64,6 @@ fun DebriefRoute(
     viewModel.effects.collect { effect ->
       when (effect) {
         DebriefUiEffect.NavigateToTodayHub -> onNavigateToTodayHub()
-        is DebriefUiEffect.NavigateToCommitDetail -> {
-          onNavigateToCommitDetail(
-            NavRoute.CommitDetail(
-              commitId = effect.commitId,
-              startInAmendMode = effect.startInAmendMode,
-            ),
-          )
-        }
         is DebriefUiEffect.NavigateToMuscleDeepDive -> {
           onNavigateToMuscleDeepDive(
             NavRoute.MuscleDeepDive(
@@ -208,13 +199,7 @@ private fun DebriefSuccessHost(
       HorizontalDivider(color = colors.border)
 
       if (!isFinalized) {
-        if (!content.isReadOnlyHistory) {
-          DebriefInputPhase(content = content, onEvent = onEvent)
-        } else {
-          PendingReadOnlyDebriefNotice(
-            onDoneClicked = { onEvent(DebriefUiEvent.DoneClicked) },
-          )
-        }
+        DebriefInputPhase(content = content, onEvent = onEvent)
       } else {
         DebriefSummarySection(content = content, onEvent = onEvent)
 

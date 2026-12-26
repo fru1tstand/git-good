@@ -138,7 +138,7 @@ private fun ActiveRotationCard(
     containerColor = colors.card,
     borderColor = colors.commitSoftBorder,
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(

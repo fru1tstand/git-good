@@ -1,8 +1,5 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -20,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -29,18 +24,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 
-private const val HOLD_ENGAGE_MS = 260L
 private val COLLAPSED_PITCH = 62.dp
 private val DEFAULT_ROW_PITCH = 72.dp
 
 @Immutable
-internal data class SectionDragState(
-  val sectionId: String,
+internal data class CanvasItemDragState(
+  val canvasKey: String,
+  val isSlot: Boolean,
   val fromIdx: Int,
   val targetIdx: Int,
   val anchorCardRootY: Float,
@@ -61,10 +57,10 @@ internal data class RowDragState(
 
 @Stable
 internal class ActiveWorkoutDragController {
-  var sectionDragState by mutableStateOf<SectionDragState?>(null)
+  var canvasDragState by mutableStateOf<CanvasItemDragState?>(null)
   var rowDragState by mutableStateOf<RowDragState?>(null)
   var containerRootTopY by mutableFloatStateOf(0f)
-  val sectionSlotRootYs = mutableStateMapOf<String, Float>()
+  val canvasSlotRootYs = mutableStateMapOf<String, Float>()
   val rowSlotRootYs = mutableStateMapOf<String, Float>()
   val rowHeightsPx = mutableStateMapOf<String, Float>()
   var suppressNextHeaderClick by mutableStateOf(false)
@@ -75,28 +71,28 @@ internal fun rememberActiveWorkoutDragController(): ActiveWorkoutDragController 
   remember { ActiveWorkoutDragController() }
 
 /**
- * Stationary press-and-hold (`260ms`, `±7dp` slop) drag reorder on exercise section headers.
- * Keyed strictly on stable [sectionId] and tracks root Y (`localToRoot`) so collapsing set rows
- * never jumps `deltaY` or cancels the active gesture.
+ * Stationary press-and-hold (`260ms`, `±7dp` slop) drag reorder on top-level canvas items
+ * (exercise section headers and unresolved muscle slot cards). Keyed strictly on stable
+ * [canvasKey] and tracks root Y (`localToRoot`) so collapsing set rows never jumps `deltaY`.
  */
-internal fun Modifier.sectionHeaderHoldDrag(
-  sectionId: String,
-  sectionIndex: Int,
-  visibleSections: List<ActiveDraftSectionItem>,
+internal fun Modifier.canvasItemHoldDrag(
+  canvasKey: String,
+  isSlot: Boolean,
+  itemIndex: Int,
+  canvasItems: List<CanvasListItem>,
   allSections: List<ActiveDraftSectionItem>,
   controller: ActiveWorkoutDragController,
-  onReorderSections: (List<String>) -> Unit,
+  onReorderCanvasItems: (List<CanvasOrderEntry>) -> Unit,
 ): Modifier = composed {
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
-  val coordsHolder = remember(sectionId) { object { var value: LayoutCoordinates? = null } }
+  val coordsHolder = remember(canvasKey) { object { var value: LayoutCoordinates? = null } }
 
-  val currentIndex by rememberUpdatedState(sectionIndex)
-  val currentVisible by rememberUpdatedState(visibleSections)
-  val currentAll by rememberUpdatedState(allSections)
-  val currentOnReorder by rememberUpdatedState(onReorderSections)
-  val completeBoxGuardPx = remember(density) { with(density) { 60.dp.toPx() } }
+  val currentIndex by rememberUpdatedState(itemIndex)
+  val currentCanvasItems by rememberUpdatedState(canvasItems)
+  val currentAllSections by rememberUpdatedState(allSections)
+  val currentOnReorder by rememberUpdatedState(onReorderCanvasItems)
   val slopPx = remember(density) { with(density) { 7.dp.toPx() } }
   val pitchPx = remember(density) { with(density) { COLLAPSED_PITCH.toPx() } }
 
@@ -104,13 +100,13 @@ internal fun Modifier.sectionHeaderHoldDrag(
     .onGloballyPositioned { coords ->
       if (coords.isAttached) {
         coordsHolder.value = coords
-        controller.sectionSlotRootYs[sectionId] = coords.localToRoot(Offset.Zero).y
+        controller.canvasSlotRootYs[canvasKey] = coords.localToRoot(Offset.Zero).y
       }
     }
-    .pointerInput(sectionId) {
+    .pointerInput(canvasKey) {
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (currentVisible.size <= 1 || controller.rowDragState != null) return@awaitEachGesture
+        if (currentCanvasItems.size <= 1 || controller.rowDragState != null) return@awaitEachGesture
         var fromIdx = 0
         var maxIdx = 0
         var anchorPointerRootY = 0f
@@ -124,14 +120,14 @@ internal fun Modifier.sectionHeaderHoldDrag(
           onHoldEngaged = { holdChange ->
             val coords = coordsHolder.value?.takeIf { it.isAttached } ?: return@awaitHoldOrDrag false
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            controller.suppressNextHeaderClick = true
+            if (!isSlot) controller.suppressNextHeaderClick = true
             fromIdx = currentIndex
-            maxIdx = (currentVisible.size - 1).coerceAtLeast(0)
+            maxIdx = (currentCanvasItems.size - 1).coerceAtLeast(0)
             anchorPointerRootY = coords.localToRoot(holdChange.position).y
             lastRootY = anchorPointerRootY
             latestTarget = fromIdx
-            controller.sectionDragState = SectionDragState(
-              sectionId, fromIdx, fromIdx, coords.localToRoot(Offset.Zero).y, 0f, pitchPx,
+            controller.canvasDragState = CanvasItemDragState(
+              canvasKey, isSlot, fromIdx, fromIdx, coords.localToRoot(Offset.Zero).y, 0f, pitchPx,
             )
             true
           },
@@ -140,18 +136,22 @@ internal fun Modifier.sectionHeaderHoldDrag(
             lastRootY = currentRootY
             val dy = currentRootY - anchorPointerRootY
             latestTarget = (fromIdx + (dy / pitchPx).roundToInt()).coerceIn(0, maxIdx)
-            controller.sectionDragState = controller.sectionDragState?.copy(targetIdx = latestTarget, deltaY = dy)
+            controller.canvasDragState = controller.canvasDragState?.copy(targetIdx = latestTarget, deltaY = dy)
           },
           onReleaseOrCancel = {
-            if (latestTarget != fromIdx && fromIdx in currentVisible.indices && latestTarget in currentVisible.indices) {
-              val reorderedVisible = currentVisible.map { it.sectionId }.toMutableList().apply {
+            if (latestTarget != fromIdx && fromIdx in currentCanvasItems.indices && latestTarget in currentCanvasItems.indices) {
+              val reorderedVisible = currentCanvasItems.map { it.entry }.toMutableList().apply {
                 add(latestTarget, removeAt(fromIdx))
               }
-              val hiddenCompletedOnly = currentAll.filter { it.plannedSets.isEmpty() }.map { it.sectionId }
+              val hiddenCompletedOnly = currentAllSections
+                .filter { it.plannedSets.isEmpty() }
+                .map { CanvasOrderEntry.Section(it.sectionId) }
               currentOnReorder(hiddenCompletedOnly + reorderedVisible)
             }
-            controller.sectionDragState = null
-            scope.launch { delay(120L); controller.suppressNextHeaderClick = false }
+            controller.canvasDragState = null
+            if (!isSlot) {
+              scope.launch { delay(120L); controller.suppressNextHeaderClick = false }
+            }
           },
         )
       }
@@ -196,7 +196,7 @@ internal fun Modifier.setRowHoldDrag(
         val down = awaitFirstDown(requireUnconsumed = false)
         val rowWidth = coordsHolder.value?.takeIf { it.isAttached }?.size?.width?.toFloat()
         val inCompleteBox = rowWidth != null && down.position.x >= (rowWidth - completeBoxGuardPx)
-        if (inCompleteBox || currentSection.plannedSets.size <= 1 || controller.sectionDragState != null) {
+        if (inCompleteBox || currentSection.plannedSets.size <= 1 || controller.canvasDragState != null) {
           return@awaitEachGesture
         }
         var fromIdx = 0
@@ -238,51 +238,11 @@ internal fun Modifier.setRowHoldDrag(
               val reorderedPlanned = planned.map { it.setId }.toMutableList().apply {
                 add(latestTarget, removeAt(fromIdx))
               }
-              currentOnReorder(sectionId, currentSection.completedSets.map { it.setId } + reorderedPlanned)
+              currentOnReorder(sectionId, currentSection.completedSets.map(ActiveDraftSetItem::setId) + reorderedPlanned)
             }
             controller.rowDragState = null
           },
         )
       }
     }
-}
-
-private suspend fun AwaitPointerEventScope.awaitHoldOrDrag(
-  down: PointerInputChange,
-  slopPx: Float,
-  scope: CoroutineScope,
-  onHoldEngaged: (PointerInputChange) -> Boolean,
-  onMove: (PointerInputChange) -> Unit,
-  onReleaseOrCancel: () -> Unit,
-) {
-  var engaged = false
-  var latestChange = down
-  val holdGate = Animatable(0f)
-  val holdJob = scope.launch {
-    holdGate.animateTo(1f, tween(durationMillis = HOLD_ENGAGE_MS.toInt(), easing = LinearEasing))
-    engaged = onHoldEngaged(latestChange)
-  }
-  try {
-    while (true) {
-      val event = awaitPointerEvent()
-      val change = event.changes.firstOrNull { it.id == down.id } ?: break
-      latestChange = change
-      if (!change.pressed) {
-        if (engaged) change.consume()
-        break
-      }
-      if (!engaged) {
-        if ((change.position - down.position).getDistance() > slopPx) {
-          holdJob.cancel()
-          break
-        }
-      } else {
-        change.consume()
-        onMove(change)
-      }
-    }
-  } finally {
-    holdJob.cancel()
-    if (engaged) onReleaseOrCancel()
-  }
 }

@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveExerciseScrimUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 
 @HiltViewModel
 class ExerciseScrimViewModel @Inject constructor(
@@ -52,6 +53,7 @@ class ExerciseScrimViewModel @Inject constructor(
   private var requestedTupleKey: String? = null
   private var latestContext: ExerciseScrimContext? = null
   private var latestGhostPreview: GhostOverloadPreview? = null
+  private var activeOverlayTarget: ScrimOverlayTarget? = null
   private var observeJob: Job? = null
 
   private val setActions = ScrimSetActionsHandler(
@@ -60,8 +62,10 @@ class ExerciseScrimViewModel @Inject constructor(
     timerServiceController = timerServiceController,
     dispatchers = dispatchers,
     scope = viewModelScope,
+    latestContext = { latestContext },
     currentContent = ::currentSuccess,
     updateContent = ::updateSuccess,
+    setOverlayTarget = ::setOverlayTarget,
   )
 
   private val builderActions = ScrimBuilderActionsHandler(
@@ -88,22 +92,36 @@ class ExerciseScrimViewModel @Inject constructor(
           activeDraftExerciseId = event.draftExerciseId
           requestedTupleKey = null
           latestGhostPreview = null
+          activeOverlayTarget = null
           builderActions.cancelGhost()
           startObserving(event.draftExerciseId, null)
         }
       }
 
       ExerciseScrimUiEvent.RetryLoad -> activeDraftExerciseId?.let { startObserving(it, requestedTupleKey) }
-      ExerciseScrimUiEvent.DismissScrimClicked -> _effects.tryEmit(ExerciseScrimUiEffect.Dismissed)
-      ExerciseScrimUiEvent.OpenRestPicker -> updateSuccess { it.copy(showRestPicker = true) }
-      ExerciseScrimUiEvent.DismissRestPicker -> updateSuccess { it.copy(showRestPicker = false) }
+      ExerciseScrimUiEvent.DismissScrimClicked ->
+        builderActions.flushPendingHeaderEditsAndEmit(ExerciseScrimUiEffect.Dismissed)
+
+      ExerciseScrimUiEvent.ReplaceExerciseClicked -> {
+        val targetSetId = currentSuccess()?.firstIncompleteSetId ?: return
+        builderActions.flushPendingHeaderEditsAndEmit(
+          ExerciseScrimUiEffect.OpenSmartSwap(draftSetId = targetSetId, defaultSameFamilyOnly = true),
+        )
+      }
+
+      is ExerciseScrimUiEvent.RestInputChanged -> updateSuccess {
+        it.copy(restInput = event.text.filter { ch -> ch in '0'..'9' }.take(4), restInputDirty = true)
+      }
+
+      ExerciseScrimUiEvent.CommitRestInput -> builderActions.commitRestInput()
+      is ExerciseScrimUiEvent.StepRestSeconds -> builderActions.stepRestSeconds(event.deltaSec)
       is ExerciseScrimUiEvent.ConfirmDraftRestOverride -> builderActions.confirmDraftRestOverride(event.restSeconds)
       ExerciseScrimUiEvent.OpenStationSheet -> currentSuccess()?.draftExerciseId?.let {
         _effects.tryEmit(ExerciseScrimUiEffect.OpenStationPresetSheet(StationSheetMode.DRAFT_APPLY, it))
       }
 
       is ExerciseScrimUiEvent.SetupNotesChanged -> updateSuccess {
-        it.copy(setupNotesInput = event.text, setupNotesStatus = null)
+        it.copy(setupNotesInput = event.text, setupNotesDirty = true, setupNotesStatus = null)
       }
 
       ExerciseScrimUiEvent.SaveSetupNotes -> builderActions.saveSetupNotes()
@@ -122,40 +140,19 @@ class ExerciseScrimViewModel @Inject constructor(
       }
 
       is ExerciseScrimUiEvent.ToggleSetComplete -> setActions.toggleSetComplete(event.setId)
-      is ExerciseScrimUiEvent.OpenEditSetMetrics -> setActions.openEditSetDialog(event.setId)
-      is ExerciseScrimUiEvent.EditSetDialogAnchorChanged -> updateSuccess {
-        it.copy(editingSetMetrics = it.editingSetMetrics?.copy(anchorInput = event.text, error = null))
-      }
+      is ExerciseScrimUiEvent.CompleteSetAsPlanned -> setActions.completeSetAsPlanned(event.setId)
+      is ExerciseScrimUiEvent.UncompleteSet -> setActions.uncompleteSet(event.setId)
+      is ExerciseScrimUiEvent.OpenMetricEditor -> setActions.openMetricEditor(
+        setId = event.setId,
+        focusAnchor = event.focusAnchor,
+        isCustomAchievedCompletion = event.isCustomAchievedCompletion,
+      )
 
-      is ExerciseScrimUiEvent.EditSetDialogReactiveChanged -> updateSuccess {
-        it.copy(editingSetMetrics = it.editingSetMetrics?.copy(reactiveInput = event.text, error = null))
-      }
-
-      ExerciseScrimUiEvent.ConfirmEditSetMetrics -> setActions.confirmEditSetMetrics()
-      ExerciseScrimUiEvent.DismissEditSetMetrics -> updateSuccess { it.copy(editingSetMetrics = null) }
+      is ExerciseScrimUiEvent.OpenAttributesPopover -> setActions.openAttributesPopover(event.setId)
+      is ExerciseScrimUiEvent.OpenNoteEditor -> setActions.openNoteEditor(event.setId)
+      is ExerciseScrimUiEvent.ToggleUnilateralSplit -> setActions.toggleUnilateralSplit(event.setId)
+      is ExerciseScrimUiEvent.SetEntry -> setActions.handleSetEntryEvent(event.event)
       is ExerciseScrimUiEvent.ToggleSetAttribute -> setActions.toggleSetAttribute(event.setId, event.attribute)
-      is ExerciseScrimUiEvent.OpenSetNoteDialog -> setActions.openSetNoteDialog(event.setId)
-      is ExerciseScrimUiEvent.SetNoteDialogChanged -> updateSuccess {
-        it.copy(editingSetNote = it.editingSetNote?.copy(noteInput = event.text))
-      }
-
-      ExerciseScrimUiEvent.ConfirmSetNote -> setActions.confirmSetNote()
-      ExerciseScrimUiEvent.DismissSetNoteDialog -> updateSuccess { it.copy(editingSetNote = null) }
-      is ExerciseScrimUiEvent.OpenSetSplitDialog -> setActions.openSetSplitDialog(event.setId)
-      is ExerciseScrimUiEvent.SetSplitDialogEnabledChanged -> updateSuccess {
-        it.copy(editingSetSplit = it.editingSetSplit?.copy(enabled = event.enabled, error = null))
-      }
-
-      is ExerciseScrimUiEvent.SetSplitDialogLeftChanged -> updateSuccess {
-        it.copy(editingSetSplit = it.editingSetSplit?.copy(leftInput = event.text, error = null))
-      }
-
-      is ExerciseScrimUiEvent.SetSplitDialogRightChanged -> updateSuccess {
-        it.copy(editingSetSplit = it.editingSetSplit?.copy(rightInput = event.text, error = null))
-      }
-
-      ExerciseScrimUiEvent.ConfirmSetSplit -> setActions.confirmSetSplit()
-      ExerciseScrimUiEvent.DismissSetSplitDialog -> updateSuccess { it.copy(editingSetSplit = null) }
       is ExerciseScrimUiEvent.DeleteSet -> setActions.deleteSet(event.setId)
       ExerciseScrimUiEvent.UndoDeleteSet -> setActions.undoDeleteSet()
       is ExerciseScrimUiEvent.ApplyLiveAdjustment -> builderActions.runMutation {
@@ -166,7 +163,6 @@ class ExerciseScrimViewModel @Inject constructor(
         mutateDraftUseCase.dismissLiveAdjustmentChip(event.setId)
       }
 
-      is ExerciseScrimUiEvent.OpenSmartSwap -> _effects.tryEmit(ExerciseScrimUiEffect.OpenSmartSwap(event.setId))
       is ExerciseScrimUiEvent.QuickAddClicked -> builderActions.addQuickSets(event.pillType)
       is ExerciseScrimUiEvent.ManualAnchorChanged -> builderActions.onManualInputChanged(anchor = event.text)
       is ExerciseScrimUiEvent.ManualReactiveChanged -> builderActions.onManualInputChanged(reactive = event.text)
@@ -215,10 +211,29 @@ class ExerciseScrimViewModel @Inject constructor(
           if (ctx == null) {
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Empty("Exercise not found in active draft."))
           } else {
-            val mapped = ExerciseScrimUiMapper.mapToContent(ctx, unitSystem, currentSuccess(), latestGhostPreview)
+            val mapped = ExerciseScrimUiMapper.mapToContent(
+              context = ctx,
+              unitSystem = unitSystem,
+              priorContent = currentSuccess(),
+              ghostPreview = latestGhostPreview,
+              activeOverlayTarget = activeOverlayTarget,
+            )
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Success(mapped))
           }
         }
+    }
+  }
+
+  private fun setOverlayTarget(target: ScrimOverlayTarget?) {
+    activeOverlayTarget = target
+    val ctx = latestContext
+    updateSuccess { content ->
+      val resolved = if (ctx != null) {
+        ScrimSetOverlayMapper.resolveOverlay(ctx, target)
+      } else {
+        SetEntryOverlayState.None
+      }
+      content.copy(activeSetOverlay = resolved)
     }
   }
 

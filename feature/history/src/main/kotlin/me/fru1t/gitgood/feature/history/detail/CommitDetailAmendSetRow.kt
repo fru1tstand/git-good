@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,6 +17,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.SetAttributePills
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Single editable set row inside inline `git commit --amend` mode (`View 22`). */
 @Composable
@@ -27,6 +31,9 @@ internal fun AmendSetRowEditor(
   set: AmendSetEditUi,
   onEvent: (CommitDetailUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -39,14 +46,20 @@ internal fun AmendSetRowEditor(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "#${setIndex + 1}")
+      Text(
+        text = "#${setIndex + 1}",
+        style = typography.monoLabelSm,
+        color = colors.inkSecondary,
+      )
       OutlinedTextField(
         value = set.rawAnchorText,
         onValueChange = {
           onEvent(CommitDetailUiEvent.AmendSetAnchorChanged(segmentId, exerciseKey, set.localKey, it))
         },
-        label = { Text(text = set.stationSnapshot.inputUnit.name) },
+        label = { Text(text = set.stationSnapshot.inputUnit.name, style = typography.monoMicro) },
         singleLine = true,
+        colors = amendTextFieldColors(),
+        shape = RoundedCornerShape(GitGoodRadii.sm),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier
           .weight(1f)
@@ -58,8 +71,10 @@ internal fun AmendSetRowEditor(
           onValueChange = {
             onEvent(CommitDetailUiEvent.AmendSetLeftChanged(segmentId, exerciseKey, set.localKey, it))
           },
-          label = { Text(text = "L") },
+          label = { Text(text = "L", style = typography.monoMicro) },
           singleLine = true,
+          colors = amendTextFieldColors(),
+          shape = RoundedCornerShape(GitGoodRadii.sm),
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           modifier = Modifier
             .weight(0.7f)
@@ -70,8 +85,10 @@ internal fun AmendSetRowEditor(
           onValueChange = {
             onEvent(CommitDetailUiEvent.AmendSetRightChanged(segmentId, exerciseKey, set.localKey, it))
           },
-          label = { Text(text = "R") },
+          label = { Text(text = "R", style = typography.monoMicro) },
           singleLine = true,
+          colors = amendTextFieldColors(),
+          shape = RoundedCornerShape(GitGoodRadii.sm),
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           modifier = Modifier
             .weight(0.7f)
@@ -83,8 +100,10 @@ internal fun AmendSetRowEditor(
           onValueChange = {
             onEvent(CommitDetailUiEvent.AmendSetReactiveChanged(segmentId, exerciseKey, set.localKey, it))
           },
-          label = { Text(text = "Reps") },
+          label = { Text(text = "Reps", style = typography.monoMicro) },
           singleLine = true,
+          colors = amendTextFieldColors(),
+          shape = RoundedCornerShape(GitGoodRadii.sm),
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           modifier = Modifier
             .weight(1f)
@@ -129,9 +148,10 @@ internal fun AmendSetRowEditor(
         tagPrefix = "amend_set_${set.localKey}",
       )
     }
-    val tags = CommitDetailUiMapper.buildAttributeTags(set.attributes)
-    if (tags.isNotEmpty()) {
-      Text(text = "Tags: ${tags.joinToString(" ")}")
-    }
+    SetAttributePills(
+      attributes = set.attributes,
+      compact = true,
+      showInactiveWdf = false,
+    )
   }
 }

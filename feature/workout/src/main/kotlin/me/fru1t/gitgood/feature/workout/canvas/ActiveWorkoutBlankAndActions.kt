@@ -126,11 +126,14 @@ fun CanvasBottomActions(
 
 internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
   val content = (state.loadState as? UiLoadState.Success)?.data ?: return emptyList()
-  val visibleSections = content.sections.filter { it.plannedSets.isNotEmpty() }
+  val canvasItems = ActiveWorkoutMutationHelpers.buildOrderedCanvasItems(
+    sections = content.sections,
+    muscleSlots = content.muscleSlots,
+  )
   return buildList {
     add("session_eyebrow")
     add("draft_effort_strip")
-    if (content.missingBodyweightForRelativeExercise || content.synergistPreFatigueWarnings.isNotEmpty()) {
+    if (content.synergistPreFatigueWarnings.isNotEmpty()) {
       add("session_warnings")
     }
     if (content.unifiedCompletedSets.isNotEmpty()) {
@@ -138,11 +141,19 @@ internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
       content.unifiedCompletedSets.forEach { add("set_${it.set.setId}") }
       if (content.finishedExercisesForRir.isNotEmpty()) add("unified_completed_rir")
     }
-    visibleSections.forEach { section ->
-      add("sec_header_${section.sectionId}")
-      section.plannedSets.forEach { add("set_${it.setId}") }
+    canvasItems.forEach { item ->
+      when (item) {
+        is CanvasListItem.SectionItem -> {
+          val section = item.section
+          add("sec_header_${section.sectionId}")
+          section.plannedSets.forEach { add("set_${it.setId}") }
+          if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
+            add("missing_bw_${section.sectionId}")
+          }
+        }
+        is CanvasListItem.SlotItem -> add("mslot_${item.slot.slotId}")
+      }
     }
-    content.muscleSlots.forEach { add("mslot_${it.slotId}") }
     add("bottom_actions")
   }
 }

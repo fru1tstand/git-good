@@ -2,7 +2,9 @@ package me.fru1t.gitgood.core.ui
 
 import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.AchievementId
+import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.UnitSystem
 import org.junit.Assert.assertEquals
@@ -70,5 +72,21 @@ class UnitFormattersTest {
       firstCommit.description,
       UnitFormatters.formatAchievementDescription(firstCommit, UnitSystem.IMPERIAL),
     )
+  }
+
+  @Test
+  fun anchorAndReactiveUnitLabels_mapAllDimensions() {
+    assertEquals("lb", UnitFormatters.anchorUnitLabel(AnchorDimension.LOAD, InputUnit.LB))
+    assertEquals("kg", UnitFormatters.anchorUnitLabel(AnchorDimension.LOAD, InputUnit.KG))
+    assertEquals("psi", UnitFormatters.anchorUnitLabel(AnchorDimension.RESISTANCE_PSI, InputUnit.PSI))
+    assertEquals("Level", UnitFormatters.anchorUnitLabel(AnchorDimension.LEVEL, InputUnit.LEVEL))
+    assertEquals("mi", UnitFormatters.anchorUnitLabel(AnchorDimension.DISTANCE, InputUnit.LB, UnitSystem.IMPERIAL))
+    assertEquals("km", UnitFormatters.anchorUnitLabel(AnchorDimension.DISTANCE, InputUnit.KG, UnitSystem.METRIC))
+    assertEquals("mph", UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.LB, UnitSystem.IMPERIAL))
+    assertEquals("km/h", UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.KG, UnitSystem.METRIC))
+    assertEquals("reps", UnitFormatters.reactiveUnitLabel(ReactiveDimension.REPS))
+    assertEquals("s", UnitFormatters.reactiveUnitLabel(ReactiveDimension.DURATION))
+    assertEquals("mi", UnitFormatters.reactiveUnitLabel(ReactiveDimension.DISTANCE, UnitSystem.IMPERIAL))
+    assertEquals("cycles", UnitFormatters.reactiveUnitLabel(ReactiveDimension.CYCLES))
   }
 }

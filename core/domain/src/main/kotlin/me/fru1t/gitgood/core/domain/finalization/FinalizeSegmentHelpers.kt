@@ -238,10 +238,9 @@ internal object FinalizeSegmentHelpers {
   ): Boolean {
     if (!hasQualifyingWorkingSet) return false
     val weekStart = commitDate.with(TemporalAdjusters.previousOrSame(weekStartDay))
-    val weekEnd = weekStart.plusDays(6)
     return allCommits.none { agg ->
       val d = agg.commit.localDate
-      !d.isBefore(weekStart) && !d.isAfter(weekEnd) &&
+      !d.isBefore(weekStart) && d.isBefore(commitDate) &&
         agg.segments.any { seg ->
           seg.segment.id != targetSegmentId &&
             seg.segment.finalizationStatus == FinalizationStatus.FINALIZED &&

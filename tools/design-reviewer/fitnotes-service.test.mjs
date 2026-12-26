@@ -432,6 +432,55 @@ test('fitnotes-service loadFitnotesDay, jumpRouteOrScenario confirmWipe guard, a
     assert.equal(cleared.ok, true);
     assert.equal(fs.existsSync(paths.simDayTDir), false);
     assert.equal(store.readSession().lastTimeMachine, null);
+
+    // Non-destructive setAppClock + applyFitnotesWorkout
+    const clockSet = await svc.setAppClock({ clockDate: '2026-10-20', autoSnap: false });
+    assert.equal(clockSet.ok, true);
+    assert.equal(clockSet.clockDate, '2026-10-20');
+    assert.equal(store.readSession().lastTimeMachine.pinnedClockDate, '2026-10-20');
+
+    const mockExportDayExec = async (cmd, args) => {
+      calls.push({ cmd, args });
+      if (args.includes('export-day')) {
+        fs.mkdirSync(paths.simDayTDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(paths.simDayTDir, 'day_workout.json'),
+          JSON.stringify({
+            exercises: [{ exerciseName: 'PRIVATE_EXERCISE_SHOULD_NOT_ECHO' }],
+            sets: [{ setIndex: 0 }, { setIndex: 1 }, { setIndex: 2 }],
+          }),
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+      return mockExec(cmd, args);
+    };
+    const svc2 = createFitnotesService({
+      repoRoot: root,
+      sessionStore: store,
+      adbService: createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExportDayExec, sleepFn: async () => {} }),
+      execRunner: mockExportDayExec,
+      sleepFn: async () => {},
+    });
+    const finished = await svc2.applyFitnotesWorkout({
+      backupName: 'day_t.fitnotes',
+      date: '2026-10-14',
+      mode: 'finish',
+      autoSnap: false,
+    });
+    assert.equal(finished.ok, true);
+    assert.equal(finished.mode, 'finish');
+    assert.equal(finished.appliedClockDate, '2026-10-20');
+    assert.equal(finished.setCount, 3);
+    assert.equal(finished.exerciseCount, 1);
+    assert.equal(JSON.stringify(finished).includes('PRIVATE_EXERCISE_SHOULD_NOT_ECHO'), false);
+    const finishLaunch = calls.find((c) => c.args.includes('finish_finalized'));
+    assert.ok(finishLaunch);
+    assert.equal(finishLaunch.args.includes('debug_snapshot_path'), false);
+
+    const clockCleared = await svc.setAppClock({ clear: true, autoSnap: false });
+    assert.equal(clockCleared.cleared, true);
+    assert.equal(store.readSession().lastTimeMachine, null);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

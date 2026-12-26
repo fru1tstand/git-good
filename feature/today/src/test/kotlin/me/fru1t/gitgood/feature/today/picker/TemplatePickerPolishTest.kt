@@ -194,4 +194,53 @@ class TemplatePickerPolishTest {
     }
     composeRule.onNodeWithText(WorkoutFilterMuscle.SHOULDERS.displayName, useUnmergedTree = true).assertIsDisplayed()
   }
+
+  @Test
+  fun emptyAndSuccessStates_shareIdenticalCompactHorizontalInsetsWithoutDoublePadding() {
+    val emptyContent = TemplatePickerUiMapper.map(
+      state = TemplatePickerState(hasAnyCommitsForCopy = false),
+      filters = PickerUiFilterState(selectedMode = PickerDeckMode.ROTATIONS),
+      preselectedTemplateId = null,
+      isLaunching = false,
+      launchError = null,
+    )
+    val successContent = TemplatePickerUiMapper.map(
+      state = TemplatePickerState(
+        standaloneTemplates = listOf(
+          TemplatePickerItem("t1", "Alpha", listOf(MajorMuscleGroup.CHEST), 3, false, 35),
+        ),
+      ),
+      filters = PickerUiFilterState(selectedMode = PickerDeckMode.ROTATIONS),
+      preselectedTemplateId = null,
+      isLaunching = false,
+      launchError = null,
+    )
+    var uiState by mutableStateOf(
+      TemplatePickerUiState(
+        loadState = UiLoadState.Empty(message = "Empty", actionLabel = "Start Blank Slate"),
+        emptyContent = emptyContent,
+      ),
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(390.dp)) {
+          TemplatePickerScreenContent(state = uiState, onEvent = {})
+        }
+      }
+    }
+
+    val emptyRoot = composeRule.onNodeWithTag("template_picker_root").getBoundsInRoot()
+    val emptyDeck = composeRule.onNodeWithTag("picker_mode_deck").getBoundsInRoot()
+    val emptyLeftInset = emptyDeck.left - emptyRoot.left
+    val emptyRightInset = emptyRoot.right - emptyDeck.right
+    assertTrue("Expected compact ~8.dp left inset in Empty state, got $emptyLeftInset", emptyLeftInset in 7.dp..9.dp)
+    assertTrue("Expected compact ~8.dp right inset in Empty state, got $emptyRightInset", emptyRightInset in 7.dp..9.dp)
+
+    uiState = TemplatePickerUiState(loadState = UiLoadState.Success(successContent))
+    composeRule.waitForIdle()
+    val successDeck = composeRule.onNodeWithTag("picker_mode_deck").getBoundsInRoot()
+    assertEquals(emptyDeck.left.value, successDeck.left.value, 0.5f)
+    assertEquals(emptyDeck.right.value, successDeck.right.value, 0.5f)
+  }
 }

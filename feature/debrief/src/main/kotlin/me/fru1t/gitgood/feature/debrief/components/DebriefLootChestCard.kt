@@ -61,7 +61,7 @@ internal fun DebriefLootChestCard(
   val typography = GitGoodTheme.typography
 
   val showRevealControls = forceUnopenedForReplay ||
-    (!content.lootboxOpened && !content.lootRevealExpanded && !content.isReadOnlyHistory)
+    (!content.lootboxOpened && !content.lootRevealExpanded)
   val showItems = !showRevealControls
 
   val lidAnim = remember(content.segmentId, showRevealControls) { Animatable(0f) }
@@ -163,7 +163,7 @@ internal fun DebriefLootChestCard(
           seasonProgressBefore = content.seasonXpProgressBefore,
           seasonProgressAfter = content.seasonXpProgressAfter,
           lifetimeProgressAfter = content.lifetimeXpProgressAfter,
-          animateFilled = content.lootboxOpened || content.lootRevealExpanded || content.isReadOnlyHistory,
+          animateFilled = content.lootboxOpened || content.lootRevealExpanded,
           seasonLabel = content.seasonLabel,
           seasonTrackProgress = content.seasonTrackProgress,
           lifetimeTrackProgress = content.lifetimeTrackProgress,

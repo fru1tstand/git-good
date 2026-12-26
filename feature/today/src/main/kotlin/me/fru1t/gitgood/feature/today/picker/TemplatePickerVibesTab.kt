@@ -79,7 +79,7 @@ internal fun PickerVibesTab(
         containerColor = colors.card,
         borderColor = colors.xpSoftBorder,
         cornerRadius = GitGoodRadii.lg,
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(12.dp),
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           StatusPillBadge(
@@ -137,7 +137,7 @@ private fun PickMusclesCard(
     containerColor = colors.card,
     borderColor = colors.commitSoftBorder,
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(

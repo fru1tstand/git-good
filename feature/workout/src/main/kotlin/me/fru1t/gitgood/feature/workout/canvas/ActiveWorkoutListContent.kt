@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -34,11 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
-import me.fru1t.gitgood.core.ui.components.MuscleSlotCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -55,7 +51,7 @@ private fun LazyItemScope.workoutAnimateItem(): Modifier = Modifier.animateItem(
 /**
  * Scrollable View 5 Active Workout Canvas:
  * Eyebrow -> Draft-Only CompactEffortStrip -> Unified Completed Block + Quick RIR ->
- * Hold-Draggable Exercise Sections & Planned Set Rows -> MuscleSlotCards -> Bottom Actions.
+ * Intermixed Hold-Draggable Exercise Sections & MuscleSlotCards -> Bottom Actions.
  */
 @Composable
 fun ActiveWorkoutSetList(
@@ -69,35 +65,27 @@ fun ActiveWorkoutSetList(
   val typography = GitGoodTheme.typography
   val dragController = rememberActiveWorkoutDragController()
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
-  var seenCompletedIds by remember(content.draftId) {
-    mutableStateOf(content.unifiedCompletedSets.map { it.set.setId }.toSet())
-  }
-  val burstingPrSetIdsState = remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
-  val burstingPrSetIds by burstingPrSetIdsState
-  val completedSnapshotKey = remember(content.unifiedCompletedSets) {
-    content.unifiedCompletedSets.map { it.set.setId to it.set.isPrFlagged }
-  }
+  val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
 
-  LaunchedEffect(content.draftId, completedSnapshotKey) {
-    val currentIds = content.unifiedCompletedSets.map { it.set.setId }.toSet()
-    val newlyCompletedPr = content.unifiedCompletedSets
-      .filter { it.set.isPrFlagged && it.set.setId !in seenCompletedIds }
-      .map { it.set.setId }
-    seenCompletedIds = currentIds
-    if (newlyCompletedPr.isNotEmpty()) {
-      burstingPrSetIdsState.value = burstingPrSetIdsState.value + newlyCompletedPr
+  val canvasItems = remember(content.sections, content.muscleSlots) {
+    ActiveWorkoutMutationHelpers.buildOrderedCanvasItems(content.sections, content.muscleSlots)
+  }
+  val firstBwSectionId = remember(canvasItems, content.missingBodyweightForRelativeExercise) {
+    if (!content.missingBodyweightForRelativeExercise) {
+      null
+    } else {
+      canvasItems
+        .filterIsInstance<CanvasListItem.SectionItem>()
+        .firstOrNull { item -> item.section.exercises.any { it.isBodyweightRelative } }
+        ?.section?.sectionId
     }
   }
-
-  val visibleSections = remember(content.sections) {
-    content.sections.filter { it.plannedSets.isNotEmpty() }
-  }
-  val isAnySectionDragging = dragController.sectionDragState != null
-  val isUserScrollEnabled = dragController.sectionDragState == null && dragController.rowDragState == null
+  val isAnyCanvasItemDragging = dragController.canvasDragState != null
+  val isUserScrollEnabled = dragController.canvasDragState == null && dragController.rowDragState == null
   var revealedDeleteSetId by remember(content.draftId) { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(dragController.rowDragState, dragController.sectionDragState) {
-    if (dragController.rowDragState != null || dragController.sectionDragState != null) {
+  LaunchedEffect(dragController.rowDragState, dragController.canvasDragState) {
+    if (dragController.rowDragState != null || dragController.canvasDragState != null) {
       revealedDeleteSetId = null
     }
   }
@@ -142,56 +130,23 @@ fun ActiveWorkoutSetList(
         }
       }
 
-      if (content.missingBodyweightForRelativeExercise || content.synergistPreFatigueWarnings.isNotEmpty()) {
+      if (content.synergistPreFatigueWarnings.isNotEmpty()) {
         item(key = "session_warnings") {
           WorkoutSessionWarningsBanner(
             warnings = content.synergistPreFatigueWarnings,
-            missingBodyweight = content.missingBodyweightForRelativeExercise,
-            onEvent = onEvent,
             modifier = workoutAnimateItem(),
           )
         }
       }
 
-      if (content.unifiedCompletedSets.isNotEmpty()) {
-        item(key = "unified_completed_header") {
-          SectionBlockLabel(
-            text = "COMPLETED · ${content.unifiedCompletedSets.size}",
-            tag = "workout_completed_block_header",
-            accentColor = colors.commit,
-            modifier = workoutAnimateItem(),
-          )
-        }
-        items(items = content.unifiedCompletedSets, key = { "set_${it.set.setId}" }) { row ->
-          val isBursting = row.set.setId in burstingPrSetIds
-          CompletedWorkoutSetRow(
-            row = row,
-            onEvent = onEvent,
-            isPrBursting = isBursting,
-            onPrBurstFinished = {
-              burstingPrSetIdsState.value = burstingPrSetIdsState.value - row.set.setId
-            },
-            modifier = workoutAnimateItem().zIndex(if (isBursting) 30f else 0f),
-          )
-        }
-        if (content.finishedExercisesForRir.isNotEmpty()) {
-          item(key = "unified_completed_rir") {
-            Column(modifier = workoutAnimateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              content.finishedExercisesForRir.forEach { ex ->
-                QuickRirSelectorRow(
-                  draftExerciseId = ex.draftExerciseId,
-                  exerciseName = ex.customSectionTitle ?: ex.canonicalName,
-                  selectedRir = ex.rirFeedback,
-                  onHeaderClick = { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(ex.draftExerciseId)) },
-                  onSelect = { rir -> onEvent(ActiveWorkoutUiEvent.SetExerciseRir(ex.draftExerciseId, rir)) },
-                )
-              }
-            }
-          }
-        }
-      }
+      unifiedCompletedBlockItems(
+        content = content,
+        burstingPrSetIdsState = burstingPrSetIdsState,
+        onEvent = onEvent,
+        itemAnimModifier = { workoutAnimateItem() },
+      )
 
-      if (isAnySectionDragging) {
+      if (isAnyCanvasItemDragging) {
         item(key = "section_drag_hint") {
           Surface(
             shape = RoundedCornerShape(GitGoodRadii.md),
@@ -210,63 +165,90 @@ fun ActiveWorkoutSetList(
         }
       }
 
-      visibleSections.forEachIndexed { sectionIndex, section ->
-        item(key = "sec_header_${section.sectionId}") {
-          SectionDragListItem(
-            section = section,
-            sectionIndex = sectionIndex,
-            visibleSections = visibleSections,
-            allSections = content.sections,
-            controller = dragController,
-            onEvent = onEvent,
-            modifier = workoutAnimateItem(),
-          )
-        }
-
-        if (!isAnySectionDragging && section.plannedSets.isNotEmpty()) {
-          val exerciseSlotById = section.exercises.mapIndexed { idx, ex -> ex.draftExerciseId to idx }.toMap()
-          itemsIndexed(
-            items = section.plannedSets,
-            key = { _, set -> "set_${set.setId}" },
-          ) { idx, set ->
-            PlannedSetDragRowItem(
-              section = section,
-              set = set,
-              rowIndex = idx,
-              supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
-              isCurrentSet = set.setId == content.nextUncompletedSetId,
-              isSwipeDeleteEnabled = isUserScrollEnabled,
-              isDeleteRevealed = revealedDeleteSetId == set.setId,
-              onDeleteRevealChanged = { open ->
-                revealedDeleteSetId = if (open) {
-                  set.setId
-                } else if (revealedDeleteSetId == set.setId) {
-                  null
-                } else {
-                  revealedDeleteSetId
+      canvasItems.forEachIndexed { canvasIndex, canvasItem ->
+        when (canvasItem) {
+          is CanvasListItem.SectionItem -> {
+            val section = canvasItem.section
+            item(key = "sec_header_${section.sectionId}") {
+              SectionDragListItem(
+                section = section,
+                canvasIndex = canvasIndex,
+                canvasItems = canvasItems,
+                allSections = content.sections,
+                controller = dragController,
+                onEvent = onEvent,
+                modifier = workoutAnimateItem(),
+              )
+            }
+            if (!isAnyCanvasItemDragging && section.plannedSets.isNotEmpty()) {
+              val exerciseSlotById = section.exercises.mapIndexed { idx, ex -> ex.draftExerciseId to idx }.toMap()
+              itemsIndexed(
+                items = section.plannedSets,
+                key = { _, set -> "set_${set.setId}" },
+              ) { idx, set ->
+                PlannedSetDragRowItem(
+                  section = section,
+                  set = set,
+                  rowIndex = idx,
+                  supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
+                  isCurrentSet = set.setId == content.nextUncompletedSetId,
+                  isSwipeDeleteEnabled = isUserScrollEnabled,
+                  isDeleteRevealed = revealedDeleteSetId == set.setId,
+                  onDeleteRevealChanged = { open ->
+                    revealedDeleteSetId = if (open) {
+                      set.setId
+                    } else if (revealedDeleteSetId == set.setId) {
+                      null
+                    } else {
+                      revealedDeleteSetId
+                    }
+                  },
+                  targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
+                  controller = dragController,
+                  onEvent = onEvent,
+                  modifier = workoutAnimateItem(),
+                )
+              }
+              if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
+                item(key = "missing_bw_${section.sectionId}") {
+                  MissingBodyweightBanner(
+                    onLogBodyweight = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
+                    tag = if (section.sectionId == firstBwSectionId) {
+                      "workout_missing_bw_banner"
+                    } else {
+                      "workout_missing_bw_banner_${section.sectionId}"
+                    },
+                    modifier = workoutAnimateItem(),
+                  )
                 }
-              },
-              targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
-              controller = dragController,
-              onEvent = onEvent,
-              modifier = workoutAnimateItem(),
-            )
+              }
+            }
           }
-        }
-      }
 
-      if (content.muscleSlots.isNotEmpty()) {
-        items(items = content.muscleSlots, key = { "mslot_${it.slotId}" }) { slot ->
-          MuscleSlotCard(
-            muscle = slot.majorMuscleId,
-            targetWorkingSets = slot.targetWorkingSets,
-            suggestedExerciseName = slot.suggestedExerciseName,
-            onPickExercise = { onEvent(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot(slot.slotId)) },
-            onAutoFill = { onEvent(ActiveWorkoutUiEvent.AutoFillMuscleSlot(slot.slotId)) },
-            onRemove = { onEvent(ActiveWorkoutUiEvent.RemoveMuscleSlot(slot.slotId)) },
-            tagPrefix = "workout_muscle_slot_${slot.slotId}",
-            modifier = workoutAnimateItem(),
-          )
+          is CanvasListItem.SlotItem -> {
+            val slot = canvasItem.slot
+            val prevIsSection = canvasItems.getOrNull(canvasIndex - 1) is CanvasListItem.SectionItem
+            val nextIsSection = canvasItems.getOrNull(canvasIndex + 1) is CanvasListItem.SectionItem
+            val slotSpacingModifier = if (!isAnyCanvasItemDragging && (prevIsSection || nextIsSection)) {
+              Modifier.padding(
+                top = if (prevIsSection) 8.dp else 0.dp,
+                bottom = if (nextIsSection) 8.dp else 0.dp,
+              )
+            } else {
+              Modifier
+            }
+            item(key = "mslot_${slot.slotId}") {
+              CanvasSlotDragListItem(
+                slot = slot,
+                canvasIndex = canvasIndex,
+                canvasItems = canvasItems,
+                allSections = content.sections,
+                controller = dragController,
+                onEvent = onEvent,
+                modifier = workoutAnimateItem().then(slotSpacingModifier),
+              )
+            }
+          }
         }
       }
 
@@ -282,7 +264,7 @@ fun ActiveWorkoutSetList(
     }
 
     DragReorderOverlayLayer(
-      visibleSections = visibleSections,
+      canvasItems = canvasItems,
       controller = dragController,
       onEvent = onEvent,
     )

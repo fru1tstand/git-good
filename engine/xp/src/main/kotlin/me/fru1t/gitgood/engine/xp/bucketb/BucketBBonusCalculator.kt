@@ -24,6 +24,12 @@ data class DayBucketBBreakdown(
   val smartImproviserXp: Int,
   val firstCommitOfWeekXp: Int,
 ) {
+  val cycleBonusesXp: Int
+    get() = sequentialTemplateXp + branchCompletionXp + sequentialBranchXp
+
+  val repeatableDayXp: Int
+    get() = totalXp - cycleBonusesXp
+
   val totalXp: Int
     get() = streakXp +
       sessionFeedbackXp +
@@ -59,12 +65,39 @@ object BucketBBonusCalculator {
       val actual = muscleLoads[muscle] ?: 0.0
       expected > 0.0 && (actual / expected) + EPSILON >= config.multiMuscleMinExpectedFraction
     }.coerceAtMost(config.multiMuscleMaxGroups)
+    return scoreMultiMuscleCount(qualifyingCount, config)
+  }
 
-    return when {
-      qualifyingCount >= 3 -> config.multiMuscleThirdGroupXp
-      qualifyingCount == 2 -> config.multiMuscleSecondGroupXp
-      else -> 0
-    }
+  private fun computeDayMultiMuscleXp(
+    daySegments: List<DaySegmentXpInput>,
+    combinedPrimaryMuscles: Set<MajorMuscleGroup>,
+    combinedLoads: Map<MajorMuscleGroup, Double>,
+    combinedExpectedLoads: Map<MajorMuscleGroup, Double>,
+    config: XpEconomyConfig,
+  ): Int {
+    val qualifyingCount = combinedPrimaryMuscles.count { muscle ->
+      val expected = combinedExpectedLoads[muscle] ?: 0.0
+      val actual = combinedLoads[muscle] ?: 0.0
+      val combinedMet = expected > 0.0 && (actual / expected) + EPSILON >= config.multiMuscleMinExpectedFraction
+      val anySegmentMet = daySegments.any { seg ->
+        val segPrimaries = seg.exercises.flatMapTo(mutableSetOf()) { ex ->
+          seg.versionsById[ex.exerciseVersionId]?.majorSubregionRatios?.primaryMuscles().orEmpty()
+        }
+        val segExpected = seg.expectedMuscleLoads[muscle] ?: 0.0
+        val segActual = seg.muscleLoads[muscle] ?: 0.0
+        muscle in segPrimaries &&
+          segExpected > 0.0 &&
+          (segActual / segExpected) + EPSILON >= config.multiMuscleMinExpectedFraction
+      }
+      combinedMet || anySegmentMet
+    }.coerceAtMost(config.multiMuscleMaxGroups)
+    return scoreMultiMuscleCount(qualifyingCount, config)
+  }
+
+  private fun scoreMultiMuscleCount(qualifyingCount: Int, config: XpEconomyConfig): Int = when {
+    qualifyingCount >= 3 -> config.multiMuscleThirdGroupXp
+    qualifyingCount == 2 -> config.multiMuscleSecondGroupXp
+    else -> 0
   }
 
   /** Checks eligibility for Shake Off the Rust (`1x`/muscle/`14d`). */
@@ -173,10 +206,11 @@ object BucketBBonusCalculator {
         dayCapacityRatio = dayCapacityRatio,
         config = config,
       ),
-      multiMuscleXp = computeMultiMuscleSessionXp(
-        primaryMusclesInSession = combinedPrimaryMuscles,
-        muscleLoads = combinedLoads,
-        expectedMuscleLoads = combinedExpectedLoads,
+      multiMuscleXp = computeDayMultiMuscleXp(
+        daySegments = daySegments,
+        combinedPrimaryMuscles = combinedPrimaryMuscles,
+        combinedLoads = combinedLoads,
+        combinedExpectedLoads = combinedExpectedLoads,
         config = config,
       ),
       sequentialTemplateXp = daySegments.sumOf {

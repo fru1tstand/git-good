@@ -7,6 +7,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
@@ -28,6 +29,28 @@ data class CompletedCanvasSetRow(
   val isAutoSuperset: Boolean,
   val supersetSlotIndex: Int,
 )
+
+/** Unified top-level canvas item ordering concrete planned sections and unresolved muscle slots. */
+@Immutable
+sealed interface CanvasListItem {
+  val sortOrder: Int
+  val canvasKey: String
+  val entry: CanvasOrderEntry
+
+  @Immutable
+  data class SectionItem(val section: ActiveDraftSectionItem) : CanvasListItem {
+    override val sortOrder: Int get() = section.sortOrder
+    override val canvasKey: String get() = "sec_${section.sectionId}"
+    override val entry: CanvasOrderEntry get() = CanvasOrderEntry.Section(section.sectionId)
+  }
+
+  @Immutable
+  data class SlotItem(val slot: ActiveDraftMuscleSlotItem) : CanvasListItem {
+    override val sortOrder: Int get() = slot.sortOrder
+    override val canvasKey: String get() = "mslot_${slot.slotId}"
+    override val entry: CanvasOrderEntry get() = CanvasOrderEntry.MuscleSlot(slot.slotId)
+  }
+}
 
 /** Inline sub-drawer prompt offering to propagate an edited planned target to remaining matching sets. */
 @Immutable
@@ -101,8 +124,10 @@ sealed interface ActiveWorkoutUiEvent {
   data class ExerciseHeaderClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent
   data class SetExerciseRir(val draftExerciseId: String, val rir: RirFeedback?) : ActiveWorkoutUiEvent
   data class MoveSection(val sectionId: String, val delta: Int) : ActiveWorkoutUiEvent
+  data class MoveCanvasSlot(val slotId: String, val delta: Int) : ActiveWorkoutUiEvent
   data class MoveSetRow(val sectionId: String, val setId: String, val delta: Int) : ActiveWorkoutUiEvent
   data class ReorderSections(val orderedSectionIds: List<String>) : ActiveWorkoutUiEvent
+  data class CanvasItemsReordered(val orderedEntries: List<CanvasOrderEntry>) : ActiveWorkoutUiEvent
   data class ReorderRowsInSection(val sectionId: String, val orderedSetIds: List<String>) : ActiveWorkoutUiEvent
 
   // Draft effort, set count mode, pins & muscle slots

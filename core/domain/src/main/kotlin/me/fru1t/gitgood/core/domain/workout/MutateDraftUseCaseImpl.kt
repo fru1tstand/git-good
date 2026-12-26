@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
+import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
@@ -73,6 +74,9 @@ class MutateDraftUseCaseImpl @Inject constructor(
 
   override suspend fun reorderSections(orderedSectionIds: List<String>): AppResult<Unit> =
     withContext(dispatcherProvider.io) { structureActions.reorderSections(orderedSectionIds) }
+
+  override suspend fun reorderCanvasItems(orderedItems: List<CanvasOrderEntry>): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { structureActions.reorderCanvasItems(orderedItems) }
 
   override suspend fun reorderRowsInSection(
     sectionId: String,

@@ -281,4 +281,27 @@ class SmartSwapViewModelTest {
     assertTrue(vm.uiState.value.applyError?.contains("Completed set") == true)
     assertEquals(SmartSwapStep.CONFIRMATION, vm.uiState.value.step)
   }
+
+  @Test
+  fun defaultSameFamilyOnlyNavArg_initializesSameFamilyFilterTrue() = runTest {
+    val testDispatcher = StandardTestDispatcher(testScheduler)
+    val applySwap = FakeApplySwapUseCase(AppResult.Ok(sampleCandidates()))
+    val vm = SmartSwapViewModel(
+      applySwapUseCase = applySwap,
+      draftStore = FakeDraftStore(seedDraft(isSupersetGroup = false)),
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(UserPreferences(unitSystem = UnitSystem.METRIC)),
+      dispatchers = FakeDispatcherProvider(testDispatcher),
+      savedStateHandle = SavedStateHandle(
+        mapOf(
+          "draftSetId" to "set_1",
+          "defaultSameFamilyOnly" to true,
+        ),
+      ),
+    )
+    advanceUntilIdle()
+
+    assertTrue(vm.uiState.value.sameFamilyOnly)
+    assertTrue(applySwap.recordedCandidateQueries.first().second.sameFamilyOnly)
+  }
 }

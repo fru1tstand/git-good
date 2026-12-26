@@ -170,7 +170,6 @@ class ActiveWorkoutScreenTest {
     }
 
     composeRule.onNodeWithTag("state_success").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_missing_bw_banner").assertIsDisplayed()
     composeRule.onNodeWithTag("workout_synergist_warnings").assertIsDisplayed()
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
@@ -179,6 +178,10 @@ class ActiveWorkoutScreenTest {
       .assertTextContains("∞")
     composeRule.onNodeWithTag("workout_set_set_p1_live_chip_apply").performClick()
     assertTrue(events.contains(ActiveWorkoutUiEvent.ApplyLiveAdjustmentChip("set_p1")))
+
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_missing_bw_banner"))
+    composeRule.onNodeWithTag("workout_missing_bw_banner").assertIsDisplayed()
 
     // DONE! hidden while planned set remains
     composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()
@@ -296,5 +299,89 @@ class ActiveWorkoutScreenTest {
       .performScrollToNode(hasTestTag("workout_rir_dex_1"))
     composeRule.onNodeWithTag("workout_rir_dex_1_moderate").performClick()
     assertEquals(ActiveWorkoutUiEvent.SetExerciseRir("dex_1", RirFeedback.MODERATE), events.last())
+  }
+
+  @Test
+  fun missingBodyweightBannerRendersOnlyUnderBodyweightRelativeExerciseSection() {
+    val station = StationSnapshot()
+    val profile = MeasurementProfile(
+      AnchorDimension.LOAD,
+      AnchorUnitClass.MASS_KG,
+      ReactiveDimension.REPS,
+    )
+    val benchSet = ActiveDraftSetItem(
+      setId = "set_bench_1",
+      draftExerciseId = "dex_bench",
+      exerciseId = "ex_bench",
+      exerciseCanonicalName = "Bench Press",
+      exerciseVersionId = "ex_bench_v1",
+      sequenceIndex = 0,
+      isCompleted = false,
+      plannedAnchor = 80.0,
+      plannedReactive = 8,
+      stationSnapshot = station,
+    )
+    val pullSet = ActiveDraftSetItem(
+      setId = "set_pull_1",
+      draftExerciseId = "dex_pull",
+      exerciseId = "ex_pull",
+      exerciseCanonicalName = "Pull-Up",
+      exerciseVersionId = "ex_pull_v1",
+      sequenceIndex = 0,
+      isCompleted = false,
+      plannedAnchor = 0.0,
+      plannedReactive = 8,
+      stationSnapshot = station,
+    )
+    val benchEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_bench",
+      exerciseId = "ex_bench",
+      exerciseVersionId = "ex_bench_v1",
+      canonicalName = "Bench Press",
+      restSecondsEffective = 120,
+      stationSnapshot = station,
+      measurementProfile = profile,
+      isBodyweightRelative = false,
+      sets = listOf(benchSet),
+    )
+    val pullEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_pull",
+      exerciseId = "ex_pull",
+      exerciseVersionId = "ex_pull_v1",
+      canonicalName = "Pull-Up",
+      restSecondsEffective = 120,
+      stationSnapshot = station,
+      measurementProfile = profile,
+      isBodyweightRelative = true,
+      sets = listOf(pullSet),
+    )
+    val draft = ActiveDraftState(
+      draftId = "draft_bw_scoped",
+      state = DraftState.DRAFT,
+      originType = OriginType.TEMPLATE,
+      originLocalDate = LocalDate.of(2026, 1, 15),
+      effortSlider = 5,
+      completedSetRowsCount = 0,
+      totalSetRowsCount = 2,
+      totalCompletedExercises = 0,
+      totalCompletedReps = 0,
+      sections = listOf(
+        ActiveDraftSectionItem("sec_bench", 0, false, listOf(benchEx), emptyList(), listOf(benchSet)),
+        ActiveDraftSectionItem("sec_pull", 1, false, listOf(pullEx), emptyList(), listOf(pullSet)),
+      ),
+      missingBodyweightForRelativeExercise = true,
+    )
+    val state = ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
+
+    composeRule.setContent { ActiveWorkoutContent(state = state, onEvent = {}) }
+
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_missing_bw_banner"))
+    val bannerTop = composeRule.onNodeWithTag("workout_missing_bw_banner")
+      .fetchSemanticsNode().boundsInRoot.top
+    val pullHeaderBottom = composeRule.onNodeWithTag("workout_section_sec_pull_header")
+      .fetchSemanticsNode().boundsInRoot.bottom
+    assertTrue("Expected banner below Pull-Up header ($bannerTop > $pullHeaderBottom)", bannerTop > pullHeaderBottom)
+    composeRule.onNodeWithTag("workout_missing_bw_banner_sec_bench").assertDoesNotExist()
   }
 }

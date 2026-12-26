@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
@@ -55,10 +57,17 @@ internal fun ScrimLowerContextSection(
     if (content.availablePinnedTuples.size > 1) {
       Column(
         modifier = Modifier.fillMaxWidth().testTag("scrim_tuple_selector"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text("PINNED TUPLE FILTER", style = typography.monoMicro, color = colors.inkSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "PINNED TUPLE FILTER",
+          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+          color = colors.inkSecondary,
+        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
           content.availablePinnedTuples.forEach { option ->
             val selected = option.key == content.selectedPinnedTupleKey
             Surface(
@@ -66,11 +75,13 @@ internal fun ScrimLowerContextSection(
               shape = RoundedCornerShape(GitGoodRadii.sm),
               color = if (selected) colors.xpSoftFill else colors.interactive,
               border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
-              modifier = Modifier.testTag("scrim_tuple_${option.key.ifEmpty { "default" }}"),
+              modifier = Modifier
+                .heightIn(min = 34.dp)
+                .testTag("scrim_tuple_${option.key.ifEmpty { "default" }}"),
             ) {
               Text(
                 text = option.label,
-                style = typography.monoLabelSm,
+                style = typography.monoBodyMd,
                 color = if (selected) colors.xpHi else colors.inkSecondary,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
               )
@@ -93,6 +104,7 @@ internal fun ScrimLowerContextSection(
           border = BorderStroke(1.dp, if (selected) colors.xpSoftBorder else colors.border),
           modifier = Modifier
             .weight(1f)
+            .heightIn(min = 36.dp)
             .testTag("scrim_tab_${tab.tagSuffix}"),
         ) {
           Box(
@@ -101,7 +113,7 @@ internal fun ScrimLowerContextSection(
           ) {
             Text(
               text = tab.label,
-              style = typography.monoMicro,
+              style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
               color = if (selected) colors.xpHi else colors.inkSecondary,
             )
           }
@@ -154,8 +166,8 @@ private fun ScrimProjectionSection(
             modifier = Modifier.testTag("scrim_projection_toggle"),
           ) {
             Text(
-              if (content.showAllProjectionPoints) "Key Pts" else "All 30",
-              style = typography.monoLabelSm,
+              text = if (content.showAllProjectionPoints) "Key Pts" else "All 30",
+              style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
               color = colors.xpHi,
             )
           }
@@ -163,8 +175,8 @@ private fun ScrimProjectionSection(
       }
       if (content.projectionCurve.isEmpty()) {
         Text(
-          "No projection baseline yet.",
-          style = typography.labelSm,
+          text = "No projection baseline yet.",
+          style = typography.bodyMd,
           color = colors.inkSecondary,
           modifier = Modifier.testTag("scrim_projection_empty"),
         )
@@ -182,8 +194,8 @@ private fun ScrimProjectionSection(
         }
         displayPoints.forEach { pt ->
           Text(
-            "${pt.reactive}R → ${pt.projectedAnchorLabel}",
-            style = typography.monoLabelSm,
+            text = "${pt.reactive}R → ${pt.projectedAnchorLabel}",
+            style = typography.monoBodyMd,
             color = colors.inkSecondary,
           )
         }
@@ -209,8 +221,8 @@ private fun ScrimHistorySection(
       Text("History (Tap to Copy)", style = typography.titleMd, color = colors.inkPrimary)
       if (days.isEmpty()) {
         Text(
-          "No prior history for this tuple.",
-          style = typography.labelSm,
+          text = "No prior history for this tuple.",
+          style = typography.bodyMd,
           color = colors.inkSecondary,
           modifier = Modifier.testTag("scrim_history_empty"),
         )
@@ -225,7 +237,11 @@ private fun ScrimHistorySection(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(day.dateLabel, style = typography.monoLabelSm, color = colors.xpHi)
+              Text(
+                text = day.dateLabel,
+                style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+                color = colors.xpHi,
+              )
               RowOverflowFallbackMenu(
                 actions = listOf(OverflowMenuAction("copy_day", "Copy All Sets from Day")),
                 onActionClick = { onEvent(ExerciseScrimUiEvent.CopyHistoryDay(day.commitId)) },
@@ -237,18 +253,20 @@ private fun ScrimHistorySection(
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { onEvent(ExerciseScrimUiEvent.CopyHistorySet(day.commitId, set.indexInDay)) }
-                  .padding(vertical = 3.dp)
+                  .padding(vertical = 4.dp)
                   .testTag("scrim_history_set_${day.commitId}_${set.indexInDay}"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    "${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim(),
+                    text = "${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim(),
                     style = typography.monoBodyMd,
                     color = colors.inkPrimary,
                   )
-                  set.note?.let { Text("Note: $it", style = typography.labelSm, color = colors.inkSecondary) }
+                  set.note?.let {
+                    Text("Note: $it", style = typography.bodyMd, color = colors.inkSecondary)
+                  }
                 }
                 RowOverflowFallbackMenu(
                   actions = listOf(OverflowMenuAction("copy_set", "Copy Set to Today")),

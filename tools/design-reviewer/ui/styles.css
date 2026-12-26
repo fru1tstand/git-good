@@ -292,6 +292,20 @@ kbd {
   color: var(--gg-commit-hi);
   margin-right: 2px;
 }
+.tm-label-clock { color: var(--gg-xp-hi); }
+.tm-date-input { color-scheme: dark; max-width: 138px; min-width: 122px; }
+.tm-clock-badge {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--gg-border-strong);
+  background: var(--gg-card);
+}
+.tm-clock-badge.pinned {
+  color: var(--gg-legendary-hi);
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+}
 .tm-progress { display: flex; align-items: center; gap: 6px; color: var(--gg-xp-hi); font-size: 11px; }
 .tm-spinner {
   width: 10px;

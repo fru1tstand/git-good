@@ -94,4 +94,46 @@ class SimSnapshotExporterTest {
     assertEquals(listOf(0, 1, 2, 3), queue.sets.map { it.setIndex })
     assertTrue(queue.bodyweightKg != null && queue.bodyweightKg!! > 70.0)
   }
+
+  @Test
+  fun exportDay_extractsStrengthAndCardioMetricsWithoutFullReplay() = runTest {
+    val dbFile = tempFolder.newFile("export_day.fitnotes")
+    val outDir = tempFolder.newFolder("export_day_out")
+    SyntheticFitNotesDbBuilder.buildFullDatabase(dbFile)
+
+    val exit = runCli(
+      arrayOf(
+        "export-day",
+        "--db",
+        dbFile.absolutePath,
+        "--date",
+        "2026-01-07",
+        "--out",
+        outDir.absolutePath,
+      ),
+    )
+    assertEquals(0, exit)
+
+    assertFalse(outDir.resolve("snapshot.json").exists())
+    val queueFile = outDir.resolve("day_workout.json")
+    assertTrue(queueFile.isFile)
+
+    val queue = SimSnapshotExporter.portabilityJson.decodeFromString(
+      DayWorkoutQueue.serializer(),
+      queueFile.readText(Charsets.UTF_8),
+    )
+    assertEquals(1, queue.schemaVersion)
+    assertEquals("2026-01-07", queue.date)
+    assertEquals(2, queue.exercises.size)
+    assertEquals(3, queue.sets.size)
+
+    val squatSets = queue.sets.filter { it.exerciseName == "Barbell Back Squat" }
+    assertEquals(2, squatSets.size)
+    assertEquals(100.0, squatSets[0].weightKg!!, 0.01)
+    assertEquals(5, squatSets[0].reps)
+
+    val cardioSet = queue.sets.first { it.exerciseName == "Synthetic Jog" }
+    assertEquals(3218.688, cardioSet.distanceMeters!!, 1.0)
+    assertEquals(900, cardioSet.durationSeconds)
+  }
 }

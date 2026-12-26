@@ -5,13 +5,18 @@ import java.util.Locale
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CommitSet
-import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.LedgerEntry
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.XpBucket
+import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.displayName
 
 /** Pure domain-to-UI mapping helpers for `View 22` (`CommitDetailScreen`). */
 internal object CommitDetailUiMapper {
@@ -23,6 +28,7 @@ internal object CommitDetailUiMapper {
     templateNames: Map<String, String>,
     unitSystem: UnitSystem,
     currentSeasonId: SeasonId,
+    exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap(),
   ): CommitDetailContent {
     val commit = aggregate.commit
     val isClosedSeason = commit.seasonId != currentSeasonId
@@ -38,6 +44,7 @@ internal object CommitDetailUiMapper {
         branchNames = branchNames,
         templateNames = templateNames,
         unitSystem = unitSystem,
+        exercisesById = exercisesById,
       )
     }
 
@@ -60,13 +67,59 @@ internal object CommitDetailUiMapper {
       totalDurationLabel = UnitFormatters.formatDurationMs(totalElapsedMs),
       totalXpLabel = formatSignedXp(totalXp),
       commitNote = commit.note,
-      hasPendingLootbox = aggregate.segments.any {
-        it.segment.finalizationStatus == FinalizationStatus.FINALIZED && !it.segment.lootboxOpened
-      },
       segments = segmentUis,
       ledgerEntries = ledgerUis,
+      netXpSummaries = buildNetXpSummaries(ledgerEntries),
       unitSystem = unitSystem,
     )
+  }
+
+  private fun buildNetXpSummaries(entries: List<LedgerEntry>): List<NetXpSummaryRow> {
+    if (entries.isEmpty()) return emptyList()
+    val grouped = entries.groupBy { it.bucket to it.muscleId }
+    val muscleRows = grouped.entries
+      .filter { (key, _) -> key.first == XpBucket.A && key.second != null }
+      .mapNotNull { (key, list) ->
+        val muscle = key.second ?: return@mapNotNull null
+        val net = list.sumOf { it.xpDelta }
+        NetXpSummaryRow(
+          key = "a_${muscle.name}",
+          label = "${muscle.displayName} XP",
+          muscleId = muscle,
+          netXp = net,
+          signedXpLabel = formatSignedXp(net),
+          isBucketB = false,
+        )
+      }
+      .sortedWith(compareByDescending<NetXpSummaryRow> { it.netXp }.thenBy { it.muscleId?.ordinal ?: 0 })
+
+    val generalBucketARows = grouped[XpBucket.A to null]?.let { list ->
+      val net = list.sumOf { it.xpDelta }
+      listOf(
+        NetXpSummaryRow(
+          key = "a_general",
+          label = "Base Stimulus XP",
+          netXp = net,
+          signedXpLabel = formatSignedXp(net),
+          isBucketB = false,
+        ),
+      )
+    }.orEmpty()
+
+    val bucketBRow = entries.filter { it.bucket == XpBucket.B }.takeIf { it.isNotEmpty() }?.let { list ->
+      val net = list.sumOf { it.xpDelta }
+      listOf(
+        NetXpSummaryRow(
+          key = "b_bonuses",
+          label = "Session & Consistency Bonuses",
+          netXp = net,
+          signedXpLabel = formatSignedXp(net),
+          isBucketB = true,
+        ),
+      )
+    }.orEmpty()
+
+    return muscleRows + generalBucketARows + bucketBRow
   }
 
   private fun mapSegment(
@@ -76,15 +129,14 @@ internal object CommitDetailUiMapper {
     branchNames: Map<String, String>,
     templateNames: Map<String, String>,
     unitSystem: UnitSystem,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
   ): CommitSegmentDisplayUi {
     val seg = segAgg.segment
-    val muscleLoads = seg.frozenLoads?.muscleLoads.orEmpty()
-      .filter { it.sessionLoad > 0.0 }
-      .map { load ->
-        val name = load.muscleId.name.lowercase().replaceFirstChar { it.uppercaseChar() }
-        val highSuffix = if (load.isCapacityHigh) " (Cap High)" else ""
-        "$name: ${String.format(Locale.US, "%.1f", load.sessionLoad)}$highSuffix"
-      }
+    val positiveLoads = seg.frozenLoads?.muscleLoads.orEmpty().filter { it.sessionLoad > 0.0 }
+    val muscleLoadLabels = positiveLoads.map { load ->
+      val highSuffix = if (load.isCapacityHigh) " (Cap High)" else ""
+      "${load.muscleId.displayName}: ${String.format(Locale.US, "%.1f", load.sessionLoad)}$highSuffix"
+    }
     val sysLoad = seg.frozenLoads?.systemicLoad?.takeIf { it > 0.0 }?.let {
       String.format(Locale.US, "%.1f", it)
     }
@@ -95,6 +147,15 @@ internal object CommitDetailUiMapper {
         isSupersetGroup = secAgg.section.isSupersetGroup,
         exercises = secAgg.exercises.map { exAgg ->
           val ex = exAgg.exercise
+          val exDetail = exercisesById[ex.exerciseId]
+          val primaryMuscles = exDetail?.activeVersion?.majorSubregionRatios
+            ?.primaryMuscles()
+            ?.toList()
+            .orEmpty()
+          val stationPresetName = exAgg.sets.firstOrNull()
+            ?.stationSnapshot
+            ?.presetName
+            ?.takeIf { it.isNotBlank() }
           CommitExerciseDisplayUi(
             commitExerciseId = ex.id,
             exerciseId = ex.exerciseId,
@@ -104,7 +165,11 @@ internal object CommitDetailUiMapper {
             isCutShort = ex.isCutShort,
             wasSwapped = ex.wasSwapped,
             restSecondsUsed = ex.restSecondsUsed,
-            sets = exAgg.sets.mapIndexed { setIdx, set -> mapSet(set, setIdx + 1, unitSystem) },
+            sets = exAgg.sets.mapIndexed { setIdx, set ->
+              mapSet(set, setIdx + 1, unitSystem, exDetail)
+            },
+            primaryMuscles = primaryMuscles,
+            stationPresetName = stationPresetName,
           )
         },
       )
@@ -124,9 +189,10 @@ internal object CommitDetailUiMapper {
       templateCompletionStatus = seg.templateCompletionStatus,
       finalizationStatus = seg.finalizationStatus,
       lootboxOpened = seg.lootboxOpened,
-      muscleLoadLabels = muscleLoads,
+      muscleLoadLabels = muscleLoadLabels,
       systemicLoadLabel = sysLoad,
       sections = sectionUis,
+      muscleLoads = positiveLoads,
     )
   }
 
@@ -134,17 +200,42 @@ internal object CommitDetailUiMapper {
     set: CommitSet,
     setNumber: Int,
     unitSystem: UnitSystem,
+    exDetail: ExerciseWithActiveVersion?,
   ): CommitSetDisplayUi {
-    val rawLabel = UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
-    val effectiveLabel = UnitFormatters.formatWeight(set.effectiveLoadSi, unitSystem)
-    val reactiveLabel = if (set.isUnilateralSplit &&
+    val profile = exDetail?.activeVersion?.measurementProfile
+    val anchorDim = profile?.anchorDimension ?: AnchorDimension.LOAD
+    val reactiveDim = profile?.reactiveDimension ?: ReactiveDimension.REPS
+    val anchorValueLabel = NumpadValidator.formatNumber(set.rawAnchor)
+    val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
+      dimension = anchorDim,
+      inputUnit = set.stationSnapshot.inputUnit,
+      unitSystem = unitSystem,
+    )
+    val isSplit = set.isUnilateralSplit &&
       set.actualReactiveLeft != null &&
       set.actualReactiveRight != null
-    ) {
+    val reactiveValueLabel = if (isSplit) {
+      "${set.actualReactiveLeft}/${set.actualReactiveRight}"
+    } else {
+      "${set.rawReactive}"
+    }
+    val reactiveUnitLabel = if (isSplit) {
+      "L/R"
+    } else {
+      UnitFormatters.reactiveUnitLabel(reactiveDim, unitSystem)
+    }
+    val rawLabel = UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
+    val effectiveLabel = UnitFormatters.formatWeight(set.effectiveLoadSi, unitSystem)
+    val reactiveLabel = if (isSplit) {
       "L ${set.actualReactiveLeft} / R ${set.actualReactiveRight}"
     } else {
       "${set.rawReactive}"
     }
+    val showEffHint = set.stationSnapshot.loadMode != LoadMode.TOTAL ||
+      set.stationSnapshot.pulleyRatio != 1.0 ||
+      set.stationSnapshot.baseWeightSi > 0.0 ||
+      (exDetail?.exercise?.isBodyweightRelative == true)
+
     return CommitSetDisplayUi(
       setId = set.id,
       setNumber = setNumber,
@@ -155,68 +246,22 @@ internal object CommitDetailUiMapper {
       prTypes = set.prFlags.types,
       stimulusLabel = String.format(Locale.US, "%.1f", set.setStimulus),
       note = set.note,
+      attributes = set.attributes,
+      anchorValueLabel = anchorValueLabel,
+      anchorUnitLabel = anchorUnitLabel,
+      reactiveValueLabel = reactiveValueLabel,
+      reactiveUnitLabel = reactiveUnitLabel,
+      achievedBoxLabel = "✓ $reactiveValueLabel",
+      isUnilateralSplit = isSplit,
+      showEffectiveLoadHint = showEffHint,
+      effectiveLoadHint = if (showEffHint) "Eff $effectiveLabel" else null,
     )
   }
 
   fun buildAmendDraft(
     aggregate: CommitAggregate,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
-  ): AmendDraftState {
-    return AmendDraftState(
-      commitNote = aggregate.commit.note.orEmpty(),
-      segments = aggregate.segments.mapIndexed { segIdx, segAgg ->
-        val seg = segAgg.segment
-        AmendSegmentEditUi(
-          segmentId = seg.id,
-          segmentNumber = segIdx + 1,
-          overallSentiment = seg.overallSentiment,
-          debriefNote = seg.debriefNote.orEmpty(),
-          sections = segAgg.sections.map { secAgg ->
-            AmendSectionEditUi(
-              localKey = secAgg.section.id,
-              existingSectionId = secAgg.section.id,
-              isSupersetGroup = secAgg.section.isSupersetGroup,
-              exercises = secAgg.exercises.map { exAgg ->
-                val ex = exAgg.exercise
-                val isBwRel = exercisesById[ex.exerciseId]?.exercise?.isBodyweightRelative ?: false
-                AmendExerciseEditUi(
-                  localKey = ex.id,
-                  existingCommitExerciseId = ex.id,
-                  exerciseId = ex.exerciseId,
-                  exerciseVersionId = ex.exerciseVersionId,
-                  canonicalName = ex.canonicalNameSnapshot,
-                  customSectionTitle = ex.customSectionTitle,
-                  restSecondsUsed = ex.restSecondsUsed,
-                  rirFeedback = ex.rirFeedback,
-                  isCutShort = ex.isCutShort,
-                  wasSwapped = ex.wasSwapped,
-                  isBodyweightRelative = isBwRel,
-                  sets = exAgg.sets.map { set ->
-                    AmendSetEditUi(
-                      localKey = set.id,
-                      existingSetId = set.id,
-                      exerciseVersionId = set.exerciseVersionId,
-                      pinnedTupleKey = set.pinnedTupleKey,
-                      pinnedValues = set.pinnedValues,
-                      rawAnchorText = formatCleanDecimal(set.rawAnchor),
-                      rawReactiveText = set.rawReactive.toString(),
-                      isUnilateralSplit = set.isUnilateralSplit,
-                      leftText = set.actualReactiveLeft?.toString().orEmpty(),
-                      rightText = set.actualReactiveRight?.toString().orEmpty(),
-                      stationSnapshot = set.stationSnapshot,
-                      attributes = set.attributes,
-                      note = set.note.orEmpty(),
-                      completedAtUtc = set.completedAtUtc,
-                    )
-                  },
-                )
-              },
-            )
-          },
-        )
-      },
-    )
-  }
+  ): AmendDraftState = buildCommitAmendDraft(aggregate, exercisesById)
 
   fun buildAttributeTags(attributes: SetAttributes): List<String> = buildList {
     if (attributes.warmup) add("W")

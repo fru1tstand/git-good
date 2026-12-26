@@ -37,12 +37,21 @@ class SmartSwapViewModel @Inject constructor(
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-  private val draftSetId: String =
-    savedStateHandle.get<String>("draftSetId")
-      ?: runCatching { savedStateHandle.toRoute<NavRoute.SmartSwap>().draftSetId }.getOrNull()
-      ?: ""
+  private val navArgs: NavRoute.SmartSwap? =
+    runCatching { savedStateHandle.toRoute<NavRoute.SmartSwap>() }.getOrNull()
 
-  private val _uiState = MutableStateFlow(SmartSwapUiState(draftSetId = draftSetId))
+  private val draftSetId: String =
+    savedStateHandle.get<String>("draftSetId") ?: navArgs?.draftSetId ?: ""
+
+  private val defaultSameFamilyOnly: Boolean =
+    savedStateHandle.get<Boolean>("defaultSameFamilyOnly") ?: navArgs?.defaultSameFamilyOnly ?: false
+
+  private val _uiState = MutableStateFlow(
+    SmartSwapUiState(
+      draftSetId = draftSetId,
+      sameFamilyOnly = defaultSameFamilyOnly,
+    ),
+  )
   val uiState: StateFlow<SmartSwapUiState> = _uiState.asStateFlow()
 
   private val _effects = MutableSharedFlow<SmartSwapUiEffect>(extraBufferCapacity = 8)

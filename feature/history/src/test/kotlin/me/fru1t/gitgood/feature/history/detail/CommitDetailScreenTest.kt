@@ -86,8 +86,14 @@ class CommitDetailScreenTest {
     }
 
     composeRule.onNodeWithTag("commit_closed_season_notice").assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_detail_replay_debrief_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("commit_segment_replay_seg_1").assertDoesNotExist()
     composeRule.onNodeWithTag("commit_detail_copy_to_today_button").performClick()
     assertTrue(events.contains(CommitDetailUiEvent.CopyToTodayClicked))
+    composeRule.onNodeWithTag("commit_detail_amend_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_detail_delete_button").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_detail_amend_button").performClick()
+    assertTrue(events.contains(CommitDetailUiEvent.EnterAmendMode))
 
     state = CommitDetailUiState(
       loadState = UiLoadState.Success(baseContent.copy(showCopyConflictDialog = true)),

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -29,8 +30,8 @@ internal fun ScrimPrTableSection(rows: List<ScrimPrRowUi>) {
       Text("Rep-Max PR Table", style = typography.titleMd, color = colors.legendaryHi)
       if (rows.isEmpty()) {
         Text(
-          "No PRs recorded yet.",
-          style = typography.labelSm,
+          text = "No PRs recorded yet.",
+          style = typography.bodyMd,
           color = colors.inkSecondary,
           modifier = Modifier.testTag("scrim_pr_empty"),
         )
@@ -40,10 +41,14 @@ internal fun ScrimPrTableSection(rows: List<ScrimPrRowUi>) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(row.label, style = typography.monoLabelSm, color = colors.legendaryHi)
             Text(
-              "${row.bestAnchorLabel} · ${row.achievedDateLabel}",
-              style = typography.monoLabelSm,
+              text = row.label,
+              style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+              color = colors.legendaryHi,
+            )
+            Text(
+              text = "${row.bestAnchorLabel} · ${row.achievedDateLabel}",
+              style = typography.monoBodyMd,
               color = colors.inkPrimary,
             )
           }
@@ -70,22 +75,30 @@ internal fun ScrimTrendsSection(
       Text("Est. 1RM & Volume Trends", style = typography.titleMd, color = colors.inkPrimary)
       if (est1Rm.isEmpty() && volume.isEmpty()) {
         Text(
-          "No trend data yet.",
-          style = typography.labelSm,
+          text = "No trend data yet.",
+          style = typography.bodyMd,
           color = colors.inkSecondary,
           modifier = Modifier.testTag("scrim_trends_empty"),
         )
       } else {
         if (est1Rm.isNotEmpty()) {
-          Text("EST. 1RM", style = typography.monoMicro, color = colors.xpHi)
+          Text(
+            text = "EST. 1RM",
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+            color = colors.xpHi,
+          )
           est1Rm.forEach { pt ->
-            Text("• ${pt.dateLabel}: ${pt.valueLabel}", style = typography.monoLabelSm, color = colors.inkSecondary)
+            Text("• ${pt.dateLabel}: ${pt.valueLabel}", style = typography.monoBodyMd, color = colors.inkSecondary)
           }
         }
         if (volume.isNotEmpty()) {
-          Text("VOLUME", style = typography.monoMicro, color = colors.commitHi)
+          Text(
+            text = "VOLUME",
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+            color = colors.commitHi,
+          )
           volume.forEach { pt ->
-            Text("• ${pt.dateLabel}: ${pt.valueLabel}", style = typography.monoLabelSm, color = colors.inkSecondary)
+            Text("• ${pt.dateLabel}: ${pt.valueLabel}", style = typography.monoBodyMd, color = colors.inkSecondary)
           }
         }
       }
@@ -106,17 +119,17 @@ internal fun ScrimCalibrationCardSection(card: ScrimCalibrationUi) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text("Calibration Telemetry", style = typography.titleMd, color = colors.inkPrimary)
       Text(
-        "Tier: ${card.tierLabel} · Sessions: ${card.sessionCount} · Clamp: ${card.clampBandLabel}",
-        style = typography.monoLabelSm,
+        text = "Tier: ${card.tierLabel} · Sessions: ${card.sessionCount} · Clamp: ${card.clampBandLabel}",
+        style = typography.monoBodyMd.copy(fontWeight = FontWeight.SemiBold),
         color = colors.xpHi,
       )
       Text(
-        "Primary s_em: ${card.primarySemLabel} · Decay k_e: ${card.decayKeLabel}",
-        style = typography.monoLabelSm,
+        text = "Primary s_em: ${card.primarySemLabel} · Decay k_e: ${card.decayKeLabel}",
+        style = typography.monoBodyMd,
         color = colors.inkSecondary,
       )
-      Text("Muscle Scales: ${card.muscleScalesSummary}", style = typography.monoMicro, color = colors.inkMuted)
-      Text("MSI: ${card.msiSummary}", style = typography.monoMicro, color = colors.inkMuted)
+      Text("Muscle Scales: ${card.muscleScalesSummary}", style = typography.monoLabelSm, color = colors.inkMuted)
+      Text("MSI: ${card.msiSummary}", style = typography.monoLabelSm, color = colors.inkMuted)
     }
   }
 }
@@ -147,8 +160,8 @@ internal fun ScrimVersionHistorySection(
           modifier = Modifier.testTag("scrim_version_history_toggle"),
         ) {
           Text(
-            if (expanded) "Collapse" else "Expand",
-            style = typography.monoLabelSm,
+            text = if (expanded) "Collapse" else "Expand",
+            style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
             color = colors.xpHi,
           )
         }
@@ -156,8 +169,8 @@ internal fun ScrimVersionHistorySection(
       if (expanded) {
         versions.forEach { ver ->
           Text(
-            "v${ver.versionNum} · Cost ${ver.systemicCostFactor} · ${ver.muscleSummary}",
-            style = typography.monoLabelSm,
+            text = "v${ver.versionNum} · Cost ${ver.systemicCostFactor} · ${ver.muscleSummary}",
+            style = typography.monoBodyMd,
             color = colors.inkSecondary,
           )
         }
