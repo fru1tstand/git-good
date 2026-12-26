@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const SCHEMA_VERSION = 2;
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 3;
 
 const DDL = `
 PRAGMA journal_mode = WAL;
@@ -207,14 +207,19 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
       const anyRepo = repoProjectId && rootRow.metadata_source === 'service' && rootRow.project_id
         ? (rootRow.project_id === repoProjectId ? 1 : 0)
         : (members.some((m) => m.is_repo_match === 1) ? 1 : 0);
-      const sharedBatch = members.find((m) => m.batch_id)?.batch_id ?? null;
+      const sharedBatch = rootRow.batch_id || members.find((m) => m.batch_id)?.batch_id || null;
       const hasWorkers = members.some((m) => m.role === 'worker');
-      const anySwarm = members.some(
-        (m) => m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || parseSkillsArr(m.skills_json).includes('swarm-harder'),
-      ) || (members.length > 1 && hasWorkers);
-      const anyFeedback = members.some(
-        (m) => m.has_feedback === 1 || Boolean(m.batch_id) || parseSkillsArr(m.skills_json).includes('iterate-feedback') || parseSkillsArr(m.skills_json).includes('gitgood-beta-loop'),
-      );
+      const anySwarm = members.some((m) => {
+        const sk = parseSkillsArr(m.skills_json);
+        if (m.role === 'solo' && sk.includes('skill-retro')) return false;
+        return m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || sk.includes('swarm-harder');
+      }) || (members.length > 1 && hasWorkers);
+      const anyFeedback = members.some((m) => {
+        const sk = parseSkillsArr(m.skills_json);
+        if (m.role === 'solo' && sk.includes('skill-retro')) return false;
+        if (m.has_feedback === 1 || Boolean(m.batch_id)) return true;
+        return sk.length <= 4 && !sk.includes('mcp-app-development') && !sk.includes('plugin') && sk.includes('iterate-feedback');
+      });
 
       for (const m of members) {
         const wf = anySwarm && anyFeedback

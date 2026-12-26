@@ -223,5 +223,8 @@ Keep briefs lean (~5–10 lines), goal-oriented, and pass `<planPath>` verbatim:
 - State role & goal, inputs, and expected compact board output; tell newly
   spawned workers to skip cold-start `read_board()` when their brief plus
   `<planPath>` are self-contained.
+- Tell workers to post **one** compact `[done]` summary when finished (no
+  intermediate progress posts on the board, and never `@coordinator` until
+  finished or blocked) to avoid spurious coordinator wakeups.
 - Enforce `AGENTS.md`, Step 1 scope/audience, and plain-name citations (never
   prefix `@` in prose when referencing another worker).

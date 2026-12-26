@@ -3,9 +3,9 @@
 > Auto-generated from `docs/**/*.md` — **do not edit manually**. Jump directly to the exact `Lstart–Lend` range instead of reading full specs.
 > Query sections locally: `node tools/scripts/docs-index.mjs query "<terms>"` · Manual refresh: `node tools/scripts/docs-index.mjs`
 
-## 1. Active Docs (11 files, 140.4 KB)
+## 1. Active Docs (11 files, 141.8 KB)
 
-### `docs/CODEBASE_MAP.md` (108 lines, 14.2 KB)
+### `docs/CODEBASE_MAP.md` (108 lines, 14.4 KB)
 
 | Lines | Heading |
 | :---: | :--- |
@@ -71,12 +71,12 @@
 | L121–L133 | 3. Stored vs. Frozen vs. Derived Classification & Security Invariants |
 | L134–L143 | 4. Key Data Lifecycle & Edge-Case Invariants |
 
-### `docs/v1 impl DECISIONS.md` (84 lines, 13.7 KB)
+### `docs/v1 impl DECISIONS.md` (88 lines, 14.9 KB)
 
 | Lines | Heading |
 | :---: | :--- |
-| L1–L84 | Git Good — Architecture Decision Records (`v1 impl DECISIONS.md`) |
-| L7–L84 | TL;DR — Quick Reference for Implementor Sub-Agents |
+| L1–L88 | Git Good — Architecture Decision Records (`v1 impl DECISIONS.md`) |
+| L7–L88 | TL;DR — Quick Reference for Implementor Sub-Agents |
 | L25–L28 | ↳ ADR-001: Google-Recommended MVVM Multi-Module Slices + `:core:domain` + `:core:testing` |
 | L29–L32 | ↳ ADR-002: Pure JVM Core/Engines/Domain (Java 11, `javax.inject`) — No `:backtest` Module |
 | L33–L36 | ↳ ADR-003: Single-Pass Atomic Debrief Finalization + Single-Flight `Mutex` Lazy Catch-Up |
@@ -92,6 +92,7 @@
 | L73–L76 | ↳ ADR-013: Atomic FitNotes Dual-Format Import (Synthetic Checked-In Tests) & Tink Keystore |
 | L77–L80 | ↳ ADR-014: Structural-First Compose UI & Mandatory `⋮` Accessibility Fallbacks |
 | L81–L84 | ↳ ADR-015: HTTP Client & Automated Test Infrastructure |
+| L85–L88 | ↳ ADR-016: View 5 Gesture-First Canvas & Effort=10 Failure Band *(Supersedes ADR-014 for Active Workout)* |
 
 ### `docs/v1 INTERACTION_SPEC.md` (66 lines, 8.7 KB)
 

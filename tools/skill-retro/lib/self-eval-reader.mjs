@@ -176,8 +176,8 @@ export function mergeIntervalsSec(intervalLists) {
 
 export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep = false }) {
   const rootRow = members.find((m) => m.id === runId) || members[0];
-  const selfEval = parseJsonSafe(members.find((m) => m.self_eval_json)?.self_eval_json, null);
-  const batchMeta = parseJsonSafe(members.find((m) => m.batch_meta_json)?.batch_meta_json, null);
+  const selfEval = parseJsonSafe(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json, null);
+  const batchMeta = parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null);
   const uncached = members.reduce((s, m) => s + m.uncached_input_tokens, 0);
   const cacheRead = members.reduce((s, m) => s + m.cache_read_tokens, 0);
   const mergedModels = mergeModelMaps(members.map((m) => parseJsonSafe(m.models_json, {})));
@@ -191,12 +191,17 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
   const skillsLoaded = Array.from(new Set(members.flatMap((m) => parseJsonSafe(m.skills_json, [])))).sort();
   const isRepoMatch = members.some((m) => m.is_repo_match === 1);
   const archived = Boolean(rootRow?.archived);
-  const anySwarm = members.some(
-    (m) => m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || parseJsonSafe(m.skills_json, []).includes('swarm-harder') || /swarm/i.test(m.workflow || ''),
-  ) || (members.length > 1 && members.some((m) => m.role === 'worker'));
-  const anyFeedback = members.some(
-    (m) => m.has_feedback === 1 || Boolean(m.batch_id) || parseJsonSafe(m.skills_json, []).includes('iterate-feedback') || parseJsonSafe(m.skills_json, []).includes('gitgood-beta-loop') || /feedback/i.test(m.workflow || ''),
-  );
+  const anySwarm = members.some((m) => {
+    const sk = parseJsonSafe(m.skills_json, []);
+    if (m.role === 'solo' && sk.includes('skill-retro')) return false;
+    return m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || sk.includes('swarm-harder') || /swarm/i.test(m.workflow || '');
+  }) || (members.length > 1 && members.some((m) => m.role === 'worker'));
+  const anyFeedback = members.some((m) => {
+    const sk = parseJsonSafe(m.skills_json, []);
+    if (m.role === 'solo' && sk.includes('skill-retro')) return false;
+    if (m.has_feedback === 1 || Boolean(m.batch_id) || /feedback/i.test(m.workflow || '')) return true;
+    return sk.length <= 4 && !sk.includes('mcp-app-development') && !sk.includes('plugin') && sk.includes('iterate-feedback');
+  });
   const runKind = classifyRunKind({ anySwarm, anyFeedback });
   const normalRetroAt = ann?.normal_retro_at || ann?.reviewed_at || null;
   const deepRetroAt = ann?.deep_retro_at || null;
@@ -209,7 +214,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     runId, title: resolveRunTitle({ runId, rootRow, selfEval, batchMeta, imp }),
     workflow: rootRow.workflow || selfEval?.workflow || imp?.workflow || 'standard',
     runKind, source: 'live', metadataSource, isRepoMatch, archived,
-    batchId: members.find((m) => m.batch_id)?.batch_id || null,
+    batchId: rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null,
     startedAt: starts[0] || selfEval?.capturedAt || imp?.captured_at || null,
     agentCount: members.length,
     turns: members.reduce((s, m) => s + m.turns, 0), steps: members.reduce((s, m) => s + m.steps, 0),

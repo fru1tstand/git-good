@@ -164,19 +164,24 @@ export function getPaths(options = {}) {
   };
 }
 
+function buildPathRegex(rawPath) {
+  const escaped = String(rawPath || '')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/(?:\\\\|\/)+/g, '[\\\\/]+');
+  return new RegExp(escaped, 'gi');
+}
+
 export function sanitizeSignature(rawText, { maxLen = 140, repoRoot = '', appDataDir = '' } = {}) {
   let s = String(rawText || '').replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return 'error';
   if (appDataDir) {
-    const escaped = appDataDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    s = s.replace(new RegExp(escaped, 'gi'), '<appDataDir>');
+    s = s.replace(buildPathRegex(appDataDir), '<appDataDir>');
   }
   if (repoRoot) {
-    const escaped = repoRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    s = s.replace(new RegExp(escaped, 'gi'), '<repo>');
+    s = s.replace(buildPathRegex(repoRoot), '<repo>');
   }
   s = s
-    .replace(/[A-Za-z]:\\Users\\[^\\/\s]+/gi, '<home>')
+    .replace(/[A-Za-z]:[\\/]Users[\\/][^\\/\s]+/gi, '<home>')
     .replace(/\/(?:Users|home)\/[^/\s]+/gi, '<home>');
   if (s.length > maxLen) {
     s = `${s.slice(0, maxLen - 3)}...`;

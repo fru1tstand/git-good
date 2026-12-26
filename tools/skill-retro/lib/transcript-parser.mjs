@@ -11,9 +11,11 @@ const SENDER_TASK_RE = /\bsender=[0-9a-f-]+\/task-/i;
 const BATCH_ID_RE = /\b(batch_\d+_[0-9a-f]{4,12})\b/i;
 const SKILL_PATH_RE = /(?:^|[\\/])skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
 const EDIT_FAIL_RE = /^(?:Encountered error in tool execution|Error:|Target not found|Failed to (?:edit|write))|\bTarget not found in file\b/i;
-const SANDBOX_RE = /EPERM|EACCES|sandbox|not allowed for HTTP|Access is denied/i;
+const SANDBOX_RE = /EPERM|EACCES|sandbox|not allowed for HTTP|Access is denied|Permission denied|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])/i;
 const TIMEOUT_RE = /timed out|ETIMEDOUT|AbortError/i;
-const BUILD_TEST_RE = /FAILURE:|AssertionError|FAILED|e: file:|not ok \d+/i;
+const BUILD_TEST_RE = /(?:FAILURE:|AssertionError|BUILD FAILED|\bFAILED\b|e: file:|not ok \d+|✖ )/;
+const PS_SANDBOX_BANNER_RE = /^Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed\.\r?\n?/gim;
+const CMD_EXIT_HEADER_RE = /^Command exited with code -?\d+\.\s*(?:Command output:\s*)?/i;
 const WAKEUP_RE = /\[(?:swarm|board)\]\s*(?:new board message|the latest message)/i;
 const SWARM_WRAPPER_RE = /^(?:run|use)\s+the\s+[`'"]?swarm-harder[`'"]?\s+skill\b/i;
 const SWARM_PROMPT_RE = /(?:^|\s)\/swarm-harder\b|swarm-harder\/SKILL\.md/i;
@@ -40,6 +42,12 @@ function unwrapArgsMap(rawArgs) {
 
 const stripStepHeader = (text) => String(text || '').replace(/^(?:(?:Created At|Completed At):[^\n]*\n)+/i, '').trimStart();
 
+const stripCommandBoilerplate = (text) =>
+  stripStepHeader(text)
+    .replace(CMD_EXIT_HEADER_RE, '')
+    .replace(PS_SANDBOX_BANNER_RE, '')
+    .trimStart();
+
 function extractPromptTitle(rawText, sanitizeOpts) {
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -62,7 +70,7 @@ function extractPromptTitle(rawText, sanitizeOpts) {
 }
 
 function categorizeExitError(text) {
-  const s = String(text || '');
+  const s = stripCommandBoilerplate(text);
   if (SANDBOX_RE.test(s)) return 'sandbox_denied';
   if (TIMEOUT_RE.test(s)) return 'timeout';
   if (BUILD_TEST_RE.test(s)) return 'build_test_fail';
@@ -218,9 +226,10 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       const exitCode = step.exit_code != null ? Number(step.exit_code) : null;
       if (exitCode != null && exitCode !== 0) {
         s.failedCommandCount += 1;
-        const category = categorizeExitError(content);
+        const cleaned = stripCommandBoilerplate(content);
+        const category = categorizeExitError(cleaned);
         if (category === 'sandbox_denied') s.sandboxDenialCount += 1;
-        toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category, exit_code: exitCode, signature: sanitizeSignature(stripStepHeader(content) || `exit ${exitCode}`, sanitizeOpts) });
+        toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category, exit_code: exitCode, signature: sanitizeSignature(cleaned || `exit ${exitCode}`, sanitizeOpts) });
       } else if (step.status === 'CANCELLED') {
         toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: 'cancelled', exit_code: null, signature: sanitizeSignature(stripStepHeader(content) || 'Cancelled', sanitizeOpts) });
       } else if (exitCode == null && (pendingTool === 'edit_file' || pendingTool === 'write_file' || step.status === 'ERROR')) {
@@ -234,20 +243,23 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
     } else if (step.type === 'SYSTEM_MESSAGE' || step.type === 'USER_INPUT') {
       const content = typeof step.content === 'string' ? step.content : '';
       if (step.type === 'SYSTEM_MESSAGE') {
-        if (!sawPlanner && stepIndex <= 1 && !s.parentId && !SENDER_TASK_RE.test(content)) {
-          const senderMatch = content.match(SENDER_UUID_RE);
-          const matchedUuid = senderMatch?.[1]?.toLowerCase() || '';
-          if (matchedUuid && matchedUuid !== ownId) {
-            s.parentId = matchedUuid;
-            s.role = 'worker';
+        if (!sawPlanner && stepIndex <= 1) {
+          if (!s.parentId && !SENDER_TASK_RE.test(content)) {
+            const senderMatch = content.match(SENDER_UUID_RE);
+            const matchedUuid = senderMatch?.[1]?.toLowerCase() || '';
+            if (matchedUuid && matchedUuid !== ownId) {
+              s.parentId = matchedUuid;
+              s.role = 'worker';
+            }
           }
+          if (!s.batchId) s.batchId = content.match(BATCH_ID_RE)?.[1] ?? null;
         }
         if (WAKEUP_RE.test(content)) pendingWakeup = true;
       } else if (!firstUserText && content.trim()) {
         firstUserText = content;
         promptTitle = extractPromptTitle(content, sanitizeOpts);
+        if (!s.batchId) s.batchId = content.match(BATCH_ID_RE)?.[1] ?? null;
       }
-      if (!s.batchId) s.batchId = content.match(BATCH_ID_RE)?.[1] ?? null;
       if (repoRoot && content.toLowerCase().includes(repoRoot.toLowerCase())) workspacePaths.add(repoRoot);
     }
     if (stepMs != null) lastStepMs = stepMs;
@@ -255,8 +267,16 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
 
   const timing = computeIntervals(timestampsMs);
   const skillsArr = Array.from(skillsLoaded).sort();
-  const hasSwarmHarder = Boolean(skillsLoaded.has('swarm-harder') || s.role === 'coordinator' || SWARM_PROMPT_RE.test(firstUserText));
-  const hasFeedback = Boolean(s.batchId || skillsLoaded.has('iterate-feedback') || skillsLoaded.has('gitgood-beta-loop') || FEEDBACK_PROMPT_RE.test(firstUserText));
+  const isRetroAudit = s.role === 'solo' && skillsLoaded.has('skill-retro');
+  const hasSwarmHarder = Boolean(!isRetroAudit && (skillsLoaded.has('swarm-harder') || s.role === 'coordinator' || SWARM_PROMPT_RE.test(firstUserText)));
+  const isMetaSkillSurvey = isRetroAudit || skillsArr.length > 4 || skillsLoaded.has('mcp-app-development') || skillsLoaded.has('plugin');
+  const hasFeedback = Boolean(
+    !isRetroAudit && (
+      s.batchId
+      || FEEDBACK_PROMPT_RE.test(firstUserText)
+      || (!isMetaSkillSurvey && skillsLoaded.has('iterate-feedback'))
+    ),
+  );
 
   let workflow = 'standard';
   if (s.steps === 0) workflow = 'unknown';
