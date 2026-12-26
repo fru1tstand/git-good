@@ -1,5 +1,9 @@
 package me.fru1t.gitgood.feature.debrief.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,11 +13,20 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
+import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
+import me.fru1t.gitgood.core.model.LevelTrack
+import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+internal const val OPEN_FLIP_MS = 460
+internal const val CLOSE_FLIP_MS = 480
+internal const val FALLBACK_CLOSE_MS = 260
 
 internal class LootRoomPlaybackState {
   var skipped by mutableStateOf(false)
@@ -33,6 +46,11 @@ internal fun rememberLootRoomPlaybackState(
   allItems: List<LootLineItem>,
   hasSeasonLevelUp: Boolean,
   listState: LazyListState,
+  cardBoundsProvider: (Int) -> Rect?,
+  feedBoundsProvider: () -> Rect?,
+  defaultSpawnXPx: Float,
+  defaultSpawnYPx: Float,
+  coinTopOffsetPx: Float,
 ): LootRoomPlaybackState {
   val colors = GitGoodTheme.colors
   val state = remember(loot) { LootRoomPlaybackState() }
@@ -75,11 +93,14 @@ internal fun rememberLootRoomPlaybackState(
       launch {
         delay(160L)
         val wave = if (item.xpAmount > 0) {
-          CoinWaveState(
-            id = idx + 1,
-            color = itemAccent,
-            spawnYFrac = (0.18f + (idx.coerceAtMost(4) * 0.08f)).coerceAtMost(0.46f),
-          ).also { state.coinWaves.add(it) }
+          val cardRect = cardBoundsProvider(idx)
+          val feedRect = feedBoundsProvider()
+          val rawX = cardRect?.center?.x ?: defaultSpawnXPx
+          val rawY = cardRect?.let { it.top + coinTopOffsetPx } ?: defaultSpawnYPx
+          val spawnX = feedRect?.takeIf { it.width > 1f }?.let { rawX.coerceIn(it.left, it.right) } ?: rawX
+          val spawnY = feedRect?.takeIf { it.height > 1f }?.let { rawY.coerceIn(it.top, it.bottom) } ?: rawY
+          CoinWaveState(id = idx + 1, color = itemAccent, spawnXPx = spawnX, spawnYPx = spawnY)
+            .also { state.coinWaves.add(it) }
         } else {
           null
         }
@@ -121,6 +142,89 @@ internal fun rememberLootRoomPlaybackState(
   return state
 }
 
+internal fun resolveLootRoomItems(loot: LootChestSummary): List<LootLineItem> {
+  val combined = loot.bucketA + loot.bucketB
+  return combined.ifEmpty {
+    listOf(
+      LootLineItem(
+        label = "Session Commit Banked",
+        xpAmount = loot.totalXpDelta.coerceAtLeast(0),
+        bucket = XpBucket.A,
+        category = LootItemCategory.BASE_STIMULUS,
+      ),
+    )
+  }
+}
+
+internal fun resolveRoomLevelLabels(
+  loot: LootChestSummary,
+  lvUpStage: RoomLevelUpStage,
+): Pair<String?, String?> {
+  val seasonProg = loot.seasonAthleteProgress
+  val seasonLevelUp = loot.levelUps.firstOrNull { it.track == LevelTrack.SEASONAL_ATHLETE }
+  val seasonLvBefore = seasonProg?.levelBefore ?: seasonLevelUp?.previousLevel
+  val seasonLvAfter = seasonProg?.levelAfter ?: seasonLevelUp?.newLevel
+  val seasonLabel = when {
+    seasonLvAfter != null &&
+      (lvUpStage == RoomLevelUpStage.EXPLODING || lvUpStage == RoomLevelUpStage.REPLACED) ->
+      "Lv.$seasonLvAfter"
+    seasonLvBefore != null -> "Lv.$seasonLvBefore"
+    else -> null
+  }
+  val lifeProg = loot.lifetimeAthleteProgress
+  val lifeLevelUp = loot.levelUps.firstOrNull { it.track == LevelTrack.LIFETIME_ATHLETE }
+  val lifetimeLabel = (lifeProg?.levelAfter ?: lifeLevelUp?.newLevel)?.let { "Lv.$it" }
+  return seasonLabel to lifetimeLabel
+}
+
+internal suspend fun runLootRoomCloseTransition(
+  listState: LazyListState,
+  validCardTarget: Boolean,
+  hasPortalBounds: Boolean,
+  closeDuration: Int,
+  chromeAlpha: Animatable<Float, AnimationVector1D>,
+  closeNestleProgress: Animatable<Float, AnimationVector1D>,
+  overlayAlpha: Animatable<Float, AnimationVector1D>,
+  windowProgress: Animatable<Float, AnimationVector1D>,
+) {
+  if (validCardTarget) {
+    listState.scrollToItem(0)
+  }
+  val hasAnyBounds = hasPortalBounds || validCardTarget
+  coroutineScope {
+    launch {
+      chromeAlpha.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(if (hasAnyBounds) 360 else FALLBACK_CLOSE_MS, easing = ROOM_EASE),
+      )
+    }
+    if (validCardTarget) {
+      launch {
+        closeNestleProgress.animateTo(1f, tween(CLOSE_FLIP_MS, easing = ROOM_EASE))
+      }
+    }
+    if (hasPortalBounds) {
+      val startAlpha = overlayAlpha.value
+      launch {
+        overlayAlpha.animateTo(
+          targetValue = 0f,
+          animationSpec = keyframes {
+            durationMillis = closeDuration
+            startAlpha at 0
+            startAlpha at (closeDuration * 0.58f).toInt()
+            0f at closeDuration
+          },
+        )
+      }
+    } else {
+      launch { overlayAlpha.animateTo(0f, tween(closeDuration)) }
+    }
+    launch {
+      windowProgress.animateTo(0f, tween(closeDuration, easing = ROOM_EASE))
+    }
+  }
+}
+
 internal fun computeLiveSeasonFraction(
   lvUpStage: RoomLevelUpStage,
   hasSeasonLevelUp: Boolean,
@@ -129,17 +233,20 @@ internal fun computeLiveSeasonFraction(
   xpProgressRatio: Float,
 ): Float = when (lvUpStage) {
   RoomLevelUpStage.NORMAL -> {
-    val end = if (hasSeasonLevelUp) 1f else seasonProgressAfter.coerceIn(0.08f, 1f)
-    seasonProgressBefore.coerceIn(0.05f, 0.95f) + (end - seasonProgressBefore.coerceIn(0.05f, 0.95f)) * xpProgressRatio
+    val start = seasonProgressBefore.coerceIn(0f, 1f)
+    val end = if (hasSeasonLevelUp) 1f else seasonProgressAfter.coerceIn(start, 1f)
+    start + (end - start) * xpProgressRatio
   }
   RoomLevelUpStage.CHARGING_MAX, RoomLevelUpStage.EXPLODING -> 1f
-  RoomLevelUpStage.REPLACED -> seasonProgressAfter.coerceIn(0.10f, 1f)
+  RoomLevelUpStage.REPLACED -> seasonProgressAfter.coerceIn(0f, 1f)
 }
 
 internal fun computeLiveLifetimeFraction(
+  lifetimeProgressBefore: Float,
   lifetimeProgressAfter: Float,
   xpProgressRatio: Float,
 ): Float {
-  val liveLifetimeStart = (lifetimeProgressAfter - 0.06f).coerceIn(0.08f, 0.95f)
-  return liveLifetimeStart + (lifetimeProgressAfter.coerceIn(0.1f, 1f) - liveLifetimeStart) * xpProgressRatio
+  val start = lifetimeProgressBefore.coerceIn(0f, 1f)
+  val end = lifetimeProgressAfter.coerceIn(start, 1f)
+  return start + (end - start) * xpProgressRatio
 }

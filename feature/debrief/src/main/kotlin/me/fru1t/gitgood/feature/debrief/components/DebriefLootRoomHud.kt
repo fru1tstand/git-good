@@ -46,26 +46,29 @@ internal enum class RoomLevelUpStage {
 
 private val HUD_ROOM_EASE = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** Borderless impact-driven Season & Lifetime XP HUD bars with explosive Season level-up effects. */
+/** Borderless impact-driven Season & Lifetime XP HUD bars with glowing added-XP delta. */
 @Composable
 internal fun RoomBottomXpHud(
+  seasonLabel: String,
   seasonFraction: Float,
   lifetimeFraction: Float,
-  creditedXp: Int,
+  seasonBeforeFraction: Float,
+  lifetimeBeforeFraction: Float,
   hudFlashing: Boolean,
   lvUpStage: RoomLevelUpStage,
-  seasonLevelLabel: String,
+  seasonLevelLabel: String?,
+  lifetimeLevelLabel: String?,
   skipAnimations: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val animSeason by animateFloatAsState(
-    targetValue = seasonFraction.coerceIn(0.05f, 1f),
+    targetValue = seasonFraction.coerceIn(0f, 1f),
     animationSpec = tween(if (skipAnimations) 1 else 360, easing = HUD_ROOM_EASE),
     label = "room_season_bar",
   )
   val animLife by animateFloatAsState(
-    targetValue = lifetimeFraction.coerceIn(0.05f, 1f),
+    targetValue = lifetimeFraction.coerceIn(0f, 1f),
     animationSpec = tween(if (skipAnimations) 1 else 420, easing = HUD_ROOM_EASE),
     label = "room_lifetime_bar",
   )
@@ -126,16 +129,19 @@ internal fun RoomBottomXpHud(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(text = "Season Athlete Track", style = typography.monoMicro, color = colors.inkPrimary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(text = formatLootXpSigned(creditedXp), style = typography.monoMicro, color = colors.commitHi)
+        Text(
+          text = seasonLabel,
+          style = typography.labelSm.copy(fontWeight = FontWeight.ExtraBold),
+          color = colors.xpHi,
+        )
+        if (!seasonLevelLabel.isNullOrBlank()) {
           Text(
             text = seasonLevelLabel,
             style = typography.monoLabelSm.copy(fontWeight = FontWeight.ExtraBold),
             color = if (lvUpStage == RoomLevelUpStage.EXPLODING || lvUpStage == RoomLevelUpStage.REPLACED) {
               colors.legendaryHi
             } else {
-              colors.xp
+              colors.xpHi
             },
             modifier = Modifier.graphicsLayer {
               scaleX = lvPopScale.value
@@ -148,15 +154,11 @@ internal fun RoomBottomXpHud(
 
       // Unclipped container so the 8 explosion shards burst freely above & below the track.
       Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(10.dp)
-          .testTag("debrief_loot_room_season_bar"),
+        modifier = Modifier.fillMaxWidth().height(8.dp).testTag("debrief_loot_room_season_bar"),
       ) {
         if (lvUpStage == RoomLevelUpStage.EXPLODING) {
           SeasonBarExplosionShards(rawProgress = shardProgress.value)
         }
-
         val explode = if (lvUpStage == RoomLevelUpStage.EXPLODING) {
           evaluateBarExplodeOut(barExplodeProgress.value)
         } else {
@@ -166,6 +168,23 @@ internal fun RoomBottomXpHud(
           RoomLevelUpStage.CHARGING_MAX -> 0.55f
           RoomLevelUpStage.EXPLODING -> (explode?.glowStrength ?: 0f) * 0.85f
           else -> 0f
+        }
+        val isBurstStage = lvUpStage == RoomLevelUpStage.CHARGING_MAX || lvUpStage == RoomLevelUpStage.EXPLODING
+        val barBefore = if (lvUpStage == RoomLevelUpStage.NORMAL) seasonBeforeFraction else 0f
+        val barAfter = if (isBurstStage) 1f else animSeason
+        val barAddedColors = when {
+          isBurstStage -> listOf(Color.White, Color(0xFFFDE047), colors.legendary)
+          lvUpStage == RoomLevelUpStage.REPLACED -> listOf(colors.legendary, colors.commitHi, colors.xp)
+          else -> listOf(colors.xp, colors.commitHi, colors.legendaryHi)
+        }
+        val barGlowColor = when {
+          isBurstStage -> Color(0xFFFEF08A)
+          lvUpStage == RoomLevelUpStage.REPLACED -> colors.legendaryHi
+          else -> colors.xpHi
+        }
+        val barTrackColor = when {
+          isBurstStage || hudFlashing -> Color.White.copy(alpha = 0.24f)
+          else -> Color.White.copy(alpha = 0.10f)
         }
 
         Box(
@@ -203,34 +222,25 @@ internal fun RoomBottomXpHud(
               } else if (lvUpStage == RoomLevelUpStage.REPLACED) {
                 translationX = barSlideIn.value * size.width
               }
-            }
-            .clip(RoundedCornerShape(GitGoodRadii.full))
-            .background(Color.White.copy(alpha = if (hudFlashing) 0.24f else 0.10f)),
+            },
         ) {
-          val barBrush = when (lvUpStage) {
-            RoomLevelUpStage.CHARGING_MAX, RoomLevelUpStage.EXPLODING -> Brush.horizontalGradient(
-              listOf(Color.White, Color(0xFFFDE047), colors.legendary),
-            )
-            RoomLevelUpStage.REPLACED -> Brush.horizontalGradient(
-              listOf(colors.legendary, colors.commitHi, colors.xp),
-            )
-            RoomLevelUpStage.NORMAL -> Brush.horizontalGradient(
-              listOf(colors.xp, colors.commitHi, colors.legendaryHi),
-            )
-          }
-          Box(
-            modifier = Modifier
-              .fillMaxHeight()
-              .fillMaxWidth(animSeason)
-              .clip(RoundedCornerShape(GitGoodRadii.full))
-              .background(barBrush),
+          GlowingDeltaXpBar(
+            beforeFraction = barBefore,
+            afterFraction = barAfter,
+            leveledUp = lvUpStage != RoomLevelUpStage.NORMAL,
+            baseColor = colors.xp,
+            addedColors = barAddedColors,
+            glowColor = barGlowColor,
+            trackColor = barTrackColor,
+            heightDp = 8,
           )
-          // Bright horizontal sweep highlight flashing across the bar during explode-out.
+
           if (explode != null && explode.glowStrength > 0.05f) {
             Box(
               modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
+                .clip(RoundedCornerShape(GitGoodRadii.full))
                 .background(
                   Brush.horizontalGradient(
                     listOf(
@@ -247,25 +257,34 @@ internal fun RoomBottomXpHud(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(text = "Lifetime Athlete Track", style = typography.monoMicro, color = colors.inkSecondary)
-        Text(text = formatLootXpSigned(creditedXp), style = typography.monoMicro, color = colors.legendaryHi)
-      }
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(6.dp)
-          .clip(RoundedCornerShape(GitGoodRadii.full))
-          .background(Color.White.copy(alpha = 0.10f)),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Box(
-          modifier = Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(animLife)
-            .clip(RoundedCornerShape(GitGoodRadii.full))
-            .background(Brush.horizontalGradient(listOf(colors.legendary, colors.legendaryHi))),
+        Text(
+          text = "Lifetime",
+          style = typography.monoMicro.copy(fontWeight = FontWeight.Medium),
+          color = colors.inkMuted,
         )
+        if (!lifetimeLevelLabel.isNullOrBlank()) {
+          Text(
+            text = lifetimeLevelLabel,
+            style = typography.monoMicro,
+            color = colors.inkSecondary,
+          )
+        }
       }
+      GlowingDeltaXpBar(
+        beforeFraction = lifetimeBeforeFraction,
+        afterFraction = animLife,
+        leveledUp = false,
+        baseColor = colors.legendary,
+        addedColors = listOf(colors.legendary, colors.legendaryHi),
+        glowColor = colors.legendaryHi,
+        trackColor = Color.White.copy(alpha = 0.10f),
+        heightDp = 6,
+      )
     }
   }
 }

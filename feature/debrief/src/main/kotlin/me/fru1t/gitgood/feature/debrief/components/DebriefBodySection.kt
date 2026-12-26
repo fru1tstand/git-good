@@ -1,12 +1,14 @@
 package me.fru1t.gitgood.feature.debrief.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -193,11 +196,23 @@ internal fun DebriefBodySection(
       if (badges.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           badges.forEach { badge ->
-            DebriefSkillGainCard(
-              badge = badge,
-              stage = skillStages[badge.muscleId] ?: SkillCardAnimStage.FINAL,
-              onClick = { onEvent(DebriefUiEvent.TapMuscleRow(badge.muscleId)) },
-            )
+            key(badge.muscleId) {
+              val defaultStage = if (bodyVisible) SkillCardAnimStage.FINAL else SkillCardAnimStage.PRE_ENTER
+              val stage = skillStages[badge.muscleId] ?: defaultStage
+              AnimatedVisibility(
+                visible = stage != SkillCardAnimStage.PRE_ENTER,
+                enter = expandVertically(
+                  animationSpec = tween(260, easing = SKILL_EASE),
+                  expandFrom = Alignment.Top,
+                ) + fadeIn(tween(240, easing = SKILL_EASE)),
+              ) {
+                DebriefSkillGainCard(
+                  badge = badge,
+                  stage = stage,
+                  onClick = { onEvent(DebriefUiEvent.TapMuscleRow(badge.muscleId)) },
+                )
+              }
+            }
           }
         }
       } else {

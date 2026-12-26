@@ -16,11 +16,17 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.feature.debrief.components.SkillCardAnimStage
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 
-internal class DebriefIntroState(shouldAnimateIntro: Boolean) {
+internal class DebriefIntroState(
+  shouldAnimateIntro: Boolean,
+  muscles: List<MajorMuscleGroup>,
+) {
   var introSkipped by mutableStateOf(!shouldAnimateIntro)
   var bodyVisible by mutableStateOf(!shouldAnimateIntro)
   val nonagonMorph = Animatable(if (shouldAnimateIntro) 0f else 1f)
-  val skillStages = mutableStateMapOf<MajorMuscleGroup, SkillCardAnimStage>()
+  val skillStages = mutableStateMapOf<MajorMuscleGroup, SkillCardAnimStage>().apply {
+    val initialStage = if (shouldAnimateIntro) SkillCardAnimStage.PRE_ENTER else SkillCardAnimStage.FINAL
+    muscles.forEach { muscle -> put(muscle, initialStage) }
+  }
   var portalHatchOpen by mutableStateOf(!shouldAnimateIntro)
   var belowCardsVisible by mutableStateOf(!shouldAnimateIntro)
 }
@@ -35,7 +41,12 @@ internal fun rememberDebriefIntroState(
 ): DebriefIntroState {
   // Phase B Intro Choreography State (Body Nonagon -> Sequential Skill Cards -> Portal Hatch -> Below Cards)
   val shouldAnimateIntro = isFinalized && (replayUnopenedChest || (!content.lootboxOpened && !content.isReadOnlyHistory))
-  val state = remember(content.segmentId, replayKey) { DebriefIntroState(shouldAnimateIntro) }
+  val state = remember(content.segmentId, isFinalized, replayKey) {
+    DebriefIntroState(
+      shouldAnimateIntro = shouldAnimateIntro,
+      muscles = content.trainedMuscleBadges.map { it.muscleId },
+    )
+  }
 
   LaunchedEffect(content.segmentId, isFinalized, replayKey, state.introSkipped) {
     if (!isFinalized) return@LaunchedEffect

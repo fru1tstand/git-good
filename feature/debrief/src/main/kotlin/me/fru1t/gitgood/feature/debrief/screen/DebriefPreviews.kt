@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftItem
 import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftSummary
 import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
+import me.fru1t.gitgood.core.contracts.debrief.TrackXpProgress
 import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.AchievementId
@@ -33,9 +34,13 @@ import me.fru1t.gitgood.feature.debrief.contract.DebriefUiState
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
+import me.fru1t.gitgood.feature.debrief.contract.MuscleStaminaUsageUi
 import me.fru1t.gitgood.feature.debrief.contract.ReferenceReanchorEventUi
+import me.fru1t.gitgood.feature.debrief.contract.SkillSubAreaShiftUi
+import me.fru1t.gitgood.feature.debrief.contract.SubRegionStaminaUi
 import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffKind
 import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffLineUi
+import me.fru1t.gitgood.feature.debrief.contract.TrackXpProgressUi
 import me.fru1t.gitgood.feature.debrief.contract.TrainedMuscleBadgeUi
 import me.fru1t.gitgood.feature.debrief.contract.WorkoutDiffUi
 
@@ -108,8 +113,10 @@ private fun debriefDenseFinalizedState(): DebriefUiState = DebriefUiState(
       debriefNote = "Consistent bar speed through all working sets.",
       workoutDiff = sampleWorkoutDiff(includePrs = false),
       muscleLoadPercents = sampleMuscleLoads(capacityHigh = false),
+      muscleStaminaItems = sampleStaminaItems(capacityHigh = false),
+      cycleBadgeLabel = "Cycle 2/4",
       systemicRatioLabel = "1.08× baseline",
-      templateCompletion = TemplateCompletionResult("tpl_upper_a", "Upper A", TemplateCompletionStatus.COMPLETE, "br_alpha", "cy_01", true, false),
+      templateCompletion = TemplateCompletionResult("tpl_upper_a", "Upper A", TemplateCompletionStatus.COMPLETE, "br_alpha", "cy_01", true, false, false, 2, 4),
       subRegionShift = SubRegionShiftSummary(
         beforeL1Error = 0.14,
         afterL1Error = 0.10,
@@ -119,6 +126,12 @@ private fun debriefDenseFinalizedState(): DebriefUiState = DebriefUiState(
         ),
       ),
       lootChest = sampleLootSummary(total = 215, includeLevelUp = false),
+      seasonLabel = "Season: S2026Q4",
+      seasonTrackProgress = TrackXpProgressUi(12, 12, 0.48f, 0.91f, 455, 500, false),
+      lifetimeTrackProgress = TrackXpProgressUi(28, 28, 0.61f, 0.72f, 1435, 2000, false),
+      seasonXpProgressBefore = 0.48f,
+      seasonXpProgressAfter = 0.91f,
+      lifetimeXpProgressAfter = 0.72f,
       calibrationDiffItems = listOf(
         CalibrationExerciseDiffUi("ex_bench", "Barbell Bench Press", "", "0.080", "0.082", "±15%", listOf(MuscleScaleDelta(MajorMuscleGroup.CHEST, 1.01, 1.04)), 0.080, 0.082, "+0.002"),
       ),
@@ -133,12 +146,17 @@ private fun debriefPrReadyState(): DebriefUiState = DebriefUiState(
       overallSentiment = WorkoutSentiment.GREAT,
       workoutDiff = sampleWorkoutDiff(includePrs = true),
       muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
+      muscleStaminaItems = sampleStaminaItems(capacityHigh = true),
+      cycleBadgeLabel = "Cycle 3/4",
       systemicRatioLabel = "1.22× baseline",
       capacityHighMuscles = listOf(MajorMuscleGroup.CHEST),
       lootChest = sampleLootSummary(total = 340, includeLevelUp = true),
+      seasonLabel = "Season: S2026Q4",
+      seasonTrackProgress = TrackXpProgressUi(12, 13, 0.88f, 0.16f, 88, 550, true),
+      lifetimeTrackProgress = TrackXpProgressUi(28, 28, 0.70f, 0.88f, 1750, 2000, false),
       seasonXpProgressBefore = 0.88f,
       seasonXpProgressAfter = 0.16f,
-      lifetimeXpProgressAfter = 0.78f,
+      lifetimeXpProgressAfter = 0.88f,
     ),
   ),
 )
@@ -148,7 +166,11 @@ private fun debriefLootboxState(): DebriefUiState = DebriefUiState(
     baseDebriefContent(FinalizationStatus.FINALIZED, DebriefLaunchMode.PENDING_LOOTBOX, lootboxOpened = false, isReadOnly = true).copy(
       workoutDiff = sampleWorkoutDiff(includePrs = true),
       muscleLoadPercents = sampleMuscleLoads(capacityHigh = true),
+      muscleStaminaItems = sampleStaminaItems(capacityHigh = true),
       lootChest = sampleLootSummary(total = 285, includeLevelUp = true),
+      seasonLabel = "Season: S2026Q4",
+      seasonTrackProgress = TrackXpProgressUi(12, 13, 0.84f, 0.15f, 80, 550, true),
+      lifetimeTrackProgress = TrackXpProgressUi(28, 28, 0.66f, 0.80f, 1605, 2000, false),
     ),
   ),
 )
@@ -180,9 +202,17 @@ private fun baseDebriefContent(
   nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { 0.62f },
   nonagonAfterScores = MajorMuscleGroup.entries.associateWith { m -> if (m == MajorMuscleGroup.CHEST || m == MajorMuscleGroup.BACK) 0.78f else 0.64f },
   trainedMuscleBadges = listOf(
-    TrainedMuscleBadgeUi(MajorMuscleGroup.CHEST, 13, 28, "+82 XP", "78", 54f, 0.82f, true, true),
-    TrainedMuscleBadgeUi(MajorMuscleGroup.BACK, 12, 26, "+64 XP", "74", 60f, 0.68f, false, false),
-    TrainedMuscleBadgeUi(MajorMuscleGroup.TRICEPS, 10, 21, "+32 XP", "66", 70f, 0.55f, false, false),
+    TrainedMuscleBadgeUi(
+      MajorMuscleGroup.CHEST, 13, 28, "+82 XP", "78", 54f, 0.82f, true, true,
+      seasonalLevelBefore = 12, lifetimeLevelBefore = 28, beforeProgressFraction = 0.56f,
+      subAreaShifts = listOf(SkillSubAreaShiftUi("Mid Chest", 42, 45, "+3%", true), SkillSubAreaShiftUi("Upper Chest", 31, 30, "−1%", false)),
+    ),
+    TrainedMuscleBadgeUi(
+      MajorMuscleGroup.BACK, 12, 26, "+64 XP", "74", 60f, 0.68f,
+      seasonalLevelBefore = 12, beforeProgressFraction = 0.46f,
+      subAreaShifts = listOf(SkillSubAreaShiftUi("Lats", 36, 40, "+4%", true)),
+    ),
+    TrainedMuscleBadgeUi(MajorMuscleGroup.TRICEPS, 10, 21, "+32 XP", "66", 70f, 0.55f, false, false, 10, 21, 0.39f),
   ),
 )
 
@@ -205,17 +235,29 @@ private fun sampleMuscleLoads(capacityHigh: Boolean): List<MuscleLoadPercentUi> 
   MuscleLoadPercentUi(MajorMuscleGroup.TRICEPS, "880", "900", "98%", false, 98f, 90f, 60f),
 )
 
+private fun sampleStaminaItems(capacityHigh: Boolean): List<MuscleStaminaUsageUi> = listOf(
+  MuscleStaminaUsageUi(
+    MajorMuscleGroup.CHEST, 88, if (capacityHigh) 44 else 54, if (capacityHigh) 44 else 34, capacityHigh,
+    listOf(SubRegionStaminaUi(MuscleSubRegion.MID_CHEST, "Mid Chest", 90, 48, 42), SubRegionStaminaUi(MuscleSubRegion.UPPER_CHEST, "Upper Chest", 84, 58, 26)),
+  ),
+  MuscleStaminaUsageUi(MajorMuscleGroup.BACK, 84, 52, 32, subRegions = listOf(SubRegionStaminaUi(MuscleSubRegion.LATS, "Lats", 86, 50, 36))),
+)
+
 private fun sampleLootSummary(total: Int, includeLevelUp: Boolean): LootChestSummary = LootChestSummary(
   totalXpDelta = total,
   bucketA = listOf(
-    LootLineItem("Chest Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS),
-    LootLineItem("Back Stimulus", 64, XpBucket.A, MajorMuscleGroup.BACK, LootItemCategory.BASE_STIMULUS),
-    LootLineItem("Estimated Max PR", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR),
+    LootLineItem("Chest Base Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS, "4 working sets · Barbell Bench Press"),
+    LootLineItem("Back Base Stimulus", 64, XpBucket.A, MajorMuscleGroup.BACK, LootItemCategory.BASE_STIMULUS, "4 working sets · Seated Cable Row"),
+    LootLineItem("Bench Press Estimated Max PR!", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR, "Overload & PR Crit"),
   ),
   bucketB = listOf(
-    LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION),
-    LootLineItem("Streak Multiplier", 44, XpBucket.B, null, LootItemCategory.STREAK),
+    LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION, "Upper A completed"),
+    LootLineItem("Streak Consistency", 44, XpBucket.B, null, LootItemCategory.STREAK, "Daily training cadence"),
   ),
   levelUps = if (includeLevelUp) listOf(LevelUpEvent(LevelTrack.SEASONAL_ATHLETE, null, 12, 13)) else emptyList(),
   unlockedAchievements = if (includeLevelUp) listOf(AchievementId.FIRST_PR) else emptyList(),
+  seasonAthleteProgress = TrackXpProgress(
+    12, if (includeLevelUp) 13 else 12, if (includeLevelUp) 440 else 240, 500, if (includeLevelUp) 88 else 455, if (includeLevelUp) 550 else 500,
+  ),
+  lifetimeAthleteProgress = TrackXpProgress(28, 28, 1220, 2000, 1220 + total, 2000),
 )

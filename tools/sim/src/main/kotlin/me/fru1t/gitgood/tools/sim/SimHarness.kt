@@ -271,6 +271,10 @@ internal class SimHarness(
     branchTemplateStore = branchTemplateStore,
     ledgerStore = ledgerStore,
     xpLedgerEngine = xpLedgerEngine,
+    exerciseStore = exerciseStore,
+    derivedCacheStore = derivedCacheStore,
+    preferencesStore = preferencesStore,
+    capacityEngine = capacityEngine,
     dispatchers = dispatchers,
   )
 }

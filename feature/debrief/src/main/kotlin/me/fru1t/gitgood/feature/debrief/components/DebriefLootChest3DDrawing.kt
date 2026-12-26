@@ -19,6 +19,7 @@ internal fun DrawScope.drawIsometricLootChest(
   whiteGlowStrength: Float,
   primed: Boolean,
   matrixClock: Float,
+  idlePulse: Float = 0f,
 ) {
   val sx = size.width / 180f
   val sy = size.height / 158f
@@ -30,12 +31,18 @@ internal fun DrawScope.drawIsometricLootChest(
     close()
   }
 
+  val pulseAlpha = (0.28f + idlePulse * 0.24f).coerceIn(0.28f, 0.52f)
+
   // Pedestal floor aura & shadow
   drawOval(
     brush = Brush.radialGradient(
       colors = listOf(
-        if (whiteGlowStrength > 0.25f) Color.White.copy(alpha = 0.55f) else Color(0xFF38BDF8).copy(alpha = 0.30f),
-        Color(0xFF38BDF8).copy(alpha = 0.10f),
+        if (whiteGlowStrength > 0.25f) {
+          Color.White.copy(alpha = 0.55f)
+        } else {
+          Color(0xFF38BDF8).copy(alpha = pulseAlpha)
+        },
+        Color(0xFF38BDF8).copy(alpha = 0.10f + idlePulse * 0.06f),
         Color.Transparent,
       ),
       center = pt(90f, 136f),
@@ -50,7 +57,9 @@ internal fun DrawScope.drawIsometricLootChest(
     size = Size(116f * sx, 24f * sy),
   )
   drawOval(
-    color = (if (primed) Color.White else Color(0xFF38BDF8)).copy(alpha = if (primed) 0.85f else 0.45f),
+    color = (if (primed) Color.White else Color(0xFF38BDF8)).copy(
+      alpha = if (primed) 0.85f else pulseAlpha,
+    ),
     topLeft = pt(26f, 120f),
     size = Size(128f * sx, 28f * sy),
     style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f))),
@@ -88,7 +97,11 @@ internal fun DrawScope.drawIsometricLootChest(
   val cavityPath = poly(34f to 74f, 92f to 57f, 148f to 72f, 90f to 90f)
   drawPath(
     path = cavityPath,
-    color = if (whiteGlowStrength > 0.15f) Color.White.copy(alpha = (0.4f + whiteGlowStrength * 0.6f).coerceAtMost(1f)) else Color(0xFF0B1324),
+    color = if (whiteGlowStrength > 0.15f) {
+      Color.White.copy(alpha = (0.4f + whiteGlowStrength * 0.6f).coerceAtMost(1f))
+    } else {
+      Color(0xFF0B1324)
+    },
   )
   drawPath(cavityPath, color = Color(0xFF7DD3FC), style = Stroke(width = 1.3.dp.toPx()))
 

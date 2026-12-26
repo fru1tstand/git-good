@@ -5,9 +5,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,17 +22,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /**
- * Futuristic 3D Isometric Titanium Vault Loot Chest with:
- * - Idle gentle hover breathe (`chestBounce`)
- * - Interactive hologram lid dissolution (`lidOpenAmt`: `0f -> 0.56f -> 1f`) into white plasma cone & rising matrix light beams
- * - Primed excited shake + pulsing white ring when held to full charge
- * - Detached glow halo shine pulse + squash-and-stretch recoil whenever [spitKey] increments.
+ * Compatibility overload accepting a static [lidOpenAmt] float (e.g. `1f` inside the Loot Room)
+ * and delegating to the deferred-read [DebriefLootChest3D] variant.
  */
 @Composable
 internal fun DebriefLootChest3D(
@@ -43,38 +40,60 @@ internal fun DebriefLootChest3D(
   spitKey: Int = 0,
   modifier: Modifier = Modifier,
 ) {
-  val clamped = lidOpenAmt.coerceIn(0f, 1f)
-  val dissolveAmt = (clamped * 1.7f).coerceIn(0f, 1f)
-  val holoLidOpacity = if (clamped >= 0.95f) 0.08f else (1f - dissolveAmt * 0.82f).coerceAtLeast(0.14f)
-  val whiteGlowStrength = when {
-    primed -> 1f
-    clamped >= 0.95f -> 0.72f
-    else -> (clamped * 1.35f).coerceIn(0f, 1f)
-  }
+  DebriefLootChest3D(
+    lidOpenAmtProvider = { lidOpenAmt },
+    primed = primed,
+    size = size,
+    spitKey = spitKey,
+    modifier = modifier,
+  )
+}
 
+/**
+ * Futuristic 3D Isometric Titanium Vault Loot Chest with:
+ * - Deferred idle hover breathe (`-4.dp` hover, `1.0 -> 1.022` scale, pedestal aura pulse)
+ * - Interactive hologram lid dissolution (`0f -> 0.56f -> 1f`) into plasma cone & matrix beams
+ * - Primed excited shake + pulsing white ring when held to full charge
+ * - Detached glow halo pulse + squash-and-stretch recoil whenever [spitKey] increments.
+ *
+ * All infinite transition & animatable reads are deferred into `graphicsLayer {}` / `Canvas {}`
+ * so Robolectric tests never stall on composition-phase infinite loops.
+ */
+@Composable
+internal fun DebriefLootChest3D(
+  lidOpenAmtProvider: () -> Float,
+  primed: Boolean,
+  size: Dp = 156.dp,
+  spitKey: Int = 0,
+  modifier: Modifier = Modifier,
+) {
+  val hoverPx = with(LocalDensity.current) { 4.dp.toPx() }
   val infinite = rememberInfiniteTransition(label = "loot_chest_3d")
-  val idleBounce by infinite.animateFloat(
+  val idleBounceState = infinite.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     label = "chest_idle_bounce",
   )
-  val shakePhase by infinite.animateFloat(
+  val shakePhaseState = infinite.animateFloat(
     initialValue = 0f,
     targetValue = 6.283f,
     animationSpec = infiniteRepeatable(tween(260, easing = LinearEasing), RepeatMode.Restart),
     label = "chest_excited_shake",
   )
-  val matrixClock by infinite.animateFloat(
+  val matrixClockState = infinite.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Restart),
     label = "chest_matrix_beams",
   )
-  val pingPhase by infinite.animateFloat(
+  val pingPhaseState = infinite.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
-    animationSpec = infiniteRepeatable(tween(1100, easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)), RepeatMode.Restart),
+    animationSpec = infiniteRepeatable(
+      tween(1100, easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)),
+      RepeatMode.Restart,
+    ),
     label = "chest_primed_ping",
   )
 
@@ -111,65 +130,49 @@ internal fun DebriefLootChest3D(
     }
   }
 
-  val chassisTx = if (primed) sin(shakePhase * 2f) * 5.5f else 0f
-  val chassisTy = when {
-    spitKey > 0 -> recoilTy.value
-    primed -> sin(shakePhase * 3f) * 3.5f
-    clamped == 0f -> -idleBounce * 5f
-    else -> 0f
-  }
-  val chassisRot = if (primed) sin(shakePhase * 2f) * 3.4f else 0f
-  val chassisSx = when {
-    spitKey > 0 -> recoilScaleX.value
-    primed -> 1.07f
-    clamped == 0f -> 1f + idleBounce * 0.015f
-    else -> 1f
-  }
-  val chassisSy = when {
-    spitKey > 0 -> recoilScaleY.value
-    primed -> 1.07f
-    clamped == 0f -> 1f + idleBounce * 0.015f
-    else -> 1f
-  }
-
   Box(
     modifier = modifier.size(width = size, height = size * 0.88f),
     contentAlignment = Alignment.Center,
   ) {
-    // Detached radiating white-cyan glow halo (pulses independently of chest recoil!)
-    if (whiteGlowStrength > 0.04f) {
-      Canvas(
-        modifier = Modifier
-          .fillMaxSize()
-          .graphicsLayer {
-            scaleX = haloPulseScale.value * 1.45f
-            scaleY = haloPulseScale.value * 1.45f
-            alpha = whiteGlowStrength.coerceIn(0f, 1f)
-          },
-      ) {
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(
-              Color.White.copy(alpha = 0.65f),
-              Color(0xFFE0F2FE).copy(alpha = 0.34f),
-              Color(0xFF38BDF8).copy(alpha = 0.12f),
-              Color.Transparent,
-            ),
-            center = center,
-            radius = this.size.minDimension * 0.65f,
+    // Detached radiating white-cyan glow halo (all animated reads deferred to graphicsLayer)
+    Canvas(
+      modifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+          val clamped = lidOpenAmtProvider().coerceIn(0f, 1f)
+          val strength = when {
+            primed -> 1f
+            clamped >= 0.95f -> 0.72f
+            else -> (clamped * 1.35f).coerceIn(0f, 1f)
+          }
+          scaleX = haloPulseScale.value * 1.45f
+          scaleY = haloPulseScale.value * 1.45f
+          alpha = if (strength > 0.04f) strength else 0f
+        },
+    ) {
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(
+            Color.White.copy(alpha = 0.65f),
+            Color(0xFFE0F2FE).copy(alpha = 0.34f),
+            Color(0xFF38BDF8).copy(alpha = 0.12f),
+            Color.Transparent,
           ),
-          radius = this.size.minDimension * 0.65f,
           center = center,
-        )
-      }
+          radius = this.size.minDimension * 0.65f,
+        ),
+        radius = this.size.minDimension * 0.65f,
+        center = center,
+      )
     }
 
     // Expanding pulse ring when locked primed
     if (primed) {
       Canvas(modifier = Modifier.fillMaxSize()) {
-        val r = this.size.minDimension * (0.44f + pingPhase * 0.36f)
+        val ping = pingPhaseState.value
+        val r = this.size.minDimension * (0.44f + ping * 0.36f)
         drawCircle(
-          color = Color.White.copy(alpha = (1f - pingPhase) * 0.85f),
+          color = Color.White.copy(alpha = (1f - ping) * 0.85f),
           radius = r,
           center = center,
           style = Stroke(width = 2.dp.toPx()),
@@ -182,20 +185,48 @@ internal fun DebriefLootChest3D(
       modifier = Modifier
         .fillMaxSize()
         .graphicsLayer {
-          translationX = chassisTx
-          translationY = chassisTy
-          rotationZ = chassisRot
-          scaleX = chassisSx
-          scaleY = chassisSy
+          val clamped = lidOpenAmtProvider().coerceIn(0f, 1f)
+          val idle = idleBounceState.value
+          val shake = shakePhaseState.value
+          val idleScale = 1f + idle * 0.022f
+          translationX = if (primed) sin(shake * 2f) * 5.5f else 0f
+          translationY = when {
+            spitKey > 0 -> recoilTy.value
+            primed -> sin(shake * 3f) * 3.5f
+            clamped == 0f -> -idle * hoverPx
+            else -> 0f
+          }
+          rotationZ = if (primed) sin(shake * 2f) * 3.4f else 0f
+          scaleX = when {
+            spitKey > 0 -> recoilScaleX.value
+            primed -> 1.07f
+            clamped == 0f -> idleScale
+            else -> 1f
+          }
+          scaleY = when {
+            spitKey > 0 -> recoilScaleY.value
+            primed -> 1.07f
+            clamped == 0f -> idleScale
+            else -> 1f
+          }
         },
     ) {
+      val clamped = lidOpenAmtProvider().coerceIn(0f, 1f)
+      val dissolveAmt = (clamped * 1.7f).coerceIn(0f, 1f)
+      val holoLidOpacity = if (clamped >= 0.95f) 0.08f else (1f - dissolveAmt * 0.82f).coerceAtLeast(0.14f)
+      val whiteGlowStrength = when {
+        primed -> 1f
+        clamped >= 0.95f -> 0.72f
+        else -> (clamped * 1.35f).coerceIn(0f, 1f)
+      }
       drawIsometricLootChest(
         clamped = clamped,
         dissolveAmt = dissolveAmt,
         holoLidOpacity = holoLidOpacity,
         whiteGlowStrength = whiteGlowStrength,
         primed = primed,
-        matrixClock = matrixClock,
+        matrixClock = matrixClockState.value,
+        idlePulse = idleBounceState.value,
       )
     }
   }

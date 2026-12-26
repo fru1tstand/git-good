@@ -142,13 +142,16 @@ private fun DebriefSuccessHost(
   var replayKey by remember(content.segmentId) { mutableIntStateOf(0) }
   var replayUnopenedChest by remember(content.segmentId) { mutableStateOf(false) }
   var lootRoomOpen by remember(content.segmentId) { mutableStateOf(false) }
+  var lootRoomClosing by remember(content.segmentId) { mutableStateOf(false) }
   var hostOriginInRoot by remember(content.segmentId) { mutableStateOf(Offset.Zero) }
   var portalBoundsInRoot by remember(content.segmentId) { mutableStateOf<Rect?>(null) }
+  var summaryCardsBoundsInRoot by remember(content.segmentId) { mutableStateOf<Rect?>(null) }
   var prevRevealExpanded by remember(content.segmentId) { mutableStateOf(content.lootRevealExpanded) }
 
   // Open Grand Loot Room whenever ViewModel flips lootRevealExpanded false -> true
   LaunchedEffect(content.lootRevealExpanded) {
     if (content.lootRevealExpanded && !prevRevealExpanded && content.lootChest != null) {
+      lootRoomClosing = false
       lootRoomOpen = true
     }
     prevRevealExpanded = content.lootRevealExpanded
@@ -196,6 +199,7 @@ private fun DebriefSuccessHost(
         onReplay = {
           replayUnopenedChest = true
           lootRoomOpen = false
+          lootRoomClosing = false
           intro.introSkipped = false
           replayKey++
         },
@@ -227,9 +231,12 @@ private fun DebriefSuccessHost(
           onEvent = onEvent,
           portalHatchOpen = intro.portalHatchOpen,
           forceUnopenedForReplay = replayUnopenedChest,
+          hideReceiptCardsForNestle = lootRoomClosing,
           onPortalBoundsChanged = { bounds -> portalBoundsInRoot = bounds },
+          onSummaryCardsBoundsChanged = { bounds -> summaryCardsBoundsInRoot = bounds },
           onLaunchLootRoom = {
             replayUnopenedChest = false
+            lootRoomClosing = false
             lootRoomOpen = true
           },
         )
@@ -260,17 +267,24 @@ private fun DebriefSuccessHost(
 
     val activeLoot = content.lootChest
     if (lootRoomOpen && activeLoot != null) {
-      val localPortalBounds = portalBoundsInRoot?.translate(
-        -hostOriginInRoot.x,
-        -hostOriginInRoot.y,
-      )
+      val localPortalBounds = portalBoundsInRoot?.translate(-hostOriginInRoot.x, -hostOriginInRoot.y)
+      val localSummaryBounds = summaryCardsBoundsInRoot?.translate(-hostOriginInRoot.x, -hostOriginInRoot.y)
+      val lifetimeBefore = content.lifetimeTrackProgress?.beforeFraction
+        ?: (content.lifetimeXpProgressAfter - 0.06f).coerceIn(0.05f, 0.95f)
       DebriefLootRoomOverlay(
         loot = activeLoot,
+        seasonLabel = content.seasonLabel,
         seasonProgressBefore = content.seasonXpProgressBefore,
         seasonProgressAfter = content.seasonXpProgressAfter,
+        lifetimeProgressBefore = lifetimeBefore,
         lifetimeProgressAfter = content.lifetimeXpProgressAfter,
         portalBounds = localPortalBounds,
-        onClose = { lootRoomOpen = false },
+        summaryCardsBounds = localSummaryBounds,
+        onClosingStarted = { lootRoomClosing = true },
+        onClose = {
+          lootRoomOpen = false
+          lootRoomClosing = false
+        },
       )
     }
   }

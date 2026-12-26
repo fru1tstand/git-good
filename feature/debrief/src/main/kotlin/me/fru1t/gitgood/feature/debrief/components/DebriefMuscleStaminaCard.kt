@@ -3,7 +3,6 @@ package me.fru1t.gitgood.feature.debrief.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,10 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.contracts.debrief.SubRegionShiftItem
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -31,14 +34,14 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
-import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
+import me.fru1t.gitgood.feature.debrief.contract.MuscleStaminaUsageUi
 import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
 /**
  * Phase B `Muscle Stamina Used` card (`ObsidianCard`):
- * - Per-muscle session load vs expected baseline with pre-workout ghost bar
- * - Indented sub-region shift bars grouped under parent major muscles
- * - Non-punitive `roughDay` colors (never error red) when below baseline
+ * - Header + optional `Cycle X/Y` green pill
+ * - Per-muscle pre-workout ghost bar + `(−used%) after% ← before%` readiness readout
+ * - Indented left-bordered sub-region stamina bars grouped under parent major muscles
  */
 @Composable
 internal fun DebriefMuscleStaminaCard(
@@ -46,15 +49,11 @@ internal fun DebriefMuscleStaminaCard(
   onEvent: (DebriefUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val hasLoads = content.muscleLoadPercents.isNotEmpty() || content.systemicRatioLabel != null
-  val hasMuscleDiffs = content.workoutDiff?.muscleDiffs.orEmpty().isNotEmpty()
-  val shift = content.subRegionShift
-  if (!hasLoads && !hasMuscleDiffs && shift == null) return
+  val items = content.muscleStaminaItems.ifEmpty { fallbackStaminaItems(content) }
+  if (items.isEmpty()) return
 
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val subRegionsByParent = shift?.items.orEmpty().groupBy { it.subRegion.parentGroup }
-  val renderedSubRegions = mutableSetOf<MajorMuscleGroup>()
 
   ObsidianCard(
     modifier = modifier
@@ -67,7 +66,7 @@ internal fun DebriefMuscleStaminaCard(
       modifier = Modifier
         .fillMaxWidth()
         .testTag("debrief_muscle_loads_section"),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -79,47 +78,29 @@ internal fun DebriefMuscleStaminaCard(
           style = typography.titleMd,
           color = colors.inkPrimary,
         )
-        content.systemicRatioLabel?.let { ratio ->
+        content.cycleBadgeLabel?.let { cycleLabel ->
           Surface(
             shape = RoundedCornerShape(GitGoodRadii.xs),
-            color = colors.xpSoftFill,
-            border = BorderStroke(1.dp, colors.xpSoftBorder),
+            color = colors.commitSoftFill,
+            border = BorderStroke(1.dp, colors.commitSoftBorder),
           ) {
             Text(
-              text = "Systemic r $ratio",
-              style = typography.monoMicro,
-              color = colors.xpHi,
+              text = cycleLabel,
+              style = typography.monoMicro.copy(fontWeight = FontWeight.Bold),
+              color = colors.commitHi,
               modifier = Modifier
                 .padding(horizontal = 7.dp, vertical = 3.dp)
-                .testTag("debrief_systemic_ratio"),
+                .testTag("debrief_cycle_badge"),
             )
           }
         }
       }
 
-      content.muscleLoadPercents.forEach { item ->
-        val childSubRegions = subRegionsByParent[item.muscleId].orEmpty()
-        if (childSubRegions.isNotEmpty()) renderedSubRegions.add(item.muscleId)
+      items.forEach { item ->
         MuscleStaminaRow(
           item = item,
-          subRegions = childSubRegions,
           onTapMuscle = { onEvent(DebriefUiEvent.TapMuscleRow(item.muscleId)) },
         )
-      }
-
-      if (hasMuscleDiffs) {
-        HorizontalDivider(color = colors.border)
-        content.workoutDiff?.muscleDiffs.orEmpty().forEach { muscleDiff ->
-          MuscleBaselineDiffRow(
-            diff = muscleDiff,
-            onTapMuscle = { onEvent(DebriefUiEvent.TapMuscleRow(muscleDiff.muscleId)) },
-          )
-        }
-      }
-
-      if (shift != null) {
-        val unrenderedItems = shift.items.filter { it.subRegion.parentGroup !in renderedSubRegions }
-        SubRegionShiftFooter(shift = shift, extraItems = unrenderedItems)
       }
     }
   }
@@ -127,19 +108,18 @@ internal fun DebriefMuscleStaminaCard(
 
 @Composable
 private fun MuscleStaminaRow(
-  item: MuscleLoadPercentUi,
-  subRegions: List<SubRegionShiftItem>,
+  item: MuscleStaminaUsageUi,
   onTapMuscle: () -> Unit,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val readinessStyle = ReadinessStyle.from(item.postWorkoutRemainingPct)
-  val barColor = if (item.isBelowBaseline) colors.roughDayBorder else readinessStyle.stroke
-  val accentInk = if (item.isBelowBaseline) colors.roughDayInk else readinessStyle.ink
+  val readinessStyle = ReadinessStyle.from(item.afterPct.toFloat())
+  val barColor = readinessStyle.stroke
+  val leftRuleColor = colors.border.copy(alpha = 0.7f)
 
-  val ghostFraction = (item.preWorkoutGhostPct / 100f).coerceIn(0.08f, 1f)
+  val ghostFraction = (item.beforePct / 100f).coerceIn(0.05f, 1f)
   val animatedRemaining by animateFloatAsState(
-    targetValue = (item.postWorkoutRemainingPct / 100f).coerceIn(0.05f, ghostFraction),
+    targetValue = (item.afterPct / 100f).coerceIn(0.04f, ghostFraction),
     animationSpec = tween(360),
     label = "stamina_bar_${item.muscleId.name}",
   )
@@ -149,7 +129,7 @@ private fun MuscleStaminaRow(
       .fillMaxWidth()
       .clip(RoundedCornerShape(GitGoodRadii.sm))
       .clickable(onClick = onTapMuscle)
-      .padding(vertical = 4.dp)
+      .padding(vertical = 2.dp)
       .testTag("debrief_muscle_load_row_${item.muscleId.name}"),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
@@ -165,19 +145,26 @@ private fun MuscleStaminaRow(
         MuscleIcon(muscle = item.muscleId, tint = barColor, size = 16.dp)
         Text(
           text = DebriefUiMapper.muscleLabel(item.muscleId),
-          style = typography.bodyMd,
+          style = typography.labelSm.copy(fontWeight = FontWeight.SemiBold),
           color = colors.inkPrimary,
         )
         if (item.isCapacityHigh) {
           Text(text = "★", style = typography.monoMicro, color = colors.legendaryHi)
         }
       }
-      val expectedPart = item.expectedLoadLabel?.let { " / $it" }.orEmpty()
-      val pctPart = item.percentLabel?.let { " ($it)" }.orEmpty()
       Text(
-        text = "${item.sessionLoadLabel}$expectedPart$pctPart",
+        text = buildAnnotatedString {
+          withStyle(SpanStyle(color = colors.inkMuted, fontSize = 10.sp)) {
+            append("(−${item.usedDeltaPct}%) ")
+          }
+          withStyle(SpanStyle(color = readinessStyle.ink, fontWeight = FontWeight.Bold)) {
+            append("${item.afterPct}%")
+          }
+          withStyle(SpanStyle(color = colors.inkMuted)) {
+            append(" ← ${item.beforePct}%")
+          }
+        },
         style = typography.monoLabelSm,
-        color = accentInk,
       )
     }
 
@@ -185,20 +172,27 @@ private fun MuscleStaminaRow(
       ghostFraction = ghostFraction,
       activeFraction = animatedRemaining,
       barColor = barColor,
-      heightDp = 9,
+      heightDp = 10,
     )
 
-    if (subRegions.isNotEmpty()) {
+    if (item.subRegions.isNotEmpty()) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(start = 12.dp)
-          .background(colors.canvas.copy(alpha = 0.55f), RoundedCornerShape(GitGoodRadii.xs))
-          .padding(horizontal = 8.dp, vertical = 6.dp),
+          .padding(start = 2.dp)
+          .drawBehind {
+            drawLine(
+              color = leftRuleColor,
+              start = Offset(0f, 0f),
+              end = Offset(0f, size.height),
+              strokeWidth = 1.dp.toPx(),
+            )
+          }
+          .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        subRegions.forEach { sr ->
-          SubRegionBarItem(item = sr, accentColor = barColor)
+        item.subRegions.forEach { sr ->
+          SubRegionStaminaRow(item = sr)
         }
       }
     }

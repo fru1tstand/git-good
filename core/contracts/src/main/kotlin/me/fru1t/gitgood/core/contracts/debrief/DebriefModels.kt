@@ -81,6 +81,27 @@ data class MuscleLoadPercentItem(
   val isCapacityHigh: Boolean = false,
 )
 
+/** Pre- and post-workout readiness percentage for one trained anatomical sub-region. */
+@Serializable
+data class SubRegionStaminaItem(
+  val subRegion: MuscleSubRegion,
+  val beforeReadinessPct: Float,
+  val afterReadinessPct: Float,
+  val sessionLoad: Double,
+)
+
+/** Pre- and post-workout readiness percentage for one trained major muscle and its sub-regions. */
+@Serializable
+data class MuscleStaminaUsageItem(
+  val muscleId: MajorMuscleGroup,
+  val beforeReadinessPct: Float,
+  val afterReadinessPct: Float,
+  val sessionLoad: Double,
+  val expectedLoad: Double? = null,
+  val isCapacityHigh: Boolean = false,
+  val subRegions: List<SubRegionStaminaItem> = emptyList(),
+)
+
 /** Before-vs-after share for one anatomical sub-region across a lookback window. */
 @Serializable
 data class SubRegionShiftItem(
@@ -110,6 +131,8 @@ data class TemplateCompletionResult(
   val cycleSequenceIntact: Boolean? = null,
   val cycleClosed: Boolean = false,
   val cycleCompletionBonusAwarded: Boolean = false,
+  val cycleCompletedCount: Int? = null,
+  val cycleTotalCount: Int? = null,
 )
 
 /** Complete reactive snapshot backing Post-Workout Debrief & Loot Chest (`View 12`). */
@@ -144,6 +167,8 @@ data class DebriefSnapshot(
   val subRegionShift: SubRegionShiftSummary? = null,
   val lootChestItems: LootChestSummary? = null,
   val calibrationDiff: FrozenCalibrationDiff? = null,
+  val seasonId: SeasonId? = null,
+  val muscleStaminaUsage: List<MuscleStaminaUsageItem> = emptyList(),
 )
 
 /** Atomic receipt returned upon finalizing a live segment or retroactive commit. */

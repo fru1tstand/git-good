@@ -6,11 +6,8 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,33 +22,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.ui.theme.GitGoodColors
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
 internal data class CoinWaveState(
   val id: Int,
   val color: Color,
-  val spawnYFrac: Float,
+  val spawnXPx: Float,
+  val spawnYPx: Float,
 )
 
 @Composable
 internal fun SlammingLootRewardCard(
   item: LootLineItem,
   instant: Boolean,
+  restingBlend: Float = 0f,
+  modifier: Modifier = Modifier,
 ) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  val accent = roomItemAccent(item.category, colors)
-
   val slamScale = remember { Animatable(if (instant) 1f else 1.44f) }
   val slamAlpha = remember { Animatable(if (instant) 1f else 0f) }
   val slamTy = remember { Animatable(if (instant) 0f else 36f) }
@@ -74,45 +66,18 @@ internal fun SlammingLootRewardCard(
     label = "slam_card_xp",
   )
 
-  val musclePrefix = item.muscleId?.let { "${DebriefUiMapper.muscleLabel(it)} · " }.orEmpty()
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .graphicsLayer {
+  // Measure layout slot on outer Box so transient slam scale does not distort card spawn bounds.
+  Box(modifier = modifier.fillMaxWidth()) {
+    LootRewardCard(
+      item = item,
+      displayXp = if (instant) item.xpAmount else animatedXp,
+      restingBlend = restingBlend,
+      modifier = Modifier.graphicsLayer {
         scaleX = slamScale.value
         scaleY = slamScale.value
         translationY = slamTy.value
         alpha = slamAlpha.value
-      }
-      .clip(RoundedCornerShape(GitGoodRadii.md))
-      .background(Color(0x990B0E14))
-      .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(GitGoodRadii.md))
-      .padding(horizontal = 12.dp, vertical = 10.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Row(
-      modifier = Modifier.weight(1f),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = roomItemGlyph(item.category),
-        style = typography.labelSm,
-        color = accent,
-      )
-      Text(
-        text = "$musclePrefix${item.label}",
-        style = typography.bodyMd,
-        color = colors.inkPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-    Text(
-      text = formatLootXpSigned(if (instant) item.xpAmount else animatedXp),
-      style = typography.monoLabelSm.copy(fontWeight = FontWeight.ExtraBold),
-      color = accent,
+      },
     )
   }
 }
@@ -164,7 +129,6 @@ internal fun ExplosiveCardEjectionBurst() {
 @Composable
 internal fun CoinFountainWaveLayer(
   wave: CoinWaveState,
-  roomWidthPx: Float,
   roomHeightPx: Float,
 ) {
   val density = LocalDensity.current
@@ -174,10 +138,11 @@ internal fun CoinFountainWaveLayer(
   }
 
   val p = progress.value
-  val startX = roomWidthPx * 0.5f
-  val startY = roomHeightPx * wave.spawnYFrac
+  val halfCoinPx = with(density) { 7.dp.toPx() }
+  val startX = wave.spawnXPx - halfCoinPx
+  val startY = wave.spawnYPx
   val targetY = roomHeightPx * 0.86f
-  val dropDist = (targetY - startY).coerceAtLeast(160f)
+  val dropDist = (targetY - startY).coerceAtLeast(120f)
 
   val offsets = remember {
     listOf(
@@ -236,33 +201,4 @@ internal fun CoinFountainWaveLayer(
 internal fun roomItemAccent(
   category: LootItemCategory,
   colors: GitGoodColors,
-): Color = when (category) {
-  LootItemCategory.CRIT_PR,
-  LootItemCategory.CRIT_CAPACITY_HIGH,
-  LootItemCategory.ACHIEVEMENT,
-  -> colors.legendaryHi
-  LootItemCategory.EXERCISE_BONUS,
-  LootItemCategory.TEMPLATE_COMPLETION,
-  LootItemCategory.CYCLE_COMPLETION,
-  -> colors.commitHi
-  LootItemCategory.MULTIPLIER,
-  LootItemCategory.STREAK,
-  LootItemCategory.CONSISTENCY,
-  -> colors.failure
-  else -> colors.xpHi
-}
-
-internal fun roomItemGlyph(category: LootItemCategory): String = when (category) {
-  LootItemCategory.CRIT_PR -> "🏆"
-  LootItemCategory.CRIT_CAPACITY_HIGH -> "🔥"
-  LootItemCategory.ACHIEVEMENT -> "★"
-  LootItemCategory.EXERCISE_BONUS,
-  LootItemCategory.TEMPLATE_COMPLETION,
-  LootItemCategory.CYCLE_COMPLETION,
-  -> "✓"
-  LootItemCategory.MULTIPLIER,
-  LootItemCategory.STREAK,
-  LootItemCategory.CONSISTENCY,
-  -> "✦"
-  else -> "⚡"
-}
+): Color = resolveLootGroupAccent(category, colors)

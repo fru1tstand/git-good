@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.domain.finalization
 
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -8,6 +9,8 @@ import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
 import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.datalab.CapacityEngine
+import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.debrief.DebriefSnapshot
 import me.fru1t.gitgood.core.contracts.debrief.MuscleLoadPercentItem
 import me.fru1t.gitgood.core.contracts.debrief.ObserveDebriefUseCase
@@ -15,6 +18,9 @@ import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.library.ExerciseStore
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.domain.analytics.AnalyticsSharedHelpers
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
 
@@ -27,6 +33,10 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
   private val branchTemplateStore: BranchTemplateStore,
   private val ledgerStore: LedgerStore,
   private val xpLedgerEngine: XpLedgerEngine,
+  private val exerciseStore: ExerciseStore,
+  private val derivedCacheStore: DerivedCacheStore,
+  private val preferencesStore: PreferencesStore,
+  private val capacityEngine: CapacityEngine,
   private val dispatchers: DispatcherProvider,
 ) : ObserveDebriefUseCase {
 
@@ -90,6 +100,7 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
         workingSetsCount = workingSets.size,
         totalCompletedReps = totalReps,
         isSoleZeroRepCommit = isSoleZeroRep,
+        seasonId = commitAgg.commit.seasonId,
       )
     }
 
@@ -110,6 +121,40 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
     val capacityHighMuscles = frozenLoads?.muscleLoads.orEmpty()
       .filter { it.isCapacityHigh }
       .map { it.muscleId }
+
+    val allCommits = commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1))
+    val allExercises = exerciseStore.getAllExercises()
+    val exercisesById = allExercises.associateBy { it.exercise.uuid }
+    val versionsById = AnalyticsSharedHelpers.resolveVersionsById(
+      exerciseStore = exerciseStore,
+      allExercises = allExercises,
+      commits = allCommits,
+    )
+    val templateResult = DebriefSnapshotBuilders.buildTemplateResult(
+      segAgg = segAgg,
+      templateName = templateName,
+      branchTemplateStore = branchTemplateStore,
+    )
+    val (muscleStaminaUsage, subRegionShift) = DebriefStaminaCalculator.computeStaminaAndSubRegionShift(
+      commitAgg = commitAgg,
+      segAgg = segAgg,
+      allCommits = allCommits,
+      versionsById = versionsById,
+      exercisesById = exercisesById,
+      derivedCacheStore = derivedCacheStore,
+      capacityEngine = capacityEngine,
+    )
+    val lootChest = DebriefSnapshotBuilders.buildLootChest(
+      commitAgg = commitAgg,
+      segAgg = segAgg,
+      allCommits = allCommits,
+      versionsById = versionsById,
+      templateResult = templateResult,
+      ledgerStore = ledgerStore,
+      derivedCacheStore = derivedCacheStore,
+      preferencesStore = preferencesStore,
+      xpLedgerEngine = xpLedgerEngine,
+    )
 
     return DebriefSnapshot(
       commitId = commitAgg.commit.id,
@@ -136,18 +181,12 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       muscleLoadPercents = musclePercents,
       systemicRatio = systemicRatio,
       capacityHighMuscles = capacityHighMuscles,
-      templateCompletionResult = DebriefSnapshotBuilders.buildTemplateResult(
-        segAgg = segAgg,
-        templateName = templateName,
-        branchTemplateStore = branchTemplateStore,
-      ),
-      lootChestItems = DebriefSnapshotBuilders.buildLootChest(
-        commitAgg = commitAgg,
-        segAgg = segAgg,
-        ledgerStore = ledgerStore,
-        xpLedgerEngine = xpLedgerEngine,
-      ),
+      templateCompletionResult = templateResult,
+      subRegionShift = subRegionShift,
+      lootChestItems = lootChest,
       calibrationDiff = seg.frozenCalibrationDiff,
+      seasonId = commitAgg.commit.seasonId,
+      muscleStaminaUsage = muscleStaminaUsage,
     )
   }
 }

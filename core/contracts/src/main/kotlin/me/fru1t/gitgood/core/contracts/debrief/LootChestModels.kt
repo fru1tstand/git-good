@@ -31,7 +31,25 @@ data class LootLineItem(
   val bucket: XpBucket,
   val muscleId: MajorMuscleGroup? = null,
   val category: LootItemCategory = LootItemCategory.OTHER,
+  val subtitle: String? = null,
 )
+
+/** Before-and-after level progress snapshot for a single XP progression track. */
+@Serializable
+data class TrackXpProgress(
+  val levelBefore: Int,
+  val levelAfter: Int,
+  val xpIntoLevelBefore: Int,
+  val xpToNextLevelBefore: Int,
+  val xpIntoLevelAfter: Int,
+  val xpToNextLevelAfter: Int,
+) {
+  val leveledUp: Boolean get() = levelAfter > levelBefore
+  val beforeFraction: Float
+    get() = (xpIntoLevelBefore.toFloat() / xpToNextLevelBefore.coerceAtLeast(1)).coerceIn(0f, 1f)
+  val afterFraction: Float
+    get() = (xpIntoLevelAfter.toFloat() / xpToNextLevelAfter.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
 
 /** Level-up notification emitted across Seasonal or Lifetime tracks upon finalization. */
 @Serializable
@@ -57,4 +75,8 @@ data class LootChestSummary(
   val deltaNote: String? = null,
   val levelUps: List<LevelUpEvent> = emptyList(),
   val unlockedAchievements: List<AchievementId> = emptyList(),
+  val seasonAthleteProgress: TrackXpProgress? = null,
+  val lifetimeAthleteProgress: TrackXpProgress? = null,
+  val muscleSeasonalProgress: Map<MajorMuscleGroup, TrackXpProgress> = emptyMap(),
+  val muscleLifetimeProgress: Map<MajorMuscleGroup, TrackXpProgress> = emptyMap(),
 )

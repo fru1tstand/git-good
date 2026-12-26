@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -27,29 +29,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+/** Layer 1 Loot Room chrome: Skip button, measured feed slot, open 3D chest, HUD bars, Continue. */
 @Composable
-internal fun LootRoomStageContent(
+internal fun LootRoomChromeStage(
   loot: LootChestSummary,
-  allItems: List<LootLineItem>,
-  listState: LazyListState,
-  feedEdgeFade: Pair<Float, Float>,
+  seasonLabel: String,
   playback: LootRoomPlaybackState,
   isClosing: Boolean,
-  chromeAlpha: () -> Float,
   liveSeasonFraction: Float,
   liveLifetimeFraction: Float,
-  seasonLevelLabel: String,
+  seasonBeforeFraction: Float,
+  lifetimeBeforeFraction: Float,
+  seasonLevelLabel: String?,
+  lifetimeLevelLabel: String?,
+  onFeedSlotPositioned: (Rect) -> Unit,
   onSkip: () -> Unit,
   onContinue: () -> Unit,
 ) {
@@ -62,12 +73,10 @@ internal fun LootRoomStageContent(
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.SpaceBetween,
   ) {
-    // Top-right Skip button while animating
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(34.dp)
-        .graphicsLayer { alpha = chromeAlpha() },
+        .height(34.dp),
       horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -89,35 +98,20 @@ internal fun LootRoomStageContent(
       }
     }
 
-    // Upper Scrollable Reward Card Feed (Z-Axis Slamming XP Cards + tight edge fade)
-    LazyColumn(
-      state = listState,
+    // Reserves and measures the exact vertical feed window for Layer 2's shared-element cards.
+    Spacer(
       modifier = Modifier
         .fillMaxWidth()
         .weight(1f)
-        .verticalEdgeFadeMask(
-          topFade = if (isClosing) 0f else feedEdgeFade.first,
-          bottomFade = if (isClosing) 0f else feedEdgeFade.second,
-          maxBandFraction = 0.14f,
-          maxBandHeight = 28.dp,
-        ),
-      contentPadding = PaddingValues(vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-      itemsIndexed(
-        items = allItems.take(playback.visibleCardCount),
-        key = { idx, it -> "${it.label}_$idx" },
-      ) { _, item ->
-        SlammingLootRewardCard(item = item, instant = playback.skipped)
-      }
-    }
+        .onGloballyPositioned { coords ->
+          onFeedSlotPositioned(coords.boundsInRoot())
+        },
+    )
 
-    // Vault Floor Centerpiece: Open 3D Chest + Total "+XP" Rollup
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 6.dp)
-        .graphicsLayer { alpha = chromeAlpha() },
+        .padding(top = 6.dp),
       contentAlignment = Alignment.BottomCenter,
     ) {
       if (playback.ejectingCards) {
@@ -138,6 +132,7 @@ internal fun LootRoomStageContent(
           animationSpec = tween(520, easing = ROOM_EASE),
           label = "room_total_xp_rollup",
         )
+        val totalXpText = if (totalRollup > 0) "+$totalRollup XP" else "$totalRollup XP"
         Box(
           modifier = Modifier
             .height(28.dp)
@@ -145,7 +140,7 @@ internal fun LootRoomStageContent(
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = formatLootXpSigned(totalRollup),
+            text = totalXpText,
             style = typography.monoDisplayLg.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
             color = if (loot.totalXpDelta >= 0) colors.legendaryHi else colors.xpHi,
           )
@@ -153,21 +148,22 @@ internal fun LootRoomStageContent(
       }
     }
 
-    // Bottom Borderless Impact-Driven Season & Lifetime XP HUD Bars + Sliding Continue CTA
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 6.dp)
-        .graphicsLayer { alpha = chromeAlpha() },
+        .padding(top = 6.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       RoomBottomXpHud(
+        seasonLabel = seasonLabel,
         seasonFraction = liveSeasonFraction,
         lifetimeFraction = liveLifetimeFraction,
-        creditedXp = playback.creditedXp,
+        seasonBeforeFraction = seasonBeforeFraction,
+        lifetimeBeforeFraction = lifetimeBeforeFraction,
         hudFlashing = playback.hudFlashing,
         lvUpStage = playback.lvUpStage,
         seasonLevelLabel = seasonLevelLabel,
+        lifetimeLevelLabel = lifetimeLevelLabel,
         skipAnimations = playback.skipped,
       )
 
@@ -190,6 +186,85 @@ internal fun LootRoomStageContent(
         ) {
           Text(text = "Continue", style = typography.titleMd)
         }
+      }
+    }
+  }
+}
+
+/**
+ * Layer 2 independent card feed matching `DebriefLootChestCard`'s `30.dp` horizontal inset
+ * and `6.dp` spacing so close-time FLIP nestling aligns 1:1 with the resting receipt.
+ */
+@Composable
+internal fun LootRoomCardFeedLayer(
+  allItems: List<LootLineItem>,
+  visibleCardCount: Int,
+  skipped: Boolean,
+  listState: LazyListState,
+  feedEdgeFade: Pair<Float, Float>,
+  feedTopPx: Float,
+  feedHeightPx: Float,
+  isClosing: Boolean,
+  nestle: CardNestleTransform?,
+  fallbackAlpha: () -> Float,
+  onFeedMeasured: (Rect) -> Unit,
+  onCardPositioned: (Int, Rect) -> Unit,
+) {
+  val density = LocalDensity.current
+  val validNestle = nestle?.takeIf { it.validTarget }
+  val activeHeightPx = if (validNestle != null) {
+    (validNestle.clipHeightPx / validNestle.uniformScale).coerceAtLeast(1f)
+  } else {
+    feedHeightPx.coerceAtLeast(1f)
+  }
+
+  Box(
+    modifier = Modifier
+      .offset { IntOffset(0, feedTopPx.roundToInt()) }
+      .fillMaxWidth()
+      .padding(horizontal = 30.dp)
+      .graphicsLayer {
+        if (validNestle != null) {
+          transformOrigin = TransformOrigin(0f, 0f)
+          translationX = validNestle.translationX
+          translationY = validNestle.translationY
+          scaleX = validNestle.uniformScale
+          scaleY = validNestle.uniformScale
+        } else if (isClosing) {
+          alpha = fallbackAlpha()
+        }
+      }
+      .height(with(density) { activeHeightPx.toDp() }),
+  ) {
+    val applyEdgeFade = !isClosing || validNestle != null
+    LazyColumn(
+      state = listState,
+      modifier = Modifier
+        .fillMaxSize()
+        .onGloballyPositioned { coords ->
+          onFeedMeasured(coords.boundsInRoot())
+        }
+        .verticalEdgeFadeMask(
+          topFade = if (applyEdgeFade) feedEdgeFade.first else 0f,
+          bottomFade = if (applyEdgeFade) feedEdgeFade.second else 0f,
+          maxBandFraction = 0.14f,
+          maxBandHeight = 28.dp,
+        ),
+      contentPadding = PaddingValues(0.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      itemsIndexed(
+        items = allItems.take(visibleCardCount),
+        key = { idx, it -> "${it.label}_$idx" },
+      ) { idx, item ->
+        SlammingLootRewardCard(
+          item = item,
+          instant = skipped,
+          restingBlend = validNestle?.borderRestingBlend ?: 0f,
+          modifier = Modifier.onGloballyPositioned { coords ->
+            onCardPositioned(idx, coords.boundsInRoot())
+          },
+        )
       }
     }
   }

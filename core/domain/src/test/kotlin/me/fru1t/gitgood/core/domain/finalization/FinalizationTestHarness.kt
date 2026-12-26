@@ -129,6 +129,10 @@ internal class FinalizationTestHarness(
     branchTemplateStore = branchTemplateStore,
     ledgerStore = ledgerStore,
     xpLedgerEngine = xpLedgerEngine,
+    exerciseStore = exerciseStore,
+    derivedCacheStore = derivedCacheStore,
+    preferencesStore = preferencesStore,
+    capacityEngine = capacityEngine,
     dispatchers = dispatchers,
   )
 
@@ -156,6 +160,8 @@ internal class FinalizationTestHarness(
     preferencesStore = preferencesStore,
     clockProvider = clock,
     dispatchers = dispatchers,
+    ledgerStore = ledgerStore,
+    xpLedgerEngine = xpLedgerEngine,
   )
 
   val planWorkoutUseCase = PlanWorkoutUseCaseImpl(

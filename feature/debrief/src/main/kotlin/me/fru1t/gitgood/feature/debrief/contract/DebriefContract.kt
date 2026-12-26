@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleScaleDelta
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -70,6 +71,54 @@ data class DebriefContent(
   val seasonXpProgressBefore: Float = 0.62f,
   val seasonXpProgressAfter: Float = 0.78f,
   val lifetimeXpProgressAfter: Float = 0.72f,
+  val seasonLabel: String = "Season",
+  val seasonTrackProgress: TrackXpProgressUi? = null,
+  val lifetimeTrackProgress: TrackXpProgressUi? = null,
+  val cycleBadgeLabel: String? = null,
+  val muscleStaminaItems: List<MuscleStaminaUsageUi> = emptyList(),
+)
+
+/** Before/after XP track progress formatted for Loot Room and Summary progress bars. */
+@Immutable
+data class TrackXpProgressUi(
+  val levelBefore: Int,
+  val levelAfter: Int,
+  val beforeFraction: Float,
+  val afterFraction: Float,
+  val xpIntoAfter: Int,
+  val xpToNextAfter: Int,
+  val leveledUp: Boolean,
+)
+
+/** Signed 42-day sub-region share shift surfaced inside a trained muscle SkillBadge. */
+@Immutable
+data class SkillSubAreaShiftUi(
+  val name: String,
+  val beforePct: Int,
+  val afterPct: Int,
+  val deltaLabel: String,
+  val isPositive: Boolean,
+)
+
+/** Pre- and post-workout readiness readout for one trained sub-region. */
+@Immutable
+data class SubRegionStaminaUi(
+  val subRegion: MuscleSubRegion,
+  val label: String,
+  val beforePct: Int,
+  val afterPct: Int,
+  val usedDeltaPct: Int,
+)
+
+/** Pre- and post-workout readiness readout for one trained major muscle and its sub-regions. */
+@Immutable
+data class MuscleStaminaUsageUi(
+  val muscleId: MajorMuscleGroup,
+  val beforePct: Int,
+  val afterPct: Int,
+  val usedDeltaPct: Int,
+  val isCapacityHigh: Boolean = false,
+  val subRegions: List<SubRegionStaminaUi> = emptyList(),
 )
 
 /** Git-style change classification for the Phase A template diff preview. */
@@ -98,6 +147,10 @@ data class TrainedMuscleBadgeUi(
   val progressFraction: Float = 0.65f,
   val isCapacityHigh: Boolean = false,
   val leveledUp: Boolean = false,
+  val seasonalLevelBefore: Int = seasonalLevel,
+  val lifetimeLevelBefore: Int? = lifetimeLevel,
+  val beforeProgressFraction: Float = (progressFraction - 0.24f).coerceIn(0.08f, 0.90f),
+  val subAreaShifts: List<SkillSubAreaShiftUi> = emptyList(),
 )
 
 /** Unit-localized workout diff summary displayed after segment finalization. */

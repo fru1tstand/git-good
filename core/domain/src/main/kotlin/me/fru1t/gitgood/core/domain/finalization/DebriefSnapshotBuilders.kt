@@ -5,18 +5,22 @@ import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
 import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.character.XpTotalsSnapshot
+import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.debrief.ExerciseDiffItem
 import me.fru1t.gitgood.core.contracts.debrief.LevelUpEvent
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
-import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
-import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.contracts.debrief.MuscleDiffItem
 import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
+import me.fru1t.gitgood.core.contracts.debrief.TrackXpProgress
 import me.fru1t.gitgood.core.contracts.debrief.WorkoutDiffSummary
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.LedgerEntry
 import me.fru1t.gitgood.core.model.LedgerSourceType
@@ -36,6 +40,12 @@ internal object DebriefSnapshotBuilders {
     val tplId = seg.workoutTemplateId ?: return null
     val openCycle = seg.branchId?.let { branchTemplateStore.getOpenCycle(it) }
     val matchesCycle = openCycle?.cycle?.id == seg.cycleId
+    val cycleCompletedCount = if (matchesCycle) {
+      openCycle?.templateStates?.count { it.status == CycleTemplateStatus.COMPLETE }
+    } else {
+      null
+    }
+    val cycleTotalCount = if (matchesCycle) openCycle?.templateStates?.size else null
     return TemplateCompletionResult(
       templateId = tplId,
       templateName = templateName ?: tplId,
@@ -45,6 +55,8 @@ internal object DebriefSnapshotBuilders {
       cycleSequenceIntact = if (matchesCycle) openCycle?.cycle?.sequenceIntact else null,
       cycleClosed = seg.cycleId != null && !matchesCycle,
       cycleCompletionBonusAwarded = false,
+      cycleCompletedCount = cycleCompletedCount,
+      cycleTotalCount = cycleTotalCount,
     )
   }
 
@@ -107,15 +119,74 @@ internal object DebriefSnapshotBuilders {
   suspend fun buildLootChest(
     commitAgg: CommitAggregate,
     segAgg: CommitSegmentAggregate,
+    allCommits: List<CommitAggregate>,
+    versionsById: Map<String, ExerciseVersion>,
+    templateResult: TemplateCompletionResult?,
     ledgerStore: LedgerStore,
+    derivedCacheStore: DerivedCacheStore,
+    preferencesStore: PreferencesStore,
     xpLedgerEngine: XpLedgerEngine,
   ): LootChestSummary {
     val entries = ledgerStore.getEntriesForCommit(commitAgg.commit.id)
       .filter { it.segmentId == segAgg.segment.id }
-    val bucketA = entries.filter { it.bucket == XpBucket.A }.map { it.toLootItem() }
-    val bucketB = entries.filter { it.bucket == XpBucket.B }.map { it.toLootItem() }
+    val prefs = preferencesStore.getPreferences()
+    val (bucketA, bucketB) = DebriefLootDecomposer.decompose(
+      commitAgg = commitAgg,
+      segAgg = segAgg,
+      segmentEntries = entries,
+      allCommits = allCommits,
+      versionsById = versionsById,
+      prefs = prefs,
+      derivedCacheStore = derivedCacheStore,
+      templateResult = templateResult,
+    )
     val totalsAfter = ledgerStore.getTotalsByMuscleAndSeason(commitAgg.commit.seasonId)
     val levelUps = computeLevelUps(totalsAfter, entries, xpLedgerEngine)
+
+    val athleteAll = entries.sumOf { it.xpDelta }
+    val athleteSeasonal = entries.filter { it.countsTowardSeasonal }.sumOf { it.xpDelta }
+    val seasonAthleteProgress = computeTrackProgress(
+      track = LevelTrack.SEASONAL_ATHLETE,
+      afterXp = totalsAfter.athleteSeasonalXp,
+      deltaXp = athleteSeasonal,
+      xpLedgerEngine = xpLedgerEngine,
+    )
+    val lifetimeAthleteProgress = computeTrackProgress(
+      track = LevelTrack.LIFETIME_ATHLETE,
+      afterXp = totalsAfter.athleteLifetimeXp,
+      deltaXp = athleteAll,
+      xpLedgerEngine = xpLedgerEngine,
+    )
+    val muscleSeasonalProgress = MajorMuscleGroup.entries.associateWith { muscle ->
+      val mSeasonal = entries
+        .filter { it.bucket == XpBucket.A && it.muscleId == muscle && it.countsTowardSeasonal }
+        .sumOf { it.xpDelta }
+      computeTrackProgress(
+        track = LevelTrack.SEASONAL_MUSCLE,
+        afterXp = totalsAfter.muscleSeasonalXp[muscle] ?: 0,
+        deltaXp = mSeasonal,
+        xpLedgerEngine = xpLedgerEngine,
+      )
+    }
+    val muscleLifetimeProgress = MajorMuscleGroup.entries.associateWith { muscle ->
+      val mAll = entries
+        .filter { it.bucket == XpBucket.A && it.muscleId == muscle }
+        .sumOf { it.xpDelta }
+      computeTrackProgress(
+        track = LevelTrack.LIFETIME_MUSCLE,
+        afterXp = totalsAfter.muscleLifetimeXp[muscle] ?: 0,
+        deltaXp = mAll,
+        xpLedgerEngine = xpLedgerEngine,
+      )
+    }
+    val unlockedAchievements = entries
+      .filter { it.sourceType == LedgerSourceType.ACHIEVEMENT }
+      .mapNotNull { entry ->
+        AchievementCatalog.all.firstOrNull { def ->
+          entry.description.contains(def.title, ignoreCase = true)
+        }?.id
+      }
+      .distinct()
     val deltaNote = if (commitAgg.segments.size > 1) {
       "Same-day delta XP (Segment ${segAgg.segment.segmentIndex + 1} of ${commitAgg.segments.size} on ${commitAgg.commit.localDate})."
     } else {
@@ -128,6 +199,31 @@ internal object DebriefSnapshotBuilders {
       bucketB = bucketB,
       deltaNote = deltaNote,
       levelUps = levelUps,
+      unlockedAchievements = unlockedAchievements,
+      seasonAthleteProgress = seasonAthleteProgress,
+      lifetimeAthleteProgress = lifetimeAthleteProgress,
+      muscleSeasonalProgress = muscleSeasonalProgress,
+      muscleLifetimeProgress = muscleLifetimeProgress,
+    )
+  }
+
+  private fun computeTrackProgress(
+    track: LevelTrack,
+    afterXp: Int,
+    deltaXp: Int,
+    xpLedgerEngine: XpLedgerEngine,
+  ): TrackXpProgress {
+    val safeAfter = afterXp.coerceAtLeast(0)
+    val safeBefore = (afterXp - deltaXp).coerceAtLeast(0)
+    val beforeLvl = xpLedgerEngine.computeLevelFromXp(safeBefore, track)
+    val afterLvl = xpLedgerEngine.computeLevelFromXp(safeAfter, track)
+    return TrackXpProgress(
+      levelBefore = beforeLvl.level,
+      levelAfter = afterLvl.level,
+      xpIntoLevelBefore = beforeLvl.xpIntoCurrentLevel,
+      xpToNextLevelBefore = beforeLvl.xpToNextLevel,
+      xpIntoLevelAfter = afterLvl.xpIntoCurrentLevel,
+      xpToNextLevelAfter = afterLvl.xpToNextLevel,
     )
   }
 
@@ -167,17 +263,6 @@ internal object DebriefSnapshotBuilders {
       out += LevelUpEvent(track = track, muscleId = muscleId, previousLevel = beforeLevel, newLevel = afterLevel)
     }
   }
-
-  private fun LedgerEntry.toLootItem(): LootLineItem = LootLineItem(
-    label = description,
-    xpAmount = xpDelta,
-    bucket = bucket,
-    muscleId = muscleId,
-    category = when (sourceType) {
-      LedgerSourceType.ACHIEVEMENT -> LootItemCategory.ACHIEVEMENT
-      else -> if (bucket == XpBucket.A) LootItemCategory.BASE_STIMULUS else LootItemCategory.OTHER
-    },
-  )
 
   fun effectiveReactive(set: CommitSet): Int =
     if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {

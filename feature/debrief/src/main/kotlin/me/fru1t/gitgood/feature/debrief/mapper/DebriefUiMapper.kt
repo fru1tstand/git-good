@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.debrief.mapper
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import me.fru1t.gitgood.core.contracts.debrief.DebriefSnapshot
+import me.fru1t.gitgood.core.contracts.debrief.TrackXpProgress
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.AchievementId
@@ -20,6 +21,7 @@ import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleLoadPercentUi
+import me.fru1t.gitgood.feature.debrief.contract.TrackXpProgressUi
 import me.fru1t.gitgood.feature.debrief.contract.WorkoutDiffUi
 
 /** Pure mapper transforming domain [DebriefSnapshot] + [UnitSystem] into [DebriefContent]. */
@@ -80,10 +82,16 @@ internal object DebriefUiMapper {
       )
     }
 
+    val staminaItems = DebriefVisualMapper.buildMuscleStaminaUsage(snapshot)
+    val staminaByMuscle = staminaItems.associateBy { it.muscleId }
     val muscleLoadPercentsUi = snapshot.muscleLoadPercents.map { item ->
       val pctFloat = item.percentOfExpected?.toFloat()
-      val preGhost = DebriefVisualMapper.estimatePreGhostPct(item.percentOfExpected)
-      val postRemain = DebriefVisualMapper.estimatePostReadiness(pctFloat)
+      val stamina = staminaByMuscle[item.muscleId]
+      val fallbackPct = (item.percentOfExpected ?: 85.0).toFloat()
+      val preGhost = stamina?.beforePct?.toFloat()
+        ?: (86f + (fallbackPct - 85f) * 0.08f).coerceIn(72f, 96f)
+      val postRemain = stamina?.afterPct?.toFloat()
+        ?: (92f - (pctFloat ?: 75f) * 0.42f).coerceIn(18f, 84f)
       MuscleLoadPercentUi(
         muscleId = item.muscleId,
         sessionLoadLabel = formatDecimal2(item.sessionLoad),
@@ -109,10 +117,19 @@ internal object DebriefUiMapper {
     val dataLabFacts = DebriefVisualMapper.buildDataLabFacts(snapshot, unitSystem)
     val (beforeScores, afterScores) = DebriefVisualMapper.buildNonagonBeforeAfter(snapshot)
     val trainedBadges = DebriefVisualMapper.buildTrainedMuscleBadges(snapshot)
+    val seasonTrackProgress = snapshot.lootChestItems?.seasonAthleteProgress?.toUi()
+    val lifetimeTrackProgress = snapshot.lootChestItems?.lifetimeAthleteProgress?.toUi()
     val totalXp = snapshot.lootChestItems?.totalXpDelta ?: 0
-    val seasonBefore = 0.62f
-    val seasonAfter = (seasonBefore + (totalXp / 900f)).coerceIn(seasonBefore, 1f)
-    val lifetimeAfter = (0.68f + (totalXp / 2400f)).coerceIn(0.68f, 1f)
+    val seasonBefore = seasonTrackProgress?.beforeFraction ?: 0.62f
+    val seasonAfter = seasonTrackProgress?.afterFraction
+      ?: (seasonBefore + (totalXp / 900f)).coerceIn(seasonBefore, 1f)
+    val lifetimeAfter = lifetimeTrackProgress?.afterFraction
+      ?: (0.68f + (totalXp / 2400f)).coerceIn(0.68f, 1f)
+    val cycleBadgeLabel = snapshot.templateCompletionResult?.let { result ->
+      val completed = result.cycleCompletedCount
+      val total = result.cycleTotalCount
+      if (completed != null && total != null && total > 0) "Cycle $completed/$total" else null
+    }
 
     return DebriefContent(
       commitId = snapshot.commitId,
@@ -154,8 +171,23 @@ internal object DebriefUiMapper {
       seasonXpProgressBefore = seasonBefore,
       seasonXpProgressAfter = seasonAfter,
       lifetimeXpProgressAfter = lifetimeAfter,
+      seasonLabel = snapshot.seasonId?.let { "Season: ${it.value}" } ?: "Season",
+      seasonTrackProgress = seasonTrackProgress,
+      lifetimeTrackProgress = lifetimeTrackProgress,
+      cycleBadgeLabel = cycleBadgeLabel,
+      muscleStaminaItems = staminaItems,
     )
   }
+
+  private fun TrackXpProgress.toUi(): TrackXpProgressUi = TrackXpProgressUi(
+    levelBefore = levelBefore,
+    levelAfter = levelAfter,
+    beforeFraction = beforeFraction,
+    afterFraction = afterFraction,
+    xpIntoAfter = xpIntoLevelAfter,
+    xpToNextAfter = xpToNextLevelAfter,
+    leveledUp = leveledUp,
+  )
 
   private fun resolveSegmentDisplayNumber(snapshot: DebriefSnapshot): Int {
     val byAvailable = snapshot.availableSegmentIds.indexOf(snapshot.segmentId)

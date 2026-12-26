@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.debrief.LevelUpEvent
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
 import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
+import me.fru1t.gitgood.core.contracts.debrief.TrackXpProgress
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.FinalizationStatus
@@ -23,6 +24,7 @@ import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
+import me.fru1t.gitgood.feature.debrief.contract.TrackXpProgressUi
 
 private const val CANVAS_BG = 0xFF0B0E14
 
@@ -121,16 +123,36 @@ private fun baseLootContent(opened: Boolean, withLevelUp: Boolean): DebriefConte
   lootChest = LootChestSummary(
     totalXpDelta = if (withLevelUp) 340 else 215,
     bucketA = listOf(
-      LootLineItem("Chest Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS),
-      LootLineItem("PR Crit Bonus", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR),
+      LootLineItem("Chest Base Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS, "4 working sets · Barbell Bench Press"),
+      LootLineItem("PR Crit Bonus", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR, "Overload & PR Crit"),
     ),
     bucketB = listOf(
-      LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION),
-      LootLineItem("Consistency Streak", 38, XpBucket.B, null, LootItemCategory.STREAK),
+      LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION, "Upper A completed"),
+      LootLineItem("Consistency Streak", 38, XpBucket.B, null, LootItemCategory.STREAK, "Daily training cadence"),
     ),
     levelUps = if (withLevelUp) listOf(LevelUpEvent(LevelTrack.SEASONAL_ATHLETE, null, 12, 13)) else emptyList(),
     unlockedAchievements = if (withLevelUp) listOf(AchievementId.FIRST_PR) else emptyList(),
+    seasonAthleteProgress = TrackXpProgress(
+      levelBefore = 12,
+      levelAfter = if (withLevelUp) 13 else 12,
+      xpIntoLevelBefore = if (withLevelUp) 440 else 310,
+      xpToNextLevelBefore = 500,
+      xpIntoLevelAfter = if (withLevelUp) 88 else 390,
+      xpToNextLevelAfter = if (withLevelUp) 550 else 500,
+    ),
+    lifetimeAthleteProgress = TrackXpProgress(28, 28, 1320, 2000, 1535, 2000),
   ),
+  seasonLabel = "Season: S2026Q4",
+  seasonTrackProgress = TrackXpProgressUi(
+    levelBefore = 12,
+    levelAfter = if (withLevelUp) 13 else 12,
+    beforeFraction = if (withLevelUp) 0.88f else 0.62f,
+    afterFraction = if (withLevelUp) 0.16f else 0.78f,
+    xpIntoAfter = if (withLevelUp) 88 else 390,
+    xpToNextAfter = if (withLevelUp) 550 else 500,
+    leveledUp = withLevelUp,
+  ),
+  lifetimeTrackProgress = TrackXpProgressUi(28, 28, 0.66f, 0.74f, 1535, 2000, false),
   seasonXpProgressBefore = if (withLevelUp) 0.88f else 0.62f,
   seasonXpProgressAfter = if (withLevelUp) 0.16f else 0.78f,
   lifetimeXpProgressAfter = 0.74f,

@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.debrief.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.LevelUpEvent
@@ -20,6 +22,7 @@ import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.XpBucket
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -201,6 +204,69 @@ class DebriefPolishTest {
 
     composeRule.onNodeWithTag("debrief_loot_receipt_scroll").assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_loot_xp_bars").assertIsDisplayed()
+  }
+
+  @Test
+  fun windowPullbackAndCardNestle_computeExactBoundsAndGuardInvalidTargets() {
+    val portal = Rect(left = 16f, top = 200f, right = 374f, bottom = 456f)
+    val (r0, c0) = computeWindowPullbackRect(0f, portal, 390f, 844f, 20f)
+    assertEquals(portal, r0)
+    assertEquals(20f, c0, 0.001f)
+    val (rHalf, cHalf) = computeWindowPullbackRect(0.5f, portal, 390f, 844f, 20f)
+    assertEquals(8f, rHalf.left, 0.001f)
+    assertEquals(10f, cHalf, 0.001f)
+    val (r1, c1) = computeWindowPullbackRect(1f, portal, 390f, 844f, 20f)
+    assertEquals(Rect(0f, 0f, 390f, 844f), r1)
+    assertEquals(0f, c1, 0.001f)
+    assertEquals(Rect(0f, 0f, 390f, 844f) to 0f, computeWindowPullbackRect(0f, null, 390f, 844f, 20f))
+
+    val feed = Rect(30f, 100f, 360f, 400f)
+    val target = Rect(30f, 460f, 360f, 656f)
+    val nestleEnd = computeCardNestleTransform(1f, feed, target, 844f)
+    assertTrue(nestleEnd.validTarget)
+    assertEquals(0f, nestleEnd.translationX, 0.001f)
+    assertEquals(360f, nestleEnd.translationY, 0.001f)
+    assertEquals(1f, nestleEnd.uniformScale, 0.001f)
+    assertEquals(196f, nestleEnd.clipHeightPx, 0.001f)
+    assertEquals(1f, nestleEnd.borderRestingBlend, 0.001f)
+
+    assertFalse(computeCardNestleTransform(1f, feed, null, 844f).validTarget)
+    assertFalse(computeCardNestleTransform(1f, feed, Rect(30f, -10f, 360f, 180f), 844f).validTarget)
+    assertFalse(computeCardNestleTransform(1f, feed, Rect(30f, 700f, 360f, 860f), 844f).validTarget)
+  }
+
+  @Test
+  fun rewardCardGlowingXpBarsAndZeroJumpBackdrop_renderCleanly() {
+    composeRule.mainClock.autoAdvance = false
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(320.dp)) {
+          LootRewardCard(
+            item = LootLineItem("Chest Base Stimulus", 90, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS, "3 working sets · Bench Press"),
+          )
+          LootRewardCard(
+            item = LootLineItem("Bench Beat Target", 35, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.EXERCISE_BONUS, "Exercise Success Outcome"),
+          )
+          LootRewardCard(
+            item = LootLineItem("Estimated Max PR!", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR, "Overload & PR Crit"),
+          )
+          LootRewardCard(
+            item = LootLineItem("Daily Streak", 30, XpBucket.B, null, LootItemCategory.STREAK, "Streak & Consistency"),
+          )
+          GlowingDeltaXpBar(0.3f, 0.7f, false, Color.Cyan, listOf(Color.Cyan, Color.Green), Color.Cyan, Color.DarkGray, 8)
+          GlowingDeltaXpBar(0.9f, 0.0f, true, Color.Cyan, listOf(Color.Yellow, Color.White), Color.Yellow, Color.DarkGray, 8)
+          GlowingDeltaXpBar(0.5f, 0.5f, false, Color.Gray, listOf(Color.Gray, Color.White), Color.Gray, Color.DarkGray, 6)
+          Box(modifier = Modifier.size(200.dp, 260.dp)) { DebriefLootRoomBackdrop() }
+        }
+      }
+    }
+
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithText("Chest Base Stimulus").assertIsDisplayed()
+    composeRule.onNodeWithText("3 working sets · Bench Press").assertIsDisplayed()
+    composeRule.onNodeWithText("Exercise Success Outcome").assertIsDisplayed()
+    composeRule.onNodeWithText("Overload & PR Crit").assertIsDisplayed()
+    composeRule.onNodeWithText("Streak & Consistency").assertIsDisplayed()
   }
 
   private fun syntheticLootSummary(): LootChestSummary = LootChestSummary(

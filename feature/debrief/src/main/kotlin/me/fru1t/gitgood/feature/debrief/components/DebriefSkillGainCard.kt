@@ -101,12 +101,8 @@ internal fun DebriefSkillGainCard(
     label = "skill_card_scale_${badge.muscleId}",
   )
 
-  val beforeBarPct = (badge.progressFraction - 0.24f).coerceIn(0.12f, 0.88f)
-  val afterBarPct = if (badge.leveledUp) {
-    (badge.progressFraction * 0.38f).coerceIn(0.10f, 0.45f)
-  } else {
-    badge.progressFraction.coerceIn(0.18f, 1f)
-  }
+  val beforeBarPct = badge.beforeProgressFraction.coerceIn(0.05f, 0.98f)
+  val afterBarPct = badge.progressFraction.coerceIn(0.05f, 1f)
   val targetBarWidth = when {
     isChargingMax || isExploding -> 1f
     isReplaced -> afterBarPct
@@ -248,6 +244,7 @@ internal fun DebriefSkillGainCard(
 
       SkillGainSubAreaStrip(
         muscleId = badge.muscleId,
+        subAreaShifts = badge.subAreaShifts,
         hasAbsorbedXp = hasAbsorbedXp,
         accentColor = accentColor,
       )

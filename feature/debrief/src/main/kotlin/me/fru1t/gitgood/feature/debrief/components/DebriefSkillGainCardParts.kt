@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -77,7 +78,12 @@ internal fun SkillGainCardHeader(
           overflow = TextOverflow.Ellipsis,
         )
         val lifeText = badge.lifetimeLevel?.let { life ->
-          if (badge.leveledUp && isLeveledVisual) "Lifetime ${(life - 1).coerceAtLeast(1)} → $life" else "Lifetime $life"
+          val lifeBefore = badge.lifetimeLevelBefore ?: life
+          when {
+            life > lifeBefore && isLeveledVisual -> "Lifetime $lifeBefore → $life"
+            isLeveledVisual || isFinal -> "Lifetime $life"
+            else -> "Lifetime $lifeBefore"
+          }
         } ?: (badge.scoreLabel ?: "Readiness ${badge.readinessPct.roundToInt()}%")
         Text(
           text = lifeText,
@@ -88,10 +94,16 @@ internal fun SkillGainCardHeader(
     }
 
     Column(horizontalAlignment = Alignment.End) {
-      val levelText = if (badge.leveledUp && isLeveledVisual) {
-        "${(badge.seasonalLevel - 1).coerceAtLeast(1)} → ${badge.seasonalLevel}"
+      val displayBefore = if (badge.leveledUp && badge.seasonalLevelBefore == badge.seasonalLevel) {
+        (badge.seasonalLevel - 1).coerceAtLeast(1)
       } else {
-        "Lv.${badge.seasonalLevel}"
+        badge.seasonalLevelBefore
+      }
+      val seasonalLeveled = badge.seasonalLevel > displayBefore
+      val levelText = when {
+        seasonalLeveled && isLeveledVisual -> "$displayBefore → ${badge.seasonalLevel}"
+        isLeveledVisual || isFinal -> "Lv.${badge.seasonalLevel}"
+        else -> "Lv.$displayBefore"
       }
       Text(
         text = levelText,
@@ -224,14 +236,15 @@ private fun SkillBarExplosionShards(progress: Float) {
       Triple(0.48f, 4f, 18f),
     )
   }
-  Box(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+  BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+    val trackWidthPx = constraints.maxWidth.toFloat()
     specs.forEachIndexed { idx, (fracX, dxDp, dyDp) ->
       val color = if (idx % 2 == 0) Color.White else Color(0xFFFDE047)
       Box(
         modifier = Modifier
           .align(Alignment.CenterStart)
           .graphicsLayer {
-            translationX = (size.width * fracX) + with(density) { (dxDp * progress).dp.toPx() }
+            translationX = (trackWidthPx * fracX) + with(density) { (dxDp * progress).dp.toPx() }
             translationY = with(density) { (dyDp * progress).dp.toPx() }
             scaleX = (1.1f - progress * 0.9f).coerceAtLeast(0.1f)
             scaleY = (1.1f - progress * 0.9f).coerceAtLeast(0.1f)
