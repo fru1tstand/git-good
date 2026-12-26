@@ -31,6 +31,10 @@ own context:
   repo files).
 - **Do** manage worker lifecycle, relay questions/answers between the user and
   workers verbatim, enforce gates and loop caps, and keep the user informed.
+- **Never call `swarm_wait` after a user message:** Whenever the current turn
+  was woken by user input (e.g., LGTM or feedback), reply directly to the user
+  and end your turn without calling `swarm_wait` — ending your turn already
+  parks you on the board and avoids a wasted platform-rejected turn.
 - **Keep the board thin:** Every board post enters your context. Instruct
   workers to write bulky artifacts (detailed plans, long notes) to the
   out-of-repo living plan file and post only compact structured summaries on the
@@ -146,6 +150,9 @@ Execute waves strictly in order per the manifest:
 - **Parallel `inherit` wave (disjoint files, deferred verify):** Spawn wave
   workers on `inherit` with strictly disjoint file ownership and no concurrent
   builds/tests; defer verification to the serialized final `inherit` wave.
+  Require deferred-Gradle workers to read exact target enum, constructor, and
+  API signatures before writing code or tests so the verification wave does
+  not inherit preventable compile errors.
 - **Parallel `share` wave (`workspace: "share"`):** Spawn wave workers
   (`impl-1`, `impl-2`, ...) pointing to `<planPath>` plus their short slice
   scope. Each implements, runs its module's tests, commits to its isolated
@@ -223,8 +230,5 @@ Keep briefs lean (~5–10 lines), goal-oriented, and pass `<planPath>` verbatim:
 - State role & goal, inputs, and expected compact board output; tell newly
   spawned workers to skip cold-start `read_board()` when their brief plus
   `<planPath>` are self-contained.
-- Tell workers to post **one** compact `[done]` summary when finished (no
-  intermediate progress posts on the board, and never `@coordinator` until
-  finished or blocked) to avoid spurious coordinator wakeups.
 - Enforce `AGENTS.md`, Step 1 scope/audience, and plain-name citations (never
   prefix `@` in prose when referencing another worker).

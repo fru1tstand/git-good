@@ -35,7 +35,7 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 ## 3. UI & Accessibility Checklist
 - [ ] All four states handled cleanly (`Loading`, `Empty`, `Error`, `Success`) via `:core:ui-common` primitives (`StateHost`, etc.).
 - [ ] Stable `Modifier.testTag("<feature>_<element>")` attached to interactive controls, state containers, and error banners.
-- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`).
+- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`) per ADR-016 (which uses TalkBack `semantics { customActions }` instead of visible `⋮` menus).
 - [ ] Cross-feature navigation emits typed `@Serializable NavRoute`s from `:core:contracts` through hoisted callbacks or `AppNavigator`—zero imports from sibling `:feature:*` modules.
 - [ ] Shared modals accept all documented caller modes/arguments and return results via declared `SavedStateHandle` keys in `:core:contracts`.
 - [ ] Debounced inputs (search, preview, ghost calculations) run on injected `DispatcherProvider` so tests control virtual time cleanly.
@@ -44,7 +44,7 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 Write both unit and Robolectric Compose UI tests backed strictly by `:core:testing` fakes (zero Room, zero emulator):
 - **Pre-flight contract read:** Always read target theme tokens (`GitGoodTypography.kt`, `GitGoodColors.kt`) and domain/UI models before generating large Compose files so you don't invent missing tokens or constructor params.
 - **ViewModel tests (`*ViewModelTest.kt`):** Use `kotlinx-coroutines-test` (`runTest`, `StandardTestDispatcher`) + Turbine to verify initial load, every `UiEvent` transition, validation/error branches, debounces, and emitted `UiEffect`s.
-- **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity, and form guardrails.
+- **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity (or TalkBack `customActions` on View 5 per ADR-016), and form guardrails.
 
 ### Compose Robolectric Animation Testing Playbook (Avoid Known Traps)
 1. **Never read `rememberInfiniteTransition` values in composition scope:** Always defer reads into `graphicsLayer {}`, `drawBehind {}`, or `drawWithContent {}` so Robolectric `waitForIdle()` never hangs indefinitely.

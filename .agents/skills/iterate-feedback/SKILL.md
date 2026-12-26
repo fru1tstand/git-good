@@ -23,13 +23,13 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
 - Follow the `compose-mvvm-slice` skill:
   - Keep `*Screen.kt` stateless where testable and preserve all four states (`Loading`, `Empty`, `Error`, `Success`).
   - Keep ViewModels injecting **only** `:core:contracts` interfaces (zero business math in Composables/ViewModels).
-  - Keep every swipe or long-press action reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`).
+  - Keep every swipe or long-press action reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`) per ADR-016 (which omits visible `⋮` menus and retains TalkBack `semantics { customActions }`).
   - Preserve or add stable `Modifier.testTag("<feature>_<element>")` values so follow-up feedback items stay anchored.
 - Apply **Obsidian Forge** tokens strictly from `:core:ui-common` (`GitGoodTheme.colors`, `GitGoodTheme.typography`, `GitGoodRadii`, `GitGoodSpacing`, `ReadinessStyle`) matching `design-prototype/DESIGN_TOKENS.md`:
   - Avoid hardcoded hex colors or pure `#000000` backgrounds.
   - Use tabular `mono*` styles (`tnum`) for weights, reps, timers, levels, XP counters, and `[W][D][F]` badges.
   - Respect gym-proof touch targets (`>= 48x44dp` completion box, `>= 40dp` hit zone on pills) and breakpoints (`344dp` folded, `390dp` phone, `674dp` unfolded).
-  - Reserve `colors.destructive` (`#EF4444`) strictly for irreversible destructive actions; never use harsh red for rough-day diffs or `[F]` failure tags.
+  - Reserve `colors.destructive` (`#EF4444`) strictly for irreversible destructive actions; never use harsh red for rough-day diffs or `[F]` failure tags (per ADR-016, the View 5/6 `CompactEffortStrip` Effort=10 `"To Failure"` intensity band and summary readout is the sole red UI-feedback exception).
 - Keep touched `.kt` files under the `~250–300` line soft cap; split into `*Components.kt` proactively.
 
 ## 3. Re-Render Previews, Verify, Deploy & Scoped Commit
@@ -41,5 +41,5 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
      `node tools/scripts/gradle.mjs :checkModuleBoundaries :<feature-module>:testDebugUnitTest :app:installDebug`
    - If no device is connected, run `:checkModuleBoundaries :<feature-module>:testDebugUnitTest :app:assembleDebug` instead.
 4. **On-device visual verification (when an online device is connected):** Launch the target route and capture a post-fix screenshot via `node tools/scripts/adb-snap.mjs --route <Route> --out-dir "<scratch dir>" --name "after_<route>"` (omit `--route` if unknown) and inspect it (`read_file`) against the original annotated feedback screenshot.
-5. **Scoped auto-commit (when requested by the feedback batch / `swarm-harder` Step 5):** After tests, hygiene, and review pass, stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, never `git add -A`), verify `git diff --cached --name-only` contains zero `.design-review/`, `training_data/`, or `build/sim-reports/` paths, and commit on the current branch with a concise conventional summary of the addressed feedback items. If `git` fails with `.git/index.lock: File exists`, confirm no `git` process is running (`Get-Process git* -ErrorAction SilentlyContinue`) before removing a stale 0-byte lock file.
+5. **Scoped auto-commit (when requested by the feedback batch / `swarm-harder` Step 5):** After tests, hygiene, and review pass, stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, never `git add -A`), verify `git diff --cached --name-only` contains zero `.design-review/`, `training_data/`, or `build/sim-reports/` paths, and commit on the current branch with a concise conventional summary of the addressed feedback items.
 6. Report each resolved feedback item with the edited file link, before/after note, preview/visual check, test result, device-install status, and commit SHA (if committed). Do **not** commit `.design-review/` artifacts.
