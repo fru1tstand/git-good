@@ -1,0 +1,93 @@
+package me.fru1t.gitgood.core.ui.components
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class HoldFillButtonTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun resetFillOnCompleteFalse_completesAtDurationWithoutShortTapAndAllowsSubsequentHold() {
+    var shortTaps = 0
+    var holdCompletions = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        HoldFillButton(
+          onHoldComplete = { holdCompletions++ },
+          onShortTap = { shortTaps++ },
+          holdDurationMs = 200L,
+          resetFillOnComplete = false,
+          modifier = Modifier.testTag("hold_btn_no_reset"),
+        ) {
+          Text(text = "Log")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("hold_btn_no_reset").performClick()
+    assertEquals(1, shortTaps)
+    assertEquals(0, holdCompletions)
+
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onNodeWithTag("hold_btn_no_reset").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(240L)
+    composeRule.onNodeWithTag("hold_btn_no_reset").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(150L)
+    assertEquals(1, shortTaps)
+    assertEquals(1, holdCompletions)
+
+    composeRule.onNodeWithTag("hold_btn_no_reset").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(240L)
+    composeRule.onNodeWithTag("hold_btn_no_reset").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(150L)
+    assertEquals(1, shortTaps)
+    assertEquals(2, holdCompletions)
+  }
+
+  @Test
+  fun resetFillOnCompleteTrue_completesAndAcceptsSubsequentHolds() {
+    var shortTaps = 0
+    var holdCompletions = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        HoldFillButton(
+          onHoldComplete = { holdCompletions++ },
+          onShortTap = { shortTaps++ },
+          holdDurationMs = 200L,
+          resetFillOnComplete = true,
+          modifier = Modifier.testTag("hold_btn_reset"),
+        ) {
+          Text(text = "Log")
+        }
+      }
+    }
+
+    composeRule.mainClock.autoAdvance = false
+    repeat(2) { expectedIndex ->
+      composeRule.onNodeWithTag("hold_btn_reset").performTouchInput { down(center) }
+      composeRule.mainClock.advanceTimeBy(240L)
+      composeRule.onNodeWithTag("hold_btn_reset").performTouchInput { up() }
+      composeRule.mainClock.advanceTimeBy(150L)
+      assertEquals(0, shortTaps)
+      assertEquals(expectedIndex + 1, holdCompletions)
+    }
+  }
+}

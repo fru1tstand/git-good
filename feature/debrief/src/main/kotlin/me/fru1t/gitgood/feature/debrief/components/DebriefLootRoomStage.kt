@@ -47,11 +47,15 @@ import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+internal fun computeLootChestTopClearanceDp(roomHeightDp: Float): Float =
+  (roomHeightDp * 0.11f).coerceIn(68f, 124f)
+
 /** Layer 1 Loot Room chrome: Skip button, measured feed slot, open 3D chest, HUD bars, Continue. */
 @Composable
 internal fun LootRoomChromeStage(
   loot: LootChestSummary,
   seasonLabel: String,
+  roomHeightDp: Float,
   playback: LootRoomPlaybackState,
   isClosing: Boolean,
   liveSeasonFraction: Float,
@@ -61,6 +65,7 @@ internal fun LootRoomChromeStage(
   seasonLevelLabel: String?,
   lifetimeLevelLabel: String?,
   onFeedSlotPositioned: (Rect) -> Unit,
+  onSeasonBarPositioned: (Rect) -> Unit = {},
   onSkip: () -> Unit,
   onContinue: () -> Unit,
 ) {
@@ -105,13 +110,15 @@ internal fun LootRoomChromeStage(
         .weight(1f)
         .onGloballyPositioned { coords ->
           onFeedSlotPositioned(coords.boundsInRoot())
-        },
+        }
+        .testTag("debrief_loot_room_feed_slot"),
     )
 
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 6.dp),
+        .testTag("debrief_loot_room_chest_stage")
+        .padding(top = computeLootChestTopClearanceDp(roomHeightDp).dp, bottom = 10.dp),
       contentAlignment = Alignment.BottomCenter,
     ) {
       if (playback.ejectingCards) {
@@ -165,6 +172,7 @@ internal fun LootRoomChromeStage(
         seasonLevelLabel = seasonLevelLabel,
         lifetimeLevelLabel = lifetimeLevelLabel,
         skipAnimations = playback.skipped,
+        onSeasonBarPositioned = onSeasonBarPositioned,
       )
 
       AnimatedVisibility(

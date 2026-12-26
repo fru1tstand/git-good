@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,12 +17,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -29,6 +32,8 @@ import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
 import me.fru1t.gitgood.core.ui.theme.GitGoodColors
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+
+internal const val COIN_FLIGHT_MS = 680
 
 internal data class CoinWaveState(
   val id: Int,
@@ -126,26 +131,54 @@ internal fun ExplosiveCardEjectionBurst() {
   }
 }
 
+/** Evaluates horizontal spread, parabolic drop, and impact fade for a fountain coin. */
+internal fun evaluateCoinOffset(
+  progress: Float,
+  cxPx: Float,
+  cyPx: Float,
+  dropDistPx: Float,
+): Triple<Float, Float, Float> {
+  val p = progress.coerceIn(0f, 1f)
+  val dx = if (p < 0.40f) cxPx * (p / 0.40f) else cxPx * (1f - (p - 0.40f) / 0.60f)
+  val dy = if (p < 0.16f) {
+    cyPx * (p / 0.16f)
+  } else {
+    val t = (p - 0.16f) / 0.84f
+    cyPx * (1f - t) + dropDistPx * (t * t)
+  }
+  val alpha = when {
+    p < 0.12f -> p / 0.12f
+    p > 0.92f -> ((1f - p) / 0.08f).coerceAtLeast(0f)
+    else -> 1f
+  }
+  return Triple(dx, dy, alpha)
+}
+
 @Composable
 internal fun CoinFountainWaveLayer(
   wave: CoinWaveState,
-  roomHeightPx: Float,
+  targetYPx: Float,
+  onFinished: (Int) -> Unit,
 ) {
   val density = LocalDensity.current
   val progress = remember(wave.id) { Animatable(0f) }
+  val currentTargetYPx by rememberUpdatedState(targetYPx)
+  val currentOnFinished by rememberUpdatedState(onFinished)
+
   LaunchedEffect(wave.id) {
-    progress.animateTo(1f, tween(680, easing = CubicBezierEasing(0.32f, 0.02f, 0.76f, 0.98f)))
+    progress.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(COIN_FLIGHT_MS, easing = CubicBezierEasing(0.32f, 0.02f, 0.76f, 0.98f)),
+    )
+    currentOnFinished(wave.id)
   }
 
-  val p = progress.value
   val halfCoinPx = with(density) { 7.dp.toPx() }
   val startX = wave.spawnXPx - halfCoinPx
   val startY = wave.spawnYPx
-  val targetY = roomHeightPx * 0.86f
-  val dropDist = (targetY - startY).coerceAtLeast(120f)
 
-  val offsets = remember {
-    listOf(
+  val offsetsPx = remember(density) {
+    val offsetsDp = listOf(
       -92f to -36f,
       22f to -50f,
       -34f to -24f,
@@ -154,46 +187,38 @@ internal fun CoinFountainWaveLayer(
       52f to -20f,
       -8f to -56f,
     )
+    with(density) { offsetsDp.map { (cxDp, cyDp) -> cxDp.dp.toPx() to cyDp.dp.toPx() } }
   }
 
-  offsets.forEachIndexed { idx, (cxDp, cyDp) ->
-    val cx = with(density) { cxDp.dp.toPx() }
-    val cy = with(density) { cyDp.dp.toPx() }
-    val localX = when {
-      p < 0.40f -> cx * (p / 0.40f)
-      else -> cx * (1f - (p - 0.40f) / 0.60f)
-    }
-    val localY = when {
-      p < 0.16f -> cy * (p / 0.16f)
-      else -> {
-        val t = (p - 0.16f) / 0.84f
-        cy * (1f - t) + dropDist * (t * t)
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .testTag("debrief_coin_wave_${wave.id}"),
+  ) {
+    offsetsPx.forEachIndexed { idx, (cxPx, cyPx) ->
+      Box(
+        modifier = Modifier
+          .graphicsLayer {
+            val p = progress.value
+            val dropDist = (currentTargetYPx - startY).coerceAtLeast(120f)
+            val (dx, dy, alphaVal) = evaluateCoinOffset(p, cxPx, cyPx, dropDist)
+            translationX = startX + dx
+            translationY = startY + dy
+            scaleX = if (p > 0.72f) 0.72f else 1f
+            scaleY = if (p > 0.72f) 1.35f else 1f
+            alpha = alphaVal
+          }
+          .size(14.dp)
+          .clip(CircleShape)
+          .background(if (idx % 2 == 0) Color(0xFFFBBF24) else wave.color),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "✦",
+          style = GitGoodTheme.typography.monoMicro.copy(fontSize = 8.sp),
+          color = Color(0xFF020617),
+        )
       }
-    }
-    val alpha = when {
-      p < 0.12f -> p / 0.12f
-      p > 0.90f -> ((1f - p) / 0.10f).coerceAtLeast(0f)
-      else -> 1f
-    }
-    Box(
-      modifier = Modifier
-        .graphicsLayer {
-          translationX = startX + localX
-          translationY = startY + localY
-          scaleX = if (p > 0.72f) 0.72f else 1f
-          scaleY = if (p > 0.72f) 1.35f else 1f
-          this.alpha = alpha
-        }
-        .size(14.dp)
-        .clip(CircleShape)
-        .background(if (idx % 2 == 0) Color(0xFFFBBF24) else wave.color),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = "✦",
-        style = GitGoodTheme.typography.monoMicro.copy(fontSize = 8.sp),
-        color = Color(0xFF020617),
-      )
     }
   }
 }

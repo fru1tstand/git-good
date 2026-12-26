@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
@@ -79,7 +80,9 @@ class ActiveWorkoutViewModel @Inject constructor(
     _uiState.update { it.copy(loadState = UiLoadState.Loading) }
     observeJob = viewModelScope.launch(dispatchers.main) {
       combine(
-        observeActiveDraftUseCase.observe(),
+        observeActiveDraftUseCase.observe().onEach { draft ->
+          flagsFlow.update { ActiveWorkoutOptimisticHelper.pruneConfirmedOptimisticFlags(draft, it) }
+        },
         timerServiceController.timerState,
         preferencesStore.observePreferences(),
         flagsFlow,
@@ -129,6 +132,8 @@ class ActiveWorkoutViewModel @Inject constructor(
       is ActiveWorkoutUiEvent.SwapSetClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.SmartSwap(event.setId)))
       is ActiveWorkoutUiEvent.ApplyLiveAdjustmentChip -> commands.runMutation { mutateDraftUseCase.applyLiveAdjustmentChip(event.setId) }
       is ActiveWorkoutUiEvent.DismissLiveAdjustmentChip -> commands.runMutation { mutateDraftUseCase.dismissLiveAdjustmentChip(event.setId) }
+      ActiveWorkoutUiEvent.ApplyTargetPropagation -> commands.applyTargetPropagation()
+      ActiveWorkoutUiEvent.DismissTargetPropagation -> commands.dismissTargetPropagation()
 
       is ActiveWorkoutUiEvent.ExerciseHeaderClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(event.draftExerciseId))
       is ActiveWorkoutUiEvent.SetExerciseRir -> commands.runMutation { mutateDraftUseCase.setExerciseRir(event.draftExerciseId, event.rir) }
@@ -142,8 +147,10 @@ class ActiveWorkoutViewModel @Inject constructor(
       is ActiveWorkoutUiEvent.EffortSliderCommitted ->
         commands.runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
       ActiveWorkoutUiEvent.ToggleSetCountMode -> commands.toggleSetCountMode()
-      ActiveWorkoutUiEvent.ResetManualPins ->
+      ActiveWorkoutUiEvent.ResetManualPins -> {
+        flagsFlow.update { it.copy(pendingTargetPropagation = null) }
         commands.runMutation { mutateDraftUseCase.resetManualPins() }
+      }
       is ActiveWorkoutUiEvent.AddMuscleSlot -> commands.addMuscleSlot(event.muscle)
       is ActiveWorkoutUiEvent.RemoveMuscleSlot -> commands.removeMuscleSlot(event.slotId)
       is ActiveWorkoutUiEvent.AutoFillMuscleSlot -> commands.fillMuscleSlot(event.slotId, null)
@@ -194,7 +201,12 @@ class ActiveWorkoutViewModel @Inject constructor(
 
   private fun openMetricEditor(setId: String, customCompletion: Boolean, focusAnchor: Boolean) {
     val field = if (focusAnchor) MetricTargetField.ANCHOR else MetricTargetField.REACTIVE
-    flagsFlow.update { it.copy(overlayTarget = OverlayTarget.MetricEditor(setId, customCompletion, field)) }
+    flagsFlow.update {
+      it.copy(
+        overlayTarget = OverlayTarget.MetricEditor(setId, customCompletion, field),
+        pendingTargetPropagation = null,
+      )
+    }
   }
 
   private fun toggleUnilateralSplit(setId: String) {

@@ -40,6 +40,7 @@ internal class ActiveWorkoutCommandHandler(
   private val onPendingScrimSection: (String) -> Unit,
 ) {
   private var undoExpiryJob: Job? = null
+  private var optimisticSeq: Long = 0L
 
   fun handleFooterEvent(event: FooterUiEvent) {
     when (event) {
@@ -48,7 +49,10 @@ internal class ActiveWorkoutCommandHandler(
       FooterUiEvent.DoneClicked, FooterUiEvent.FinishEarlyClicked -> finishWorkout()
       is FooterUiEvent.EffortSliderCommitted -> runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
       FooterUiEvent.ToggleSetCountMode -> toggleSetCountMode()
-      FooterUiEvent.ResetManualPins -> runMutation { mutateDraftUseCase.resetManualPins() }
+      FooterUiEvent.ResetManualPins -> {
+        flagsFlow.update { it.copy(pendingTargetPropagation = null) }
+        runMutation { mutateDraftUseCase.resetManualPins() }
+      }
       is FooterUiEvent.SelectTimerMode -> when (event.mode) {
         TimerMode.REST_COUNTDOWN -> timerServiceController.pauseStopwatch()
         TimerMode.STOPWATCH -> timerServiceController.startStopwatch()
@@ -56,13 +60,9 @@ internal class ActiveWorkoutCommandHandler(
       is FooterUiEvent.AdjustRestSeconds -> timerServiceController.adjustRest(event.deltaSec)
       FooterUiEvent.StartManualRest -> startManualRest()
       FooterUiEvent.SkipRest -> timerServiceController.skipRest()
-      FooterUiEvent.ToggleStopwatch -> {
-        if (timerServiceController.timerState.value.stopwatchRunning) {
-          timerServiceController.pauseStopwatch()
-        } else {
-          timerServiceController.startStopwatch()
-        }
-      }
+      FooterUiEvent.ToggleStopwatch ->
+        if (timerServiceController.timerState.value.stopwatchRunning) timerServiceController.pauseStopwatch()
+        else timerServiceController.startStopwatch()
       FooterUiEvent.ResetStopwatch -> timerServiceController.resetStopwatch()
       FooterUiEvent.PauseAndReturnToHub -> pauseAndExit()
       FooterUiEvent.DismissPauseDialog -> flagsFlow.update { it.copy(isPauseDialogVisible = false) }
@@ -87,24 +87,20 @@ internal class ActiveWorkoutCommandHandler(
   }
 
   fun toggleSetCountMode() {
-    val current = latestDraft()?.setCountMode ?: DraftSetCountMode.FIXED_3
-    val next = if (current == DraftSetCountMode.FIXED_3) DraftSetCountMode.AUTO else DraftSetCountMode.FIXED_3
+    val next = if (latestDraft()?.setCountMode == DraftSetCountMode.FIXED_3) DraftSetCountMode.AUTO else DraftSetCountMode.FIXED_3
     runMutation { mutateDraftUseCase.setSetCountMode(next) }
   }
 
-  fun addMuscleSlot(muscle: MajorMuscleGroup) {
-    runMutation { mutateDraftUseCase.addMuscleSlot(muscle) }
-  }
+  fun addMuscleSlot(muscle: MajorMuscleGroup) = runMutation { mutateDraftUseCase.addMuscleSlot(muscle) }
 
-  fun removeMuscleSlot(slotId: String) {
-    runMutation { mutateDraftUseCase.removeMuscleSlot(slotId) }
-  }
+  fun removeMuscleSlot(slotId: String) = runMutation { mutateDraftUseCase.removeMuscleSlot(slotId) }
 
-  fun fillMuscleSlot(slotId: String, exerciseId: String?) {
+  fun fillMuscleSlot(slotId: String, exerciseId: String?) =
     runMutation { mutateDraftUseCase.fillMuscleSlot(slotId, exerciseId) }
-  }
 
   fun completeAsPlanned(setId: String) {
+    val seq = ++optimisticSeq
+    flagsFlow.update { ActiveWorkoutOptimisticHelper.markOptimisticComplete(it, setId, seq) }
     scope.launch(dispatchers.main) {
       when (val res = completeSetUseCase.completeAsPlanned(setId)) {
         is AppResult.Ok -> {
@@ -112,19 +108,27 @@ internal class ActiveWorkoutCommandHandler(
             onNotificationPermissionNeeded()
           }
         }
-        is AppResult.Err -> postError(res.error)
+        is AppResult.Err -> {
+          flagsFlow.update { ActiveWorkoutOptimisticHelper.rollbackOptimisticComplete(it, setId) }
+          postError(res.error)
+        }
       }
     }
   }
 
   fun uncompleteSet(setId: String) {
+    flagsFlow.update { ActiveWorkoutOptimisticHelper.markOptimisticUncomplete(it, setId) }
     scope.launch(dispatchers.main) {
       val res = completeSetUseCase.uncomplete(setId)
-      if (res is AppResult.Err) postError(res.error)
+      if (res is AppResult.Err) {
+        flagsFlow.update { ActiveWorkoutOptimisticHelper.rollbackOptimisticUncomplete(it, setId) }
+        postError(res.error)
+      }
     }
   }
 
   fun deleteSet(setId: String) {
+    flagsFlow.update { it.copy(pendingTargetPropagation = null) }
     scope.launch(dispatchers.main) {
       when (val res = mutateDraftUseCase.deleteSetWithUndo(setId)) {
         is AppResult.Ok -> {
@@ -216,21 +220,14 @@ internal class ActiveWorkoutCommandHandler(
     scope.launch(dispatchers.main) {
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
         completeSetUseCase.completeWithCustom(
-          setId = event.setId,
-          actualAnchor = event.anchorValue,
-          actualReactive = event.reactiveValue,
-          actualReactiveLeft = event.leftReactive,
-          actualReactiveRight = event.rightReactive,
+          event.setId, event.anchorValue, event.reactiveValue, event.leftReactive, event.rightReactive,
         ).also { res ->
           if (res is AppResult.Ok && (res.value.triggeredDraftActivation || res.value.restSecondsToStart != null)) {
             onNotificationPermissionNeeded()
           }
         }
       } else {
-        mutateDraftUseCase.editSetMetrics(
-          setId = event.setId,
-          patch = ActiveWorkoutMutationHelpers.buildMetricPatch(latestDraft(), event),
-        )
+        mutateDraftUseCase.editSetMetrics(event.setId, ActiveWorkoutMutationHelpers.buildMetricPatch(latestDraft(), event))
       }
       when (result) {
         is AppResult.Ok -> flagsFlow.update { it.copy(overlayTarget = null) }
@@ -242,20 +239,35 @@ internal class ActiveWorkoutCommandHandler(
   private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
     scope.launch(dispatchers.main) {
       val result = mutateDraftUseCase.savePlannedSetTarget(
-        setId = event.setId,
-        anchor = event.anchorValue,
-        reactive = event.reactiveValue,
-        left = event.leftReactive,
-        right = event.rightReactive,
-        pinAnchor = event.pinAnchor,
-        pinReactive = event.pinReactive,
+        event.setId, event.anchorValue, event.reactiveValue,
+        event.leftReactive, event.rightReactive, event.pinAnchor, event.pinReactive,
       )
       when (result) {
-        is AppResult.Ok -> flagsFlow.update { it.copy(overlayTarget = null) }
+        is AppResult.Ok -> {
+          val pending = if (event.pinAnchor || event.pinReactive) {
+            ActiveWorkoutOptimisticHelper.buildPendingPropagation(latestDraft(), event)
+          } else {
+            null
+          }
+          flagsFlow.update { it.copy(overlayTarget = null, pendingTargetPropagation = pending) }
+        }
         is AppResult.Err -> postError(result.error)
       }
     }
   }
+
+  fun applyTargetPropagation() {
+    val pending = flagsFlow.value.pendingTargetPropagation ?: return
+    flagsFlow.update { it.copy(pendingTargetPropagation = null) }
+    runMutation {
+      mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
+        pending.sourceSetId, pending.anchorValue, pending.reactiveValue,
+        pending.leftReactive, pending.rightReactive, pending.pinAnchor, pending.pinReactive,
+      )
+    }
+  }
+
+  fun dismissTargetPropagation() = flagsFlow.update { it.copy(pendingTargetPropagation = null) }
 
   private fun startManualRest() {
     scope.launch(dispatchers.main) {
@@ -275,7 +287,6 @@ internal class ActiveWorkoutCommandHandler(
     }
   }
 
-  private fun postError(error: AppError) {
+  private fun postError(error: AppError) =
     flagsFlow.update { it.copy(statusMessage = ActiveWorkoutMutationHelpers.formatAppError(error)) }
-  }
 }

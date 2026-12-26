@@ -94,6 +94,13 @@ fun ActiveWorkoutSetList(
   }
   val isAnySectionDragging = dragController.sectionDragState != null
   val isUserScrollEnabled = dragController.sectionDragState == null && dragController.rowDragState == null
+  var revealedDeleteSetId by remember(content.draftId) { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(dragController.rowDragState, dragController.sectionDragState) {
+    if (dragController.rowDragState != null || dragController.sectionDragState != null) {
+      revealedDeleteSetId = null
+    }
+  }
 
   Box(
     modifier = modifier
@@ -228,6 +235,18 @@ fun ActiveWorkoutSetList(
               rowIndex = idx,
               supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
               isCurrentSet = set.setId == content.nextUncompletedSetId,
+              isSwipeDeleteEnabled = isUserScrollEnabled,
+              isDeleteRevealed = revealedDeleteSetId == set.setId,
+              onDeleteRevealChanged = { open ->
+                revealedDeleteSetId = if (open) {
+                  set.setId
+                } else if (revealedDeleteSetId == set.setId) {
+                  null
+                } else {
+                  revealedDeleteSetId
+                }
+              },
+              targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
               controller = dragController,
               onEvent = onEvent,
               modifier = workoutAnimateItem(),

@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -233,5 +234,64 @@ class SetEntryModalsScreenTest {
     composeRule.onNodeWithTag("entry_note_clear").performClick()
     composeRule.onNodeWithTag("entry_note_save").performClick()
     assertEquals(SetEntryUiEvent.SaveNote("set_1", null), events.last())
+  }
+
+  @Test
+  fun metricEditorSupportsDirectNumericImeTypingForLoadRepsAndUnilateral() {
+    val (baseSet, baseEx) = sampleSetAndExercise()
+    val stdState = SetEntryUiMapper.buildMetricEditor(
+      set = baseSet,
+      exercise = baseEx,
+      isCustomAchievedCompletion = false,
+      initialField = MetricTargetField.ANCHOR,
+    )
+    val (bwSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
+    val bwZeroSet = bwSet.copy(plannedAnchor = 30.0)
+    val bwState = SetEntryUiMapper.buildMetricEditor(
+      set = bwZeroSet,
+      exercise = bwEx.copy(sets = listOf(bwZeroSet)),
+      isCustomAchievedCompletion = false,
+      initialField = MetricTargetField.ANCHOR,
+    )
+    val events = mutableListOf<SetEntryUiEvent>()
+    var useBwUnilateral by mutableStateOf(false)
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = if (useBwUnilateral) bwState else stdState, onEvent = { events += it })
+    }
+
+    // Focus-only tap on anchor without text change must not mark pinAnchor = true
+    composeRule.onNodeWithTag("entry_field_anchor").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_reactive").performScrollTo().performTextReplacement("8.5x")
+    composeRule.onNodeWithTag("entry_field_reactive").assertTextContains("85")
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val focusOnlySave = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertFalse(focusOnlySave.pinAnchor)
+    assertTrue(focusOnlySave.pinReactive)
+    assertEquals(85, focusOnlySave.reactiveValue)
+
+    // Non-numeric sanitization & valid decimal/integer IME replacement
+    composeRule.onNodeWithTag("entry_field_anchor").performScrollTo().performTextReplacement("45abc.5")
+    composeRule.onNodeWithTag("entry_field_anchor").assertTextContains("45.5")
+    composeRule.onNodeWithTag("entry_field_anchor").performTextReplacement("135.5")
+    composeRule.onNodeWithTag("entry_field_reactive").performScrollTo().performTextReplacement("12")
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val directSave = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertEquals(135.5, directSave.anchorValue!!, 0.001)
+    assertEquals(12, directSave.reactiveValue)
+    assertTrue(directSave.pinAnchor && directSave.pinReactive)
+
+    // Bodyweight-relative sign toggle & direct L/R unilateral typing
+    useBwUnilateral = true
+    composeRule.onNodeWithTag("entry_load_sign_toggle").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_anchor").assertTextContains("-30")
+    composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).performScrollTo().performTextReplacement("11")
+    composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).performScrollTo().performTextReplacement("10")
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val uniSave = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertEquals(-30.0, uniSave.anchorValue!!, 0.001)
+    assertEquals(11, uniSave.leftReactive)
+    assertEquals(10, uniSave.rightReactive)
+    assertTrue(uniSave.pinAnchor && uniSave.pinReactive)
   }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -146,6 +147,20 @@ fun SetMetricEditorModal(
       state = state,
       anchorText = anchorText,
       onStep = ::stepAnchor,
+      onAnchorTextChange = { updated ->
+        touchedAnchor = true
+        localError = null
+        anchorText = updated
+      },
+      onToggleAnchorSign = {
+        touchedAnchor = true
+        localError = null
+        anchorText = NumpadValidator.toggleSign(
+          current = anchorText,
+          mode = NumpadMode.ANCHOR_DECIMAL,
+          allowNegativeLoad = state.allowNegativeAnchor,
+        )
+      },
     )
 
     MetricReactiveStepperCard(
@@ -164,6 +179,11 @@ fun SetMetricEditorModal(
         localError = null
         reactiveText = preset.toString()
       },
+      onReactiveTextChange = { updated ->
+        touchedReactive = true
+        localError = null
+        reactiveText = updated
+      },
       onStepLeft = { delta ->
         touchedReactive = true
         localError = null
@@ -173,6 +193,16 @@ fun SetMetricEditorModal(
         touchedReactive = true
         localError = null
         rightText = stepIntText(rightText, delta)
+      },
+      onLeftTextChange = { updated ->
+        touchedReactive = true
+        localError = null
+        leftText = updated
+      },
+      onRightTextChange = { updated ->
+        touchedReactive = true
+        localError = null
+        rightText = updated
       },
     )
 

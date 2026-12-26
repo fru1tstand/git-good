@@ -91,6 +91,26 @@ class MutateDraftPlanningActions @Inject constructor(
     return AppResult.Ok(Unit)
   }
 
+  suspend fun propagatePlannedTargetToRemainingSets(
+    sourceSetId: String, anchor: Double? = null, reactive: Int? = null,
+    left: Int? = null, right: Int? = null, pinAnchor: Boolean = false, pinReactive: Boolean = false,
+  ): AppResult<Int> {
+    val draftAgg = draftStore.getActiveDraft() ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
+    val loc = DraftTransformHelpers.findSetLocation(draftAgg, sourceSetId)
+      ?: return AppResult.Err(AppError.NotFound("DraftSet", sourceSetId))
+    val isBwRel = exerciseStore.getExerciseWithVersions(loc.exerciseAgg.exercise.exerciseId)?.exercise?.isBodyweightRelative ?: false
+    return when (val res = MutateDraftTargetPropagation.propagate(
+      draftAgg, loc, isBwRel, anchor, reactive, left, right, pinAnchor, pinReactive,
+    )) {
+      is AppResult.Err -> res
+      is AppResult.Ok -> {
+        res.value.updatedSetIds.forEach(liveAdjustmentCache::removeChip)
+        if (res.value.updatedSetIds.isNotEmpty()) persistDraft(res.value.updatedDraft)
+        AppResult.Ok(res.value.updatedSetIds.size)
+      }
+    }
+  }
+
   suspend fun resetManualPins(): AppResult<Unit> {
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))

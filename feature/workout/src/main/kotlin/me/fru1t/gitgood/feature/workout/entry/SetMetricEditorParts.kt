@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,16 +14,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.ui.NumpadValidator
@@ -36,11 +43,14 @@ internal fun MetricLoadStepperCard(
   state: SetEntryOverlayState.MetricEditor,
   anchorText: String,
   onStep: (Double) -> Unit,
+  onAnchorTextChange: (String) -> Unit,
+  onToggleAnchorSign: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val stepLabel = NumpadValidator.formatNumber(state.incrementStep)
+  val anchorFocusRequester = remember { FocusRequester() }
 
   ObsidianCard(
     modifier = modifier.fillMaxWidth(),
@@ -60,12 +70,39 @@ internal fun MetricLoadStepperCard(
           style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
         )
-        if (state.isBodyweightRelative) {
-          Text(
-            text = "BW = Bodyweight",
-            style = typography.monoMicro,
-            color = colors.inkMuted,
-          )
+        if (state.isBodyweightRelative || state.allowNegativeAnchor) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (state.isBodyweightRelative) {
+              Text(
+                text = "BW = Bodyweight",
+                style = typography.monoMicro,
+                color = colors.inkMuted,
+              )
+            }
+            if (state.allowNegativeAnchor) {
+              CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Surface(
+                  onClick = onToggleAnchorSign,
+                  shape = RoundedCornerShape(GitGoodRadii.xs),
+                  color = colors.interactive,
+                  border = BorderStroke(1.dp, colors.borderStrong),
+                  modifier = Modifier
+                    .heightIn(min = 26.dp)
+                    .testTag("entry_load_sign_toggle"),
+                ) {
+                  Text(
+                    text = "±",
+                    style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+                    color = colors.inkPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
+              }
+            }
+          }
         }
       }
       Row(
@@ -82,14 +119,25 @@ internal fun MetricLoadStepperCard(
           horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier
             .weight(1f)
-            .semantics(mergeDescendants = true) {}
-            .testTag("entry_field_anchor")
-            .padding(vertical = 2.dp),
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+            ) { anchorFocusRequester.requestFocus() }
+            .padding(horizontal = 10.dp, vertical = 2.dp),
         ) {
-          Text(
-            text = anchorText.ifEmpty { "—" },
-            style = typography.monoDisplayLg.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold),
-            color = colors.inkPrimary,
+          InlineMetricNumericField(
+            value = anchorText,
+            onValueChange = onAnchorTextChange,
+            keyboardType = KeyboardType.Decimal,
+            allowNegative = state.allowNegativeAnchor,
+            textStyle = typography.monoDisplayLg.copy(
+              fontSize = 32.sp,
+              fontWeight = FontWeight.ExtraBold,
+            ),
+            focusRequester = anchorFocusRequester,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("entry_field_anchor"),
           )
           Text(
             text = state.anchorUnitLabel,
@@ -145,6 +193,7 @@ internal fun SetMetricEditorFooter(
       HoldFillButton(
         onHoldComplete = onHoldToLog,
         holdDurationMs = 400L,
+        resetFillOnComplete = true,
         containerColor = colors.commitSoftFill,
         fillColor = colors.commit,
         borderColor = colors.commit.copy(alpha = 0.65f),

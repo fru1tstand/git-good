@@ -101,6 +101,10 @@ internal fun PlannedSetDragRowItem(
   rowIndex: Int,
   supersetSlotIndex: Int,
   isCurrentSet: Boolean,
+  isSwipeDeleteEnabled: Boolean,
+  isDeleteRevealed: Boolean,
+  onDeleteRevealChanged: (Boolean) -> Unit,
+  targetPropagationPrompt: TargetPropagationPromptUi?,
   controller: ActiveWorkoutDragController,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
@@ -140,6 +144,10 @@ internal fun PlannedSetDragRowItem(
     canMoveUp = rowIndex > 0,
     canMoveDown = rowIndex < section.plannedSets.lastIndex,
     showTier0Hint = rowIndex == 0 && set.predictionTier == 0 && set.plannedAnchor == null,
+    isSwipeDeleteEnabled = isSwipeDeleteEnabled,
+    isDeleteRevealed = isDeleteRevealed,
+    onDeleteRevealChanged = onDeleteRevealChanged,
+    targetPropagationPrompt = targetPropagationPrompt,
     onEvent = onEvent,
     modifier = modifier
       .then(rowDragModifier)

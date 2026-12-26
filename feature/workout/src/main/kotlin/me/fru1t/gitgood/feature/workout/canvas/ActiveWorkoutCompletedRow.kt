@@ -180,6 +180,7 @@ fun CompletedWorkoutSetRow(
               onHoldComplete = { onEvent(ActiveWorkoutUiEvent.UncompleteSet(set.setId)) },
               onShortTap = { onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = false)) },
               holdDurationMs = 450L,
+              resetFillOnComplete = false,
               containerColor = if (set.isPrFlagged) colors.legendarySoftFill else colors.commitSoftFill,
               fillColor = colors.destructive,
               borderColor = if (set.isPrFlagged) colors.legendarySoftBorder else colors.commitSoftBorder,

@@ -163,6 +163,11 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
         completedSetRowsCount = 2,
         totalSetRowsCount = 5,
         showDoneButton = true,
+        targetPropagationPrompt = TargetPropagationPromptUi(
+          sourceSetId = "d3",
+          remainingCount = 2,
+          summaryLabel = "Apply 30 lb × 10 reps to 2 remaining sets?",
+        ),
       ),
     ),
     footerState = FooterUiState(

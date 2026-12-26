@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,17 +11,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,8 +42,11 @@ internal fun MetricReactiveStepperCard(
   isShortfall: Boolean,
   onStepSingle: (Int) -> Unit,
   onSelectPreset: (Int) -> Unit,
+  onReactiveTextChange: (String) -> Unit,
   onStepLeft: (Int) -> Unit,
   onStepRight: (Int) -> Unit,
+  onLeftTextChange: (String) -> Unit,
+  onRightTextChange: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -53,6 +61,7 @@ internal fun MetricReactiveStepperCard(
         label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
         valueText = leftText,
         onStep = onStepLeft,
+        onTextChange = onLeftTextChange,
         fieldTag = "entry_field_left",
         stepMinusTag = "entry_left_minus",
         stepPlusTag = "entry_left_plus",
@@ -62,6 +71,7 @@ internal fun MetricReactiveStepperCard(
         label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
         valueText = rightText,
         onStep = onStepRight,
+        onTextChange = onRightTextChange,
         fieldTag = "entry_field_right",
         stepMinusTag = "entry_right_minus",
         stepPlusTag = "entry_right_plus",
@@ -71,6 +81,8 @@ internal fun MetricReactiveStepperCard(
     if (isShortfall) AutoFailureShortfallBadge()
     return
   }
+
+  val reactiveFocusRequester = remember { FocusRequester() }
 
   ObsidianCard(
     modifier = modifier.fillMaxWidth(),
@@ -104,22 +116,34 @@ internal fun MetricReactiveStepperCard(
         )
         Row(
           verticalAlignment = Alignment.Bottom,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          horizontalArrangement = Arrangement.Center,
           modifier = Modifier
-            .semantics(mergeDescendants = true) {}
-            .testTag("entry_field_reactive")
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .weight(1f)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+            ) { reactiveFocusRequester.requestFocus() }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
-          Text(
-            text = reactiveText.ifEmpty { "—" },
-            style = typography.monoDisplayLg.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold),
-            color = colors.inkPrimary,
+          InlineMetricNumericField(
+            value = reactiveText,
+            onValueChange = onReactiveTextChange,
+            keyboardType = KeyboardType.Number,
+            textStyle = typography.monoDisplayLg.copy(
+              fontSize = 32.sp,
+              fontWeight = FontWeight.ExtraBold,
+            ),
+            focusRequester = reactiveFocusRequester,
+            modifier = Modifier
+              .widthIn(min = 56.dp, max = 112.dp)
+              .testTag("entry_field_reactive"),
           )
           if (state.plannedReactive != null) {
             Text(
               text = "/ ${state.plannedReactive}",
               style = typography.monoBodyMd,
               color = colors.inkMuted,
+              modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
             )
           }
         }
@@ -173,6 +197,7 @@ private fun UnilateralSideCard(
   label: String,
   valueText: String,
   onStep: (Int) -> Unit,
+  onTextChange: (String) -> Unit,
   fieldTag: String,
   stepMinusTag: String,
   stepPlusTag: String,
@@ -204,11 +229,15 @@ private fun UnilateralSideCard(
           compact = true,
           modifier = Modifier.testTag(stepMinusTag),
         )
-        Text(
-          text = valueText.ifEmpty { "—" },
-          style = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
-          color = colors.inkPrimary,
-          modifier = Modifier.testTag(fieldTag).padding(horizontal = 6.dp, vertical = 2.dp),
+        InlineMetricNumericField(
+          value = valueText,
+          onValueChange = onTextChange,
+          keyboardType = KeyboardType.Number,
+          textStyle = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
+          modifier = Modifier
+            .weight(1f)
+            .padding(horizontal = 4.dp)
+            .testTag(fieldTag),
         )
         StepperSquareButton(
           label = "+",

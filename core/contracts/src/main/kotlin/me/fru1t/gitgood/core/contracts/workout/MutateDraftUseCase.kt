@@ -154,6 +154,16 @@ interface MutateDraftUseCase {
     pinReactive: Boolean = false,
   ): AppResult<Unit>
 
+  suspend fun propagatePlannedTargetToRemainingSets(
+    sourceSetId: String,
+    anchor: Double? = null,
+    reactive: Int? = null,
+    left: Int? = null,
+    right: Int? = null,
+    pinAnchor: Boolean = false,
+    pinReactive: Boolean = false,
+  ): AppResult<Int>
+
   suspend fun resetManualPins(): AppResult<Unit>
 
   suspend fun setSetCountMode(mode: DraftSetCountMode): AppResult<Unit>

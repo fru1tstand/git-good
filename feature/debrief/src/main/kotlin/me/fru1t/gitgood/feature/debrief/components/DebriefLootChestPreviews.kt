@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.debrief.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -96,6 +97,62 @@ private fun LootChestLevelUpUnfoldedPreview() {
     }
   }
 }
+
+@Preview(name = "Loot Room Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun LootRoomFoldedPreview() {
+  LootRoomPreviewFrame()
+}
+
+@Preview(name = "Loot Room Phone (390dp)", widthDp = 390, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun LootRoomPhonePreview() {
+  LootRoomPreviewFrame()
+}
+
+@Preview(name = "Loot Room Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun LootRoomUnfoldedPreview() {
+  LootRoomPreviewFrame()
+}
+
+@Composable
+private fun LootRoomPreviewFrame() {
+  GitGoodTheme {
+    Box(modifier = Modifier.fillMaxSize().background(GitGoodTheme.colors.canvas)) {
+      DebriefLootRoomOverlay(
+        loot = denseLootRoomSummary(),
+        seasonLabel = "Season: S2026Q4",
+        seasonProgressBefore = 0.62f,
+        seasonProgressAfter = 0.24f,
+        lifetimeProgressBefore = 0.66f,
+        lifetimeProgressAfter = 0.74f,
+        onClose = {},
+      )
+    }
+  }
+}
+
+private fun denseLootRoomSummary(): LootChestSummary = LootChestSummary(
+  totalXpDelta = 465,
+  bucketA = listOf(
+    LootLineItem("Chest Base Stimulus", 82, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.BASE_STIMULUS, "4 working sets · Synthetic Bench Press"),
+    LootLineItem("Back Base Stimulus", 76, XpBucket.A, MajorMuscleGroup.BACK, LootItemCategory.BASE_STIMULUS, "4 working sets · Synthetic Row"),
+    LootLineItem("Shoulders Base Stimulus", 54, XpBucket.A, MajorMuscleGroup.SHOULDERS, LootItemCategory.BASE_STIMULUS, "3 working sets · Synthetic Press"),
+    LootLineItem("Biceps Base Stimulus", 38, XpBucket.A, MajorMuscleGroup.BICEPS, LootItemCategory.BASE_STIMULUS, "3 working sets · Synthetic Curl"),
+    LootLineItem("Bench Beat Target", 35, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.EXERCISE_BONUS, "Exercise Success Outcome"),
+    LootLineItem("PR Crit Bonus", 45, XpBucket.A, MajorMuscleGroup.CHEST, LootItemCategory.CRIT_PR, "Overload & PR Crit"),
+  ),
+  bucketB = listOf(
+    LootLineItem("Template Complete", 50, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION, "Synthetic Upper A completed"),
+    LootLineItem("Consistency Streak", 35, XpBucket.B, null, LootItemCategory.STREAK, "Daily training cadence"),
+    LootLineItem("Weekly Cadence", 25, XpBucket.B, null, LootItemCategory.STREAK, "4 sessions this week"),
+    LootLineItem("Volume Milestone", 25, XpBucket.B, null, LootItemCategory.TEMPLATE_COMPLETION, "Session volume banked"),
+  ),
+  levelUps = listOf(LevelUpEvent(LevelTrack.SEASONAL_ATHLETE, null, 12, 13)),
+  seasonAthleteProgress = TrackXpProgress(12, 13, 310, 500, 120, 550),
+  lifetimeAthleteProgress = TrackXpProgress(28, 28, 1320, 2000, 1535, 2000),
+)
 
 private fun lootCardUnopened(): DebriefContent = baseLootContent(opened = false, withLevelUp = false)
 

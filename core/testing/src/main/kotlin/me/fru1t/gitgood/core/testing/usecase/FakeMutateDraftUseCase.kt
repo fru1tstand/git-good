@@ -24,6 +24,7 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   var nextAddMuscleSlotResult: AppResult<String> = AppResult.Ok("mslot_new_1")
   var nextFillMuscleSlotResult: AppResult<String> = AppResult.Ok("sec_filled_1")
   var nextAddSetsResult: AppResult<List<String>> = AppResult.Ok(listOf("set_new_1"))
+  var nextPropagateTargetResult: AppResult<Int> = AppResult.Ok(1)
   var nextUnitResult: AppResult<Unit> = AppResult.Ok(Unit)
   var nextUndoTokenResult: AppResult<UndoToken>? = null
 
@@ -161,6 +162,21 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
       "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive)",
     )
     return nextUnitResult
+  }
+
+  override suspend fun propagatePlannedTargetToRemainingSets(
+    sourceSetId: String,
+    anchor: Double?,
+    reactive: Int?,
+    left: Int?,
+    right: Int?,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
+  ): AppResult<Int> {
+    recordedCalls.add(
+      "propagatePlannedTargetToRemainingSets($sourceSetId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive)",
+    )
+    return nextPropagateTargetResult
   }
 
   override suspend fun resetManualPins(): AppResult<Unit> {

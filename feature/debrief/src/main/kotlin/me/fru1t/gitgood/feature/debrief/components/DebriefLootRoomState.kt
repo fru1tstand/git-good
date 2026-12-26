@@ -83,6 +83,9 @@ internal fun rememberLootRoomPlaybackState(
     var runningXp = 0
     val totalPosXp = allItems.sumOf { it.xpAmount.coerceAtLeast(0) }.coerceAtLeast(1)
     var lvTriggered = false
+    var nextWaveId = 1
+    val spawnedIndices = HashSet<Int>()
+    val coinFallbackInsetPx = coinTopOffsetPx * 4f
 
     allItems.forEachIndexed { idx, item ->
       state.spitKey++
@@ -92,19 +95,25 @@ internal fun rememberLootRoomPlaybackState(
       val itemAccent = roomItemAccent(item.category, colors)
       launch {
         delay(160L)
-        val wave = if (item.xpAmount > 0) {
+        if (item.xpAmount > 0 && spawnedIndices.add(idx)) {
+          val waveId = nextWaveId++
           val cardRect = cardBoundsProvider(idx)
+          val prevCardRect = if (idx > 0) cardBoundsProvider(idx - 1) else null
           val feedRect = feedBoundsProvider()
-          val rawX = cardRect?.center?.x ?: defaultSpawnXPx
-          val rawY = cardRect?.let { it.top + coinTopOffsetPx } ?: defaultSpawnYPx
+          val rawX = cardRect?.center?.x ?: prevCardRect?.center?.x ?: defaultSpawnXPx
+          val rawY = when {
+            cardRect != null -> cardRect.top + coinTopOffsetPx
+            prevCardRect != null -> prevCardRect.bottom + coinTopOffsetPx
+            idx > 0 && feedRect != null -> feedRect.bottom - coinFallbackInsetPx
+            else -> defaultSpawnYPx
+          }
           val spawnX = feedRect?.takeIf { it.width > 1f }?.let { rawX.coerceIn(it.left, it.right) } ?: rawX
           val spawnY = feedRect?.takeIf { it.height > 1f }?.let { rawY.coerceIn(it.top, it.bottom) } ?: rawY
-          CoinWaveState(id = idx + 1, color = itemAccent, spawnXPx = spawnX, spawnYPx = spawnY)
-            .also { state.coinWaves.add(it) }
-        } else {
-          null
+          state.coinWaves.add(
+            CoinWaveState(id = waveId, color = itemAccent, spawnXPx = spawnX, spawnYPx = spawnY),
+          )
         }
-        delay(560L)
+        delay(COIN_FLIGHT_MS.toLong() - 60L)
 
         runningXp += item.xpAmount
         state.creditedXp = runningXp
@@ -123,9 +132,6 @@ internal fun rememberLootRoomPlaybackState(
           delay(620L)
           state.lvUpStage = RoomLevelUpStage.REPLACED
         }
-
-        delay(260L)
-        if (wave != null) state.coinWaves.remove(wave)
       }
 
       delay(380L)

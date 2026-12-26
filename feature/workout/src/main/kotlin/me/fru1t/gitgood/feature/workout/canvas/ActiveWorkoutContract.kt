@@ -29,6 +29,14 @@ data class CompletedCanvasSetRow(
   val supersetSlotIndex: Int,
 )
 
+/** Inline sub-drawer prompt offering to propagate an edited planned target to remaining matching sets. */
+@Immutable
+data class TargetPropagationPromptUi(
+  val sourceSetId: String,
+  val remainingCount: Int,
+  val summaryLabel: String,
+)
+
 /** View-ready success content for View 5 (Active Workout Canvas). */
 @Immutable
 data class ActiveWorkoutSuccessContent(
@@ -48,6 +56,7 @@ data class ActiveWorkoutSuccessContent(
   val completedSetRowsCount: Int,
   val totalSetRowsCount: Int,
   val showDoneButton: Boolean,
+  val targetPropagationPrompt: TargetPropagationPromptUi? = null,
 )
 
 /** Top-level immutable UI state for View 5 + hosted View 6 & View 7 overlays. */
@@ -85,6 +94,8 @@ sealed interface ActiveWorkoutUiEvent {
   data class SwapSetClicked(val setId: String) : ActiveWorkoutUiEvent
   data class ApplyLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
   data class DismissLiveAdjustmentChip(val setId: String) : ActiveWorkoutUiEvent
+  data object ApplyTargetPropagation : ActiveWorkoutUiEvent
+  data object DismissTargetPropagation : ActiveWorkoutUiEvent
 
   // Section, RIR, and row/section reorder actions
   data class ExerciseHeaderClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent

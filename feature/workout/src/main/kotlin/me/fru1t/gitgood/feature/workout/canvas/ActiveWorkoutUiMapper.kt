@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
-import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
@@ -10,34 +9,9 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 import me.fru1t.gitgood.feature.workout.footer.FooterUiMapper
-
-/** Internal overlay target tracked by [ActiveWorkoutViewModel]. */
-sealed interface OverlayTarget {
-  data class MetricEditor(
-    val setId: String,
-    val isCustomAchievedCompletion: Boolean,
-    val initialField: MetricTargetField,
-  ) : OverlayTarget
-
-  data class AttributesPopover(val setId: String) : OverlayTarget
-
-  data class NoteEditor(val setId: String) : OverlayTarget
-}
-
-/** Internal ephemeral UI flags combined with domain streams. */
-data class CanvasInteractionFlags(
-  val isDrawerOpen: Boolean = false,
-  val isPauseDialogVisible: Boolean = false,
-  val isDiscardConfirmVisible: Boolean = false,
-  val isCommitting: Boolean = false,
-  val pendingUndoToken: UndoToken? = null,
-  val statusMessage: String? = null,
-  val overlayTarget: OverlayTarget? = null,
-)
 
 /** Pure mapping and formatting helpers for View 5 (Active Workout Canvas). */
 object ActiveWorkoutUiMapper {
@@ -50,8 +24,9 @@ object ActiveWorkoutUiMapper {
     unitSystem: UnitSystem,
     flags: CanvasInteractionFlags,
   ): ActiveWorkoutUiState {
+    val effectiveDraft = draft?.let { ActiveWorkoutOptimisticHelper.applyOptimisticCompletions(it, flags) }
     val footer = FooterUiMapper.map(
-      draft = draft,
+      draft = effectiveDraft,
       timer = timer,
       isDrawerOpen = flags.isDrawerOpen,
       isPauseDialogVisible = flags.isPauseDialogVisible,
@@ -59,7 +34,7 @@ object ActiveWorkoutUiMapper {
       isCommitting = flags.isCommitting,
     )
 
-    if (draft == null) {
+    if (effectiveDraft == null) {
       return ActiveWorkoutUiState(
         loadState = UiLoadState.Empty(
           message = "No active workout draft found.",
@@ -73,7 +48,7 @@ object ActiveWorkoutUiMapper {
       )
     }
 
-    if (draft.sections.isEmpty() && draft.muscleSlots.isEmpty()) {
+    if (effectiveDraft.sections.isEmpty() && effectiveDraft.muscleSlots.isEmpty()) {
       return ActiveWorkoutUiState(
         loadState = UiLoadState.Empty(
           message = "Tap a muscle chip below to stage a slot or browse exercises.",
@@ -87,37 +62,42 @@ object ActiveWorkoutUiMapper {
       )
     }
 
-    val nextUncompletedSetId = draft.sections
+    val nextUncompletedSetId = effectiveDraft.sections
       .asSequence()
       .flatMap { it.plannedSets.asSequence() }
       .firstOrNull()
       ?.setId
 
-    val unifiedCompleted = ActiveWorkoutMutationHelpers.buildUnifiedCompletedSets(draft)
-    val finishedForRir = draft.sections
+    val unifiedCompleted = ActiveWorkoutMutationHelpers.buildUnifiedCompletedSets(effectiveDraft)
+    val finishedForRir = effectiveDraft.sections
       .flatMap { it.exercises }
       .filter { ex -> (ex.sets.isNotEmpty() && ex.sets.all { it.isCompleted }) || ex.rirFeedback != null }
-    val overlay = resolveOverlay(draft, flags.overlayTarget)
+    val overlay = resolveOverlay(effectiveDraft, flags.overlayTarget)
+    val targetPropagationPrompt = ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
+      draft = effectiveDraft,
+      pending = flags.pendingTargetPropagation,
+    )
 
     return ActiveWorkoutUiState(
       loadState = UiLoadState.Success(
         ActiveWorkoutSuccessContent(
-          draftId = draft.draftId,
-          draftState = draft.state,
-          copiedFromTemplateName = draft.copiedFromTemplateName,
-          effortSlider = draft.effortSlider,
-          setCountMode = draft.setCountMode,
-          hasManualPins = draft.hasManualPins,
-          sections = draft.sections,
-          muscleSlots = draft.muscleSlots,
+          draftId = effectiveDraft.draftId,
+          draftState = effectiveDraft.state,
+          copiedFromTemplateName = effectiveDraft.copiedFromTemplateName,
+          effortSlider = effectiveDraft.effortSlider,
+          setCountMode = effectiveDraft.setCountMode,
+          hasManualPins = effectiveDraft.hasManualPins,
+          sections = effectiveDraft.sections,
+          muscleSlots = effectiveDraft.muscleSlots,
           unifiedCompletedSets = unifiedCompleted,
           finishedExercisesForRir = finishedForRir,
-          synergistPreFatigueWarnings = draft.synergistPreFatigueWarnings,
-          missingBodyweightForRelativeExercise = draft.missingBodyweightForRelativeExercise,
+          synergistPreFatigueWarnings = effectiveDraft.synergistPreFatigueWarnings,
+          missingBodyweightForRelativeExercise = effectiveDraft.missingBodyweightForRelativeExercise,
           nextUncompletedSetId = nextUncompletedSetId,
-          completedSetRowsCount = draft.completedSetRowsCount,
-          totalSetRowsCount = draft.totalSetRowsCount,
-          showDoneButton = draft.showDoneButton,
+          completedSetRowsCount = effectiveDraft.completedSetRowsCount,
+          totalSetRowsCount = effectiveDraft.totalSetRowsCount,
+          showDoneButton = effectiveDraft.showDoneButton,
+          targetPropagationPrompt = targetPropagationPrompt,
         ),
       ),
       isBlankSlateDraft = false,

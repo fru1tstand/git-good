@@ -1,14 +1,12 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -201,34 +198,6 @@ fun SetRowLiveAdjustmentChip(
       modifier = Modifier.testTag("workout_set_${setId}_live_chip_dismiss"),
     ) {
       Text("✕", style = typography.monoLabelSm, color = colors.inkMuted)
-    }
-  }
-}
-
-/** Swipe-left-to-delete reveal rail behind planned set rows. */
-@Composable
-internal fun SetRowDeleteBackground(shape: RoundedCornerShape) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  Box(
-    modifier = Modifier
-      .fillMaxWidth()
-      .fillMaxHeight()
-      .clip(shape)
-      .background(colors.destructiveSoftFill)
-      .padding(horizontal = 14.dp),
-    contentAlignment = Alignment.CenterEnd,
-  ) {
-    Surface(
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      color = colors.destructive,
-      contentColor = colors.inkPrimary,
-    ) {
-      Text(
-        text = "🗑 Delete",
-        style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-      )
     }
   }
 }

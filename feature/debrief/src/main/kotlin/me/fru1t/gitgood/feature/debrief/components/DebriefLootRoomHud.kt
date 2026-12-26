@@ -25,10 +25,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,6 +62,7 @@ internal fun RoomBottomXpHud(
   seasonLevelLabel: String?,
   lifetimeLevelLabel: String?,
   skipAnimations: Boolean = false,
+  onSeasonBarPositioned: (Rect) -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -154,7 +158,11 @@ internal fun RoomBottomXpHud(
 
       // Unclipped container so the 8 explosion shards burst freely above & below the track.
       Box(
-        modifier = Modifier.fillMaxWidth().height(8.dp).testTag("debrief_loot_room_season_bar"),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(8.dp)
+          .onGloballyPositioned { coords -> onSeasonBarPositioned(coords.boundsInRoot()) }
+          .testTag("debrief_loot_room_season_bar"),
       ) {
         if (lvUpStage == RoomLevelUpStage.EXPLODING) {
           SeasonBarExplosionShards(rawProgress = shardProgress.value)

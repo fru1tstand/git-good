@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,7 @@ internal fun DebriefLootRoomOverlay(
   var feedSlotBoundsInOverlay by remember(loot) { mutableStateOf<Rect?>(null) }
   var feedBoundsInOverlay by remember(loot) { mutableStateOf<Rect?>(null) }
   var frozenFeedBounds by remember(loot) { mutableStateOf<Rect?>(null) }
+  var seasonBarCenterYPx by remember(loot) { mutableStateOf<Float?>(null) }
   val cardBoundsByIndex = remember(loot) { mutableMapOf<Int, Rect>() }
 
   val listState = rememberLazyListState()
@@ -101,13 +103,17 @@ internal fun DebriefLootRoomOverlay(
   ) {
     val maxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
     val maxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+    val roomHeightDp = maxHeight.value
     val portalCornerPx = with(density) { 20.dp.toPx() }
     val coinTopOffsetPx = with(density) { 8.dp.toPx() }
 
     val defaultFeedTopPx = with(density) { 48.dp.toPx() }
-    val defaultFeedHeightPx = (maxH - with(density) { 300.dp.toPx() }).coerceAtLeast(120f)
+    val defaultFeedHeightPx = (
+      maxH - with(density) { (300.dp + computeLootChestTopClearanceDp(roomHeightDp).dp).toPx() }
+      ).coerceAtLeast(120f)
     val slotTopPx = frozenFeedBounds?.top ?: feedSlotBoundsInOverlay?.top ?: defaultFeedTopPx
     val slotHeightPx = frozenFeedBounds?.height ?: feedSlotBoundsInOverlay?.height ?: defaultFeedHeightPx
+    val resolvedCoinTargetYPx = seasonBarCenterYPx ?: (maxH - with(density) { 74.dp.toPx() })
 
     val playback = rememberLootRoomPlaybackState(
       loot = loot,
@@ -206,6 +212,7 @@ internal fun DebriefLootRoomOverlay(
         LootRoomChromeStage(
           loot = loot,
           seasonLabel = seasonLabel,
+          roomHeightDp = roomHeightDp,
           playback = playback,
           isClosing = isClosing,
           liveSeasonFraction = liveSeasonFraction,
@@ -218,6 +225,14 @@ internal fun DebriefLootRoomOverlay(
             if (!isClosing) {
               val local = rectInRoot.translate(-overlayOriginInRoot.x, -overlayOriginInRoot.y)
               feedSlotBoundsInOverlay = unzoomCenterRect(local, maxW, maxH, windowZoom)
+            }
+          },
+          onSeasonBarPositioned = { rectInRoot ->
+            if (!isClosing) {
+              val local = rectInRoot.translate(-overlayOriginInRoot.x, -overlayOriginInRoot.y)
+              if (local.height > 0f) {
+                seasonBarCenterYPx = unzoomCenterRect(local, maxW, maxH, windowZoom).center.y
+              }
             }
           },
           onSkip = { playback.skipped = true },
@@ -270,6 +285,14 @@ internal fun DebriefLootRoomOverlay(
     }
 
     // Layer 3: Full-Room Non-Clipping Fountain Coin Layer
-    playback.coinWaves.forEach { wave -> CoinFountainWaveLayer(wave = wave, roomHeightPx = maxH) }
+    playback.coinWaves.forEach { wave ->
+      key(wave.id) {
+        CoinFountainWaveLayer(
+          wave = wave,
+          targetYPx = resolvedCoinTargetYPx,
+          onFinished = { finishedId -> playback.coinWaves.removeAll { it.id == finishedId } },
+        )
+      }
+    }
   }
 }

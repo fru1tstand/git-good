@@ -60,6 +60,7 @@ fun HoldFillButton(
   onShortTap: (() -> Unit)? = null,
   holdDurationMs: Long = 450L,
   enabled: Boolean = true,
+  resetFillOnComplete: Boolean = false,
   containerColor: Color = GitGoodTheme.colors.interactive,
   fillColor: Color = GitGoodTheme.colors.commit,
   borderColor: Color = GitGoodTheme.colors.borderStrong,
@@ -78,6 +79,7 @@ fun HoldFillButton(
   val currentOnHoldComplete by rememberUpdatedState(onHoldComplete)
   val currentOnShortTap by rememberUpdatedState(onShortTap)
   val currentEnabled by rememberUpdatedState(enabled)
+  val currentResetFillOnComplete by rememberUpdatedState(resetFillOnComplete)
 
   val pressScale by animateFloatAsState(
     targetValue = if (isPressed) 0.94f else 1f,
@@ -160,7 +162,9 @@ fun HoldFillButton(
             isPressed = false
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             currentOnHoldComplete()
-            progress.animateTo(0f, animationSpec = tween(durationMillis = 120))
+            if (currentResetFillOnComplete) {
+              progress.animateTo(0f, animationSpec = tween(durationMillis = 120))
+            }
           }
 
           var releasedCleanly = false

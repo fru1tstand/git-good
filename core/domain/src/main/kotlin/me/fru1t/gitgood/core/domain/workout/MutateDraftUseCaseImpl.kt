@@ -232,6 +232,20 @@ class MutateDraftUseCaseImpl @Inject constructor(
     planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive)
   }
 
+  override suspend fun propagatePlannedTargetToRemainingSets(
+    sourceSetId: String,
+    anchor: Double?,
+    reactive: Int?,
+    left: Int?,
+    right: Int?,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
+  ): AppResult<Int> = withContext(dispatcherProvider.io) {
+    planningActions.propagatePlannedTargetToRemainingSets(
+      sourceSetId, anchor, reactive, left, right, pinAnchor, pinReactive,
+    )
+  }
+
   override suspend fun resetManualPins(): AppResult<Unit> =
     withContext(dispatcherProvider.io) { planningActions.resetManualPins() }
 
