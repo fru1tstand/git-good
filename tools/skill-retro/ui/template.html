@@ -96,7 +96,7 @@
           <article class="card" data-ui-target="trend-chart">
             <div class="card-head">
               <span class="card-title">Cache Hit % &amp; Uncached Tokens</span>
-              <span id="trendBucketLabel" class="muted tiny">Recent buckets</span>
+              <span id="trendBucketLabel" class="muted tiny">Conversations (max 100)</span>
             </div>
             <div id="trendChartHost" class="chart-host"></div>
           </article>
@@ -114,8 +114,9 @@
       <!-- Tab 2: Runs & Selection -->
       <section id="tab-runs" class="tab-panel hidden">
         <div id="inclusionFilterBar" class="segmented-bar" data-ui-target="inclusion-filter-bar" role="group" aria-label="Run eligibility filter">
-          <button type="button" class="seg-btn" data-inclusion="next">Next Retro <span id="pillNextCount" class="pill-count tabular">0</span></button>
-          <button type="button" class="seg-btn" data-inclusion="excluded-done">Excluded / Done <span id="pillExcludedCount" class="pill-count tabular">0</span></button>
+          <button type="button" class="seg-btn seg-normal" data-inclusion="normal">Normal <span id="pillNormalCount" class="pill-count pill-normal tabular">0</span></button>
+          <button type="button" class="seg-btn seg-deep" data-inclusion="deep">Deep <span id="pillDeepCount" class="pill-count pill-deep tabular">0</span></button>
+          <button type="button" class="seg-btn" data-inclusion="unselected">Not Selected <span id="pillUnselectedCount" class="pill-count tabular">0</span></button>
           <button type="button" class="seg-btn active" data-inclusion="all">All <span id="pillAllCount" class="pill-count tabular">0</span></button>
         </div>
         <div class="filter-bar" data-ui-target="runs-filter-bar">
@@ -135,7 +136,7 @@
             <option value="cacheHitPct">Sort: Lowest Cache %</option>
           </select>
           <label class="check-inline"><input id="runsBatchOnly" type="checkbox" /> Batch only</label>
-          <button id="resetOverridesBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Clear manual Exclude and +Force overrides">Reset Overrides</button>
+          <button id="resetOverridesBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Reset manual Normal/Deep inclusion overrides">Reset Overrides</button>
         </div>
         <div class="runs-layout">
           <div id="runsListHost" class="runs-list-host" data-ui-target="runs-table"></div>

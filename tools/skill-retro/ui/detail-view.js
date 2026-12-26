@@ -23,8 +23,8 @@ export function renderRunDetail(detail) {
   const tags = annotations?.tags || run.tags || [];
   const normalAt = annotations?.normalRetroAt || run.normalRetroAt || null;
   const deepAt = annotations?.deepRetroAt || run.deepRetroAt || null;
-  const excluded = Boolean(annotations?.excluded ?? run.excluded);
-  const forceInclude = Boolean(annotations?.forceInclude ?? run.forceInclude);
+  const normalIncluded = Boolean(run.normalIncluded);
+  const deepIncluded = Boolean(run.deepIncluded);
   const catches = selfEval?.planReviewCatches || [];
   const friction = selfEval?.frictionNotes || [];
   const deviations = selfEval?.deviationsFromPlan || [];
@@ -69,11 +69,11 @@ export function renderRunDetail(detail) {
         <button id="detailDeepRetroBtn" class="btn btn-sm ${deepAt ? 'btn-pass-soft' : 'btn-xp'}" type="button">
           ${deepAt ? 'Deep Retro ✓' : 'Mark Deep Retro'}
         </button>
-        <button id="detailExcludeBtn" class="btn btn-sm ${excluded ? 'btn-danger-soft' : 'btn-ghost'}" type="button">
-          ${excluded ? 'Excluded ✓' : 'Exclude from Retros'}
+        <button id="detailNormalInclBtn" class="btn btn-sm ${normalIncluded ? 'btn-pass-soft' : 'btn-ghost'}" type="button" title="${escapeHtml(run.normalReason || '')}">
+          ${normalIncluded ? 'Normal: Included' : 'Normal: Excluded'}
         </button>
-        <button id="detailForceBtn" class="btn btn-sm ${forceInclude ? 'btn-xp' : 'btn-ghost'}" type="button">
-          ${forceInclude ? 'Forced ✓' : '+ Force Include'}
+        <button id="detailDeepInclBtn" class="btn btn-sm ${deepIncluded ? 'btn-xp' : 'btn-ghost'}" type="button" title="${escapeHtml(run.deepReason || '')}">
+          ${deepIncluded ? 'Deep: Included' : 'Deep: Excluded'}
         </button>
       </div>
       <div class="tiny muted" style="margin-top:5px">
@@ -148,8 +148,16 @@ export function handleDetailAction(btn, detailHost, selectedRunId, detail, { clo
   if (btn.id === 'closeDetailBtn') return closeDetail();
   if (btn.id === 'detailNormalRetroBtn') return void updateAnnotation(selectedRunId, { retroKind: 'normal', markNormalRetro: !(ann.normalRetroAt || r.normalRetroAt) });
   if (btn.id === 'detailDeepRetroBtn') return void updateAnnotation(selectedRunId, { retroKind: 'deep', markDeepRetro: !(ann.deepRetroAt || r.deepRetroAt) });
-  if (btn.id === 'detailExcludeBtn') return void updateAnnotation(selectedRunId, { excluded: !(ann.excluded ?? r.excluded) });
-  if (btn.id === 'detailForceBtn') return void updateAnnotation(selectedRunId, { forceInclude: !(ann.forceInclude ?? r.forceInclude) });
+  if (btn.id === 'detailNormalInclBtn') {
+    const next = !r.normalIncluded;
+    const normalOverride = next === Boolean(r.normalDefault) ? 'auto' : (next ? 'include' : 'exclude');
+    return void updateAnnotation(selectedRunId, { normalOverride }, next ? 'Included in Normal retro' : 'Excluded from Normal retro');
+  }
+  if (btn.id === 'detailDeepInclBtn') {
+    const next = !r.deepIncluded;
+    const deepOverride = next === Boolean(r.deepDefault) ? 'auto' : (next ? 'include' : 'exclude');
+    return void updateAnnotation(selectedRunId, { deepOverride }, next ? 'Included in Deep retro' : 'Excluded from Deep retro');
+  }
   if (btn.id === 'detailAddTagBtn') {
     const tag = detailHost.querySelector('#detailTagInput')?.value?.trim();
     if (tag) void updateAnnotation(selectedRunId, { addTags: [tag] });

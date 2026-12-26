@@ -106,7 +106,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
       const res = store.listRuns(args);
       return okResult({ runs: res.runs.map(projectRun), totalRuns: res.totalRuns, totalConversations: res.totalConversations });
     }, { annotations: READ_ONLY_ANNOTATIONS }),
-    defineTool('retro_inspect_run', 'Inspect a root run tree: agents, self-eval, batch, spikes, failures, annotations.', { runId: str() }, async (args) => okResult(store.inspectRun(args.runId)), { required: ['runId'], annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_inspect_run', 'Inspect a root run tree: agents, self-eval, batch, spikes, failures, annotations.', { runId: str(), onlySinceLastDeep: bool() }, async (args) => okResult(store.inspectRun(args.runId, { onlySinceLastDeep: Boolean(args.onlySinceLastDeep) })), { required: ['runId'], annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_trends', 'Compute longitudinal trends, failure Pareto, skill scorecard, and feedback-batch ROI.', {
       allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(),
     }, async (args) => okResult(analytics.computeTrends(args)), { annotations: READ_ONLY_ANNOTATIONS }),
@@ -120,6 +120,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     defineTool('retro_annotate', 'Persist tags, baselineLabel, outcome, notes, retroKind timestamps, and exclusion flags across re-syncs.', {
       runId: str(), tags: arrStr(), addTags: arrStr(), removeTags: arrStr(), baselineLabel: str(), outcome: str(), notes: str(),
       markReviewed: bool(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(), excluded: bool(), forceInclude: bool(),
+      normalOverride: { type: 'string', enum: ['include', 'exclude', 'auto'] }, deepOverride: { type: 'string', enum: ['include', 'exclude', 'auto'] },
     }, async (args) => okResult(store.annotateRun(args)), { required: ['runId'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
     defineTool('retro_import_metrics', 'Import retro-metrics/v1 JSONL records into SQLite.', { filePath: str() }, async (args) => okResult(importMetricsFile(store, args.filePath)), { required: ['filePath'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
     defineTool('retro_sync_metadata', 'Hydrate optional ConversationService metadata.', {
@@ -162,7 +163,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
       await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: true });
       return okResult(buildDashboardPayload(payloadCtx, args, 200));
     }),
-    appTool('app_inspect_run', 'Inspect run tree details for UI drilldown.', { runId: str() }, async (args) => okResult(store.inspectRun(args.runId)), ['runId']),
+    appTool('app_inspect_run', 'Inspect run tree details for UI drilldown.', { runId: str(), onlySinceLastDeep: bool() }, async (args) => okResult(store.inspectRun(args.runId, { onlySinceLastDeep: Boolean(args.onlySinceLastDeep) })), ['runId']),
     appTool('app_prepare_retro_prompt', 'Prepare Quick, Deep, or Compare Retro prompt with exact eligible counts.', {
       mode: { type: 'string', enum: ['quick', 'deep', 'compare'] }, quickLimit: num(), includeReviewed: bool(), onlySinceLastDeep: bool(),
       allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), beforeTag: str(), afterTag: str(), cutoffDate: str(),
@@ -170,8 +171,9 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     appTool('app_compare_cohorts', 'Compare cohorts for Before/After tab.', { beforeTag: str(), afterTag: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args))),
     appTool('app_update_annotation', 'Update run annotations, retroKind timestamps, or exclusion flags from the UI.', {
       runId: str(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(),
-      markReviewed: bool(), excluded: bool(), forceInclude: bool(), addTags: arrStr(), removeTags: arrStr(),
-      baselineLabel: str(), notes: str(), onlySinceLastDeep: bool(),
+      markReviewed: bool(), excluded: bool(), forceInclude: bool(),
+      normalOverride: { type: 'string', enum: ['include', 'exclude', 'auto'] }, deepOverride: { type: 'string', enum: ['include', 'exclude', 'auto'] },
+      addTags: arrStr(), removeTags: arrStr(), baselineLabel: str(), notes: str(), onlySinceLastDeep: bool(),
     }, async (args) => okResult(store.annotateRun(args)), ['runId']),
     appTool('app_launch_conversation', 'Dispatch a new Antigravity conversation via the Skill Retro sidecar.', {
       title: str(), prompt: str(), model: str(), tags: arrStr(), uiCommentUids: arrStr(),

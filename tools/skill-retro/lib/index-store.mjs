@@ -9,6 +9,7 @@ import {
   buildConvRowParams, EXTRACTOR_VERSION, openDatabase, resolveConversationTrees, SQL_UPSERT_CONV, SQL_UPSERT_IMPORTED,
 } from './schema.mjs';
 import { loadOrInitPricing } from './pricing.mjs';
+import { resolveNextAnnotationOverrides } from './eligibility.mjs';
 import { parseTranscriptFile } from './transcript-parser.mjs';
 import { buildSingleRunRecord, inspectRunById } from './run-inspector.mjs';
 import {
@@ -189,14 +190,14 @@ export function createIndexStore(options = {}) {
       unreviewedRuns: quickRuns, unreviewedConversations: quickConversations,
       deepRuns: deepRunsList.length, deepConversations: deepRunsList.reduce((s, r) => s + (r.agentCount || 1), 0),
       excludedRuns: runs.filter((r) => r.excluded).length, otherRuns: runs.filter((r) => r.runKind === 'other').length,
-      alreadyNormalRetroRuns: runs.filter((r) => !r.excluded && r.runKind !== 'other' && Boolean(r.normalRetroAt)).length,
-      unDeepRetroRuns: runs.filter((r) => !r.excluded && r.runKind !== 'other' && !r.deepRetroAt).length,
+      alreadyNormalRetroRuns: runs.filter((r) => r.normalOverride !== 'exclude' && r.runKind !== 'other' && Boolean(r.normalRetroAt)).length,
+      unDeepRetroRuns: runs.filter((r) => r.deepOverride !== 'exclude' && r.runKind !== 'other' && !r.deepRetroAt).length,
       totalGitGoodRuns: runs.filter((r) => r.isRepoMatch).length, onlySinceLastDeep, isReCheckFallback: false,
     };
   }
 
   function annotateRun(args) {
-    const { runId, tags, addTags, removeTags, baselineLabel, outcome, notes, markReviewed, retroKind, markNormalRetro, markDeepRetro, excluded, forceInclude, onlySinceLastDeep } = args || {};
+    const { runId, tags, addTags, removeTags, baselineLabel, outcome, notes, markReviewed, retroKind, markNormalRetro, markDeepRetro, excluded, forceInclude, normalOverride, deepOverride, onlySinceLastDeep } = args || {};
     if (!runId) throw createCodedError('runId is required', 'INVALID_ARGUMENT');
     const existing = db.prepare('SELECT * FROM run_annotations WHERE run_id = ?').get(runId);
     let currentTags = existing ? parseJsonSafe(existing.tags_json, []) : [...(buildSingleRunRecord(db, paths, runId)?.tags || [])];
@@ -213,16 +214,13 @@ export function createIndexStore(options = {}) {
     const nextNormal = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.normal_retro_at ?? existing?.reviewed_at ?? null);
     const nextReviewed = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.reviewed_at ?? null);
     const nextDeep = applyDeep === true ? nowIso : applyDeep === false ? null : (existing?.deep_retro_at ?? null);
-    let nextExcluded = excluded !== undefined ? (excluded ? 1 : 0) : (existing?.excluded ?? 0);
-    let nextForce = forceInclude !== undefined ? (forceInclude ? 1 : 0) : (existing?.force_include ?? 0);
-    if (excluded === true && forceInclude === undefined) nextForce = 0;
-    if (forceInclude === true && excluded === undefined) nextExcluded = 0;
+    const ov = resolveNextAnnotationOverrides(existing, { excluded, forceInclude, normalOverride, deepOverride, applyNormal, applyDeep });
 
-    db.prepare(`INSERT OR REPLACE INTO run_annotations (run_id, tags_json, baseline_label, outcome, notes, reviewed_at, normal_retro_at, deep_retro_at, excluded, force_include, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(runId, JSON.stringify(currentTags), nextBaseline ?? null, nextOutcome ?? null, nextNotes ?? null, nextReviewed ?? null, nextNormal ?? null, nextDeep ?? null, nextExcluded, nextForce, nowIso);
+    db.prepare(`INSERT OR REPLACE INTO run_annotations (run_id, tags_json, baseline_label, outcome, notes, reviewed_at, normal_retro_at, deep_retro_at, excluded, force_include, normal_override, deep_override, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(runId, JSON.stringify(currentTags), nextBaseline ?? null, nextOutcome ?? null, nextNotes ?? null, nextReviewed ?? null, nextNormal ?? null, nextDeep ?? null, ov.excluded, ov.forceInclude, ov.normalOverride ?? null, ov.deepOverride ?? null, nowIso);
     return {
       runId,
-      annotations: { runId, tags: currentTags, baselineLabel: nextBaseline, outcome: nextOutcome, notes: nextNotes, reviewedAt: nextReviewed, normalRetroAt: nextNormal, deepRetroAt: nextDeep, excluded: Boolean(nextExcluded), forceInclude: Boolean(nextForce), updatedAt: nowIso },
+      annotations: { runId, tags: currentTags, baselineLabel: nextBaseline, outcome: nextOutcome, notes: nextNotes, reviewedAt: nextReviewed, normalRetroAt: nextNormal, deepRetroAt: nextDeep, excluded: Boolean(ov.excluded), forceInclude: Boolean(ov.forceInclude), normalOverride: ov.normalOverride, deepOverride: ov.deepOverride, updatedAt: nowIso },
       actionCounts: getActionCounts({ onlySinceLastDeep: Boolean(onlySinceLastDeep) }),
     };
   }
@@ -274,7 +272,7 @@ export function createIndexStore(options = {}) {
 
   return {
     db, paths, sync, listRuns, getActionCounts,
-    inspectRun: (runId) => inspectRunById(db, paths, runId),
+    inspectRun: (runId, opts) => inspectRunById(db, paths, runId, opts),
     annotateRun, upsertImportedMetrics, syncMetadata, setArchivedFlags,
     getFailuresByConversationIds: (convIds) =>
       convIds.length ? db.prepare(`SELECT category, signature FROM tool_failures WHERE conversation_id IN (${convIds.map(() => '?').join(',')})`).all(...convIds) : [],

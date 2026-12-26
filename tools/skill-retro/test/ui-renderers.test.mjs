@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderRunsTable, updateSelectionPills } from '../ui/views.js';
+import { filterAndSortRuns, renderTrendChart } from '../ui/charts.js';
+
+function makeRun(overrides = {}) {
+  return {
+    runId: '11111111-1111-4111-8111-111111111111',
+    title: 'Sample Swarm Run',
+    startedAt: '2026-12-26T10:00:00Z',
+    runKind: 'swarm',
+    agentCount: 2,
+    cacheHitPct: 85.4,
+    uncachedInputTokens: 25000,
+    activeSec: 120,
+    nonColdSpikes: 1,
+    failedCommandCount: 0,
+    normalIncluded: true,
+    deepIncluded: true,
+    normalDefault: true,
+    deepDefault: true,
+    normalOverride: null,
+    deepOverride: null,
+    normalReason: 'Eligible',
+    deepReason: 'Eligible (longitudinal)',
+    tags: [],
+    ...overrides,
+  };
+}
+
+test('renderRunsTable renders split Normal/Deep checkboxes, omits +Force, and unchecks non-eligible rows', () => {
+  const otherRun = makeRun({
+    runId: '22222222-2222-4222-8222-222222222222',
+    title: 'Ad-hoc Question',
+    runKind: 'other',
+    normalIncluded: false,
+    deepIncluded: false,
+    normalDefault: false,
+    deepDefault: false,
+    normalReason: 'Non-swarm chat',
+    deepReason: 'Non-swarm chat',
+  });
+  const normalDoneRun = makeRun({
+    runId: '33333333-3333-4333-8333-333333333333',
+    title: 'Already Normal Retrod',
+    normalRetroAt: '2026-12-26T11:00:00Z',
+    normalIncluded: false,
+    deepIncluded: true,
+    normalDefault: false,
+    deepDefault: true,
+    normalReason: 'Already in normal retro',
+  });
+
+  const html = renderRunsTable([otherRun, normalDoneRun]);
+  assert.doesNotMatch(html, /\+Force/);
+  assert.doesNotMatch(html, /force-chip/);
+  assert.match(html, /col-normal/);
+  assert.match(html, /col-deep/);
+
+  // Non-eligible Other row has BOTH checkboxes unchecked and is-unselected class
+  assert.match(html, /<tr class="run-row is-unselected" data-run-id="22222222-2222-4222-8222-222222222222"/);
+  const otherNormalInput = html.match(/<input[^>]*data-action="toggle-normal"[^>]*data-run-id="22222222-2222-4222-8222-222222222222"[^>]*>/)?.[0] || '';
+  const otherDeepInput = html.match(/<input[^>]*data-action="toggle-deep"[^>]*data-run-id="22222222-2222-4222-8222-222222222222"[^>]*>/)?.[0] || '';
+  assert.ok(otherNormalInput && !/\bchecked\b/.test(otherNormalInput));
+  assert.ok(otherDeepInput && !/\bchecked\b/.test(otherDeepInput));
+
+  // Already-normal-retro'd Swarm row has toggle-normal unchecked, toggle-deep checked, and Normal ✓ badge
+  const doneNormalInput = html.match(/<input[^>]*data-action="toggle-normal"[^>]*data-run-id="33333333-3333-4333-8333-333333333333"[^>]*>/)?.[0] || '';
+  const doneDeepInput = html.match(/<input[^>]*data-action="toggle-deep"[^>]*data-run-id="33333333-3333-4333-8333-333333333333"[^>]*>/)?.[0] || '';
+  assert.ok(doneNormalInput && !/\bchecked\b/.test(doneNormalInput));
+  assert.ok(doneDeepInput && /\bchecked\b/.test(doneDeepInput));
+  assert.match(html, /Normal ✓/);
+});
+
+test('renderTrendChart caps at 100 conversations, avoids NaN, places transparent hit rects on top, and includes titles', () => {
+  const points = Array.from({ length: 105 }, (_, idx) => ({
+    runId: `aaaaaaaa-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
+    title: `Conv Title ${String(idx + 1).padStart(3, '0')}`,
+    startedAt: `2026-12-${String(Math.floor(idx / 4) + 1).padStart(2, '0')}T10:00:00Z`,
+    agentCount: 2,
+    cacheHitPct: 80 + (idx % 15),
+    uncachedInputTokens: 10000 + idx * 500,
+  }));
+
+  const svg = renderTrendChart(points);
+  assert.doesNotMatch(svg, /NaN/);
+  assert.doesNotMatch(svg, /Conv Title 005/);
+  assert.match(svg, /Conv Title 006/);
+  assert.match(svg, /Conv Title 105/);
+  assert.match(svg, /100 convs/);
+
+  const dataBars = [...svg.matchAll(/<rect[^>]*width="([0-9.]+)"[^>]*fill="#38bdf8"/g)];
+  assert.equal(dataBars.length, 100);
+  const barW = Number(dataBars[0][1]);
+  assert.ok(barW > 0 && barW < (580 - 44 - 40) / 100);
+
+  const hitRects = [...svg.matchAll(/<rect[^>]*fill="transparent"[^>]*>/g)];
+  assert.equal(hitRects.length, 100);
+  const lastCircleIdx = svg.lastIndexOf('<circle');
+  const firstHitRectIdx = svg.indexOf('fill="transparent"');
+  assert.ok(firstHitRectIdx > lastCircleIdx && lastCircleIdx > 0);
+});
+
+test('filterAndSortRuns and updateSelectionPills handle normal, deep, unselected, and all filters', () => {
+  const runs = [
+    makeRun({ runId: 'r1', normalIncluded: true, deepIncluded: true }),
+    makeRun({ runId: 'r2', normalIncluded: false, deepIncluded: true, normalOverride: 'exclude' }),
+    makeRun({ runId: 'r3', normalIncluded: false, deepIncluded: false }),
+  ];
+
+  assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'normal' }).map((r) => r.runId), ['r1']);
+  assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'deep' }).map((r) => r.runId), ['r1', 'r2']);
+  assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'unselected' }).map((r) => r.runId), ['r3']);
+  assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'all' }).map((r) => r.runId), ['r1', 'r2', 'r3']);
+
+  const btns = [
+    { dataset: { inclusion: 'normal' }, classList: { toggle: (c, v) => { btns[0].active = v; } } },
+    { dataset: { inclusion: 'deep' }, classList: { toggle: (c, v) => { btns[1].active = v; } } },
+  ];
+  const el = {
+    pillNormalCount: { textContent: '' },
+    pillDeepCount: { textContent: '' },
+    pillUnselectedCount: { textContent: '' },
+    pillAllCount: { textContent: '' },
+    inclusionFilterBar: { querySelectorAll: () => btns },
+    resetOverridesBtn: { classList: { toggle: (c, v) => { el.resetHidden = v; } } },
+  };
+  updateSelectionPills(el, runs, 'deep');
+  assert.equal(el.pillNormalCount.textContent, '1');
+  assert.equal(el.pillDeepCount.textContent, '2');
+  assert.equal(el.pillUnselectedCount.textContent, '1');
+  assert.equal(el.pillAllCount.textContent, '3');
+  assert.equal(btns[1].active, true);
+  assert.equal(el.resetHidden, false);
+});

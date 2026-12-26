@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BATCH_ID_RE, normalizeComparePath, normalizeSlashPath } from './paths.mjs';
 import { computeCostFromModels, mergeModelMaps } from './pricing.mjs';
-import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, resolveRunTitle } from './eligibility.mjs';
+import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, resolveOverridesFromRow, resolveRunTitle } from './eligibility.mjs';
 
 export const parseJsonSafe = (raw, fallback) => {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -203,10 +203,12 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
   const { runKind } = classifyTreeWorkflow(members, selfEval);
   const normalRetroAt = ann?.normal_retro_at || ann?.reviewed_at || null;
   const deepRetroAt = ann?.deep_retro_at || null;
-  const excluded = Boolean(ann?.excluded);
-  const forceInclude = Boolean(ann?.force_include);
+  const { normalOverride, deepOverride, excluded, forceInclude } = resolveOverridesFromRow(ann);
   const metadataSource = rootRow?.metadata_source === 'service' ? 'service' : 'disk';
-  const elig = computeRunEligibility({ runKind, isRepoMatch, archived, normalRetroAt, deepRetroAt, excluded, forceInclude }, { onlySinceLastDeep });
+  const elig = computeRunEligibility(
+    { runKind, isRepoMatch, archived, normalRetroAt, deepRetroAt, excluded, forceInclude, normalOverride, deepOverride },
+    { onlySinceLastDeep },
+  );
 
   return {
     runId, title: resolveRunTitle({ runId, rootRow, selfEval, batchMeta, imp }),
@@ -233,7 +235,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     verdict: selfEval?.finalVerdict || ann?.outcome || imp?.outcome || null,
     fixRounds: selfEval?.fixRounds ?? imp?.fix_rounds ?? 0,
     hasSelfEval: Boolean(selfEval), reviewed: Boolean(normalRetroAt),
-    normalRetroAt, deepRetroAt, excluded, forceInclude, ...elig,
+    normalRetroAt, deepRetroAt, normalOverride, deepOverride, excluded, forceInclude, ...elig,
     tags, baselineLabel: ann?.baseline_label || null,
     batchSummary: batchMeta
       ? {
@@ -253,10 +255,9 @@ export function mapImportedRow(imp, ann, { onlySinceLastDeep = false } = {}) {
   const runKind = classifyRunKind({ workflow: imp.workflow });
   const normalRetroAt = ann?.normal_retro_at || ann?.reviewed_at || null;
   const deepRetroAt = ann?.deep_retro_at || null;
-  const excluded = Boolean(ann?.excluded);
-  const forceInclude = Boolean(ann?.force_include);
+  const { normalOverride, deepOverride, excluded, forceInclude } = resolveOverridesFromRow(ann);
   const elig = computeRunEligibility(
-    { runKind, isRepoMatch: true, archived: false, normalRetroAt, deepRetroAt, excluded, forceInclude },
+    { runKind, isRepoMatch: true, archived: false, normalRetroAt, deepRetroAt, excluded, forceInclude, normalOverride, deepOverride },
     { onlySinceLastDeep },
   );
 
@@ -273,7 +274,7 @@ export function mapImportedRow(imp, ann, { onlySinceLastDeep = false } = {}) {
     spuriousWakeupTurns: imp.spurious_wakeup_turns ?? 0, fanInWaitTurns: 0, truncatedStepCount: 0, estimatedCost: 0,
     verdict: ann?.outcome || imp.outcome || null, fixRounds: imp.fix_rounds ?? 0,
     hasSelfEval: false, reviewed: Boolean(normalRetroAt), normalRetroAt, deepRetroAt,
-    excluded, forceInclude, ...elig,
+    normalOverride, deepOverride, excluded, forceInclude, ...elig,
     tags: ann ? parseJsonSafe(ann.tags_json, []) : parseJsonSafe(imp.tags_json, []),
     baselineLabel: ann?.baseline_label || null, batchSummary: null,
     models: parseJsonSafe(imp.models_json, {}), skillsLoaded: [], conversationIds: [],

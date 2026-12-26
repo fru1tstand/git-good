@@ -102,7 +102,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
   if (mode === 'quick') {
     const summaryLabel = `${runCount} eligible runs (${conversationCount} convs)`;
     const prompt = runCount === 0
-      ? 'No eligible Swarm runs remain for Normal Retro. Toggle +Force on any row in Runs & Selection to re-run, or run retro_sync first.'
+      ? 'No eligible Swarm runs remain for Normal Retro — check Normal on any row in Runs & Selection to include or re-run, or run retro_sync first.'
       : [
           `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Quick Skill Retro over ${summaryLabel}.`,
           topPareto ? `Top failure modes right now: ${topPareto}.` : '',

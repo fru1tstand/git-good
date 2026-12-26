@@ -1,5 +1,5 @@
 /**
- * SQLite schema v3, idempotent migrations, WAL initializer, shared SQL templates,
+ * SQLite schema v4, idempotent migrations, WAL initializer, shared SQL templates,
  * and tree resolution for skill-retro using built-in node:sqlite.
  */
 
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { classifyTreeWorkflow } from './eligibility.mjs';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const EXTRACTOR_VERSION = 4;
 
 const DDL = `
@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS tool_failures (
 CREATE TABLE IF NOT EXISTS run_annotations (
   run_id TEXT PRIMARY KEY, tags_json TEXT NOT NULL DEFAULT '[]', baseline_label TEXT, outcome TEXT, notes TEXT,
   reviewed_at TEXT, normal_retro_at TEXT, deep_retro_at TEXT,
-  excluded INTEGER NOT NULL DEFAULT 0, force_include INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
+  excluded INTEGER NOT NULL DEFAULT 0, force_include INTEGER NOT NULL DEFAULT 0,
+  normal_override TEXT, deep_override TEXT, updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS ui_feedback_comments (
@@ -151,6 +152,19 @@ export function migrateDatabase(db) {
   ensureColumn(db, 'run_annotations', 'deep_retro_at', 'TEXT');
   ensureColumn(db, 'run_annotations', 'excluded', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'run_annotations', 'force_include', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'run_annotations', 'normal_override', 'TEXT');
+  ensureColumn(db, 'run_annotations', 'deep_override', 'TEXT');
+
+  const prevRow = db.prepare(`SELECT value FROM sync_meta WHERE key = 'schema_version'`).get();
+  const prevSchemaVer = Number(prevRow?.value) || 0;
+  if (prevSchemaVer < 4) {
+    db.exec(
+      "UPDATE run_annotations SET normal_override = 'exclude', deep_override = 'exclude' WHERE excluded = 1 AND normal_override IS NULL AND deep_override IS NULL;",
+    );
+    db.exec(
+      "UPDATE run_annotations SET normal_override = 'include', deep_override = 'include' WHERE force_include = 1 AND excluded = 0 AND normal_override IS NULL AND deep_override IS NULL;",
+    );
+  }
 
   db.exec('UPDATE run_annotations SET normal_retro_at = reviewed_at WHERE reviewed_at IS NOT NULL AND normal_retro_at IS NULL;');
   db.prepare(`INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('schema_version', ?)`).run(String(SCHEMA_VERSION));

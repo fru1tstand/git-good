@@ -27,9 +27,9 @@ function bucketLabel(isoDate, bucket) {
 
 function filterEligibleForAnalytics(runs, filters = {}) {
   return (runs || []).filter((r) => {
-    if (r.excluded) return false;
+    if (r.deepOverride === 'exclude' || (r.excluded && r.deepOverride !== 'include')) return false;
     if (filters.runKind) return r.runKind === filters.runKind;
-    if (r.runKind === 'other' && !r.forceInclude) return false;
+    if (r.runKind === 'other' && r.deepOverride !== 'include' && r.normalOverride !== 'include' && !r.forceInclude) return false;
     return true;
   });
 }
@@ -193,8 +193,24 @@ export function createAnalytics(store) {
       topRoutes: Array.from(routeStats.values()).sort((a, b) => b.comments - a.comments).slice(0, 8),
     };
 
+    const conversationPoints = [...runs]
+      .sort((a, b) => String(a.startedAt || '').localeCompare(String(b.startedAt || '')) || String(a.runId || '').localeCompare(String(b.runId || '')))
+      .slice(-100)
+      .map((r) => ({
+        runId: r.runId,
+        title: r.title || `Run ${String(r.runId || '').slice(0, 8)}`,
+        startedAt: r.startedAt || null,
+        runKind: r.runKind || 'other',
+        agentCount: r.agentCount || 1,
+        cacheHitPct: r.cacheHitPct ?? 0,
+        uncachedInputTokens: r.uncachedInputTokens || 0,
+        activeSec: r.activeSec || 0,
+        estimatedCost: r.estimatedCost || 0,
+      }));
+
     return {
-      buckets, failurePareto, skillScorecard, feedbackBatchRoi, modelBreakdown,
+      buckets, conversationPoints, totalEligibleRuns: runs.length,
+      failurePareto, skillScorecard, feedbackBatchRoi, modelBreakdown,
       unpricedModels: Array.from(unpricedSet).sort(),
     };
   }

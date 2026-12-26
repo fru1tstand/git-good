@@ -87,6 +87,11 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.match(html, /Run Retro/);
     assert.match(html, /Run Deep Retro/);
     assert.match(html, /Swarm · Retro/);
+    assert.match(html, /toggle-normal/);
+    assert.match(html, /toggle-deep/);
+    assert.match(html, /pillNormalCount/);
+    assert.doesNotMatch(html, /\+Force/);
+    assert.doesNotMatch(html, /force-chip/);
     assert.doesNotMatch(html, /<script\s+[^>]*src\s*=/i);
     assert.doesNotMatch(html, /<link\s+[^>]*rel\s*=\s*["']?stylesheet/i);
 
@@ -97,6 +102,12 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.equal(opened.structuredContent.actionCounts.quickConversations, 3);
     assert.equal(opened.structuredContent.actionCounts.deepRuns, 1);
     assert.equal(opened.structuredContent.runs.length, 1);
+    assert.equal(opened.structuredContent.runs[0].normalOverride, null);
+    assert.equal(opened.structuredContent.runs[0].deepOverride, null);
+    assert.equal(opened.structuredContent.runs[0].normalDefault, true);
+    assert.equal(opened.structuredContent.runs[0].deepDefault, true);
+    assert.equal(opened.structuredContent.trends.conversationPoints.length, 1);
+    assert.equal(opened.structuredContent.trends.conversationPoints[0].runId, coordId);
 
     // Fetch bounded raw transcript slice on worker1 failure step
     const slice = await client.callTool({
@@ -146,6 +157,36 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.equal(annRes.structuredContent.actionCounts.quickRuns, 0);
     assert.equal(annRes.structuredContent.actionCounts.isReCheckFallback, false);
     assert.ok(annRes.structuredContent.annotations.normalRetroAt);
+
+    // Per-kind normalOverride / deepOverride via app_update_annotation + app_inspect_run onlySinceLastDeep
+    const ovInc = await client.callTool({
+      name: 'app_update_annotation',
+      arguments: { runId: coordId, normalOverride: 'include', markDeepRetro: true },
+    });
+    assert.equal(ovInc.structuredContent.annotations.normalOverride, 'include');
+    assert.equal(ovInc.structuredContent.actionCounts.quickRuns, 1);
+
+    const inspSince = await client.callTool({
+      name: 'app_inspect_run',
+      arguments: { runId: coordId, onlySinceLastDeep: true },
+    });
+    assert.equal(inspSince.structuredContent.run.deepDefault, false);
+    assert.equal(inspSince.structuredContent.run.deepIncluded, false);
+    assert.equal(inspSince.structuredContent.run.normalIncluded, true);
+
+    const ovReset = await client.callTool({
+      name: 'app_update_annotation',
+      arguments: { runId: coordId, normalOverride: 'auto', deepOverride: 'exclude' },
+    });
+    assert.equal(ovReset.structuredContent.annotations.normalOverride, null);
+    assert.equal(ovReset.structuredContent.annotations.deepOverride, 'exclude');
+    assert.equal(ovReset.structuredContent.actionCounts.quickRuns, 0);
+    assert.equal(ovReset.structuredContent.actionCounts.deepRuns, 0);
+
+    await client.callTool({
+      name: 'app_update_annotation',
+      arguments: { runId: coordId, deepOverride: 'auto' },
+    });
 
     // UI Feedback CRUD + app_launch_conversation offline fallback
     const saved = await client.callTool({

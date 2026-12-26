@@ -78,7 +78,12 @@ function renderAll() {
   if (Array.isArray(d.uiComments)) feedbackUi.setComments(d.uiComments);
 
   el.kpiGrid.innerHTML = renderKpis(d.kpis, d.pricingInfo?.currencySymbol || '$');
-  el.trendChartHost.innerHTML = renderTrendChart(d.trends?.buckets || []);
+  const pts = d.trends?.conversationPoints || [];
+  const totalPts = d.trends?.totalEligibleRuns ?? pts.length;
+  el.trendBucketLabel.textContent = totalPts > pts.length
+    ? `Last ${pts.length} of ${totalPts} conversations (max 100)`
+    : `${pts.length} conversation${pts.length === 1 ? '' : 's'} (max 100)`;
+  el.trendChartHost.innerHTML = renderTrendChart(pts);
   el.paretoChartHost.innerHTML = renderParetoChart(d.trends?.failurePareto || []);
   el.overviewInsights.innerHTML = renderOverviewInsights(d.trends, d.pricingInfo);
 
@@ -140,15 +145,20 @@ async function launchRetro(mode) {
 }
 
 async function openRunDetail(runId) {
-  try { state.selectedRunId = runId; state.selectedRunDetail = await callTool('app_inspect_run', { runId }); renderAll(); }
-  catch (err) { showBanner(`Inspect failed: ${err.message}`, 'error'); }
+  try {
+    state.selectedRunId = runId;
+    state.selectedRunDetail = await callTool('app_inspect_run', { runId, onlySinceLastDeep: state.onlySinceLastDeep });
+    renderAll();
+  } catch (err) { showBanner(`Inspect failed: ${err.message}`, 'error'); }
 }
 
 async function updateAnnotation(runId, patch, toastMsg = 'Annotation saved') {
   if (!runId) return;
   try {
     await callTool('app_update_annotation', { runId, onlySinceLastDeep: state.onlySinceLastDeep, ...patch });
-    if (state.selectedRunId === runId) state.selectedRunDetail = await callTool('app_inspect_run', { runId });
+    if (state.selectedRunId === runId) {
+      state.selectedRunDetail = await callTool('app_inspect_run', { runId, onlySinceLastDeep: state.onlySinceLastDeep });
+    }
     await refreshDashboard();
     showToast(toastMsg, 'ok');
   } catch (err) { showBanner(`Annotation failed: ${err.message}`, 'error'); }
@@ -197,13 +207,15 @@ el.inclusionFilterBar.addEventListener('click', (e) => {
 });
 
 el.resetOverridesBtn.addEventListener('click', async () => {
-  const overrides = (state.dashboard?.runs || []).filter((r) => r.excluded || r.forceInclude);
+  const overrides = (state.dashboard?.runs || []).filter((r) => Boolean(r.normalOverride || r.deepOverride || r.excluded || r.forceInclude));
   if (!overrides.length) return;
   try {
     await Promise.all(overrides.map((r) => callTool('app_update_annotation', {
-      runId: r.runId, excluded: false, forceInclude: false, onlySinceLastDeep: state.onlySinceLastDeep,
+      runId: r.runId, normalOverride: 'auto', deepOverride: 'auto', onlySinceLastDeep: state.onlySinceLastDeep,
     })));
-    if (state.selectedRunId) state.selectedRunDetail = await callTool('app_inspect_run', { runId: state.selectedRunId });
+    if (state.selectedRunId) {
+      state.selectedRunDetail = await callTool('app_inspect_run', { runId: state.selectedRunId, onlySinceLastDeep: state.onlySinceLastDeep });
+    }
     await refreshDashboard();
     showToast(`Reset ${overrides.length} overrides`, 'ok');
   } catch (err) { showBanner(`Reset failed: ${err.message}`, 'error'); }
@@ -213,7 +225,15 @@ el.statusBannerClose.addEventListener('click', () => el.statusBanner.classList.a
 el.topSyncBtn.addEventListener('click', () => void runSync(false));
 el.runQuickRetroBtn.addEventListener('click', () => void launchRetro('quick'));
 el.runDeepRetroBtn.addEventListener('click', () => void launchRetro('deep'));
-el.deepSinceLastToggle.addEventListener('change', (e) => { state.onlySinceLastDeep = e.target.checked; void refreshDashboard(); });
+el.deepSinceLastToggle.addEventListener('change', async (e) => {
+  state.onlySinceLastDeep = e.target.checked;
+  try {
+    if (state.selectedRunId) {
+      state.selectedRunDetail = await callTool('app_inspect_run', { runId: state.selectedRunId, onlySinceLastDeep: state.onlySinceLastDeep });
+    }
+    await refreshDashboard();
+  } catch (err) { showBanner(`Refresh failed: ${err.message}`, 'error'); }
+});
 el.closePromptBtn.addEventListener('click', () => el.promptPreviewBar.classList.add('hidden'));
 el.copyPromptBtn.addEventListener('click', async () => { const ok = await copyText(el.promptPreviewText.value); showToast(ok ? 'Prompt copied' : 'Copy failed', ok ? 'ok' : 'error'); });
 
@@ -222,18 +242,24 @@ el.runsKindSelect.addEventListener('change', (e) => { state.runsView.runKind = e
 el.runsSortSelect.addEventListener('change', (e) => { state.runsView.sortBy = e.target.value; renderAll(); });
 el.runsBatchOnly.addEventListener('change', (e) => { state.runsView.batchOnly = e.target.checked; renderAll(); });
 el.runsListHost.addEventListener('click', (e) => {
-  const actionEl = e.target.closest('[data-action]');
-  if (actionEl) {
-    e.stopPropagation();
-    const runId = actionEl.dataset.runId;
-    const r = (state.dashboard?.runs || []).find((item) => item.runId === runId);
-    if (!r) return;
-    if (actionEl.dataset.action === 'toggle-exclude') void updateAnnotation(runId, { excluded: !r.excluded }, r.excluded ? 'Restored to retros' : 'Excluded from retros');
-    else if (actionEl.dataset.action === 'toggle-force') void updateAnnotation(runId, { forceInclude: !r.forceInclude }, r.forceInclude ? 'Removed force-include' : 'Force-included');
-    return;
-  }
+  if (e.target.closest('.incl-col')) return;
   const row = e.target.closest('tr[data-run-id]');
   if (row?.dataset.runId) void openRunDetail(row.dataset.runId);
+});
+el.runsListHost.addEventListener('change', (e) => {
+  const cb = e.target.closest('input[type="checkbox"][data-action]');
+  if (!cb) return;
+  const runId = cb.dataset.runId;
+  const r = (state.dashboard?.runs || []).find((item) => item.runId === runId);
+  if (!r) return;
+  const nextIncluded = cb.checked;
+  if (cb.dataset.action === 'toggle-normal') {
+    const normalOverride = nextIncluded === Boolean(r.normalDefault) ? 'auto' : (nextIncluded ? 'include' : 'exclude');
+    void updateAnnotation(runId, { normalOverride }, nextIncluded ? 'Included in Normal retro' : 'Excluded from Normal retro');
+  } else if (cb.dataset.action === 'toggle-deep') {
+    const deepOverride = nextIncluded === Boolean(r.deepDefault) ? 'auto' : (nextIncluded ? 'include' : 'exclude');
+    void updateAnnotation(runId, { deepOverride }, nextIncluded ? 'Included in Deep retro' : 'Excluded from Deep retro');
+  }
 });
 
 el.compareTodayBtn.addEventListener('click', () => { el.compareCutoffInput.value = new Date().toISOString().slice(0, 10); });

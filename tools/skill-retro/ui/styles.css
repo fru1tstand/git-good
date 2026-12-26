@@ -129,13 +129,22 @@ html, body {
 }
 .seg-btn:hover { color: var(--text-primary); background: var(--bg-elevated); }
 .seg-btn.active { background: rgba(56, 189, 248, 0.16); color: var(--accent-xp); }
-.incl-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.incl-checkbox { width: 14px; height: 14px; accent-color: var(--gg-commit); cursor: pointer; }
-.force-chip {
-  font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; cursor: pointer;
-  background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-secondary);
-}
-.force-chip.active { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: var(--accent-xp); }
+.seg-btn.seg-normal.active { background: rgba(34, 197, 94, 0.16); color: var(--accent-commit); }
+.seg-btn.seg-deep.active { background: rgba(56, 189, 248, 0.16); color: var(--accent-xp); }
+.pill-count.pill-normal { border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.14); color: var(--accent-commit); }
+.pill-count.pill-deep { border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.14); color: var(--accent-xp); }
+.data-table th.incl-col, .data-table td.incl-col { text-align: center; width: 54px; padding-left: 4px; padding-right: 4px; }
+.data-table th.col-normal { color: var(--accent-commit); }
+.data-table th.col-deep { color: var(--accent-xp); }
+.incl-head { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.incl-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+.dot-normal { background: var(--gg-commit); }
+.dot-deep { background: var(--gg-xp); }
+.incl-hit { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; cursor: pointer; }
+.incl-checkbox { width: 14px; height: 14px; cursor: pointer; margin: 0; }
+.incl-checkbox.incl-normal { accent-color: var(--gg-commit); }
+.incl-checkbox.incl-deep { accent-color: var(--gg-xp); }
+.incl-checkbox.is-override { outline: 1.5px dashed var(--accent-warn); outline-offset: 2px; border-radius: 2px; }
 
 .data-table { width: 100%; border-collapse: collapse; font-size: 11px; }
 .data-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 6px 8px; border-bottom: 1px solid var(--border-primary); }
@@ -143,7 +152,7 @@ html, body {
 .run-row { cursor: pointer; }
 .run-row:hover td { background: var(--bg-elevated); }
 .run-row.selected td { background: rgba(56, 189, 248, 0.1); }
-.run-row.is-excluded td { opacity: 0.58; }
+.run-row.is-unselected td:not(.incl-col) { opacity: 0.62; }
 
 .badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; font-family: var(--font-mono); background: var(--bg-elevated); border: 1px solid var(--border-primary); color: var(--text-secondary); }
 .badge-pass { color: var(--accent-commit); border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.12); }

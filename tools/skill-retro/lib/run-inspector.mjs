@@ -4,6 +4,7 @@
  */
 
 import { createCodedError } from './paths.mjs';
+import { resolveOverridesFromRow } from './eligibility.mjs';
 import { loadOrInitPricing, primaryModel } from './pricing.mjs';
 import { mapImportedRow, parseJsonSafe, rollupLiveGroup, roundPct } from './self-eval-reader.mjs';
 
@@ -37,13 +38,14 @@ function summarizeApiErrors(apiRows) {
   };
 }
 
-export function inspectRunById(db, paths, runId) {
-  const run = buildSingleRunRecord(db, paths, runId);
+export function inspectRunById(db, paths, runId, opts = {}) {
+  const run = buildSingleRunRecord(db, paths, runId, opts);
   if (!run) throw createCodedError(`Run not found: ${runId}`, 'ENOENT');
 
   const members = db.prepare('SELECT * FROM conversations WHERE root_id = ? OR id = ?').all(runId, runId);
   const rootRow = members.find((m) => m.id === runId) || members[0];
   const annRow = db.prepare('SELECT * FROM run_annotations WHERE run_id = ?').get(runId);
+  const overrides = resolveOverridesFromRow(annRow);
   const convIds = members.map((m) => m.id);
   const ph = convIds.map(() => '?').join(',');
 
@@ -68,8 +70,10 @@ export function inspectRunById(db, paths, runId) {
       reviewedAt: annRow?.reviewed_at ?? null,
       normalRetroAt: annRow?.normal_retro_at ?? annRow?.reviewed_at ?? null,
       deepRetroAt: annRow?.deep_retro_at ?? null,
-      excluded: Boolean(annRow?.excluded),
-      forceInclude: Boolean(annRow?.force_include),
+      excluded: overrides.excluded,
+      forceInclude: overrides.forceInclude,
+      normalOverride: overrides.normalOverride,
+      deepOverride: overrides.deepOverride,
       updatedAt: annRow?.updated_at ?? null,
     },
     agents: members.map((m) => ({

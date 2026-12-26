@@ -250,3 +250,66 @@ test('analytics computes exact per-route feedbackBatchRoi.topRoutes without mult
     ws.cleanup();
   }
 });
+
+test('analytics computes chronological conversationPoints capped at 100 and honors per-kind overrides', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const metricsPath = path.join(ws.root, '105-runs.jsonl');
+    const lines = [];
+    for (let i = 1; i <= 105; i += 1) {
+      const day = String(Math.floor((i - 1) / 4) + 1).padStart(2, '0');
+      const hour = String((i - 1) % 24).padStart(2, '0');
+      lines.push(JSON.stringify({
+        schema: 'retro-metrics/v1',
+        capturedAt: `2026-12-${day}T${hour}:00:00Z`,
+        runId: `99999999-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        title: `Synthetic Run ${String(i).padStart(3, '0')}`,
+        workflow: 'swarm-harder',
+        agentCount: 2,
+        uncachedInputTokens: i * 1000,
+        cacheReadTokens: i * 9000,
+        cacheHitPct: 90,
+        activeSec: 60 + i,
+      }));
+    }
+    fs.writeFileSync(metricsPath, `${lines.join('\n')}\n`, 'utf8');
+    const imp = importMetricsFile(store, metricsPath);
+    assert.equal(imp.imported, 105);
+
+    const analytics = createAnalytics(store);
+    const trends = analytics.computeTrends({});
+    assert.equal(trends.totalEligibleRuns, 105);
+    assert.equal(trends.conversationPoints.length, 100);
+    // Oldest 5 (001..005) dropped; chronological ascending order (006 -> 105)
+    assert.equal(trends.conversationPoints[0].title, 'Synthetic Run 006');
+    assert.equal(trends.conversationPoints[99].title, 'Synthetic Run 105');
+    for (let i = 1; i < trends.conversationPoints.length; i += 1) {
+      assert.ok(trends.conversationPoints[i - 1].startedAt <= trends.conversationPoints[i].startedAt);
+    }
+
+    // normalOverride: 'exclude' keeps run in Overview KPIs & conversationPoints; deepOverride: 'exclude' removes it
+    const targetId = '99999999-0000-4000-8000-000000000105';
+    store.annotateRun({ runId: targetId, normalOverride: 'exclude' });
+    let kpis = analytics.computeDashboardKpis(store.listRuns({ includeExcluded: true, limit: 200 }).runs, store.getPricingInfo());
+    assert.equal(kpis.totalRuns, 105);
+    assert.ok(analytics.computeTrends({}).conversationPoints.some((p) => p.runId === targetId));
+
+    store.annotateRun({ runId: targetId, deepOverride: 'exclude' });
+    kpis = analytics.computeDashboardKpis(store.listRuns({ includeExcluded: true, limit: 200 }).runs, store.getPricingInfo());
+    assert.equal(kpis.totalRuns, 104);
+    assert.equal(analytics.computeTrends({}).totalEligibleRuns, 104);
+    assert.equal(analytics.computeTrends({}).conversationPoints.some((p) => p.runId === targetId), false);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});

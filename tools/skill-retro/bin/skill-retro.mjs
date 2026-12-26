@@ -63,6 +63,8 @@ function formatSummary(command, data) {
         r.normalRetroAt ? 'normal✓' : null,
         r.deepRetroAt ? 'deep✓' : null,
         r.forceInclude ? 'forced' : null,
+        r.normalOverride === 'include' ? 'norm:in' : r.normalOverride === 'exclude' ? 'norm:ex' : null,
+        r.deepOverride === 'include' ? 'deep:in' : r.deepOverride === 'exclude' ? 'deep:ex' : null,
       ].filter(Boolean).join(',') || 'un-retroed';
       return `${r.runId} | ${r.title} | ${r.runKind} | ${r.agentCount} convs | ${r.cacheHitPct}% cache | ${r.uncachedInputTokens} uncached | ${r.activeSec}s | ${status}`;
     });
@@ -148,6 +150,8 @@ function main() {
         markReviewed: flags.reviewed ? true : undefined,
         excluded: flags.exclude ? true : flags.unexclude ? false : undefined,
         forceInclude: flags['force-include'] ? true : flags['no-force-include'] ? false : undefined,
+        normalOverride: typeof flags['normal-override'] === 'string' ? flags['normal-override'] : undefined,
+        deepOverride: typeof flags['deep-override'] === 'string' ? flags['deep-override'] : undefined,
       });
     } else if (command === 'import-metrics') {
       result = importMetricsFile(store, args[0]);

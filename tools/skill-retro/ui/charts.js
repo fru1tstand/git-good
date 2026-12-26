@@ -45,14 +45,15 @@ export function formatShortDate(iso) {
 }
 
 /**
- * Dual-series SVG: Uncached Input Token bars + Cache Hit % trend line.
+ * Dual-series SVG: Uncached Input Token bars + Cache Hit % trend line per conversation (max 100).
  */
-export function renderTrendChart(buckets = []) {
-  if (!Array.isArray(buckets) || buckets.length === 0) {
-    return '<div class="chart-empty">No trend buckets in active scope. Run Sync to populate.</div>';
+export function renderTrendChart(points = []) {
+  if (!Array.isArray(points) || points.length === 0) {
+    return '<div class="chart-empty">No eligible conversations in active scope. Run Sync to populate.</div>';
   }
 
-  const items = buckets.slice(-16);
+  const items = points.slice(-100);
+  const n = items.length;
   const W = 580;
   const H = 195;
   const padL = 44;
@@ -62,8 +63,11 @@ export function renderTrendChart(buckets = []) {
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const maxTokens = Math.max(1, ...items.map((b) => Number(b.uncachedInputTokens || 0)));
-  const stepX = plotW / items.length;
-  const barW = Math.max(8, Math.min(28, stepX * 0.52));
+  const stepX = plotW / n;
+  const barW = Math.max(1.8, Math.min(26, stepX * (n > 40 ? 0.72 : 0.58)));
+  const barRx = barW >= 6 ? 3 : barW >= 3 ? 1.5 : 0.6;
+  const dotR = n <= 20 ? 3.2 : n <= 50 ? 2.2 : 1.5;
+  const strokeW = n <= 30 ? 2.2 : n <= 65 ? 1.7 : 1.3;
 
   const gridLines = [0, 25, 50, 75, 100].map((pct) => {
     const y = padT + plotH - (pct / 100) * plotH;
@@ -74,7 +78,7 @@ export function renderTrendChart(buckets = []) {
 
   const bars = [];
   const pts = [];
-  const xLabels = [];
+  const hitRects = [];
 
   items.forEach((b, idx) => {
     const cx = padL + stepX * idx + stepX / 2;
@@ -84,19 +88,42 @@ export function renderTrendChart(buckets = []) {
     const by = padT + plotH - barH;
     const cachePct = Math.max(0, Math.min(100, Number(b.cacheHitPct || 0)));
     const py = padT + plotH - (cachePct / 100) * plotH;
-    const tip = `${escapeHtml(b.label)}: ${b.runs || 0} runs | Cache ${formatPct(cachePct)} | Uncached ${formatTokens(tok)}`;
+    const shortId = String(b.runId || '').slice(0, 8);
+    const rawTip = b.runId || !b.label
+      ? `#${idx + 1} · ${b.title || `Run ${shortId}`} (${shortId}) · ${formatShortDate(b.startedAt)} · ${Number(b.agentCount || 1)} conv${Number(b.agentCount || 1) === 1 ? '' : 's'} | Cache ${formatPct(cachePct)} | Uncached ${formatTokens(tok)}`
+      : `${b.label}: ${b.runs || 0} runs | Cache ${formatPct(cachePct)} | Uncached ${formatTokens(tok)}`;
 
-    bars.push(`<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, barH).toFixed(1)}" rx="3" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-opacity="0.7"><title>${tip}</title></rect>`);
-    pts.push({ x: cx, y: py, tip });
-
-    if (items.length <= 8 || idx % Math.ceil(items.length / 6) === 0 || idx === items.length - 1) {
-      const lbl = String(b.label || '').slice(-5);
-      xLabels.push(`<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity="0.65">${escapeHtml(lbl)}</text>`);
-    }
+    bars.push(`<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, barH).toFixed(1)}" rx="${barRx}" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-opacity="0.7" />`);
+    pts.push({ x: cx, y: py });
+    hitRects.push(`<rect x="${(padL + stepX * idx).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent"><title>${escapeHtml(rawTip)}</title></rect>`);
   });
 
+  const tickCount = Math.min(6, n);
+  const candidates = n === 1 ? [0] : [...new Set(Array.from({ length: tickCount }, (_, k) => Math.round((k * (n - 1)) / (tickCount - 1))))];
+  const keptTicks = [0];
+  let lastX = padL + stepX / 2;
+  const finalX = padL + stepX * (n - 1) + stepX / 2;
+  for (const idx of candidates) {
+    if (idx === 0 || idx === n - 1) continue;
+    const x = padL + stepX * idx + stepX / 2;
+    if (x - lastX >= 52 && finalX - x >= 52) {
+      keptTicks.push(idx);
+      lastX = x;
+    }
+  }
+  if (n > 1) keptTicks.push(n - 1);
+
+  const xLabels = keptTicks.map((idx) => {
+    const cx = padL + stepX * idx + stepX / 2;
+    const item = items[idx];
+    let lbl = `#${idx + 1}`;
+    if (item.label && !item.runId) lbl = String(item.label).slice(-5);
+    else if ((idx === 0 || idx === n - 1) && item.startedAt) lbl = `#${idx + 1} · ${String(item.startedAt).slice(5, 10)}`;
+    return `<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity="0.65">${escapeHtml(lbl)}</text>`;
+  }).join('');
+
   const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const dots = pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="#22c55e" stroke="#0b0e14" stroke-width="1.2"><title>${p.tip}</title></circle>`).join('');
+  const dots = pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${dotR}" fill="#22c55e" stroke="#0b0e14" stroke-width="${dotR >= 2.5 ? 1.2 : 0.7}" />`).join('');
 
   return `
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cache hit percentage and uncached tokens trend">
@@ -104,13 +131,15 @@ export function renderTrendChart(buckets = []) {
       <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" font-size="9" fill="#38bdf8">${formatTokens(maxTokens)}</text>
       <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" font-size="9" fill="currentColor" fill-opacity="0.55">0</text>
       ${bars.join('')}
-      <path d="${pathD}" fill="none" stroke="#22c55e" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="${pathD}" fill="none" stroke="#22c55e" stroke-width="${strokeW}" stroke-linejoin="round" />
       ${dots}
-      ${xLabels.join('')}
+      ${xLabels}
+      ${hitRects.join('')}
     </svg>
     <div class="toolbar-group tiny muted" style="margin-top:4px">
       <span><strong style="color:#22c55e">●</strong> Cache Hit % (right)</span>
       <span><strong style="color:#38bdf8">■</strong> Uncached Input (left)</span>
+      <span style="margin-left:auto">X-axis: oldest → newest (${n} conv${n === 1 ? '' : 's'})</span>
     </div>`;
 }
 
@@ -217,12 +246,13 @@ export function filterAndSortRuns(list = [], runsView = {}) {
   const kind = runsView.runKind || '';
 
   const filtered = list.filter((r) => {
-    if (inclusion === 'next' && !r.normalIncluded) return false;
-    if (inclusion === 'excluded-done' && r.normalIncluded) return false;
+    if ((inclusion === 'normal' || inclusion === 'next') && !r.normalIncluded) return false;
+    if (inclusion === 'deep' && !r.deepIncluded) return false;
+    if ((inclusion === 'unselected' || inclusion === 'excluded-done') && (r.normalIncluded || r.deepIncluded)) return false;
     if (kind && r.runKind !== kind) return false;
     if (runsView.batchOnly && !r.batchId && r.runKind !== 'swarm-feedback') return false;
     if (!q) return true;
-    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.normalReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
+    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.normalReason || ''} ${r.deepReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
     return hay.includes(q);
   });
 

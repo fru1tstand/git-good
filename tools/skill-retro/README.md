@@ -7,7 +7,7 @@ Local-first Antigravity conversation telemetry, prompt-cache analytics, swarm tr
 - **Engine & CLI (`tools/skill-retro/`):** Pure Node ESM (`node >= 22.5`, built-in `node:sqlite`, zero native compilation, zero imports from `tools/design-reviewer/`).
 - **Plugin Bundle (`.agents/plugins/skill-retro/`):** Portable workspace plugin (`plugin.json`, `mcp_config.json`, `launch.mjs`, `sidecars/metadata-sync/{sidecar.json,run.mjs}`, `assets/logo.svg`, `skills/skill-retro/SKILL.md`). Linked into `~/.gemini/config/plugins/skill-retro` automatically by `node tools/scripts/doctor.mjs --fix`.
 - **Out-of-Repo Data (`${PLUGIN_DATA}`):** Defaults to `~/.gemini/antigravity/plugin_data/skill-retro/`:
-  - `index.sqlite` (WAL mode): derived numeric metrics (~1 KB/conversation), `cache_spikes`, `tool_failures`, `run_annotations` (`normal_retro_at`, `deep_retro_at`, `excluded`, `force_include`), `imported_metrics` (`retro-metrics/v1`), and `ui_feedback_comments`.
+  - `index.sqlite` (WAL mode): derived numeric metrics (~1 KB/conversation), `cache_spikes`, `tool_failures`, `run_annotations` (`normal_retro_at`, `deep_retro_at`, `normal_override`, `deep_override`, legacy `excluded`, `force_include`), `imported_metrics` (`retro-metrics/v1`), and `ui_feedback_comments`.
   - `pricing.json`: editable relative/estimated per-1M-token rates (`unpricedModels` are surfaced explicitly, never guessed).
   - `sidecar/`: atomic file-queue IPC (`status.json`, `requests/`, `responses/`) between `mcp-server.mjs` and `sidecar-sync.mjs`.
 
@@ -33,7 +33,8 @@ Enable the `Skill Retro Sync & Launcher` sidecar under **Plugins → Skill Retro
 
 - Open via `open_skill_retro`, the side-pane **`+`** menu (`aux_pane`), or the left sidebar (`global`).
 - **Action Strip:** **Run Retro** shows `quickFeatureRuns + quickRetroRuns` ride-along counts; **Run Deep Retro** covers longitudinal eligible runs (`Only since last deep` toggle).
-- **Runs & Selection Tab:** Segmented pills (`Next Retro (N)` | `Excluded / Done (M)` | `All (T)`), per-row `Exclude from retros` checkbox + `+Force` chip, `Swarm · Feedback` / `Swarm · Retro` / `Swarm` / `Other` badges, independent `Normal ✓` / `Deep ✓` badges, and `apiErrorSummary` + diagnostics in the drilldown.
+- **Overview & Trends:** Per-conversation trend chart (`conversationPoints`, max 100 most recent eligible runs ordered oldest → newest), failure-mode Pareto, feedback batch ROI, and skill/model scorecards.
+- **Runs & Selection Tab:** Segmented pills (`Normal (N)` | `Deep (M)` | `Not Selected (U)` | `All (T)`), split color-coded `Normal` (green) and `Deep` (cyan) inclusion checkboxes (non-eligible runs unchecked by default; independent per-kind manual overrides), `Swarm · Feedback` / `Swarm · Retro` / `Swarm` / `Other` badges, independent `Normal ✓` / `Deep ✓` badges, and `apiErrorSummary` + diagnostics in the drilldown.
 - **Right-Click UI Feedback:** Right-click any UI element (outside text inputs) to inspect its `data-ui-target` chain, attach a comment, and dispatch via **`💬 Feedback (N)`** as a `swarm-harder` polish pass.
 
 ## 6. MCP Tools (`mcp-server.mjs`)
@@ -63,6 +64,7 @@ node tools/skill-retro/bin/skill-retro.mjs trends [--bucket day|week|run] [--bat
 node tools/skill-retro/bin/skill-retro.mjs compare --before <tag> --after <tag>
 node tools/skill-retro/bin/skill-retro.mjs slice <conversationId> --step <n> [--window 3]
 node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --retro-kind normal --reviewed [--notes "<text>"]
+node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --normal-override <include|exclude|auto> [--deep-override <include|exclude|auto>]
 node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --exclude
 node tools/skill-retro/bin/skill-retro.mjs import-metrics <path>
 node tools/skill-retro/bin/skill-retro.mjs export-metrics [--out <path>]

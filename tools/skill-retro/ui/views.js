@@ -85,10 +85,22 @@ function renderRetroStatusCell(r) {
   if (r.normalRetroAt) history.push('<span class="badge badge-pass">Normal ✓</span>');
   if (r.deepRetroAt) history.push('<span class="badge badge-xp">Deep ✓</span>');
   if (!history.length) history.push('<span class="badge">Un-retro\'d</span>');
-  const reasonCls = r.excluded ? 'badge-fail' : r.normalIncluded ? 'badge-pass' : '';
-  const reason = `<span class="badge ${reasonCls}">${escapeHtml(r.normalReason || '—')}</span>`;
+  const statusBadges = [];
+  const bothExcl = (r.normalOverride === 'exclude' && r.deepOverride === 'exclude')
+    || (r.excluded && r.normalOverride !== 'include' && r.deepOverride !== 'include');
+  if (bothExcl) {
+    statusBadges.push('<span class="badge badge-fail">Excluded (manual)</span>');
+  } else if (r.normalOverride || r.deepOverride) {
+    if (r.normalOverride === 'include') statusBadges.push('<span class="badge badge-pass">Norm +Manual</span>');
+    else if (r.normalOverride === 'exclude') statusBadges.push('<span class="badge badge-fail">Norm Excl</span>');
+    if (r.deepOverride === 'include') statusBadges.push('<span class="badge badge-xp">Deep +Manual</span>');
+    else if (r.deepOverride === 'exclude') statusBadges.push('<span class="badge badge-fail">Deep Excl</span>');
+  } else {
+    const cls = r.normalIncluded ? 'badge-pass' : r.deepIncluded ? 'badge-xp' : '';
+    statusBadges.push(`<span class="badge ${cls}">${escapeHtml(r.normalReason || '—')}</span>`);
+  }
   const verdict = r.verdict ? verdictBadge(r.verdict) : '';
-  return `<div class="toolbar-group">${history.join(' ')} ${reason} ${verdict}</div>`;
+  return `<div class="toolbar-group">${history.join(' ')} ${statusBadges.join(' ')} ${verdict}</div>`;
 }
 
 export function renderRunsTable(runs = [], selectedRunId = '') {
@@ -97,21 +109,23 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
   }
   const rows = runs.map((r) => {
     const selected = r.runId === selectedRunId ? ' selected' : '';
-    const exclCls = r.excluded ? ' is-excluded' : '';
+    const unselectedCls = !r.normalIncluded && !r.deepIncluded ? ' is-unselected' : '';
     const shortId = escapeHtml(String(r.runId || '').slice(0, 8));
     const displayTitle = r.title || `Run ${shortId}`;
     const batchPill = r.batchSummary?.commentCount ? `<span class="badge badge-xp">${r.batchSummary.commentCount}c</span>` : '';
     const archPill = r.archived ? '<span class="badge">Archived</span>' : '';
-    const showForce = !r.excluded && (!r.normalIncluded || r.forceInclude);
-    const forceBtn = showForce
-      ? `<button type="button" class="force-chip ${r.forceInclude ? 'active' : ''}" data-action="toggle-force" data-run-id="${escapeHtml(r.runId)}" title="Toggle manual force-include for retros">${r.forceInclude ? 'Forced ✓' : '+Force'}</button>`
-      : '';
 
     return `
-      <tr class="run-row${selected}${exclCls}" data-run-id="${escapeHtml(r.runId)}" data-ui-target="run-row">
-        <td class="incl-cell">
-          <input type="checkbox" class="incl-checkbox" data-action="toggle-exclude" data-run-id="${escapeHtml(r.runId)}" ${r.excluded ? '' : 'checked'} title="Uncheck to exclude from all retros" aria-label="Include ${escapeHtml(displayTitle)} in retros" />
-          ${forceBtn}
+      <tr class="run-row${selected}${unselectedCls}" data-run-id="${escapeHtml(r.runId)}" data-ui-target="run-row">
+        <td class="incl-col">
+          <label class="incl-hit" title="${escapeHtml(r.normalReason || 'Toggle Normal Retro inclusion')}">
+            <input type="checkbox" class="incl-checkbox incl-normal${r.normalOverride ? ' is-override' : ''}" data-action="toggle-normal" data-run-id="${escapeHtml(r.runId)}" ${r.normalIncluded ? 'checked' : ''} aria-label="Include ${escapeHtml(displayTitle)} in Normal retro" />
+          </label>
+        </td>
+        <td class="incl-col">
+          <label class="incl-hit" title="${escapeHtml(r.deepReason || 'Toggle Deep Retro inclusion')}">
+            <input type="checkbox" class="incl-checkbox incl-deep${r.deepOverride ? ' is-override' : ''}" data-action="toggle-deep" data-run-id="${escapeHtml(r.runId)}" ${r.deepIncluded ? 'checked' : ''} aria-label="Include ${escapeHtml(displayTitle)} in Deep retro" />
+          </label>
         </td>
         <td>
           <div><strong>${escapeHtml(displayTitle)}</strong></div>
@@ -136,7 +150,11 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
   return `
     <div class="card" style="padding:0;overflow-x:auto">
       <table class="data-table">
-        <thead><tr><th>Incl.</th><th>Conversation</th><th>Retro Status</th><th>Agents</th><th>Cache</th><th>Uncached</th><th>Active</th><th>Spk/Fail</th></tr></thead>
+        <thead><tr>
+          <th class="incl-col col-normal" title="Include in Normal Retro"><span class="incl-head"><span class="incl-dot dot-normal" aria-hidden="true"></span>Normal</span></th>
+          <th class="incl-col col-deep" title="Include in Deep Retro"><span class="incl-head"><span class="incl-dot dot-deep" aria-hidden="true"></span>Deep</span></th>
+          <th>Conversation</th><th>Retro Status</th><th>Agents</th><th>Cache</th><th>Uncached</th><th>Active</th><th>Spk/Fail</th>
+        </tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>`;
@@ -223,7 +241,7 @@ export function updateHeaderStrip(el, state) {
   el.deepRetroBadge.textContent = `${dRuns} runs (${dConvs} convs)`;
   el.runDeepRetroBtn.disabled = state.busy || dRuns === 0;
   if (qRuns === 0) {
-    el.quickRetroSub.textContent = 'All Swarm runs included in normal retro — click +Force on any row to re-run';
+    el.quickRetroSub.textContent = 'All Swarm runs included in normal retro — check Normal on any row to re-run';
   } else if (qFeature === 0 && qRetro > 0) {
     el.quickRetroSub.textContent = `${qRetro} retro ride-along (waits for next feature swarm — or click to meta-retro now)`;
   } else if (qFeature > 0 && qRetro > 0) {
@@ -242,14 +260,20 @@ export function updateHeaderStrip(el, state) {
 }
 
 export function updateSelectionPills(el, runs = [], inclusionFilter = 'all') {
-  const nextCount = runs.filter((r) => r.normalIncluded).length;
-  el.pillNextCount.textContent = String(nextCount);
-  el.pillExcludedCount.textContent = String(runs.length - nextCount);
+  const normalCount = runs.filter((r) => r.normalIncluded).length;
+  const deepCount = runs.filter((r) => r.deepIncluded).length;
+  const unselectedCount = runs.filter((r) => !r.normalIncluded && !r.deepIncluded).length;
+  el.pillNormalCount.textContent = String(normalCount);
+  el.pillDeepCount.textContent = String(deepCount);
+  el.pillUnselectedCount.textContent = String(unselectedCount);
   el.pillAllCount.textContent = String(runs.length);
   el.inclusionFilterBar.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.inclusion === inclusionFilter);
   });
-  el.resetOverridesBtn.classList.toggle('hidden', !runs.some((r) => r.excluded || r.forceInclude));
+  el.resetOverridesBtn.classList.toggle(
+    'hidden',
+    !runs.some((r) => Boolean(r.normalOverride || r.deepOverride || r.excluded || r.forceInclude)),
+  );
 }
 
 export { renderTrendChart, renderParetoChart };
