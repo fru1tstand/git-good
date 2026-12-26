@@ -66,6 +66,12 @@ test('sidecar-sync handles paginated ListConversations (no projectId filter, see
         text: async () => JSON.stringify({ conversation: { id: 'created-conv-99' } }),
       };
     }
+    if (url.endsWith('/UpdateConversation')) {
+      if (body.conversationId === 'conv-fail') {
+        return { ok: false, status: 500, text: async () => JSON.stringify({ error: 'Update failed' }) };
+      }
+      return { ok: true, status: 200, text: async () => '{}' };
+    }
     throw new Error(`Unexpected URL: ${url}`);
   };
 
@@ -107,6 +113,21 @@ test('sidecar-sync handles paginated ListConversations (no projectId filter, see
     assert.equal(launchResp.conversationId, 'created-conv-99');
     const createCall = calls.find((c) => c.url.endsWith('/CreateConversation'));
     assert.equal(createCall.body.projectId, 'proj-gg'); // skips sidecar:true envProjectId
+
+    const archOk = await ipc.sendRequest('archive_conversations', { conversationIds: ['conv-1', 'conv-2'], archived: true }, { timeoutMs: 5000, pollMs: 20 });
+    assert.equal(archOk.ok, true);
+    assert.equal(archOk.allArchived, true);
+    assert.deepEqual(archOk.succeeded, ['conv-1', 'conv-2']);
+    assert.deepEqual(archOk.failed, []);
+
+    const archPartial = await ipc.sendRequest('archive_conversations', { conversationIds: ['conv-1', 'conv-fail'], archived: true }, { timeoutMs: 5000, pollMs: 20 });
+    assert.equal(archPartial.ok, true);
+    assert.equal(archPartial.allArchived, false);
+    assert.deepEqual(archPartial.succeeded, ['conv-1']);
+    assert.equal(archPartial.failed.length, 1);
+    assert.equal(archPartial.failed[0].id, 'conv-fail');
+    const updateCalls = calls.filter((c) => c.url.endsWith('/UpdateConversation'));
+    assert.deepEqual(updateCalls[0].body.annotations, { archived: true });
   } finally {
     sidecar.stop();
     ws.cleanup();

@@ -51,7 +51,10 @@ function formatSummary(command, data) {
     return `Synced: scanned=${data.scanned}, updated=${data.updated}, skipped=${data.skipped}, selfEvals=${data.selfEvalsFound}, batches=${data.batchesJoined} (${data.durationMs}ms)`;
   }
   if (command === 'counts') {
-    return `Quick Retro: ${data.quickRuns} runs (${data.quickConversations} convs) | Deep Retro: ${data.deepRuns} runs (${data.deepConversations} convs) | Excluded: ${data.excludedRuns} | Other: ${data.otherRuns}`;
+    const rideAlong = data.quickRetroRuns > 0
+      ? ` (${data.quickFeatureRuns} swarm + ${data.quickRetroRuns} retro ride-along)`
+      : '';
+    return `Quick Retro: ${data.quickRuns} runs (${data.quickConversations} convs)${rideAlong} | Deep Retro: ${data.deepRuns} runs (${data.deepConversations} convs) | Excluded: ${data.excludedRuns} | Other: ${data.otherRuns}`;
   }
   if (command === 'runs') {
     const lines = data.runs.map((r) => {
@@ -138,6 +141,7 @@ function main() {
         removeTags: flags['remove-tag'],
         baselineLabel: typeof flags.baseline === 'string' ? flags.baseline : undefined,
         outcome: typeof flags.outcome === 'string' ? flags.outcome : undefined,
+        notes: typeof flags.notes === 'string' ? flags.notes : undefined,
         retroKind: typeof flags['retro-kind'] === 'string' ? flags['retro-kind'] : undefined,
         markNormalRetro: flags['normal-retro'] ? true : undefined,
         markDeepRetro: flags['deep-retro'] ? true : undefined,

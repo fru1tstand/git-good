@@ -317,7 +317,8 @@ test('parseTranscriptLines strips PowerShell sandbox banner, classifies sandbox/
       ],
     }),
   ], { repoRoot });
+  assert.equal(retroParsed.hasRetro, true);
   assert.equal(retroParsed.hasSwarmHarder, false);
   assert.equal(retroParsed.hasFeedback, false);
-  assert.equal(retroParsed.workflow, 'standard');
+  assert.equal(retroParsed.workflow, 'skill-retro');
 });

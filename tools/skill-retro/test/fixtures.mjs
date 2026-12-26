@@ -239,9 +239,9 @@ export function seedV2Cohorts(ws) {
   const fbSkill = path.join(ws.repoRoot, '.agents', 'skills', 'iterate-feedback', 'SKILL.md');
   const repoFile = path.join(ws.repoRoot, 'feature', 'Home.kt');
 
-  // 1. Swarm · Feedback via iterate-feedback skill on worker (no batchId), plus late /task- self-message
+  // 1. Swarm · Feedback via explicit feedback prompt (and iterate-feedback skill on worker), plus late /task- self-message
   writeTranscript(ws.brainDir, swarmFbCoord, [
-    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-25T10:00:00Z', content: 'Run the `swarm-harder` skill\nFix Today card padding' },
+    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-25T10:00:00Z', content: 'Run the `swarm-harder` skill\nAddress .design-review/feedback.md — Fix Today card padding' },
     { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-25T10:00:10Z', model: 'gemini-4-neon-high', input_tokens: 10000, cache_read_tokens: 0, output_tokens: 200, tool_calls: [{ name: 'read_file', args: { Path: swarmSkill } }, { name: 'swarm', args: { action: 'add', name: 'impl' } }] },
     { step_index: 2, type: 'SYSTEM_MESSAGE', created_at: '2026-12-25T10:00:20Z', content: `sender=${swarmFbCoord}/task-7 finished` },
   ]);
@@ -250,9 +250,9 @@ export function seedV2Cohorts(ws) {
     { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-25T10:00:30Z', model: 'gemini-4-hydrogen-high', input_tokens: 8000, cache_read_tokens: 0, output_tokens: 300, tool_calls: [{ name: 'read_file', args: { Path: fbSkill } }, { name: 'edit_file', args: { Path: repoFile } }] },
   ]);
 
-  // 2. Plain Swarm (no feedback)
+  // 2. Plain Swarm (explicit /swarm-harder, no feedback)
   writeTranscript(ws.brainDir, swarmPlainCoord, [
-    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-25T11:00:00Z', content: 'Refactor database indices' },
+    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-25T11:00:00Z', content: '/swarm-harder Refactor database indices' },
     { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-25T11:00:10Z', model: 'gemini-4-neon-high', input_tokens: 9000, cache_read_tokens: 0, output_tokens: 150, tool_calls: [{ name: 'read_file', args: { Path: swarmSkill } }] },
   ]);
 
@@ -263,4 +263,66 @@ export function seedV2Cohorts(ws) {
   ]);
 
   return { swarmFbCoord, swarmFbWorker, swarmPlainCoord, otherChatId };
+}
+
+export function seedV3Cohorts(ws) {
+  const retroRunId = '44444444-0000-4000-8000-000000000001';
+  const retroWorkerId = '44444444-0000-4000-8000-000000000002';
+  const soloSwarmDocId = '55555555-0000-4000-8000-000000000001';
+
+  const swarmSkill = path.join(ws.repoRoot, '.agents', 'skills', 'swarm-harder', 'SKILL.md');
+  const repoFile = path.join(ws.repoRoot, 'feature', 'Home.kt');
+
+  writeTranscript(ws.brainDir, retroRunId, [
+    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-26T09:00:00Z', content: 'Run the `swarm-harder` skill for a Quick Skill Retro' },
+    {
+      step_index: 1,
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-26T09:00:10Z',
+      model: 'gemini-4-neon-high',
+      input_tokens: 11000,
+      cache_read_tokens: 0,
+      output_tokens: 250,
+      tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'architect' } }],
+    },
+  ]);
+  writeTranscript(ws.brainDir, retroWorkerId, [
+    { step_index: 0, type: 'SYSTEM_MESSAGE', created_at: '2026-12-26T09:00:15Z', content: `sender=${retroRunId} role=architect` },
+    {
+      step_index: 1,
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-26T09:00:25Z',
+      model: 'gemini-4-neon-high',
+      input_tokens: 9000,
+      cache_read_tokens: 0,
+      output_tokens: 200,
+      tool_calls: [
+        { name: 'mcp_skill-retro_skill-retro_retro_inspect_run', args: { runId: '11111111-0000-4000-8000-000000000001' } },
+        { name: 'read_file', args: { Path: repoFile } },
+      ],
+    },
+  ]);
+  writeSelfEval(ws.brainDir, retroRunId, {
+    capturedAt: '2026-12-26T09:05:00Z',
+    workflow: 'retro+swarm-harder',
+    tags: ['swarm-harder', 'skill-retro'],
+    title: 'Quick Skill Retro',
+  });
+
+  // Solo Q&A chat that reads swarm-harder/SKILL.md must stay 'other' (not 'swarm')
+  writeTranscript(ws.brainDir, soloSwarmDocId, [
+    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-26T10:00:00Z', content: 'How does swarm-harder gate LGTM?' },
+    {
+      step_index: 1,
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-26T10:00:10Z',
+      model: 'gemini-4-neon-high',
+      input_tokens: 6000,
+      cache_read_tokens: 0,
+      output_tokens: 180,
+      tool_calls: [{ name: 'read_file', args: { Path: swarmSkill } }],
+    },
+  ]);
+
+  return { retroRunId, retroWorkerId, soloSwarmDocId };
 }

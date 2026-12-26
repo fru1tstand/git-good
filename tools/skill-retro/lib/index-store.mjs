@@ -1,5 +1,5 @@
 /**
- * SQLite incremental sync, swarm tree rollups, v2 annotations, and run queries.
+ * SQLite incremental sync, swarm tree rollups, v3 annotations, and run queries.
  */
 
 import fs from 'node:fs';
@@ -8,20 +8,21 @@ import { createCodedError, getPaths } from './paths.mjs';
 import {
   buildConvRowParams, EXTRACTOR_VERSION, openDatabase, resolveConversationTrees, SQL_UPSERT_CONV, SQL_UPSERT_IMPORTED,
 } from './schema.mjs';
-import { loadOrInitPricing, primaryModel } from './pricing.mjs';
+import { loadOrInitPricing } from './pricing.mjs';
 import { parseTranscriptFile } from './transcript-parser.mjs';
+import { buildSingleRunRecord, inspectRunById } from './run-inspector.mjs';
 import {
-  mapImportedRow, matchWorkspaceToProjects, parseJsonSafe, readBatchMeta, readProjectsIndex, readSelfEval, rollupLiveGroup, roundPct,
+  mapImportedRow, matchWorkspaceToProjects, parseJsonSafe, readBatchMeta, readProjectsIndex, readSelfEval, rollupLiveGroup,
 } from './self-eval-reader.mjs';
 
 const EMPTY_PARSED = {
   role: 'coordinator', parentId: null, batchId: null, workflow: 'swarm-harder',
-  promptTitle: null, hasFeedback: false, hasSwarmHarder: true,
+  promptTitle: null, hasFeedback: false, hasSwarmHarder: true, hasRetro: false,
   startedAt: null, endedAt: null, wallClockSec: 0, activeSec: 0, longestGapSec: 0,
   activeIntervals: [], turns: 0, steps: 0, uncachedInputTokens: 0, cacheReadTokens: 0,
   outputTokens: 0, peakContextTokens: 0, coldStartTokens: 0, nonColdSpikes: 0, nonColdSpikeTokens: 0,
   failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, duplicateReadCount: 0,
-  spuriousWakeupTurns: 0, truncatedStepCount: 0, models: {}, skillsLoaded: [], workspacePaths: [],
+  spuriousWakeupTurns: 0, fanInWaitTurns: 0, truncatedStepCount: 0, models: {}, skillsLoaded: [], workspacePaths: [],
   cacheSpikes: [], toolFailures: [],
 };
 
@@ -79,14 +80,19 @@ export function createIndexStore(options = {}) {
         const proj = matchWorkspaceToProjects(p.workspacePaths, { repoRoot: paths.repoRoot, projectsIndex });
         const isRepoMatch = proj.isRepoMatch || Boolean(seData || batchMeta) ? 1 : 0;
         const role = seData && p.role === 'solo' ? 'coordinator' : p.role;
+        const hasRetro = Boolean(p.hasRetro || /retro/i.test(seData?.workflow || '') || (Array.isArray(seData?.tags) && seData.tags.includes('skill-retro')));
         const hasSwarm = Boolean(p.hasSwarmHarder || seData);
-        const hasFeedback = Boolean(p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow)));
-        const workflow = hasSwarm && hasFeedback ? 'feedback-batch+swarm-harder' : hasSwarm ? 'swarm-harder' : (seData?.workflow || p.workflow);
+        const hasFeedback = Boolean(!hasRetro && (p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow))));
+        const workflow = hasRetro && hasSwarm ? 'retro+swarm-harder'
+          : hasRetro ? 'skill-retro'
+          : hasSwarm && hasFeedback ? 'feedback-batch+swarm-harder'
+          : hasSwarm ? 'swarm-harder'
+          : (seData?.workflow || p.workflow);
         const title = seData?.title || batchMeta?.title || null;
 
         db.exec('BEGIN');
         try {
-          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime }));
+          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro }));
           delSpikes.run(ent.name);
           for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'post_wait_or_burst');
           delFailures.run(ent.name);
@@ -174,8 +180,13 @@ export function createIndexStore(options = {}) {
     const deepRunsList = runs.filter((r) => r.deepIncluded);
     const quickRuns = normalRuns.length;
     const quickConversations = normalRuns.reduce((s, r) => s + (r.agentCount || 1), 0);
+    const quickRetroList = normalRuns.filter((r) => r.runKind === 'swarm-retro');
+    const quickFeatureRuns = quickRuns - quickRetroList.length;
+    const quickRetroRuns = quickRetroList.length;
+    const quickRetroConversations = quickRetroList.reduce((s, r) => s + (r.agentCount || 1), 0);
     return {
-      quickRuns, quickConversations, unreviewedRuns: quickRuns, unreviewedConversations: quickConversations,
+      quickRuns, quickConversations, quickFeatureRuns, quickRetroRuns, quickRetroConversations,
+      unreviewedRuns: quickRuns, unreviewedConversations: quickConversations,
       deepRuns: deepRunsList.length, deepConversations: deepRunsList.reduce((s, r) => s + (r.agentCount || 1), 0),
       excludedRuns: runs.filter((r) => r.excluded).length, otherRuns: runs.filter((r) => r.runKind === 'other').length,
       alreadyNormalRetroRuns: runs.filter((r) => !r.excluded && r.runKind !== 'other' && Boolean(r.normalRetroAt)).length,
@@ -184,42 +195,11 @@ export function createIndexStore(options = {}) {
     };
   }
 
-  function inspectRun(runId) {
-    const run = listRuns({ allProjects: true, includeExcluded: true, limit: 2000 }).runs.find((r) => r.runId === runId);
-    if (!run) throw createCodedError(`Run not found: ${runId}`, 'ENOENT');
-    const members = db.prepare('SELECT * FROM conversations WHERE root_id = ? OR id = ?').all(runId, runId);
-    const annRow = db.prepare('SELECT * FROM run_annotations WHERE run_id = ?').get(runId);
-    const convIds = members.map((m) => m.id);
-    const ph = convIds.map(() => '?').join(',');
-    return {
-      run, selfEval: parseJsonSafe(members.find((m) => m.self_eval_json)?.self_eval_json, null),
-      batch: parseJsonSafe(members.find((m) => m.batch_meta_json)?.batch_meta_json, null),
-      annotations: {
-        runId, tags: annRow ? parseJsonSafe(annRow.tags_json, []) : run.tags,
-        baselineLabel: annRow?.baseline_label ?? null, outcome: annRow?.outcome ?? run.verdict,
-        notes: annRow?.notes ?? null, reviewedAt: annRow?.reviewed_at ?? null,
-        normalRetroAt: annRow?.normal_retro_at ?? annRow?.reviewed_at ?? null, deepRetroAt: annRow?.deep_retro_at ?? null,
-        excluded: Boolean(annRow?.excluded), forceInclude: Boolean(annRow?.force_include), updatedAt: annRow?.updated_at ?? null,
-      },
-      agents: members.map((m) => ({
-        id: m.id, role: m.role, model: primaryModel(parseJsonSafe(m.models_json, {})),
-        turns: m.turns, steps: m.steps, uncachedInputTokens: m.uncached_input_tokens,
-        cacheReadTokens: m.cache_read_tokens, outputTokens: m.output_tokens,
-        cacheHitPct: roundPct(m.cache_read_tokens, m.uncached_input_tokens + m.cache_read_tokens),
-        peakContextTokens: m.peak_context_tokens, wallClockSec: m.wall_clock_sec, activeSec: m.active_sec,
-        nonColdSpikes: m.non_cold_spikes, failedCommandCount: m.failed_command_count,
-        spuriousWakeupTurns: m.spurious_wakeup_turns, skillsLoaded: parseJsonSafe(m.skills_json, []),
-      })),
-      cacheSpikes: convIds.length ? db.prepare(`SELECT conversation_id AS conversationId, step_index AS stepIndex, created_at AS createdAt, model, input_tokens AS inputTokens, gap_sec AS gapSec, likely_cause AS likelyCause FROM cache_spikes WHERE conversation_id IN (${ph}) ORDER BY input_tokens DESC LIMIT 30`).all(...convIds) : [],
-      topFailures: convIds.length ? db.prepare(`SELECT conversation_id AS conversationId, step_index AS stepIndex, tool_name AS toolName, category, exit_code AS exitCode, signature FROM tool_failures WHERE conversation_id IN (${ph}) ORDER BY step_index ASC LIMIT 40`).all(...convIds) : [],
-    };
-  }
-
   function annotateRun(args) {
     const { runId, tags, addTags, removeTags, baselineLabel, outcome, notes, markReviewed, retroKind, markNormalRetro, markDeepRetro, excluded, forceInclude, onlySinceLastDeep } = args || {};
     if (!runId) throw createCodedError('runId is required', 'INVALID_ARGUMENT');
     const existing = db.prepare('SELECT * FROM run_annotations WHERE run_id = ?').get(runId);
-    let currentTags = existing ? parseJsonSafe(existing.tags_json, []) : [...(listRuns({ allProjects: true, includeExcluded: true, limit: 2000 }).runs.find((r) => r.runId === runId)?.tags || [])];
+    let currentTags = existing ? parseJsonSafe(existing.tags_json, []) : [...(buildSingleRunRecord(db, paths, runId)?.tags || [])];
     if (Array.isArray(tags)) currentTags = tags.map(String).filter(Boolean);
     if (Array.isArray(addTags)) for (const t of addTags) if (t && !currentTags.includes(String(t))) currentTags.push(String(t));
     if (Array.isArray(removeTags)) { const rem = new Set(removeTags.map(String)); currentTags = currentTags.filter((t) => !rem.has(t)); }
@@ -230,8 +210,8 @@ export function createIndexStore(options = {}) {
     const nextNotes = notes !== undefined ? notes : existing?.notes ?? null;
     const applyNormal = markNormalRetro !== undefined ? markNormalRetro : retroKind === 'normal' ? true : markReviewed;
     const applyDeep = markDeepRetro !== undefined ? markDeepRetro : retroKind === 'deep' ? true : undefined;
-    let nextNormal = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.normal_retro_at ?? existing?.reviewed_at ?? null);
-    let nextReviewed = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.reviewed_at ?? null);
+    const nextNormal = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.normal_retro_at ?? existing?.reviewed_at ?? null);
+    const nextReviewed = applyNormal === true ? nowIso : applyNormal === false ? null : (existing?.reviewed_at ?? null);
     const nextDeep = applyDeep === true ? nowIso : applyDeep === false ? null : (existing?.deep_retro_at ?? null);
     let nextExcluded = excluded !== undefined ? (excluded ? 1 : 0) : (existing?.excluded ?? 0);
     let nextForce = forceInclude !== undefined ? (forceInclude ? 1 : 0) : (existing?.force_include ?? 0);
@@ -279,8 +259,23 @@ export function createIndexStore(options = {}) {
     return { updated };
   }
 
+  function setArchivedFlags(runIds, archived = true) {
+    const ids = [...new Set((runIds || []).map((x) => normOptStr(x)).filter(Boolean))];
+    if (!ids.length) return { updated: 0 };
+    const ph = ids.map(() => '?').join(',');
+    const sql = `UPDATE conversations SET archived = ?, metadata_source = 'service' WHERE id IN (${ph}) OR root_id IN (${ph})`;
+    db.exec('BEGIN');
+    try {
+      const info = db.prepare(sql).run(archived ? 1 : 0, ...ids, ...ids);
+      db.exec('COMMIT');
+      return { updated: info.changes || 0 };
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
+  }
+
   return {
-    db, paths, sync, listRuns, getActionCounts, inspectRun, annotateRun, upsertImportedMetrics, syncMetadata,
+    db, paths, sync, listRuns, getActionCounts,
+    inspectRun: (runId) => inspectRunById(db, paths, runId),
+    annotateRun, upsertImportedMetrics, syncMetadata, setArchivedFlags,
     getFailuresByConversationIds: (convIds) =>
       convIds.length ? db.prepare(`SELECT category, signature FROM tool_failures WHERE conversation_id IN (${convIds.map(() => '?').join(',')})`).all(...convIds) : [],
     getSyncStatus: () => {

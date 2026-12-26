@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { APP_MIME_TYPE, APP_RESOURCE_URI, createSkillRetroMcpServer } from '../mcp-server.mjs';
+import { createSidecarSync } from '../sidecar-sync.mjs';
 import { createTempWorkspace, seedSyntheticSwarmTree } from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ const EXPECTED_MODEL_TOOLS = [
   'retro_annotate',
   'retro_import_metrics',
   'retro_sync_metadata',
+  'retro_archive_runs',
 ];
 
 const EXPECTED_APP_TOOLS = [
@@ -40,7 +42,7 @@ const EXPECTED_APP_TOOLS = [
   'app_prepare_ui_feedback_prompt',
 ];
 
-test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource CSP, and end-to-end tool calls', async () => {
+test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid UI resource CSP, and end-to-end tool calls', async () => {
   const ws = createTempWorkspace();
   const { coordId, worker1Id } = seedSyntheticSwarmTree(ws);
   const { server, store } = createSkillRetroMcpServer({
@@ -66,6 +68,12 @@ test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource C
     const openTool = tools.find((t) => t.name === 'open_skill_retro');
     assert.equal(openTool._meta?.ui?.resourceUri, APP_RESOURCE_URI);
     assert.equal(openTool._meta?.['com.google.antigravity/ui']?.entrypoints?.[0]?.hideFloatingComposer, true);
+    for (const roName of ['open_skill_retro', 'retro_list_runs', 'retro_inspect_run', 'retro_trends', 'retro_compare', 'retro_fetch_slice']) {
+      assert.equal(tools.find((t) => t.name === roName)?.annotations?.readOnlyHint, true, `${roName} should have readOnlyHint=true`);
+    }
+    for (const mutName of ['retro_sync', 'retro_annotate', 'retro_import_metrics', 'retro_sync_metadata', 'retro_archive_runs']) {
+      assert.equal(tools.find((t) => t.name === mutName)?.annotations?.readOnlyHint, false, `${mutName} should have readOnlyHint=false`);
+    }
     for (const appName of EXPECTED_APP_TOOLS) {
       assert.deepEqual(tools.find((t) => t.name === appName)?._meta?.ui?.visibility, ['app']);
     }
@@ -78,6 +86,7 @@ test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource C
     const html = resRead.contents[0].text;
     assert.match(html, /Run Retro/);
     assert.match(html, /Run Deep Retro/);
+    assert.match(html, /Swarm · Retro/);
     assert.doesNotMatch(html, /<script\s+[^>]*src\s*=/i);
     assert.doesNotMatch(html, /<link\s+[^>]*rel\s*=\s*["']?stylesheet/i);
 
@@ -99,7 +108,7 @@ test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource C
     assert.ok(slice.structuredContent.steps.length >= 2);
     assert.ok(Buffer.byteLength(JSON.stringify(slice.structuredContent), 'utf8') < 25 * 1024);
 
-    // App prompt preparation for quick / deep / compare
+    // App prompt preparation for quick / deep / compare (all wrapped in swarm-harder + Step 5 auto-commit)
     const quickPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
       arguments: { mode: 'quick', quickLimit: 5 },
@@ -107,18 +116,27 @@ test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource C
     assert.equal(quickPrompt.structuredContent.runCount, 1);
     assert.equal(quickPrompt.structuredContent.conversationCount, 3);
     assert.match(quickPrompt.structuredContent.prompt, /Quick Skill Retro/);
+    assert.match(quickPrompt.structuredContent.prompt, /swarm-harder/);
+    assert.match(quickPrompt.structuredContent.prompt, /retro_archive_runs/);
 
     const deepPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
       arguments: { mode: 'deep' },
     });
     assert.match(deepPrompt.structuredContent.prompt, /Deep Longitudinal Skill Retro/);
+    assert.match(deepPrompt.structuredContent.prompt, /swarm-harder/);
 
     const cmpPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
       arguments: { mode: 'compare', cutoffDate: '2026-12-24' },
     });
     assert.match(cmpPrompt.structuredContent.prompt, /cohort comparison retro/i);
+    assert.match(cmpPrompt.structuredContent.prompt, /swarm-harder/);
+
+    // retro_archive_runs offline fallback when sidecar is not running
+    const offlineArch = await client.callTool({ name: 'retro_archive_runs', arguments: { runIds: [coordId] } });
+    assert.equal(offlineArch.structuredContent.ok, false);
+    assert.equal(offlineArch.structuredContent.code, 'SIDECAR_OFFLINE');
 
     // App annotation update records normalRetroAt and removes run from quickRuns without silent re-check fallback
     const annRes = await client.callTool({
@@ -170,6 +188,28 @@ test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource C
     const missing = await client.callTool({ name: 'retro_inspect_run', arguments: { runId: 'does-not-exist' } });
     assert.equal(missing.isError, true);
     assert.equal(missing.structuredContent.code, 'ENOENT');
+
+    // Live sidecar retro_archive_runs updates Antigravity + SQLite archived flags
+    const sidecar = createSidecarSync({
+      repoRoot: ws.repoRoot,
+      pluginDataDir: ws.pluginDataDir,
+      brainDir: ws.brainDir,
+      projectsDir: '__none__',
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:19999', ANTIGRAVITY_CSRF_TOKEN: 'tok' },
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => '{}' }),
+      heartbeatIntervalMs: 60_000,
+      pollIntervalMs: 20,
+    });
+    sidecar.start();
+    try {
+      const archRes = await client.callTool({ name: 'retro_archive_runs', arguments: { runIds: [coordId], archived: true } });
+      assert.equal(archRes.structuredContent.ok, true);
+      assert.equal(archRes.structuredContent.archivedCount, 1);
+      assert.equal(archRes.structuredContent.sqliteUpdated, 3);
+      assert.equal(store.inspectRun(coordId).run.archived, true);
+    } finally {
+      sidecar.stop();
+    }
   } finally {
     await client.close().catch(() => {});
     await server.close().catch(() => {});

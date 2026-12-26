@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BATCH_ID_RE, normalizeComparePath, normalizeSlashPath } from './paths.mjs';
 import { computeCostFromModels, mergeModelMaps } from './pricing.mjs';
-import { classifyRunKind, computeRunEligibility, resolveRunTitle } from './eligibility.mjs';
+import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, resolveRunTitle } from './eligibility.mjs';
 
 export const parseJsonSafe = (raw, fallback) => {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -46,21 +46,30 @@ export function readBatchMeta(batchesDir, batchId) {
     const comments = Array.isArray(parsed.comments) ? parsed.comments : [];
     const snapshots = Array.isArray(parsed.snapshots) ? parsed.snapshots : [];
     const routesSet = new Set();
+    const routeCommentCounts = {};
+    const cleanRoute = (raw) =>
+      typeof raw === 'string' ? raw.trim().replace(/^gg_route:/i, '') : '';
     const addRoute = (raw) => {
-      if (typeof raw !== 'string') return;
-      const cleaned = raw.trim().replace(/^gg_route:/i, '');
+      const cleaned = cleanRoute(raw);
       if (cleaned) routesSet.add(cleaned);
     };
     if (Array.isArray(parsed.routes)) {
       for (const r of parsed.routes) addRoute(r);
     }
-    for (const c of comments) addRoute(c?.routeName || c?.route);
+    for (const c of comments) {
+      const r = cleanRoute(c?.routeName || c?.route);
+      if (r) {
+        routesSet.add(r);
+        routeCommentCounts[r] = (routeCommentCounts[r] || 0) + 1;
+      }
+    }
     for (const s of snapshots) addRoute(s?.activeRoute || s?.routeName || s?.route);
 
     return {
       batchId: String(parsed.batchId || batchId),
       commentCount: typeof parsed.commentCount === 'number' ? parsed.commentCount : comments.length,
       routes: Array.from(routesSet),
+      routeCommentCounts,
       snapshotCount: typeof parsed.snapshotCount === 'number' ? parsed.snapshotCount : snapshots.length,
       autoInstallAndSnap: Boolean(parsed.autoInstallAndSnap),
       title: typeof parsed.title === 'string' ? parsed.title : null,
@@ -191,18 +200,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
   const skillsLoaded = Array.from(new Set(members.flatMap((m) => parseJsonSafe(m.skills_json, [])))).sort();
   const isRepoMatch = members.some((m) => m.is_repo_match === 1);
   const archived = Boolean(rootRow?.archived);
-  const anySwarm = members.some((m) => {
-    const sk = parseJsonSafe(m.skills_json, []);
-    if (m.role === 'solo' && sk.includes('skill-retro')) return false;
-    return m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || sk.includes('swarm-harder') || /swarm/i.test(m.workflow || '');
-  }) || (members.length > 1 && members.some((m) => m.role === 'worker'));
-  const anyFeedback = members.some((m) => {
-    const sk = parseJsonSafe(m.skills_json, []);
-    if (m.role === 'solo' && sk.includes('skill-retro')) return false;
-    if (m.has_feedback === 1 || Boolean(m.batch_id) || /feedback/i.test(m.workflow || '')) return true;
-    return sk.length <= 4 && !sk.includes('mcp-app-development') && !sk.includes('plugin') && sk.includes('iterate-feedback');
-  });
-  const runKind = classifyRunKind({ anySwarm, anyFeedback });
+  const { runKind } = classifyTreeWorkflow(members, selfEval);
   const normalRetroAt = ann?.normal_retro_at || ann?.reviewed_at || null;
   const deepRetroAt = ann?.deep_retro_at || null;
   const excluded = Boolean(ann?.excluded);
@@ -225,14 +223,26 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     wallClockSec, activeSec: mergeIntervalsSec(members.map((m) => parseJsonSafe(m.active_intervals_json, []))),
     nonColdSpikes: members.reduce((s, m) => s + m.non_cold_spikes, 0),
     failedCommandCount: members.reduce((s, m) => s + m.failed_command_count, 0),
+    sandboxDenialCount: members.reduce((s, m) => s + (m.sandbox_denial_count || 0), 0),
+    editFailureCount: members.reduce((s, m) => s + (m.edit_failure_count || 0), 0),
+    duplicateReadCount: members.reduce((s, m) => s + (m.duplicate_read_count || 0), 0),
     spuriousWakeupTurns: members.reduce((s, m) => s + m.spurious_wakeup_turns, 0),
+    fanInWaitTurns: members.reduce((s, m) => s + (m.fan_in_wait_turns || 0), 0),
+    truncatedStepCount: members.reduce((s, m) => s + (m.truncated_step_count || 0), 0),
     estimatedCost: computeCostFromModels(mergedModels, pricing).estimatedCost,
     verdict: selfEval?.finalVerdict || ann?.outcome || imp?.outcome || null,
     fixRounds: selfEval?.fixRounds ?? imp?.fix_rounds ?? 0,
     hasSelfEval: Boolean(selfEval), reviewed: Boolean(normalRetroAt),
     normalRetroAt, deepRetroAt, excluded, forceInclude, ...elig,
     tags, baselineLabel: ann?.baseline_label || null,
-    batchSummary: batchMeta ? { commentCount: batchMeta.commentCount, routes: batchMeta.routes, autoInstallAndSnap: batchMeta.autoInstallAndSnap } : null,
+    batchSummary: batchMeta
+      ? {
+          commentCount: batchMeta.commentCount,
+          routes: batchMeta.routes,
+          routeCommentCounts: batchMeta.routeCommentCounts || null,
+          autoInstallAndSnap: batchMeta.autoInstallAndSnap,
+        }
+      : null,
     models: mergedModels, skillsLoaded, conversationIds: members.map((m) => m.id),
   };
 }
@@ -259,7 +269,8 @@ export function mapImportedRow(imp, ann, { onlySinceLastDeep = false } = {}) {
     cacheHitPct: imp.cache_hit_pct ?? roundPct(cacheRead, uncached + cacheRead),
     peakContextTokens: imp.peak_context_tokens ?? 0, wallClockSec: imp.wall_clock_sec ?? 0,
     activeSec: imp.active_sec ?? 0, nonColdSpikes: imp.non_cold_spikes ?? 0,
-    failedCommandCount: 0, spuriousWakeupTurns: imp.spurious_wakeup_turns ?? 0, estimatedCost: 0,
+    failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, duplicateReadCount: 0,
+    spuriousWakeupTurns: imp.spurious_wakeup_turns ?? 0, fanInWaitTurns: 0, truncatedStepCount: 0, estimatedCost: 0,
     verdict: ann?.outcome || imp.outcome || null, fixRounds: imp.fix_rounds ?? 0,
     hasSelfEval: false, reviewed: Boolean(normalRetroAt), normalRetroAt, deepRetroAt,
     excluded, forceInclude, ...elig,

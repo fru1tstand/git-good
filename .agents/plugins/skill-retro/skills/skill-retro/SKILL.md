@@ -3,72 +3,57 @@ name: skill-retro
 description: >-
   Audits Git Good Antigravity conversations, swarm trees, prompt-cache efficiency,
   tool/sandbox failures, and workflow trends using local SQLite telemetry (`skill-retro`
-  MCP server) — supporting Normal Retros (all non-excluded Swarm runs not yet in a normal
-  retro), Deep Retros (longitudinal trends & before/after comparisons), repo hygiene checks,
-  and optional archiving.
+  MCP server) — supporting Normal Retros (Swarm, Swarm · Feedback, and Swarm · Retro
+  ride-along runs), Deep Retros, Cohort Comparisons, repo hygiene checks, and Step 5
+  scoped auto-commit + archiving via `swarm-harder`.
 ---
 
 # Skill Retro & Optimization Runbook (`skill-retro`)
 
-Use this skill for **Normal Retros** (all eligible `Swarm · Feedback` and `Swarm` runs with `normal_retro_at IS NULL`), **Deep Retros** (longitudinal trends, skill scorecards, feedback-batch ROI, or before/after comparisons across 100+ runs), or whenever launched via **Run Retro** / **Run Deep Retro** in the **Skill Retro** MCP App.
+Run **Normal Retros** (`Run Retro`), **Deep Retros** (`Run Deep Retro`), and **Cohort Comparisons** via the **`swarm-harder`** pipeline (`.agents/skills/swarm-harder/SKILL.md`). Prior retro runs (`swarm-retro` / `Swarm · Retro`) **always ride along** in Normal & Deep retros so prior claims, fixes, and telemetry stay continuously audited.
 
 ## 1. Sync & Inspect Telemetry First (Zero Context Bloat)
 
-Never bulk-read raw `transcript.jsonl` files into coordinator context. Query the pre-indexed SQLite metrics via `skill-retro` MCP tools (or `node tools/skill-retro/bin/skill-retro.mjs`):
+Never bulk-read raw `transcript.jsonl` files into coordinator context. Query pre-indexed SQLite metrics via `skill-retro` MCP tools (or `node tools/skill-retro/bin/skill-retro.mjs`):
 
-1. **Refresh the local index:**
-   - Call `retro_sync` (`{}` for incremental, `{ force: true }` only if needed).
-   - **Sidecar metadata hydration:** When the `Skill Retro Sync & Launcher` sidecar (`sidecars/metadata-sync`) is enabled in **Plugins → Skill Retro**, `app_get_dashboard` and `app_sync_now` automatically hydrate conversation titles, `archived` flags, `projectId`, and authoritative `parentConversationId`/`rootConversationId` via `ConversationService/ListConversations`.
-   - *(Manual fallback if sidecar is off)* Query `ConversationService/ListConversations` via `curl.exe` (`BypassSandbox: true` after sandbox block; never `Invoke-RestMethod` without `-TimeoutSec`), and pass the compact list to `retro_sync_metadata`:
-     ```powershell
-     $body = "{`"pageSize`":100,`"includeArchived`":true}"
-     $body | curl.exe -sS --max-time 10 -X POST "http://$env:ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/ListConversations" `
-       -H "Content-Type: application/json" -H "Connect-Protocol-Version: 1" `
-       -H "x-antigravity-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN" --data-binary "@-"
-     ```
-2. **Choose scope by mode:**
-   - **Normal Retro (`Run Retro`):** Call `retro_list_runs({ normalEligibleOnly: true })` (includes all non-excluded `Swarm · Feedback` and `Swarm` runs, including archived conversations, that have `normal_retro_at IS NULL`, plus manual `force_include` runs). Call `retro_inspect_run({ runId })` on each target run to inspect coordinator + worker rollups, `scratch/self-eval.json` catches/friction, `.design-review/batches/` context, `cacheSpikes`, and `topFailures`.
-   - **Deep Retro (`Run Deep Retro`):** Call `retro_list_runs({ deepEligibleOnly: true })` and `retro_trends({ bucket: "week" })` (plus `batchOnly: true` when auditing `gitgood-lab` feedback ROI, and `retro_compare({ beforeTag, afterTag, cutoffDate })` to quantify before/after workflow or skill changes). Pass `onlySinceLastDeep: true` when auditing only runs added since the previous deep retro.
+1. **Refresh the local index:** Call `retro_sync` (`{}` incremental, `{ force: true }` only if needed). When the `Skill Retro Sync & Launcher` sidecar is enabled, `retro_sync` (and the app) auto-hydrates titles, `archived` flags, `projectId`, and tree links via `ConversationService/ListConversations`. *(Manual fallback only if sidecar is off: query `ListConversations` with `curl.exe --max-time 10` (`BypassSandbox: true`) and pass to `retro_sync_metadata`.)*
+2. **Scope by mode (`architect` in Step 1):**
+   - **Normal Retro:** `retro_list_runs({ normalEligibleOnly: true })` (non-excluded `Swarm · Feedback`, `Swarm`, and `Swarm · Retro` ride-along runs with `normal_retro_at IS NULL`, incl. archived, plus `+Force` runs), then `retro_inspect_run({ runId })` per target run (check `agents`, `topFailures`, `apiErrorSummary`, `cacheSpikes`, `fanInWaitTurns`, `duplicateReadCount`, `editFailureCount`, `sandboxDenialCount`, and `.design-review/batches/`).
+   - **Deep Retro / Compare:** `retro_list_runs({ deepEligibleOnly: true })`, `retro_trends({ bucket: "week" })` (add `batchOnly: true` for feedback ROI), and `retro_compare({ beforeTag, afterTag, cutoffDate })`. Pass `onlySinceLastDeep: true` to scope to runs added since the previous deep retro.
+   - **Mandatory `self-eval.json` synthesis:** Audit `planReviewCatches`, `fixRounds`, `deviationsFromPlan`, and `frictionNotes` from every reviewed run's `selfEval`. For `swarm-retro` ride-along runs, verify whether prior retro claims/fixes actually held up.
 
-## 2. Targeted Outlier Investigation (Bounded Slices Only)
+## 2. Mandatory Slice Verification & Unbounded Deep Scouts
 
-- When `retro_inspect_run` or `retro_trends` highlights an unexplained non-cold cache spike, `api_error` retry, `sandbox_denied` burst, or `spuriousWakeupTurns`, call `retro_fetch_slice({ conversationId, stepIndex, window: 3, maxCharsPerStep: 1500 })`.
-- Only escalate to parallel `research` subagents if a deep root-cause trace spans multiple full worker transcripts (always reading compact `transcript.jsonl` ranges first, never `transcript_full.jsonl` unless `truncated_fields` requires it).
+- **Mandatory slice verification:** Never infer root causes for `spuriousWakeupTurns`, `fanInWaitTurns`, `cacheSpikes`, or `topFailures` without calling `retro_fetch_slice({ conversationId, stepIndex, window: 3, maxCharsPerStep: 1500 })` on the outlier steps.
+- **Unbounded scratch-file scouts (large Deep Retros):** When a Deep Retro needs raw transcript slices across `>5` distinct runs, `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` that write **unbounded full findings** to `<scratchDir>/scout-<name>.md` and post a 1-line pointer on the board; `architect` reads all scout files in full, synthesizes one `plan.md`, and `kill`s its scouts before Step 1 `[done]`.
 
 ## 3. Cross-Check Live Repo Hygiene
 
-Run the deterministic hygiene and doc-drift audit alongside telemetry:
-```bash
-node tools/scripts/audit-hygiene.mjs
-```
-Also inspect:
-- `git status --short` for stray untracked files or dirty working-tree collisions.
-- `AGENTS.md` line count (`<= 120` lines — push verbose playbooks into on-demand `.agents/skills/*/SKILL.md` files).
-- `tools/scripts/doctor.mjs` health if toolchain or plugin link issues surfaced in `tool_failures`.
+Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside telemetry; check `AGENTS.md <= 120` lines and `tools/scripts/doctor.mjs` if toolchain/plugin errors surfaced.
 
-## 4. Propose High-ROI Wins & Persist `retroKind` Annotations
+## 4. `TRIVIAL` vs `STANDARD` Gate & High-ROI Fixes
 
-Present a concise report linking reviewed conversations (`[Title](conversation://<id>)`) grouped into:
-1. **Verified bugs / config fixes** (scripts, hooks, Gradle, Scoped Storage, timeouts, PowerShell 5.1 traps).
-2. **Token & cache-efficiency wins** (non-cold cache spike causes, spurious board wakeups, context bloat, model/slice balance).
-3. **Rule & skill updates** (keep `AGENTS.md` crisp; fold recurring catches into `.agents/skills/*/SKILL.md` or `.agents/plugins/*/skills/*/SKILL.md`).
-4. **Feedback-batch & swarm-harder ROI** (tokens/active-time per comment, `planReviewCatches`, `fixRounds`, oversized files flagged by `audit-hygiene.mjs`).
+- **`TRIVIAL` fast-path:** If all reviewed runs are clean and **zero** repo/skill/script fixes are needed, skip `reviewer`/`impl` spawns — go straight to Step 5 annotation, archiving, and report.
+- **`STANDARD`:** Present findings + proposed fixes for explicit user **LGTM** (with default `Archive reviewed runs: Yes (opt-out available)`), execute via `Hydrogen (High)` `impl` (`build:ui`, `test`, `audit-hygiene.mjs`, `restart-mcp.mjs`, live `retro_sync({ force: true })`), and verify via `reviewer` Step 4 `PASS`.
 
-After reviewing each run, persist the matching retro kind independently:
-- **Normal Retro:** `retro_annotate({ runId, retroKind: "normal", markNormalRetro: true, addTags: [...], baselineLabel, outcome, notes })` (sets `normal_retro_at` so future Normal Retros skip it without affecting Deep Retro).
-- **Deep Retro:** `retro_annotate({ runId, retroKind: "deep", markDeepRetro: true, addTags: [...], baselineLabel, outcome, notes })` (sets `deep_retro_at` without touching `normal_retro_at`).
-- To exclude an unwanted chat permanently from both Normal and Deep retros, pass `excluded: true` (or toggle the row checkbox in **Runs & Selection**).
+## 5. Step 5 Scoped Auto-Commit, Annotate, Archive & Self-Eval
 
-## 5. Archive Reviewed Conversations (Optional — Ask First)
+1. **Scoped Auto-Commit:** Stage **only** the exact repo-relative paths created or modified by this retro (`git add -- <explicit paths>`, never `git add -A` or `.`; zero `.design-review/`, `training_data/`, or unrelated dirty files), verify `git diff --cached --name-only`, and commit with a concise conventional message.
+2. **Persist `retroKind` Annotations:** Call `retro_annotate({ runId, retroKind: "normal" | "deep", markNormalRetro: true | markDeepRetro: true, addTags: [...], baselineLabel, outcome, notes })` on every reviewed run (`excluded: true` permanently excludes a run).
+3. **Archive Reviewed Runs (`retro_archive_runs`):** Unless the user opted out at Step 1 LGTM, call `retro_archive_runs({ runIds, archived: true })` (sidecar-backed 1-call UpdateConversation + atomic SQLite `archived` sync; fall back to `curl.exe` `UpdateConversation` only if sidecar is offline).
+4. **Coordinator `self-eval.json`:** Record `"workflow": "retro+swarm-harder"` and `"tags": ["swarm-harder", "skill-retro"]`.
 
-Once the user approves and fixes land, offer to archive the reviewed conversations via `ConversationService/UpdateConversation` (`"annotations": {"archived": true}`), keeping `skill-retro`'s SQLite history intact (archived runs remain eligible for future retros unless marked `normal_retro_at` or `excluded`).
+## 6. MCP App, Hot-Restart & Permanent Allowlist
 
-## 6. MCP App, Sidecar & Hot-Restart Reference
-
-- Open interactive dashboard via `open_skill_retro` (Global sidebar or `aux_pane`).
-- Enable the **Skill Retro Sync & Launcher** sidecar in **Plugins → Skill Retro** for automatic conversation title/archived sync and 1-click launch from **Global** view.
-- Right-click any UI element inside Skill Retro to attach target-anchored comments (`💬 Feedback (N)` drawer) and launch a `swarm-harder` polish pass against `tools/skill-retro/`.
-- After backend or UI edits in `tools/skill-retro/`, follow `.agents/skills/restart-mcp/SKILL.md` and run the single whitelistable command (retry with `BypassSandbox: true` on Windows if loopback is blocked in the sandbox):
+- Open the interactive dashboard via `open_skill_retro`, right-click any element for `💬 Feedback (N)`, and enable **Skill Retro Sync & Launcher** in **Plugins → Skill Retro** for auto-hydration, `retro_archive_runs`, and 1-click **Global** launch.
+- After editing `tools/skill-retro/`, hot-restart via `.agents/skills/restart-mcp/SKILL.md`:
   ```bash
   node tools/scripts/restart-mcp.mjs
+  ```
+- **Permanent Allowlist (`/permissions` -> Global or Project -> Allowlist)** to avoid mid-retro approval hangs:
+  ```text
+  mcp(skill-retro_skill-retro/*)
+  command(node tools/scripts/restart-mcp.mjs)
+  command(git add)
+  command(git commit)
   ```

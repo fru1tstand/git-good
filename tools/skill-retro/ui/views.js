@@ -190,6 +190,8 @@ export function renderSettingsTab(state) {
         <select id="filterWorkflowSelect" class="select-input select-sm" aria-label="Workflow filter">
           <option value="">All Workflows</option>
           <option value="feedback-batch+swarm-harder" ${filters.workflow === 'feedback-batch+swarm-harder' ? 'selected' : ''}>feedback-batch+swarm-harder</option>
+          <option value="retro+swarm-harder" ${filters.workflow === 'retro+swarm-harder' ? 'selected' : ''}>retro+swarm-harder</option>
+          <option value="skill-retro" ${filters.workflow === 'skill-retro' ? 'selected' : ''}>skill-retro</option>
           <option value="swarm-harder" ${filters.workflow === 'swarm-harder' ? 'selected' : ''}>swarm-harder</option>
           <option value="standard" ${filters.workflow === 'standard' ? 'selected' : ''}>standard</option>
         </select>
@@ -211,6 +213,8 @@ export function updateHeaderStrip(el, state) {
   const sc = state.dashboard?.sidecarStatus || {};
   const qRuns = ac.quickRuns ?? 0;
   const qConvs = ac.quickConversations ?? 0;
+  const qFeature = ac.quickFeatureRuns ?? qRuns;
+  const qRetro = ac.quickRetroRuns ?? 0;
   const dRuns = ac.deepRuns ?? 0;
   const dConvs = ac.deepConversations ?? 0;
 
@@ -218,9 +222,15 @@ export function updateHeaderStrip(el, state) {
   el.runQuickRetroBtn.disabled = state.busy || qRuns === 0;
   el.deepRetroBadge.textContent = `${dRuns} runs (${dConvs} convs)`;
   el.runDeepRetroBtn.disabled = state.busy || dRuns === 0;
-  el.quickRetroSub.textContent = qRuns === 0
-    ? 'All Swarm runs included in normal retro — click +Force on any row to re-run'
-    : `${qRuns} eligible Swarm runs (${qConvs} total convs, incl. archived)`;
+  if (qRuns === 0) {
+    el.quickRetroSub.textContent = 'All Swarm runs included in normal retro — click +Force on any row to re-run';
+  } else if (qFeature === 0 && qRetro > 0) {
+    el.quickRetroSub.textContent = `${qRetro} retro ride-along (waits for next feature swarm — or click to meta-retro now)`;
+  } else if (qFeature > 0 && qRetro > 0) {
+    el.quickRetroSub.textContent = `${qFeature} swarm + ${qRetro} retro ride-along (${qConvs} total convs, incl. archived)`;
+  } else {
+    el.quickRetroSub.textContent = `${qRuns} eligible Swarm runs (${qConvs} total convs, incl. archived)`;
+  }
   el.runQuickRetroBtn.title = el.quickRetroSub.textContent;
 
   el.sidecarStatusPill.textContent = sc.alive ? 'Sidecar On' : 'Sidecar Off';

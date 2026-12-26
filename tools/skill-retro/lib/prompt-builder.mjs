@@ -1,7 +1,34 @@
 /**
- * Deterministic Quick Retro / Deep Retro / Compare prompt & count builder (v2).
- * Selects strictly from exact normalIncluded / deepIncluded runs.
+ * Deterministic Quick Retro / Deep Retro / Compare prompt & count builder (v3).
+ * Selects strictly from exact normalIncluded / deepIncluded runs and wraps all
+ * retro modes in `swarm-harder` with Step 5 scoped auto-commit & auto-archive.
  */
+
+function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runIdsHint }) {
+  const markArg = retroKind === 'deep'
+    ? 'retroKind: "deep", markDeepRetro: true'
+    : 'retroKind: "normal", markNormalRetro: true';
+  const archiveTarget = runIdsHint || 'reviewed runIds';
+  const lines = [
+    'Pipeline rules (follow `.agents/skills/swarm-harder/SKILL.md` strictly):',
+    '- Coordinator stays a thin pipeline orchestrator (immediate Turn-1 ack; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
+    '- Step 1 (`architect` — Telemetry & Slice Verification):',
+    '  1. Read `.agents/plugins/skill-retro/skills/skill-retro/SKILL.md`.',
+    ...step1AuditBullets.map((b) => `  ${b}`),
+    '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via `retro_fetch_slice` (outlier steps ONLY) before proposing a rule/code fix.',
+    '  - Synthesize `selfEval` (`planReviewCatches`, `frictionNotes`, `deviationsFromPlan`); for `swarm-retro` ride-along runs, audit both `skill-retro` telemetry accuracy and whether prior retro claims/fixes held up.',
+    '  - Run `node tools/scripts/audit-hygiene.mjs` and inspect `git status --short`.',
+    '  - Classify `TRIVIAL` (skip `reviewer`/`impl` if zero repo/skill fixes are needed — just annotate, archive if approved, and report) vs `STANDARD` (pause at Step 1 for user LGTM on proposed fixes + explicit `Archive reviewed runs: Yes (default) / No` opt-out).',
+    '- Steps 2–4 (`STANDARD`): `architect` plan -> `reviewer` audit -> `Hydrogen High` `impl` applies edits, runs `npm --prefix tools/skill-retro run build:ui`, `npm --prefix tools/skill-retro test`, `node tools/scripts/audit-hygiene.mjs`, hot-restarts via `node tools/scripts/restart-mcp.mjs` if `tools/skill-retro/` changed, and verifies live `retro_sync({ force: true })` -> `reviewer` diff-first `PASS` / `PASS WITH NITS`.',
+    '- Step 5 (Scoped Auto-Commit, Annotate, Auto-Archive & Self-Eval):',
+    `  - Final \`inherit\` \`impl\` worker stages ONLY exact retro-modified paths (\`git add -- <explicit paths>\`, zero \`.design-review/\`, \`training_data/\`, or unrelated files), commits with a conventional message, calls \`retro_annotate({ runId, ${markArg}, ... })\` on every reviewed run, and (unless opted out at Step 1 LGTM) calls \`retro_archive_runs({ runIds: [${archiveTarget}], archived: true })\`.`,
+    '  - Coordinator writes `scratch/self-eval.json` with `"workflow": "retro+swarm-harder"` and `"tags": ["swarm-harder", "skill-retro"]`.',
+  ];
+  if (mode === 'compare') {
+    return lines.map((l) => l.replace('every reviewed run', 'any inspected regressed runs'));
+  }
+  return lines;
+}
 
 export function prepareRetroPrompt(store, analytics, options = {}) {
   const mode = options.mode === 'deep' || options.mode === 'compare' ? options.mode : 'quick';
@@ -28,7 +55,8 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
   const runCount = targetRuns.length;
   const conversationCount = targetRuns.reduce((sum, r) => sum + (Number(r.agentCount) || 1), 0);
   const runIds = targetRuns.map((r) => r.runId);
-  const trends = analytics.computeTrends(baseFilters);
+  const trendsFilters = mode === 'quick' && runIds.length > 0 ? { ...baseFilters, runIds } : baseFilters;
+  const trends = analytics.computeTrends(trendsFilters);
   const topPareto = (trends.failurePareto || [])
     .slice(0, 3)
     .map((p) => `${p.category} (${p.count})`)
@@ -44,10 +72,16 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     });
     const summaryLabel = `Compare Retro · ${cmp.beforeLabel} vs ${cmp.afterLabel}`;
     const prompt = [
-      `Run a cohort comparison retro using skill-retro MCP tools (${summaryLabel}).`,
+      `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a cohort comparison retro (${summaryLabel}).`,
       `Before (${cmp.beforeLabel}): ${cmp.before.runs} runs, ${cmp.before.cacheHitPct}% cache hit, avg ${cmp.before.avgUncachedTokens} uncached tokens, avg ${cmp.before.avgActiveSec}s active.`,
       `After (${cmp.afterLabel}): ${cmp.after.runs} runs, ${cmp.after.cacheHitPct}% cache hit, avg ${cmp.after.avgUncachedTokens} uncached tokens, avg ${cmp.after.avgActiveSec}s active.`,
-      'Load the skill-retro skill, call retro_compare and retro_trends, inspect any regressed runs with retro_inspect_run / retro_fetch_slice, and propose concrete skill, rule, or script updates.',
+      ...buildSwarmHarderInstructions({
+        mode: 'compare',
+        retroKind: 'normal',
+        step1AuditBullets: [
+          '2. Call `retro_sync`, `retro_compare`, `retro_trends`, and inspect regressed runs with `retro_inspect_run` / `retro_fetch_slice`.',
+        ],
+      }),
     ].join('\n');
     return {
       mode,
@@ -70,14 +104,17 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     const prompt = runCount === 0
       ? 'No eligible Swarm runs remain for Normal Retro. Toggle +Force on any row in Runs & Selection to re-run, or run retro_sync first.'
       : [
-          `Run a Quick Skill Retro over ${summaryLabel}.`,
+          `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Quick Skill Retro over ${summaryLabel}.`,
           topPareto ? `Top failure modes right now: ${topPareto}.` : '',
           `Target runs:\n${runLines.join('\n')}`,
-          'Instructions:',
-          '1. Read the skill-retro SKILL.md runbook.',
-          '2. Call retro_sync, retro_inspect_run on each target run, and retro_fetch_slice ONLY on outlier steps (cache spikes or repeated failures).',
-          '3. Run `node tools/scripts/audit-hygiene.mjs` and inspect `git status --short`.',
-          '4. Propose/apply high-ROI skill, rule, or script fixes, then call `retro_annotate({ runId, retroKind: "normal", markNormalRetro: true })` on every reviewed run.',
+          ...buildSwarmHarderInstructions({
+            mode: 'quick',
+            retroKind: 'normal',
+            runIdsHint: runIds.join(', '),
+            step1AuditBullets: [
+              '2. Call `retro_sync`, `retro_inspect_run` on each target run, and `retro_fetch_slice` ONLY on outlier steps (cache spikes, wakeups, or repeated failures).',
+            ],
+          }),
         ]
           .filter(Boolean)
           .join('\n');
@@ -95,15 +132,18 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
 
   const summaryLabel = `${runCount} runs (${conversationCount} convs)`;
   const prompt = [
-    `Run a Deep Longitudinal Skill Retro across ${summaryLabel}.`,
+    `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Deep Longitudinal Skill Retro across ${summaryLabel}.`,
     topPareto ? `Failure Pareto leaders: ${topPareto}.` : '',
     runLines.length ? `Top recent runs:\n${runLines.slice(0, 8).join('\n')}` : 'No eligible Swarm runs indexed yet — call retro_sync first.',
-    'Instructions:',
-    '1. Read the skill-retro SKILL.md runbook (Deep Mode).',
-    '2. Call retro_sync, retro_trends, and retro_compare (before vs after recent baseline changes).',
-    '3. Use retro_inspect_run and retro_fetch_slice on the top 3–5 outlier runs by uncached tokens, cache spikes, or failures.',
-    '4. Check feedback-batch ROI (tokens/comment, autoInstallAndSnap rate) and skill scorecard.',
-    '5. Propose systemic optimizations for skills, AGENTS.md, hooks, or tooling, then call `retro_annotate({ runId, retroKind: "deep", markDeepRetro: true })` on included runs.',
+    ...buildSwarmHarderInstructions({
+      mode: 'deep',
+      retroKind: 'deep',
+      runIdsHint: runIds.join(', '),
+      step1AuditBullets: [
+        '2. Call `retro_sync`, `retro_trends`, `retro_compare` (before vs after recent baseline changes), plus `retro_inspect_run` on top 3–5 outlier runs (and check feedback-batch ROI & skill scorecard).',
+        '3. For large Deep Retros needing raw slices across >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
+      ],
+    }),
   ]
     .filter(Boolean)
     .join('\n');

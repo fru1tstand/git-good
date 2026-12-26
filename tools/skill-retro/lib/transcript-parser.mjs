@@ -1,25 +1,28 @@
 /**
- * Deterministic line-by-line Antigravity transcript.jsonl parser (v2).
+ * Deterministic line-by-line Antigravity transcript.jsonl parser (v4).
  * Produces ~1 KB of derived metrics without retaining prompt, thinking, or file bodies.
  */
 
 import fs from 'node:fs';
 import { normalizeSlashPath, sanitizeSignature } from './paths.mjs';
+import {
+  categorizeExitError,
+  classifyGenericStepError,
+  extractPrimaryErrorLine,
+  stripCommandBoilerplate,
+  stripStepHeader,
+} from './failure-classifier.mjs';
 
 const SENDER_UUID_RE = /\bsender=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?!\/task-)\b/i;
 const SENDER_TASK_RE = /\bsender=[0-9a-f-]+\/task-/i;
 const BATCH_ID_RE = /\b(batch_\d+_[0-9a-f]{4,12})\b/i;
 const SKILL_PATH_RE = /(?:^|[\\/])skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
-const EDIT_FAIL_RE = /^(?:Encountered error in tool execution|Error:|Target not found|Failed to (?:edit|write))|\bTarget not found in file\b/i;
-const SANDBOX_RE = /EPERM|EACCES|sandbox|not allowed for HTTP|Access is denied|Permission denied|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])/i;
-const TIMEOUT_RE = /timed out|ETIMEDOUT|AbortError/i;
-const BUILD_TEST_RE = /(?:FAILURE:|AssertionError|BUILD FAILED|\bFAILED\b|e: file:|not ok \d+|✖ )/;
-const PS_SANDBOX_BANNER_RE = /^Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed\.\r?\n?/gim;
-const CMD_EXIT_HEADER_RE = /^Command exited with code -?\d+\.\s*(?:Command output:\s*)?/i;
 const WAKEUP_RE = /\[(?:swarm|board)\]\s*(?:new board message|the latest message)/i;
 const SWARM_WRAPPER_RE = /^(?:run|use)\s+the\s+[`'"]?swarm-harder[`'"]?\s+skill\b/i;
-const SWARM_PROMPT_RE = /(?:^|\s)\/swarm-harder\b|swarm-harder\/SKILL\.md/i;
-const FEEDBACK_PROMPT_RE = /\b(feedback batch|gitgood-feedback|iterate-feedback)\b/i;
+const SWARM_PROMPT_RE = /(?:^|\s)\/swarm-harder\b|swarm-harder\/SKILL\.md|\brun\s+the\s+[`'"]?swarm-harder[`'"]?\s+skill\b/i;
+const FEEDBACK_PROMPT_RE = /\b(?:feedback batch|gitgood-feedback|on-device UI feedback)\b|(?:^|[\s`'"(])\.design-review\/feedback\.(?:json|md)\b/i;
+const RETRO_PROMPT_RE = /\b(?:(?:quick|deep(?:\s+longitudinal)?|cohort\s+comparison)\s+(?:skill\s+)?retro|meta-?retro)\b|\brun\s+(?:a\s+|the\s+)?(?:[`'"]?skill-retro[`'"]?|retro\b)/i;
+const RETRO_MCP_TOOL_RE = /(?:^|[/:_])retro_(?:inspect_run|trends|compare|annotate|archive_runs)\b/i;
 const IDLE_GAP_MS = 300_000;
 
 export function unwrapArg(val) {
@@ -40,14 +43,6 @@ function unwrapArgsMap(rawArgs) {
   return out;
 }
 
-const stripStepHeader = (text) => String(text || '').replace(/^(?:(?:Created At|Completed At):[^\n]*\n)+/i, '').trimStart();
-
-const stripCommandBoilerplate = (text) =>
-  stripStepHeader(text)
-    .replace(CMD_EXIT_HEADER_RE, '')
-    .replace(PS_SANDBOX_BANNER_RE, '')
-    .trimStart();
-
 function extractPromptTitle(rawText, sanitizeOpts) {
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -67,14 +62,6 @@ function extractPromptTitle(rawText, sanitizeOpts) {
     .trim();
   if (!cleaned) return null;
   return sanitizeSignature(cleaned, { ...sanitizeOpts, maxLen: 80 });
-}
-
-function categorizeExitError(text) {
-  const s = stripCommandBoilerplate(text);
-  if (SANDBOX_RE.test(s)) return 'sandbox_denied';
-  if (TIMEOUT_RE.test(s)) return 'timeout';
-  if (BUILD_TEST_RE.test(s)) return 'build_test_fail';
-  return 'command_error';
 }
 
 function computeIntervals(timestampsMs) {
@@ -105,7 +92,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
     uncachedInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, peakContextTokens: 0,
     coldStartTokens: 0, nonColdSpikes: 0, nonColdSpikeTokens: 0,
     failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0,
-    duplicateReadCount: 0, spuriousWakeupTurns: 0, truncatedStepCount: 0,
+    duplicateReadCount: 0, spuriousWakeupTurns: 0, fanInWaitTurns: 0, truncatedStepCount: 0,
   };
   const models = {};
   const skillsLoaded = new Set();
@@ -114,28 +101,17 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
   const cacheSpikes = [];
   const toolFailures = [];
   const timestampsMs = [];
-  let startedAt = null;
-  let endedAt = null;
-  let sawColdStart = false;
-  let sawPlanner = false;
-  let pendingToolQueue = [];
-  let sawApiError = false;
-  let pendingWakeup = false;
-  let lastStepMs = null;
-  let lastPlannerMs = null;
-  let firstUserText = '';
-  let promptTitle = null;
+  let startedAt = null, endedAt = null, sawColdStart = false, sawPlanner = false;
+  let pendingToolQueue = [], sawApiError = false;
+  let wakeupState = 'none', lastReadBoardHadDone = false;
+  let calledSwarmTool = false, calledRetroMcpTool = false;
+  let lastStepMs = null, lastPlannerMs = null, firstUserText = '', promptTitle = null;
 
   for (let idx = 0; idx < lines.length; idx += 1) {
     const raw = lines[idx];
     if (!raw || !raw.trim()) continue;
     let step;
-    try {
-      step = JSON.parse(raw);
-    } catch {
-      if (idx === lines.length - 1) break;
-      continue;
-    }
+    try { step = JSON.parse(raw); } catch { if (idx === lines.length - 1) break; continue; }
     if (!step || typeof step !== 'object') continue;
     s.steps += 1;
 
@@ -183,11 +159,22 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       sawApiError = false;
 
       const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
-      if (pendingWakeup) {
-        if (toolCalls.length > 0 && toolCalls.every((tc) => tc?.name === 'read_board' || tc?.name === 'swarm_wait')) {
-          s.spuriousWakeupTurns += 1;
+      const hasRead = toolCalls.some((tc) => tc?.name === 'read_board');
+      const hasWait = toolCalls.some((tc) => tc?.name === 'swarm_wait');
+      const onlyBoardWait = toolCalls.length > 0 && toolCalls.every((tc) => tc?.name === 'read_board' || tc?.name === 'swarm_wait');
+      const hasUserReply = typeof step.content === 'string' && step.content.trim().length > 0;
+
+      if (wakeupState === 'woken') {
+        if (onlyBoardWait && hasWait && !hasUserReply) { s.spuriousWakeupTurns += 1; wakeupState = 'none'; }
+        else if (onlyBoardWait && hasRead && !hasWait && !hasUserReply) { wakeupState = 'after_read'; }
+        else { wakeupState = 'none'; }
+      } else if (wakeupState === 'after_read') {
+        if (onlyBoardWait && hasWait && !hasUserReply) {
+          if (lastReadBoardHadDone) s.fanInWaitTurns += 1;
+          else s.spuriousWakeupTurns += 1;
         }
-        pendingWakeup = false;
+        wakeupState = 'none';
+        lastReadBoardHadDone = false;
       }
 
       for (const tc of toolCalls) {
@@ -208,8 +195,17 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           if (repoBase && normalizeSlashPath(args.CommandLine).toLowerCase().includes(repoBase.toLowerCase())) {
             workspacePaths.add(repoRoot);
           }
-        } else if (name === 'swarm' && args.action === 'add') {
-          s.role = 'coordinator';
+        } else if (name === 'swarm' && (args.action === 'add' || args.action === 'title')) {
+          calledSwarmTool = true;
+          if (args.action === 'add') s.role = 'coordinator';
+        }
+        if (
+          RETRO_MCP_TOOL_RE.test(name) ||
+          (name === 'call_mcp_tool' &&
+            /^skill-retro/i.test(String(args.ServerName || '')) &&
+            RETRO_MCP_TOOL_RE.test(String(args.ToolName || '')))
+        ) {
+          calledRetroMcpTool = true;
         }
       }
       if (stepMs != null) lastPlannerMs = stepMs;
@@ -223,20 +219,24 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
     } else if (step.type === 'GENERIC') {
       const pendingTool = pendingToolQueue.shift() || 'unknown';
       const content = typeof step.content === 'string' ? step.content : '';
+      if (pendingTool === 'read_board' && wakeupState === 'after_read' && /\[\s*done\s*\]/i.test(content)) {
+        lastReadBoardHadDone = true;
+      }
       const exitCode = step.exit_code != null ? Number(step.exit_code) : null;
       if (exitCode != null && exitCode !== 0) {
         s.failedCommandCount += 1;
         const cleaned = stripCommandBoilerplate(content);
         const category = categorizeExitError(cleaned);
         if (category === 'sandbox_denied') s.sandboxDenialCount += 1;
-        toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category, exit_code: exitCode, signature: sanitizeSignature(cleaned || `exit ${exitCode}`, sanitizeOpts) });
+        const sig = sanitizeSignature(extractPrimaryErrorLine(cleaned) || `exit ${exitCode}`, sanitizeOpts);
+        toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category, exit_code: exitCode, signature: sig });
       } else if (step.status === 'CANCELLED') {
         toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: 'cancelled', exit_code: null, signature: sanitizeSignature(stripStepHeader(content) || 'Cancelled', sanitizeOpts) });
-      } else if (exitCode == null && (pendingTool === 'edit_file' || pendingTool === 'write_file' || step.status === 'ERROR')) {
-        const body = stripStepHeader(content);
-        if (EDIT_FAIL_RE.test(body)) {
-          s.editFailureCount += 1;
-          toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: 'edit_fail', exit_code: null, signature: sanitizeSignature(body, sanitizeOpts) });
+      } else if (exitCode == null) {
+        const genericErr = classifyGenericStepError(step, pendingTool, content, sanitizeOpts);
+        if (genericErr) {
+          if (genericErr.isEditFail) s.editFailureCount += 1;
+          toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: genericErr.category, exit_code: null, signature: genericErr.signature });
         }
       }
       if (Array.isArray(step.truncated_fields) && step.truncated_fields.length > 0) s.truncatedStepCount += 1;
@@ -245,16 +245,12 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       if (step.type === 'SYSTEM_MESSAGE') {
         if (!sawPlanner && stepIndex <= 1) {
           if (!s.parentId && !SENDER_TASK_RE.test(content)) {
-            const senderMatch = content.match(SENDER_UUID_RE);
-            const matchedUuid = senderMatch?.[1]?.toLowerCase() || '';
-            if (matchedUuid && matchedUuid !== ownId) {
-              s.parentId = matchedUuid;
-              s.role = 'worker';
-            }
+            const matchedUuid = content.match(SENDER_UUID_RE)?.[1]?.toLowerCase() || '';
+            if (matchedUuid && matchedUuid !== ownId) { s.parentId = matchedUuid; s.role = 'worker'; }
           }
           if (!s.batchId) s.batchId = content.match(BATCH_ID_RE)?.[1] ?? null;
         }
-        if (WAKEUP_RE.test(content)) pendingWakeup = true;
+        if (WAKEUP_RE.test(content)) { wakeupState = 'woken'; lastReadBoardHadDone = false; }
       } else if (!firstUserText && content.trim()) {
         firstUserText = content;
         promptTitle = extractPromptTitle(content, sanitizeOpts);
@@ -267,24 +263,19 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
 
   const timing = computeIntervals(timestampsMs);
   const skillsArr = Array.from(skillsLoaded).sort();
-  const isRetroAudit = s.role === 'solo' && skillsLoaded.has('skill-retro');
-  const hasSwarmHarder = Boolean(!isRetroAudit && (skillsLoaded.has('swarm-harder') || s.role === 'coordinator' || SWARM_PROMPT_RE.test(firstUserText)));
-  const isMetaSkillSurvey = isRetroAudit || skillsArr.length > 4 || skillsLoaded.has('mcp-app-development') || skillsLoaded.has('plugin');
-  const hasFeedback = Boolean(
-    !isRetroAudit && (
-      s.batchId
-      || FEEDBACK_PROMPT_RE.test(firstUserText)
-      || (!isMetaSkillSurvey && skillsLoaded.has('iterate-feedback'))
-    ),
-  );
+  const hasRetro = Boolean(RETRO_PROMPT_RE.test(firstUserText) || calledRetroMcpTool);
+  const hasSwarmHarder = Boolean(s.role === 'coordinator' || calledSwarmTool || SWARM_PROMPT_RE.test(firstUserText));
+  const hasFeedback = Boolean(!hasRetro && (s.batchId || FEEDBACK_PROMPT_RE.test(firstUserText)));
 
   let workflow = 'standard';
   if (s.steps === 0) workflow = 'unknown';
-  else if (hasSwarmHarder && hasFeedback) workflow = 'feedback-batch+swarm-harder';
+  else if (hasRetro && (hasSwarmHarder || s.role === 'worker')) workflow = 'retro+swarm-harder';
+  else if (hasRetro) workflow = 'skill-retro';
+  else if ((hasSwarmHarder || s.role === 'worker') && hasFeedback) workflow = 'feedback-batch+swarm-harder';
   else if (hasSwarmHarder || s.role === 'worker') workflow = 'swarm-harder';
 
   return {
-    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback,
+    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback, hasRetro,
     startedAt, endedAt, wallClockSec: timing.wallClockSec, activeSec: timing.activeSec,
     longestGapSec: timing.longestGapSec, activeIntervals: timing.activeIntervals, models,
     skillsLoaded: skillsArr, workspacePaths: Array.from(workspacePaths), cacheSpikes, toolFailures,

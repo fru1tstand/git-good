@@ -60,6 +60,7 @@ export function createAnalytics(store) {
       totalFailures: eligible.reduce((s, r) => s + (r.failedCommandCount || 0), 0),
       totalSpikes: eligible.reduce((s, r) => s + (r.nonColdSpikes || 0), 0),
       totalSpuriousWakeups: eligible.reduce((s, r) => s + (r.spuriousWakeupTurns || 0), 0),
+      totalFanInWaits: eligible.reduce((s, r) => s + (r.fanInWaitTurns || 0), 0),
     };
   }
 
@@ -67,7 +68,11 @@ export function createAnalytics(store) {
     const pricing = loadOrInitPricing(store.paths.pricingPath);
     const bucketMode = filters.bucket === 'week' || filters.bucket === 'run' ? filters.bucket : 'day';
     const { runs: rawRuns } = store.listRuns({ ...filters, includeExcluded: true, limit: 2000 });
-    const runs = filterEligibleForAnalytics(rawRuns, filters);
+    let runs = filterEligibleForAnalytics(rawRuns, filters);
+    if (Array.isArray(filters.runIds) && filters.runIds.length) {
+      const idSet = new Set(filters.runIds.map(String));
+      runs = runs.filter((r) => idSet.has(r.runId));
+    }
 
     const bucketMap = new Map();
     const skillMap = new Map();
@@ -76,11 +81,7 @@ export function createAnalytics(store) {
     const convIds = [];
     const routeStats = new Map();
 
-    let batchRuns = 0;
-    let totalComments = 0;
-    let batchTokens = 0;
-    let batchActiveSec = 0;
-    let autoSnapCount = 0;
+    let batchRuns = 0, totalComments = 0, batchTokens = 0, batchActiveSec = 0, autoSnapCount = 0;
 
     for (const r of runs) {
       for (const cid of r.conversationIds || []) convIds.push(cid);
@@ -88,12 +89,7 @@ export function createAnalytics(store) {
       const lbl = bucketLabel(r.startedAt, bucketMode);
       if (!bucketMap.has(lbl)) {
         bucketMap.set(lbl, {
-          label: lbl,
-          runs: 0,
-          uncachedInputTokens: 0,
-          cacheReadTokens: 0,
-          activeSecSum: 0,
-          estimatedCost: 0,
+          label: lbl, runs: 0, uncachedInputTokens: 0, cacheReadTokens: 0, activeSecSum: 0, estimatedCost: 0,
         });
       }
       const b = bucketMap.get(lbl);
@@ -104,9 +100,7 @@ export function createAnalytics(store) {
       b.estimatedCost = round2(b.estimatedCost + (r.estimatedCost || 0));
 
       for (const sk of r.skillsLoaded || []) {
-        if (!skillMap.has(sk)) {
-          skillMap.set(sk, { skill: sk, runs: 0, cacheSum: 0, uncachedSum: 0, failSum: 0 });
-        }
+        if (!skillMap.has(sk)) skillMap.set(sk, { skill: sk, runs: 0, cacheSum: 0, uncachedSum: 0, failSum: 0 });
         const s = skillMap.get(sk);
         s.runs += 1;
         s.cacheSum += r.cacheHitPct || 0;
@@ -115,14 +109,11 @@ export function createAnalytics(store) {
       }
 
       for (const [mName, val] of Object.entries(r.models || {})) {
-        // Guard against retro-metrics/v1 integer agent-count maps
         if (typeof val !== 'object' || val === null || Array.isArray(val)) {
           if (!pricing.models[mName] && mName !== 'unknown') unpricedSet.add(mName);
           continue;
         }
-        if (!modelMap.has(mName)) {
-          modelMap.set(mName, { model: mName, turns: 0, uncachedInput: 0, cacheRead: 0, output: 0 });
-        }
+        if (!modelMap.has(mName)) modelMap.set(mName, { model: mName, turns: 0, uncachedInput: 0, cacheRead: 0, output: 0 });
         const mb = modelMap.get(mName);
         mb.turns += Number(val.turns || 0);
         mb.uncachedInput += Number(val.uncachedInput || 0);
@@ -137,11 +128,23 @@ export function createAnalytics(store) {
         batchTokens += r.uncachedInputTokens || 0;
         batchActiveSec += r.activeSec || 0;
         if (r.batchSummary.autoInstallAndSnap) autoSnapCount += 1;
-        for (const rt of r.batchSummary.routes || []) {
-          if (!routeStats.has(rt)) routeStats.set(rt, { route: rt, comments: 0, runs: 0 });
-          const rs = routeStats.get(rt);
-          rs.runs += 1;
-          rs.comments += cc;
+        const rcc = r.batchSummary.routeCommentCounts;
+        if (rcc && typeof rcc === 'object' && Object.keys(rcc).length > 0) {
+          for (const [rt, cnt] of Object.entries(rcc)) {
+            if (!routeStats.has(rt)) routeStats.set(rt, { route: rt, comments: 0, runs: 0 });
+            const rs = routeStats.get(rt);
+            rs.runs += 1;
+            rs.comments += Number(cnt || 0);
+          }
+        } else {
+          const routes = r.batchSummary.routes || [];
+          const perRoute = routes.length <= 1 ? cc : Math.max(1, Math.round(cc / routes.length));
+          for (const rt of routes) {
+            if (!routeStats.has(rt)) routeStats.set(rt, { route: rt, comments: 0, runs: 0 });
+            const rs = routeStats.get(rt);
+            rs.runs += 1;
+            rs.comments += perRoute;
+          }
         }
       }
     }
@@ -149,8 +152,7 @@ export function createAnalytics(store) {
     const buckets = Array.from(bucketMap.values())
       .sort((a, b) => a.label.localeCompare(b.label))
       .map((b) => ({
-        label: b.label,
-        runs: b.runs,
+        label: b.label, runs: b.runs,
         cacheHitPct: pct(b.cacheReadTokens, b.uncachedInputTokens + b.cacheReadTokens),
         uncachedInputTokens: b.uncachedInputTokens,
         avgActiveSec: b.runs ? Math.round(b.activeSecSum / b.runs) : 0,
@@ -160,9 +162,7 @@ export function createAnalytics(store) {
     const failureRows = store.getFailuresByConversationIds(convIds);
     const catMap = new Map();
     for (const f of failureRows) {
-      if (!catMap.has(f.category)) {
-        catMap.set(f.category, { category: f.category, count: 0, sampleSignature: f.signature });
-      }
+      if (!catMap.has(f.category)) catMap.set(f.category, { category: f.category, count: 0, sampleSignature: f.signature });
       catMap.get(f.category).count += 1;
     }
     const totalFailures = failureRows.length;
@@ -173,11 +173,8 @@ export function createAnalytics(store) {
     const skillScorecard = Array.from(skillMap.values())
       .sort((a, b) => b.runs - a.runs)
       .map((s) => ({
-        skill: s.skill,
-        runs: s.runs,
-        avgCacheHitPct: round1(s.cacheSum / s.runs),
-        avgUncachedTokens: Math.round(s.uncachedSum / s.runs),
-        avgFailures: round1(s.failSum / s.runs),
+        skill: s.skill, runs: s.runs, avgCacheHitPct: round1(s.cacheSum / s.runs),
+        avgUncachedTokens: Math.round(s.uncachedSum / s.runs), avgFailures: round1(s.failSum / s.runs),
       }));
 
     const modelBreakdown = Array.from(modelMap.values())
@@ -189,22 +186,15 @@ export function createAnalytics(store) {
       .sort((a, b) => b.uncachedInput - a.uncachedInput);
 
     const feedbackBatchRoi = {
-      batchRuns,
-      totalComments,
+      batchRuns, totalComments,
       avgTokensPerComment: totalComments > 0 ? Math.round(batchTokens / totalComments) : 0,
       avgActiveSecPerComment: totalComments > 0 ? Math.round(batchActiveSec / totalComments) : 0,
       autoSnapRatePct: batchRuns > 0 ? pct(autoSnapCount, batchRuns) : 0,
-      topRoutes: Array.from(routeStats.values())
-        .sort((a, b) => b.comments - a.comments)
-        .slice(0, 8),
+      topRoutes: Array.from(routeStats.values()).sort((a, b) => b.comments - a.comments).slice(0, 8),
     };
 
     return {
-      buckets,
-      failurePareto,
-      skillScorecard,
-      feedbackBatchRoi,
-      modelBreakdown,
+      buckets, failurePareto, skillScorecard, feedbackBatchRoi, modelBreakdown,
       unpricedModels: Array.from(unpricedSet).sort(),
     };
   }
@@ -219,9 +209,7 @@ export function createAnalytics(store) {
     const batchTokens = batchRuns.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
 
     return {
-      runs: n,
-      conversations,
-      cacheHitPct: pct(cacheRead, uncached + cacheRead),
+      runs: n, conversations, cacheHitPct: pct(cacheRead, uncached + cacheRead),
       avgUncachedTokens: n ? Math.round(uncached / n) : 0,
       avgActiveSec: n ? Math.round(runs.reduce((s, r) => s + (r.activeSec || 0), 0) / n) : 0,
       avgSpikes: n ? round2(runs.reduce((s, r) => s + (r.nonColdSpikes || 0), 0) / n) : 0,
@@ -235,10 +223,7 @@ export function createAnalytics(store) {
   function compareCohorts({ beforeTag, afterTag, cutoffDate, allProjects = false, workflow, runKind } = {}) {
     const { runs: rawRuns } = store.listRuns({ allProjects, workflow: workflow || null, includeExcluded: true, limit: 2000 });
     const runs = filterEligibleForAnalytics(rawRuns, { runKind });
-    let beforeRuns = [];
-    let afterRuns = [];
-    let beforeLabel = 'Before';
-    let afterLabel = 'After';
+    let beforeRuns = [], afterRuns = [], beforeLabel = 'Before', afterLabel = 'After';
 
     if (beforeTag || afterTag) {
       beforeLabel = beforeTag || 'Untagged';
@@ -258,10 +243,7 @@ export function createAnalytics(store) {
     const pctDelta = (a, b) => (a > 0 ? round1(((b - a) / a) * 100) : 0);
 
     return {
-      beforeLabel,
-      afterLabel,
-      before,
-      after,
+      beforeLabel, afterLabel, before, after,
       deltas: {
         cacheHitPct: round1(after.cacheHitPct - before.cacheHitPct),
         avgUncachedTokensPct: pctDelta(before.avgUncachedTokens, after.avgUncachedTokens),

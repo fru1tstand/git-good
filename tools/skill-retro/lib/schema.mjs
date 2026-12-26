@@ -1,14 +1,15 @@
 /**
- * SQLite schema v2, idempotent migrations, WAL initializer, shared SQL templates,
+ * SQLite schema v3, idempotent migrations, WAL initializer, shared SQL templates,
  * and tree resolution for skill-retro using built-in node:sqlite.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { classifyTreeWorkflow } from './eligibility.mjs';
 
-export const SCHEMA_VERSION = 2;
-export const EXTRACTOR_VERSION = 3;
+export const SCHEMA_VERSION = 3;
+export const EXTRACTOR_VERSION = 4;
 
 const DDL = `
 PRAGMA journal_mode = WAL;
@@ -27,12 +28,14 @@ CREATE TABLE IF NOT EXISTS conversations (
   non_cold_spikes INTEGER NOT NULL DEFAULT 0, non_cold_spike_tokens INTEGER NOT NULL DEFAULT 0,
   failed_command_count INTEGER NOT NULL DEFAULT 0, sandbox_denial_count INTEGER NOT NULL DEFAULT 0,
   edit_failure_count INTEGER NOT NULL DEFAULT 0, duplicate_read_count INTEGER NOT NULL DEFAULT 0,
-  spurious_wakeup_turns INTEGER NOT NULL DEFAULT 0, truncated_step_count INTEGER NOT NULL DEFAULT 0,
+  spurious_wakeup_turns INTEGER NOT NULL DEFAULT 0, fan_in_wait_turns INTEGER NOT NULL DEFAULT 0,
+  truncated_step_count INTEGER NOT NULL DEFAULT 0,
   models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
   self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
   transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
-  extractor_version INTEGER NOT NULL DEFAULT 2, indexed_at TEXT NOT NULL,
+  extractor_version INTEGER NOT NULL DEFAULT 4, indexed_at TEXT NOT NULL,
   prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
+  has_retro INTEGER NOT NULL DEFAULT 0,
   service_parent_id TEXT, service_root_id TEXT
 );
 
@@ -85,11 +88,11 @@ export const SQL_UPSERT_CONV = `
     active_intervals_json, turns, steps, uncached_input_tokens, cache_read_tokens, output_tokens,
     peak_context_tokens, cold_start_tokens, non_cold_spikes, non_cold_spike_tokens,
     failed_command_count, sandbox_denial_count, edit_failure_count, duplicate_read_count,
-    spurious_wakeup_turns, truncated_step_count, models_json, skills_json, self_eval_json,
+    spurious_wakeup_turns, fan_in_wait_turns, truncated_step_count, models_json, skills_json, self_eval_json,
     batch_meta_json, metadata_source, transcript_mtime_ms, transcript_size, self_eval_mtime_ms,
-    extractor_version, indexed_at, prompt_title, has_feedback, has_swarm_harder,
+    extractor_version, indexed_at, prompt_title, has_feedback, has_swarm_harder, has_retro,
     service_parent_id, service_root_id
-  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(id) DO UPDATE SET
     parent_id = excluded.parent_id, root_id = excluded.root_id, role = excluded.role,
     project_id = CASE WHEN conversations.metadata_source = 'service' AND conversations.project_id IS NOT NULL THEN conversations.project_id ELSE excluded.project_id END,
@@ -106,7 +109,8 @@ export const SQL_UPSERT_CONV = `
     non_cold_spikes = excluded.non_cold_spikes, non_cold_spike_tokens = excluded.non_cold_spike_tokens,
     failed_command_count = excluded.failed_command_count, sandbox_denial_count = excluded.sandbox_denial_count,
     edit_failure_count = excluded.edit_failure_count, duplicate_read_count = excluded.duplicate_read_count,
-    spurious_wakeup_turns = excluded.spurious_wakeup_turns, truncated_step_count = excluded.truncated_step_count,
+    spurious_wakeup_turns = excluded.spurious_wakeup_turns, fan_in_wait_turns = excluded.fan_in_wait_turns,
+    truncated_step_count = excluded.truncated_step_count,
     models_json = excluded.models_json, skills_json = excluded.skills_json,
     self_eval_json = excluded.self_eval_json, batch_meta_json = excluded.batch_meta_json,
     metadata_source = conversations.metadata_source,
@@ -114,7 +118,8 @@ export const SQL_UPSERT_CONV = `
     transcript_mtime_ms = excluded.transcript_mtime_ms, transcript_size = excluded.transcript_size,
     self_eval_mtime_ms = excluded.self_eval_mtime_ms, extractor_version = excluded.extractor_version,
     indexed_at = excluded.indexed_at, prompt_title = excluded.prompt_title,
-    has_feedback = excluded.has_feedback, has_swarm_harder = excluded.has_swarm_harder
+    has_feedback = excluded.has_feedback, has_swarm_harder = excluded.has_swarm_harder,
+    has_retro = excluded.has_retro
 `;
 
 export const SQL_UPSERT_IMPORTED = `
@@ -137,6 +142,8 @@ export function migrateDatabase(db) {
   ensureColumn(db, 'conversations', 'prompt_title', 'TEXT');
   ensureColumn(db, 'conversations', 'has_feedback', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'conversations', 'has_swarm_harder', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'conversations', 'has_retro', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'conversations', 'fan_in_wait_turns', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'conversations', 'service_parent_id', 'TEXT');
   ensureColumn(db, 'conversations', 'service_root_id', 'TEXT');
 
@@ -157,18 +164,19 @@ export function openDatabase(dbPath) {
   return db;
 }
 
-const parseSkillsArr = (raw) => {
+const parseJsonObject = (raw) => {
+  if (!raw || typeof raw !== 'string') return null;
   try {
-    const a = JSON.parse(raw || '[]');
-    return Array.isArray(a) ? a : [];
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' ? v : null;
   } catch {
-    return [];
+    return null;
   }
 };
 
 export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
   const rows = db.prepare(
-    'SELECT id, parent_id, service_parent_id, service_root_id, role, project_id, metadata_source, is_repo_match, batch_id, workflow, has_feedback, has_swarm_harder, self_eval_json, skills_json FROM conversations',
+    'SELECT id, parent_id, service_parent_id, service_root_id, role, project_id, metadata_source, is_repo_match, batch_id, workflow, has_feedback, has_swarm_harder, has_retro, self_eval_json FROM conversations',
   ).all();
   const byId = new Map(rows.map((r) => [r.id, r]));
   const groups = new Map();
@@ -208,26 +216,12 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
         ? (rootRow.project_id === repoProjectId ? 1 : 0)
         : (members.some((m) => m.is_repo_match === 1) ? 1 : 0);
       const sharedBatch = rootRow.batch_id || members.find((m) => m.batch_id)?.batch_id || null;
-      const hasWorkers = members.some((m) => m.role === 'worker');
-      const anySwarm = members.some((m) => {
-        const sk = parseSkillsArr(m.skills_json);
-        if (m.role === 'solo' && sk.includes('skill-retro')) return false;
-        return m.has_swarm_harder === 1 || m.role === 'coordinator' || Boolean(m.self_eval_json) || sk.includes('swarm-harder');
-      }) || (members.length > 1 && hasWorkers);
-      const anyFeedback = members.some((m) => {
-        const sk = parseSkillsArr(m.skills_json);
-        if (m.role === 'solo' && sk.includes('skill-retro')) return false;
-        if (m.has_feedback === 1 || Boolean(m.batch_id)) return true;
-        return sk.length <= 4 && !sk.includes('mcp-app-development') && !sk.includes('plugin') && sk.includes('iterate-feedback');
-      });
+      const selfEval = parseJsonObject(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json);
+      const treeClass = classifyTreeWorkflow(members, selfEval);
 
       for (const m of members) {
-        const wf = anySwarm && anyFeedback
-          ? 'feedback-batch+swarm-harder'
-          : anySwarm
-            ? 'swarm-harder'
-            : (m.workflow === 'unknown' ? 'unknown' : 'standard');
-        const role = m.id === rid && hasWorkers && m.role === 'solo' ? 'coordinator' : m.role;
+        const wf = !treeClass.anyRetro && !treeClass.anySwarm && m.workflow === 'unknown' ? 'unknown' : treeClass.workflow;
+        const role = m.id === rid && treeClass.hasWorkers && m.role === 'solo' ? 'coordinator' : m.role;
         upd.run(rid ?? null, anyRepo, sharedBatch ?? null, wf ?? null, role ?? 'solo', m.id);
       }
     }
@@ -238,7 +232,8 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
   }
 }
 
-export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime }) {
+export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro }) {
+  const retroFlag = hasRetro !== undefined ? (hasRetro ? 1 : 0) : (p.hasRetro ? 1 : 0);
   return [
     id, p.parentId ?? null, p.parentId ?? id, role ?? 'solo', proj.projectId ?? null,
     proj.projectName ?? null, isRepoMatch, title ?? null, 0, workflow ?? 'standard', p.batchId || seData?.batchId || null,
@@ -247,10 +242,10 @@ export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch
     p.turns ?? 0, p.steps ?? 0, p.uncachedInputTokens ?? 0, p.cacheReadTokens ?? 0, p.outputTokens ?? 0,
     p.peakContextTokens ?? 0, p.coldStartTokens ?? 0, p.nonColdSpikes ?? 0, p.nonColdSpikeTokens ?? 0,
     p.failedCommandCount ?? 0, p.sandboxDenialCount ?? 0, p.editFailureCount ?? 0, p.duplicateReadCount ?? 0,
-    p.spuriousWakeupTurns ?? 0, p.truncatedStepCount ?? 0, JSON.stringify(p.models || {}),
+    p.spuriousWakeupTurns ?? 0, p.fanInWaitTurns ?? 0, p.truncatedStepCount ?? 0, JSON.stringify(p.models || {}),
     JSON.stringify(p.skillsLoaded || []), seData ? JSON.stringify(seData) : null,
     batchMeta ? JSON.stringify(batchMeta) : null, 'disk', tStat.mtimeMs ?? 0, tStat.size ?? 0,
     seMtime ?? 0, EXTRACTOR_VERSION, new Date().toISOString(),
-    p.promptTitle ?? null, p.hasFeedback ? 1 : 0, p.hasSwarmHarder ? 1 : 0, null, null,
+    p.promptTitle ?? null, p.hasFeedback ? 1 : 0, p.hasSwarmHarder ? 1 : 0, retroFlag, null, null,
   ];
 }

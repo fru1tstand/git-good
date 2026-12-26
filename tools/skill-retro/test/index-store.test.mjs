@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createIndexStore } from '../lib/index-store.mjs';
-import { createTempWorkspace, seedSyntheticSwarmTree, seedV2Cohorts, writeSelfEval, writeTranscript } from './fixtures.mjs';
+import { EXTRACTOR_VERSION, SCHEMA_VERSION } from '../lib/schema.mjs';
+import { createTempWorkspace, seedSyntheticSwarmTree, seedV2Cohorts, seedV3Cohorts, writeBatchJson, writeSelfEval, writeTranscript } from './fixtures.mjs';
 
 test('index-store performs incremental sync, tree rollup, interval union, and repo propagation', () => {
   const ws = createTempWorkspace();
@@ -257,6 +258,135 @@ test('index-store v2 migrates v1 DBs, preserves service metadata on force sync, 
     // onlySinceLastDeep excludes deepRetroAt runs unless forced
     store.annotateRun({ runId: swarmPlainCoord, retroKind: 'deep', markDeepRetro: true });
     assert.equal(store.getActionCounts({ onlySinceLastDeep: true }).deepRuns, 1);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('index-store v3 migrates v2 DBs, separates apiErrorSummary from topFailures, exposes diagnostics, and supports ride-along + setArchivedFlags', () => {
+  const ws = createTempWorkspace();
+  const dbPath = path.join(ws.pluginDataDir, 'index.sqlite');
+  // Seed a v2 DB missing v3 columns (fan_in_wait_turns, has_retro)
+  const v2Db = new DatabaseSync(dbPath);
+  v2Db.exec(`
+    CREATE TABLE conversations (
+      id TEXT PRIMARY KEY, parent_id TEXT, root_id TEXT, role TEXT NOT NULL,
+      project_id TEXT, project_name TEXT, is_repo_match INTEGER NOT NULL DEFAULT 0,
+      title TEXT, archived INTEGER NOT NULL DEFAULT 0, workflow TEXT, batch_id TEXT,
+      started_at TEXT, ended_at TEXT,
+      wall_clock_sec INTEGER NOT NULL DEFAULT 0, active_sec INTEGER NOT NULL DEFAULT 0, longest_gap_sec INTEGER NOT NULL DEFAULT 0,
+      active_intervals_json TEXT NOT NULL DEFAULT '[]', turns INTEGER NOT NULL DEFAULT 0, steps INTEGER NOT NULL DEFAULT 0,
+      uncached_input_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+      peak_context_tokens INTEGER NOT NULL DEFAULT 0, cold_start_tokens INTEGER NOT NULL DEFAULT 0,
+      non_cold_spikes INTEGER NOT NULL DEFAULT 0, non_cold_spike_tokens INTEGER NOT NULL DEFAULT 0,
+      failed_command_count INTEGER NOT NULL DEFAULT 0, sandbox_denial_count INTEGER NOT NULL DEFAULT 0,
+      edit_failure_count INTEGER NOT NULL DEFAULT 0, duplicate_read_count INTEGER NOT NULL DEFAULT 0,
+      spurious_wakeup_turns INTEGER NOT NULL DEFAULT 0, truncated_step_count INTEGER NOT NULL DEFAULT 0,
+      models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
+      self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
+      transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
+      extractor_version INTEGER NOT NULL DEFAULT 3, indexed_at TEXT NOT NULL,
+      prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
+      service_parent_id TEXT, service_root_id TEXT
+    );
+    CREATE TABLE run_annotations (
+      run_id TEXT PRIMARY KEY, tags_json TEXT NOT NULL DEFAULT '[]', baseline_label TEXT, outcome TEXT, notes TEXT,
+      reviewed_at TEXT, normal_retro_at TEXT, deep_retro_at TEXT, excluded INTEGER NOT NULL DEFAULT 0,
+      force_include INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `);
+  v2Db.close();
+
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    assert.equal(SCHEMA_VERSION, 3);
+    assert.equal(EXTRACTOR_VERSION, 4);
+    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '3');
+
+    const { swarmFbCoord, swarmPlainCoord } = seedV2Cohorts(ws);
+    const { retroRunId, soloSwarmDocId } = seedV3Cohorts(ws);
+
+    // Seed a swarm run with 45 HTTP 503 API errors + 2 real failures + fan-in wait + rootRow selfEval precedence
+    const spamCoord = '66666666-0000-4000-8000-000000000001';
+    const spamWorker = '66666666-0000-4000-8000-000000000002';
+    const ktFile = path.join(ws.repoRoot, 'feature', 'Spam.kt');
+    writeTranscript(ws.brainDir, spamCoord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-26T11:00:00Z', content: '/swarm-harder Fix spam test' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-26T11:00:05Z', model: 'gemini-4-neon-high', input_tokens: 5000, cache_read_tokens: 0, output_tokens: 100, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }] },
+      { step_index: 2, type: 'SYSTEM_MESSAGE', created_at: '2026-12-26T11:01:00Z', content: '[swarm] new board message from @impl' },
+      { step_index: 3, type: 'PLANNER_RESPONSE', created_at: '2026-12-26T11:01:05Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 4000, output_tokens: 30, tool_calls: [{ name: 'read_board', args: { since: 1 } }] },
+      { step_index: 4, type: 'GENERIC', created_at: '2026-12-26T11:01:06Z', content: '#2 @impl [done] ready' },
+      { step_index: 5, type: 'PLANNER_RESPONSE', created_at: '2026-12-26T11:01:08Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 4000, output_tokens: 20, tool_calls: [{ name: 'swarm_wait', args: { since: 2 } }] },
+    ]);
+    const workerSteps = [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', created_at: '2026-12-26T11:00:10Z', content: `sender=${spamCoord} role=impl` },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-26T11:00:15Z', model: 'gemini-4-hydrogen-high', input_tokens: 4000, cache_read_tokens: 0, output_tokens: 80, tool_calls: [{ name: 'read_file', args: { Path: ktFile } }, { name: 'read_file', args: { Path: ktFile } }, { name: 'edit_file', args: { Path: ktFile } }, { name: 'run_command', args: { CommandLine: 'git status' } }] },
+      { step_index: 2, type: 'GENERIC', created_at: '2026-12-26T11:00:16Z', content: 'ok' },
+      { step_index: 3, type: 'GENERIC', created_at: '2026-12-26T11:00:17Z', content: 'ok' },
+      { step_index: 4, type: 'GENERIC', created_at: '2026-12-26T11:00:18Z', content: `Target not found in file ${ktFile}` },
+      { step_index: 5, type: 'GENERIC', created_at: '2026-12-26T11:00:19Z', exit_code: 1, content: "fatal: Unable to create '.git/index.lock': Permission denied" },
+    ];
+    for (let i = 0; i < 45; i += 1) {
+      workerSteps.push({
+        step_index: 6 + i,
+        type: 'ERROR_MESSAGE',
+        created_at: '2026-12-26T11:00:25Z',
+        error: 'upstream status 503: Service Unavailable',
+      });
+    }
+    writeTranscript(ws.brainDir, spamWorker, workerSteps);
+    writeSelfEval(ws.brainDir, spamWorker, { title: 'Stale Worker SelfEval' });
+    writeSelfEval(ws.brainDir, spamCoord, { title: 'Authoritative Coord Title' });
+    writeBatchJson(ws.batchesDir, 'batch_1735000001_aaaa11', { title: 'Batch Override' });
+
+    store.sync();
+    const list = store.listRuns();
+    assert.equal(list.runs.find((r) => r.runId === soloSwarmDocId).runKind, 'other');
+    const retroRun = list.runs.find((r) => r.runId === retroRunId);
+    assert.equal(retroRun.runKind, 'swarm-retro');
+    assert.equal(retroRun.normalIncluded, true);
+    assert.equal(retroRun.deepIncluded, true);
+    assert.match(retroRun.normalReason, /retro ride-along/);
+
+    const ac = store.getActionCounts();
+    // Eligible normal runs: swarmFbCoord (2), swarmPlainCoord (1), spamCoord (2), retroRunId (2) => 3 feature + 1 retro = 4 runs, 7 convs
+    assert.equal(ac.quickFeatureRuns, 3);
+    assert.equal(ac.quickRetroRuns, 1);
+    assert.equal(ac.quickRetroConversations, 2);
+    assert.equal(ac.quickRuns, 4);
+
+    // Inspect spamCoord: 45 API 503 errors must NOT crowd out the 2 real non-API failures
+    const detail = store.inspectRun(spamCoord);
+    assert.equal(detail.selfEval.title, 'Authoritative Coord Title');
+    assert.equal(detail.topFailures.length, 2);
+    assert.equal(detail.topFailures[0].category, 'edit_fail');
+    assert.equal(detail.topFailures[1].category, 'sandbox_denied');
+    assert.equal(detail.apiErrorSummary.total, 45);
+    assert.equal(detail.apiErrorSummary.byCode['503'], 45);
+    assert.match(detail.apiErrorSummary.sampleSignature, /503/);
+    assert.equal(detail.run.fanInWaitTurns, 1);
+    assert.equal(detail.run.duplicateReadCount, 1);
+    assert.equal(detail.run.editFailureCount, 1);
+    assert.equal(detail.run.sandboxDenialCount, 1);
+    const coordAgent = detail.agents.find((a) => a.id === spamCoord);
+    assert.equal(coordAgent.fanInWaitTurns, 1);
+
+    // setArchivedFlags updates SQLite + handles empty array safely
+    assert.deepEqual(store.setArchivedFlags([], true), { updated: 0 });
+    const archRes = store.setArchivedFlags([retroRunId, swarmPlainCoord], true);
+    assert.equal(archRes.updated, 3); // 2 convs in retroRunId + 1 in swarmPlainCoord
+    assert.equal(store.inspectRun(retroRunId).run.archived, true);
+    assert.equal(store.inspectRun(swarmFbCoord).run.archived, false);
   } finally {
     store.close();
     ws.cleanup();

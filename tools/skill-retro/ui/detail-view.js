@@ -12,13 +12,14 @@ export function verdictBadge(verdict) {
 
 export function runKindBadge(runKind) {
   if (runKind === 'swarm-feedback') return '<span class="badge badge-feedback">Swarm · Feedback</span>';
+  if (runKind === 'swarm-retro') return '<span class="badge badge-retro">Swarm · Retro</span>';
   if (runKind === 'swarm') return '<span class="badge badge-xp">Swarm</span>';
   return '<span class="badge">Other</span>';
 }
 
 export function renderRunDetail(detail) {
   if (!detail || !detail.run) return '';
-  const { run, selfEval, batch, annotations, agents = [], cacheSpikes = [], topFailures = [] } = detail;
+  const { run, selfEval, batch, annotations, agents = [], cacheSpikes = [], topFailures = [], apiErrorSummary = null } = detail;
   const tags = annotations?.tags || run.tags || [];
   const normalAt = annotations?.normalRetroAt || run.normalRetroAt || null;
   const deepAt = annotations?.deepRetroAt || run.deepRetroAt || null;
@@ -27,6 +28,24 @@ export function renderRunDetail(detail) {
   const catches = selfEval?.planReviewCatches || [];
   const friction = selfEval?.frictionNotes || [];
   const deviations = selfEval?.deviationsFromPlan || [];
+  const fanInWaits = run.fanInWaitTurns ?? agents.reduce((s, a) => s + (a.fanInWaitTurns || 0), 0);
+  const dupReads = run.duplicateReadCount ?? agents.reduce((s, a) => s + (a.duplicateReadCount || 0), 0);
+  const editFails = run.editFailureCount ?? agents.reduce((s, a) => s + (a.editFailureCount || 0), 0);
+  const sandboxDenials = run.sandboxDenialCount ?? agents.reduce((s, a) => s + (a.sandboxDenialCount || 0), 0);
+  const diagParts = [];
+  if (fanInWaits > 0) diagParts.push(`Fan-in waits: ${fanInWaits}`);
+  if (dupReads > 0) diagParts.push(`Dup reads: ${dupReads}`);
+  if (editFails > 0) diagParts.push(`Edit fails: ${editFails}`);
+  if (sandboxDenials > 0) diagParts.push(`Sandbox denials: ${sandboxDenials}`);
+  const apiTotal = apiErrorSummary?.total || 0;
+  const apiCodes = Object.entries(apiErrorSummary?.byCode || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([code, count]) => `${code}×${count}`)
+    .join(', ');
+  const apiTitle = apiErrorSummary?.sampleSignature ? ` title="${escapeHtml(apiErrorSummary.sampleSignature)}"` : '';
+  const apiBadgeStrip = apiTotal > 0
+    ? `<div class="toolbar-group tiny muted" style="margin-top:4px"><span class="badge badge-warn"${apiTitle}>API errors: ${apiTotal}${apiCodes ? ` (${escapeHtml(apiCodes)})` : ''}</span></div>`
+    : '';
 
   return `
     <div class="card-head" style="margin-bottom:0">
@@ -105,6 +124,7 @@ export function renderRunDetail(detail) {
           </tr>`).join('')}
         </tbody>
       </table>
+      ${diagParts.length ? `<div class="tiny muted" style="margin-top:5px">${escapeHtml(diagParts.join(' · '))}</div>` : ''}
     </div>
 
     ${cacheSpikes.length ? `
@@ -113,10 +133,11 @@ export function renderRunDetail(detail) {
         <ul class="detail-list tiny">${cacheSpikes.slice(0, 6).map((s) => `<li class="mono">step #${s.stepIndex} (${escapeHtml(s.likelyCause)}, gap ${formatDuration(s.gapSec)}): ${formatTokens(s.inputTokens)}</li>`).join('')}</ul>
       </div>` : ''}
 
-    ${topFailures.length ? `
+    ${(topFailures.length || apiTotal > 0) ? `
       <div class="detail-section">
         <div class="card-title">Failures (${topFailures.length})</div>
-        <ul class="detail-list tiny">${topFailures.slice(0, 6).map((f) => `<li><span class="badge badge-fail">${escapeHtml(f.category)}</span> <span class="mono">${escapeHtml(f.toolName || '')} #${f.stepIndex}: ${escapeHtml(f.signature)}</span></li>`).join('')}</ul>
+        ${apiBadgeStrip}
+        ${topFailures.length ? `<ul class="detail-list tiny">${topFailures.slice(0, 6).map((f) => `<li><span class="badge badge-fail">${escapeHtml(f.category)}</span> <span class="mono">${escapeHtml(f.toolName || '')} #${f.stepIndex}: ${escapeHtml(f.signature)}</span></li>`).join('')}</ul>` : ''}
       </div>` : ''}`;
 }
 

@@ -6,7 +6,7 @@ import { createIndexStore } from '../lib/index-store.mjs';
 import { createAnalytics } from '../lib/analytics.mjs';
 import { importMetricsFile, exportMetricsJsonl } from '../lib/metrics-importer.mjs';
 import { computeCostFromModels, loadOrInitPricing } from '../lib/pricing.mjs';
-import { createTempWorkspace, seedSyntheticSwarmTree, seedV2Cohorts } from './fixtures.mjs';
+import { createTempWorkspace, seedSyntheticSwarmTree, seedV2Cohorts, writeBatchJson, writeTranscript } from './fixtures.mjs';
 
 test('pricing handles live token maps, retro-metrics/v1 agent-count maps without NaN, and unpriced models', () => {
   const ws = createTempWorkspace();
@@ -180,6 +180,71 @@ test('analytics excludes manually excluded runs and non-forced other chats from 
     const kpis2 = analytics.computeDashboardKpis(store.listRuns({ includeExcluded: true }).runs, store.getPricingInfo());
     assert.equal(kpis2.totalRuns, 2);
     assert.equal(kpis2.totalConversations, 3);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('analytics computes exact per-route feedbackBatchRoi.topRoutes without multi-counting and supports runIds scoping', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const { coordId: runA } = seedSyntheticSwarmTree(ws, {
+      coordId: '11111111-1111-4111-8111-111111111111',
+      worker1Id: '22222222-2222-4222-8222-222222222222',
+      worker2Id: '33333333-3333-4333-8333-333333333333',
+      batchId: 'batch_1735000001_aaaa01',
+      day: '2026-12-25',
+    });
+    const batch2 = 'batch_1735000002_bbbb02';
+    const runB = '77777777-7777-4777-8777-777777777777';
+    writeTranscript(ws.brainDir, runB, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-26T10:00:00Z', content: `Address feedback batch ${batch2} using /swarm-harder` },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-26T10:00:10Z', model: 'gemini-4-neon-high', input_tokens: 6000, cache_read_tokens: 0, output_tokens: 150, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }] },
+    ]);
+    writeBatchJson(ws.batchesDir, batch2, {
+      commentCount: 7,
+      comments: [
+        { uid: '1', routeName: 'gg_route:ActiveWorkout' },
+        { uid: '2', routeName: 'gg_route:ActiveWorkout' },
+        { uid: '3', routeName: 'ActiveWorkout' },
+        { uid: '4', routeName: 'ActiveWorkout' },
+        { uid: '5', routeName: 'ActiveWorkout' },
+        { uid: '6', routeName: 'gg_route:Debrief' },
+        { uid: '7', routeName: 'Debrief' },
+      ],
+      snapshots: [{ id: 's1', activeRoute: 'TodayHub' }],
+    });
+
+    store.sync();
+    const analytics = createAnalytics(store);
+
+    // Total across both batches: 2 comments (1 TodayHub + 1 History) + 7 comments (5 ActiveWorkout + 2 Debrief) = 9
+    const allTrends = analytics.computeTrends({ bucket: 'day' });
+    assert.equal(allTrends.feedbackBatchRoi.totalComments, 9);
+    const activeWorkout = allTrends.feedbackBatchRoi.topRoutes.find((r) => r.route === 'ActiveWorkout');
+    const debrief = allTrends.feedbackBatchRoi.topRoutes.find((r) => r.route === 'Debrief');
+    assert.equal(activeWorkout.comments, 5);
+    assert.equal(debrief.comments, 2);
+    const routeSum = allTrends.feedbackBatchRoi.topRoutes.reduce((s, r) => s + r.comments, 0);
+    assert.equal(routeSum, 9);
+
+    // Scoping trends strictly to runB excludes runA's failures & batch comments
+    const scopedTrends = analytics.computeTrends({ bucket: 'day', runIds: [runB] });
+    assert.equal(scopedTrends.buckets.length, 1);
+    assert.equal(scopedTrends.feedbackBatchRoi.totalComments, 7);
+    assert.equal(scopedTrends.failurePareto.length, 0);
+    assert.ok(allTrends.failurePareto.length > 0);
+    assert.ok(runA !== runB);
   } finally {
     store.close();
     ws.cleanup();

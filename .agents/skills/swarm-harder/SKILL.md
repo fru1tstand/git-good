@@ -31,10 +31,10 @@ own context:
   repo files).
 - **Do** manage worker lifecycle, relay questions/answers between the user and
   workers verbatim, enforce gates and loop caps, and keep the user informed.
-- **Never call `swarm_wait` after a user message:** Whenever the current turn
-  was woken by user input (e.g., LGTM or feedback), reply directly to the user
-  and end your turn without calling `swarm_wait` — ending your turn already
-  parks you on the board and avoids a wasted platform-rejected turn.
+- **Never call `swarm_wait` on user-facing reply turns:** Whether woken by
+  user input (LGTM, feedback) or replying to the user with a Step 1 Alignment
+  Brief or Step 5 final report, never call `swarm_wait` — ending your turn
+  already parks you on the board and avoids wasted/rejected turns.
 - **Keep the board thin:** Every board post enters your context. Instruct
   workers to write bulky artifacts (detailed plans, long notes) to the
   out-of-repo living plan file and post only compact structured summaries on the
@@ -98,6 +98,13 @@ link:
    `STANDARD` when there are open questions, doc conflicts, multi-module
    impact, or meaningful tradeoffs.
 
+For very large Deep Retros or multi-subsystem explorations (>5 raw runs or >3
+disjoint subsystems), `architect` may spawn temporary read-only scouts via
+`swarm(action="add", workspace="inherit")` that write **unbounded full findings**
+to `<scratchDir>/scout-<name>.md` and post a 1-line pointer on the board;
+`architect` reads all scout files in full, synthesizes one `plan.md`, and `kill`s
+its scouts before posting Step 1 `[done]`.
+
 **Gate:**
 - **`STANDARD`:** Relay the Alignment Brief verbatim to the user (with the
   clickable `[plan.md](file:///...)` link and complete open questions on every
@@ -122,7 +129,9 @@ link:
      disjoint and all builds/tests run in a serialized final wave (zero
      worktree merge overhead); use `workspace: "share"` for cross-cutting or
      overlapping edits; keep small, tightly coupled, or dirty-tree tasks
-     single-track (`inherit`).
+     single-track (`inherit`). If another swarm is concurrently active on the
+     same repository, use `workspace: "share"` or serialize rather than
+     colliding on `inherit`.
 2. **Step 2b — Single-Pass Review (`reviewer`, new, Neon High, `inherit`):**
    Spawn `reviewer` with the LGTM'd Step 1 decisions and the exact literal
    `<planPath>`. Ask for **one** concise review checking Step 1 fidelity &
@@ -195,7 +204,7 @@ process/tooling friction (or `none`), and post a verdict:
      "capturedAt": "<ISO-8601 UTC>",
      "coordinatorId": "<exact coordinator conversation UUID>",
      "title": "<short task title>",
-     "workflow": "swarm-harder | feedback-batch+swarm-harder",
+     "workflow": "swarm-harder | feedback-batch+swarm-harder | retro+swarm-harder",
      "batchId": "<batch_... or null>",
      "classification": "TRIVIAL | STANDARD | CLEAR | NEEDS_ALIGNMENT",
      "lgtmRounds": 1,

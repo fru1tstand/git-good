@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build:ui": "node scripts/build-app.mjs",
-    "test": "node --test test/transcript-parser.test.mjs test/index-store.test.mjs test/analytics.test.mjs test/mcp-server.test.mjs test/sidecar-and-feedback.test.mjs",
+    "test": "node --test test/transcript-parser.test.mjs test/failure-classifier.test.mjs test/index-store.test.mjs test/analytics.test.mjs test/mcp-server.test.mjs test/sidecar-and-feedback.test.mjs",
     "start:mcp": "node mcp-server.mjs",
     "cli": "node bin/skill-retro.mjs"
   },

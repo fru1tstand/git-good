@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Skill Retro — Official `@modelcontextprotocol/sdk` Stdio MCP App Server (v2).
- * Exposes `ui://skill-retro/app.html`, 10 model-visible tools, and 12 app-only tools.
+ * Exposes `ui://skill-retro/app.html`, 11 model-visible tools, and 12 app-only tools.
  */
 
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import {
   CallToolRequestSchema, ErrorCode, ListResourcesRequestSchema,
   ListToolsRequestSchema, McpError, ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { getPaths } from './lib/paths.mjs';
+import { createCodedError, getPaths } from './lib/paths.mjs';
 import { createIndexStore } from './lib/index-store.mjs';
 import { createAnalytics } from './lib/analytics.mjs';
 import { importMetricsFile } from './lib/metrics-importer.mjs';
@@ -55,13 +55,22 @@ function buildFallbackAppHtml(targetPath) {
   ].join('');
 }
 
+const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+const LOCAL_MUTATOR_ANNOTATIONS = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
 const okResult = (sc, text) => ({ content: [{ type: 'text', text: text ?? JSON.stringify(sc) }], structuredContent: sc });
 const errResult = (err) => {
   const msg = err?.message || String(err);
   return { isError: true, content: [{ type: 'text', text: msg }], structuredContent: { error: msg, code: err?.code || 'ERROR' } };
 };
-const defineTool = (name, description, properties, handler, { required = [], meta } = {}) => ({
-  definition: { name, description, inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}) }, ...(meta ? { _meta: meta } : {}) },
+const defineTool = (name, description, properties, handler, { required = [], meta, annotations } = {}) => ({
+  definition: {
+    name,
+    description,
+    inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}) },
+    ...(annotations ? { annotations } : {}),
+    ...(meta ? { _meta: meta } : {}),
+  },
   handler,
 });
 const appTool = (name, description, properties, handler, required = []) =>
@@ -76,36 +85,72 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
       if (!store.getSyncStatus().lastSyncAt) store.sync();
       await maybeAutoHydrateFromSidecar({ store, sidecarIpc });
       return okResult(buildDashboardPayload(payloadCtx, args, 200));
-    }, { meta: OPEN_APP_META }),
-    defineTool('retro_sync', 'Incrementally index brain transcripts, self-evals, and batch metadata.', { force: bool() }, async (args) => okResult(store.sync({ force: Boolean(args.force) }))),
+    }, { meta: OPEN_APP_META, annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_sync', 'Incrementally index brain transcripts, self-evals, and batch metadata, auto-hydrating sidecar metadata by default.', {
+      force: bool(),
+      hydrateMetadata: bool('Auto-hydrate metadata from live sidecar if available (default true)'),
+    }, async (args) => {
+      const syncRes = store.sync({ force: Boolean(args.force) });
+      let meta = { hydrated: false, updated: 0 };
+      if (args.hydrateMetadata !== false) {
+        meta = await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: Boolean(args.force) });
+      }
+      return okResult({ ...syncRes, metadataHydrated: meta.hydrated, metadataUpdated: meta.updated ?? 0 });
+    }, { annotations: LOCAL_MUTATOR_ANNOTATIONS }),
     defineTool('retro_list_runs', 'List rolled-up root runs plus imported baselines.', {
-      allProjects: bool(), workflow: str(), runKind: { type: 'string', enum: ['swarm-feedback', 'swarm', 'other'] },
+      allProjects: bool(), workflow: str(), runKind: { type: 'string', enum: ['swarm-feedback', 'swarm-retro', 'swarm', 'other'] },
       batchOnly: bool(), normalEligibleOnly: bool(), deepEligibleOnly: bool(), onlySinceLastDeep: bool(), includeExcluded: bool(),
       verdict: str(), skill: str(), tag: str(), since: str(), until: str(), unreviewedOnly: bool(), limit: num(),
       sortBy: { type: 'string', enum: ['startedAt', 'uncachedTokens', 'cacheHitPct', 'activeSec', 'failures', 'spikes'] },
     }, async (args) => {
       const res = store.listRuns(args);
       return okResult({ runs: res.runs.map(projectRun), totalRuns: res.totalRuns, totalConversations: res.totalConversations });
-    }),
-    defineTool('retro_inspect_run', 'Inspect a root run tree: agents, self-eval, batch, spikes, failures, annotations.', { runId: str() }, async (args) => okResult(store.inspectRun(args.runId)), { required: ['runId'] }),
+    }, { annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_inspect_run', 'Inspect a root run tree: agents, self-eval, batch, spikes, failures, annotations.', { runId: str() }, async (args) => okResult(store.inspectRun(args.runId)), { required: ['runId'], annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_trends', 'Compute longitudinal trends, failure Pareto, skill scorecard, and feedback-batch ROI.', {
       allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(),
-    }, async (args) => okResult(analytics.computeTrends(args))),
-    defineTool('retro_compare', 'Compare before vs after cohorts by tag or cutoffDate.', { beforeTag: str(), afterTag: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args))),
+    }, async (args) => okResult(analytics.computeTrends(args)), { annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_compare', 'Compare before vs after cohorts by tag or cutoffDate.', { beforeTag: str(), afterTag: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args)), { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_fetch_slice', 'Read a bounded (~24 KB) window around an outlier step from raw transcript.jsonl.', {
       conversationId: str(), stepIndex: num(), window: num(), maxCharsPerStep: num(),
     }, async (args) => okResult(fetchTranscriptSlice({
       brainDir: store.paths.brainDir, repoRoot: store.paths.repoRoot, appDataDir: store.paths.appDataDir,
       conversationId: args.conversationId, stepIndex: args.stepIndex, window: args.window, maxCharsPerStep: args.maxCharsPerStep,
-    })), { required: ['conversationId', 'stepIndex'] }),
+    })), { required: ['conversationId', 'stepIndex'], annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_annotate', 'Persist tags, baselineLabel, outcome, notes, retroKind timestamps, and exclusion flags across re-syncs.', {
       runId: str(), tags: arrStr(), addTags: arrStr(), removeTags: arrStr(), baselineLabel: str(), outcome: str(), notes: str(),
       markReviewed: bool(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(), excluded: bool(), forceInclude: bool(),
-    }, async (args) => okResult(store.annotateRun(args)), { required: ['runId'] }),
-    defineTool('retro_import_metrics', 'Import retro-metrics/v1 JSONL records into SQLite.', { filePath: str() }, async (args) => okResult(importMetricsFile(store, args.filePath)), { required: ['filePath'] }),
+    }, async (args) => okResult(store.annotateRun(args)), { required: ['runId'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
+    defineTool('retro_import_metrics', 'Import retro-metrics/v1 JSONL records into SQLite.', { filePath: str() }, async (args) => okResult(importMetricsFile(store, args.filePath)), { required: ['filePath'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
     defineTool('retro_sync_metadata', 'Hydrate optional ConversationService metadata.', {
       conversations: { type: 'array', items: { type: 'object', properties: { id: str(), title: str(), summary: str(), projectId: str(), archived: bool(), tags: arrStr(), parentConversationId: str(), rootConversationId: str() }, required: ['id'] } },
-    }, async (args) => okResult(store.syncMetadata(args)), { required: ['conversations'] }),
+    }, async (args) => okResult(store.syncMetadata(args)), { required: ['conversations'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
+    defineTool('retro_archive_runs', 'Archive or unarchive root runs in Antigravity via sidecar and sync SQLite archived flags.', {
+      runIds: arrStr('Root conversation UUIDs to archive/unarchive'),
+      archived: bool('Default true'),
+    }, async (args) => {
+      const runIds = Array.isArray(args.runIds)
+        ? [...new Set(args.runIds.map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean))]
+        : [];
+      if (!runIds.length) throw createCodedError('runIds must be a non-empty array of conversation UUIDs', 'INVALID_ARGUMENT');
+      const archived = args.archived !== false;
+      if (!sidecarIpc.isAlive()) {
+        return okResult({ ok: false, code: 'SIDECAR_OFFLINE', error: 'Skill Retro Sync & Launcher sidecar is offline. Enable it in Plugins -> Skill Retro or fall back to ConversationService/UpdateConversation.' });
+      }
+      let resp;
+      try {
+        resp = await sidecarIpc.sendRequest('archive_conversations', { conversationIds: runIds, archived }, { timeoutMs: 25_000 });
+      } catch (err) {
+        if (err?.code === 'UNSUPPORTED_ACTION') {
+          return okResult({ ok: false, code: 'UNSUPPORTED_ACTION', error: 'Running Skill Retro sidecar is an older version without archive_conversations. Toggle Plugins -> Skill Retro sidecar off/on once to reload sidecar-sync.mjs.' });
+        }
+        return okResult({ ok: false, code: err?.code || 'SIDECAR_ERROR', error: err?.message || String(err) });
+      }
+      const succeeded = Array.isArray(resp?.succeeded) ? resp.succeeded : [];
+      const failed = Array.isArray(resp?.failed) ? resp.failed : [];
+      const sqliteUpdated = succeeded.length > 0 ? store.setArchivedFlags(succeeded, archived).updated ?? 0 : 0;
+      return okResult({ ok: Boolean(resp?.allArchived), archived, archivedCount: resp?.archivedCount ?? succeeded.length, succeeded, failed, sqliteUpdated });
+    }, { required: ['runIds'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
 
     appTool('app_get_dashboard', 'Fetch dashboard KPIs, action counts, runs, trends, syncStatus, sidecarStatus, pricingInfo, uiComments.', { ...commonFilterProps, autoHydrateMetadata: bool(), unreviewedOnly: bool(), includeExcluded: bool(), sortBy: str(), limit: num() }, async (args) => {
       if (!store.getSyncStatus().lastSyncAt) store.sync();
