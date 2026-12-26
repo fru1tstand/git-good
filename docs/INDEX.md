@@ -3,7 +3,7 @@
 > Auto-generated from `docs/**/*.md` — **do not edit manually**. Jump directly to the exact `Lstart–Lend` range instead of reading full specs.
 > Query sections locally: `node tools/scripts/docs-index.mjs query "<terms>"` · Manual refresh: `node tools/scripts/docs-index.mjs`
 
-## 1. Active Docs (11 files, 141.8 KB)
+## 1. Active Docs (11 files, 141.9 KB)
 
 ### `docs/CODEBASE_MAP.md` (108 lines, 14.4 KB)
 

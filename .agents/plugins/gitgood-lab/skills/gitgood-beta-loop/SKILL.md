@@ -20,12 +20,9 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
   ```
   and open `http://127.0.0.1:4173`.
 - **Plugin management link:** `[gitgood-lab](customization://gitgood-lab)`.
-- **Hot-restart MCP server after backend edits:**
-  ```powershell
-  curl.exe --max-time 5 -sS -X POST "http://$env:ANTIGRAVITY_LS_ADDRESS/exa.language_server_pb.LanguageServerService/RefreshMcpServers" `
-    -H "Content-Type: application/json" `
-    -H "x-codeium-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN" `
-    -d '{\"serverName\":\"gitgood-lab_gitgood-lab\"}'
+- **Hot-restart MCP server after backend/UI edits:** Follow `.agents/skills/restart-mcp/SKILL.md` and run the single whitelistable command (retry with `BypassSandbox: true` on Windows if loopback is blocked in the sandbox):
+  ```bash
+  node tools/scripts/restart-mcp.mjs
   ```
 
 ## 2. Inspect & Resolve Open Feedback

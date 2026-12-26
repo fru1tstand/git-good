@@ -68,10 +68,7 @@ Once the user approves and fixes land, offer to archive the reviewed conversatio
 - Open interactive dashboard via `open_skill_retro` (Global sidebar or `aux_pane`).
 - Enable the **Skill Retro Sync & Launcher** sidecar in **Plugins → Skill Retro** for automatic conversation title/archived sync and 1-click launch from **Global** view.
 - Right-click any UI element inside Skill Retro to attach target-anchored comments (`💬 Feedback (N)` drawer) and launch a `swarm-harder` polish pass against `tools/skill-retro/`.
-- After backend edits in `tools/skill-retro/`, hot-restart the MCP server:
-  ```powershell
-  curl.exe --max-time 5 -sS -X POST "http://$env:ANTIGRAVITY_LS_ADDRESS/exa.language_server_pb.LanguageServerService/RefreshMcpServers" `
-    -H "Content-Type: application/json" `
-    -H "x-codeium-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN" `
-    -d '{\"serverName\":\"skill-retro_skill-retro\"}'
+- After backend or UI edits in `tools/skill-retro/`, follow `.agents/skills/restart-mcp/SKILL.md` and run the single whitelistable command (retry with `BypassSandbox: true` on Windows if loopback is blocked in the sandbox):
+  ```bash
+  node tools/scripts/restart-mcp.mjs
   ```
