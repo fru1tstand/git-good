@@ -19,14 +19,14 @@ git-good/
 ├── engine/              # Pure JVM stateless math engines (capacity, prediction, calibration, xp)
 ├── infra/               # Android & external I/O adapters (timer, gemini, portability, fitnotes)
 ├── feature/             # Isolated vertical UI feature slices (Compose Screens + HiltViewModels)
-├── tools/               # Developer tooling: `:tools:sim`, `design-reviewer/` (+ MCP), & `scripts/`
+├── tools/               # Developer tooling: `:tools:sim`, `design-reviewer/` (+ MCP), `skill-retro/` (+ MCP), & `scripts/`
 ├── docs/                # Codebase map, active specs, architecture, ADR log, and `archive/`
 └── training_data/       # Gitignored personal FitNotes backups (PII — never commit or ship)
 ```
 
 - **Start Here:** Read [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) first (skip on Turn 1 as a `/swarm-harder` coordinator) to locate Views 1–30, `*UseCase`s, `:engine:*` entrypoints, Room/DataStore/Tink files, `XpEconomyConfig`, Obsidian Forge tokens, `:tools:sim`, and `app/src/debug/` hooks.
 - **Specs, Archive & Infra:** Treat `docs/` product specs as read-only during implementation unless explicitly asked to revise them. Check the active Architecture Decision Records (`docs/v1 impl DECISIONS.md` or latest ADR log) before making structural or library choices. Completed greenfield build-out specs live in `docs/archive/` for historical reference only. Feedback-bundle, simulation, and Time-Machine integration contracts live in [docs/ITERATION_INFRA.md](docs/ITERATION_INFRA.md).
-- **Workspace Skills (`.agents/skills/`):** `setup-env`, `project-docs`, `compose-mvvm-slice`, `verify-module`, `iterate-feedback`, `simulate-fitnotes`, `device-dogfood`, `maintain-codebase-map`, `retro-conversations`, and `swarm-harder`.
+- **Workspace Skills (`.agents/skills/`):** `setup-env`, `project-docs`, `compose-mvvm-slice`, `verify-module`, `iterate-feedback`, `simulate-fitnotes`, `device-dogfood`, `maintain-codebase-map`, and `swarm-harder` (plus plugin skill `skill-retro` under `.agents/plugins/skill-retro/`).
 
 ## Toolchain & Platform Baseline
 

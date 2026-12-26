@@ -21,12 +21,12 @@ It checks:
 - **JDK 21** (`JAVA_HOME` / `java -version`)
 - **Android SDK** (`compileSdk 36` + `platform-tools/adb`) and `local.properties`
 - **Android CLI (`android`)** (`android --version` + `android sidecar --help` — required for Git Good Lab 60fps live mirroring & Compose `testTag` inspection)
-- **`tools/design-reviewer/`** dependencies and bundled `dist/app.html`
-- **Git Good Lab plugin link** (`~/.gemini/config/plugins/gitgood-lab` → `.agents/plugins/gitgood-lab`)
+- **`tools/design-reviewer/` & `tools/skill-retro/`** dependencies and bundled `dist/app.html`
+- **Antigravity plugin links** (`~/.gemini/config/plugins/gitgood-lab` → `.agents/plugins/gitgood-lab`, `~/.gemini/config/plugins/skill-retro` → `.agents/plugins/skill-retro`)
 - **Optional** `secrets.properties` and connected ADB devices
 
 ## 2. Apply Safe Auto-Fixes
-If `local.properties`, `tools/design-reviewer` deps/UI bundle, or the `~/.gemini/config/plugins/gitgood-lab` symlink/junction are missing, run:
+If `local.properties`, `tools/design-reviewer` or `tools/skill-retro` deps/UI bundles, or the `~/.gemini/config/plugins/{gitgood-lab,skill-retro}` symlinks/junctions are missing, run:
 ```bash
 node tools/scripts/doctor.mjs --fix
 ```

@@ -1,0 +1,10 @@
+{
+  "display_name": "Skill Retro Sync & Launcher",
+  "description": "Hydrates live Antigravity conversation names, archived flags, and workspace ownership via ConversationService, and enables 1-click Retro and UI Feedback conversation launch from Global and Side Pane views.",
+  "command": "node",
+  "args": [
+    "${PLUGIN_ROOT}/sidecars/metadata-sync/run.mjs",
+    "--data-dir=${PLUGIN_DATA}"
+  ],
+  "restart_policy": "always"
+}

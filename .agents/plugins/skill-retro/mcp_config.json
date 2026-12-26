@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "skill-retro": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/launch.mjs",
+        "--data-dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

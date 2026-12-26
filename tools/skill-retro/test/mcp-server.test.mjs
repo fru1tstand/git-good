@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { APP_MIME_TYPE, APP_RESOURCE_URI, createSkillRetroMcpServer } from '../mcp-server.mjs';
+import { createTempWorkspace, seedSyntheticSwarmTree } from './fixtures.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const pkgRoot = path.resolve(__dirname, '..');
+
+const EXPECTED_MODEL_TOOLS = [
+  'open_skill_retro',
+  'retro_sync',
+  'retro_list_runs',
+  'retro_inspect_run',
+  'retro_trends',
+  'retro_compare',
+  'retro_fetch_slice',
+  'retro_annotate',
+  'retro_import_metrics',
+  'retro_sync_metadata',
+];
+
+const EXPECTED_APP_TOOLS = [
+  'app_get_dashboard',
+  'app_sync_now',
+  'app_inspect_run',
+  'app_prepare_retro_prompt',
+  'app_compare_cohorts',
+  'app_update_annotation',
+  'app_launch_conversation',
+  'app_list_ui_comments',
+  'app_save_ui_comment',
+  'app_delete_ui_comment',
+  'app_clear_ui_comments',
+  'app_prepare_ui_feedback_prompt',
+];
+
+test('MCP server exposes 10 model tools + 12 app-only tools, valid UI resource CSP, and end-to-end tool calls', async () => {
+  const ws = createTempWorkspace();
+  const { coordId, worker1Id } = seedSyntheticSwarmTree(ws);
+  const { server, store } = createSkillRetroMcpServer({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+
+  try {
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    for (const n of [...EXPECTED_MODEL_TOOLS, ...EXPECTED_APP_TOOLS]) {
+      assert.ok(names.includes(n), `Missing MCP tool: ${n}`);
+    }
+    const openTool = tools.find((t) => t.name === 'open_skill_retro');
+    assert.equal(openTool._meta?.ui?.resourceUri, APP_RESOURCE_URI);
+    assert.equal(openTool._meta?.['com.google.antigravity/ui']?.entrypoints?.[0]?.hideFloatingComposer, true);
+    for (const appName of EXPECTED_APP_TOOLS) {
+      assert.deepEqual(tools.find((t) => t.name === appName)?._meta?.ui?.visibility, ['app']);
+    }
+
+    // Verify bundled dist/app.html resource & CSP compliance
+    const resList = await client.listResources();
+    assert.equal(resList.resources[0].uri, APP_RESOURCE_URI);
+    assert.equal(resList.resources[0].mimeType, APP_MIME_TYPE);
+    const resRead = await client.readResource({ uri: APP_RESOURCE_URI });
+    const html = resRead.contents[0].text;
+    assert.match(html, /Run Retro/);
+    assert.match(html, /Run Deep Retro/);
+    assert.doesNotMatch(html, /<script\s+[^>]*src\s*=/i);
+    assert.doesNotMatch(html, /<link\s+[^>]*rel\s*=\s*["']?stylesheet/i);
+
+    // Call open_skill_retro (auto-syncs on first call)
+    const opened = await client.callTool({ name: 'open_skill_retro', arguments: {} });
+    assert.notEqual(opened.isError, true);
+    assert.equal(opened.structuredContent.actionCounts.quickRuns, 1);
+    assert.equal(opened.structuredContent.actionCounts.quickConversations, 3);
+    assert.equal(opened.structuredContent.actionCounts.deepRuns, 1);
+    assert.equal(opened.structuredContent.runs.length, 1);
+
+    // Fetch bounded raw transcript slice on worker1 failure step
+    const slice = await client.callTool({
+      name: 'retro_fetch_slice',
+      arguments: { conversationId: worker1Id, stepIndex: 3, window: 1 },
+    });
+    assert.notEqual(slice.isError, true);
+    assert.equal(slice.structuredContent.centerStep, 3);
+    assert.ok(slice.structuredContent.steps.length >= 2);
+    assert.ok(Buffer.byteLength(JSON.stringify(slice.structuredContent), 'utf8') < 25 * 1024);
+
+    // App prompt preparation for quick / deep / compare
+    const quickPrompt = await client.callTool({
+      name: 'app_prepare_retro_prompt',
+      arguments: { mode: 'quick', quickLimit: 5 },
+    });
+    assert.equal(quickPrompt.structuredContent.runCount, 1);
+    assert.equal(quickPrompt.structuredContent.conversationCount, 3);
+    assert.match(quickPrompt.structuredContent.prompt, /Quick Skill Retro/);
+
+    const deepPrompt = await client.callTool({
+      name: 'app_prepare_retro_prompt',
+      arguments: { mode: 'deep' },
+    });
+    assert.match(deepPrompt.structuredContent.prompt, /Deep Longitudinal Skill Retro/);
+
+    const cmpPrompt = await client.callTool({
+      name: 'app_prepare_retro_prompt',
+      arguments: { mode: 'compare', cutoffDate: '2026-12-24' },
+    });
+    assert.match(cmpPrompt.structuredContent.prompt, /cohort comparison retro/i);
+
+    // App annotation update records normalRetroAt and removes run from quickRuns without silent re-check fallback
+    const annRes = await client.callTool({
+      name: 'app_update_annotation',
+      arguments: { runId: coordId, retroKind: 'normal', markNormalRetro: true, addTags: ['verified'] },
+    });
+    assert.equal(annRes.structuredContent.actionCounts.quickRuns, 0);
+    assert.equal(annRes.structuredContent.actionCounts.isReCheckFallback, false);
+    assert.ok(annRes.structuredContent.annotations.normalRetroAt);
+
+    // UI Feedback CRUD + app_launch_conversation offline fallback
+    const saved = await client.callTool({
+      name: 'app_save_ui_comment',
+      arguments: {
+        targetId: 'runs-table',
+        tab: 'runs',
+        selector: 'div[data-ui-target="runs-table"]',
+        sourceFile: 'tools/skill-retro/ui/views.js',
+        commentText: 'Make title column wider',
+      },
+    });
+    assert.equal(saved.structuredContent.comments.length, 1);
+    const uid1 = saved.structuredContent.comment.uid;
+    const saved2 = await client.callTool({
+      name: 'app_save_ui_comment',
+      arguments: { targetId: 'topbar', tab: 'overview', selector: 'header[data-ui-target="topbar"]', commentText: 'Tighten padding' },
+    });
+    const uid2 = saved2.structuredContent.comment.uid;
+    const prepFb = await client.callTool({ name: 'app_prepare_ui_feedback_prompt', arguments: {} });
+    assert.equal(prepFb.structuredContent.commentCount, 2);
+    assert.match(prepFb.structuredContent.prompt, /swarm-harder/);
+
+    const offlineLaunch = await client.callTool({
+      name: 'app_launch_conversation',
+      arguments: { title: 'Test', prompt: 'Hello', uiCommentUids: [uid1] },
+    });
+    assert.equal(offlineLaunch.structuredContent.ok, false);
+    assert.equal(offlineLaunch.structuredContent.code, 'SIDECAR_OFFLINE');
+
+    // Comments still present after failed offline launch; delete uids array works cleanly
+    const delBatch = await client.callTool({ name: 'app_delete_ui_comment', arguments: { uids: [uid1, uid2] } });
+    assert.equal(delBatch.structuredContent.deleted, 2);
+    assert.equal(delBatch.structuredContent.comments.length, 0);
+
+    const inspected = await client.callTool({ name: 'app_inspect_run', arguments: { runId: coordId } });
+    assert.equal(inspected.structuredContent.agents.length, 3);
+
+    // Missing run error returns structured isError
+    const missing = await client.callTool({ name: 'retro_inspect_run', arguments: { runId: 'does-not-exist' } });
+    assert.equal(missing.isError, true);
+    assert.equal(missing.structuredContent.code, 'ENOENT');
+  } finally {
+    await client.close().catch(() => {});
+    await server.close().catch(() => {});
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('MCP server starts over real StdioClientTransport with --data-dir and fallback HTML when dist missing', async () => {
+  const ws = createTempWorkspace();
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(pkgRoot, 'mcp-server.mjs'), `--data-dir=${ws.pluginDataDir}`],
+    cwd: pkgRoot,
+    env: {
+      ...process.env,
+      SKILL_RETRO_BRAIN_DIR: ws.brainDir,
+      SKILL_RETRO_PROJECTS_DIR: '__none__',
+      SKILL_RETRO_REPO_ROOT: ws.repoRoot,
+      SKILL_RETRO_APP_HTML: path.join(ws.root, 'missing.html'),
+    },
+  });
+  const client = new Client({ name: 'stdio-client', version: '1.0.0' }, { capabilities: {} });
+
+  try {
+    await client.connect(transport);
+    const res = await client.readResource({ uri: APP_RESOURCE_URI });
+    assert.match(res.contents[0].text, /UI bundle not built yet/);
+    const syncRes = await client.callTool({ name: 'retro_sync', arguments: {} });
+    assert.notEqual(syncRes.isError, true);
+    assert.equal(syncRes.structuredContent.scanned, 0);
+  } finally {
+    await client.close().catch(() => {});
+    await transport.close().catch(() => {});
+    ws.cleanup();
+  }
+});

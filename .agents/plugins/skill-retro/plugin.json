@@ -1,0 +1,15 @@
+{
+  "name": "skill-retro",
+  "displayName": "Skill Retro",
+  "version": "1.1.0",
+  "description": "Local-first Antigravity conversation telemetry, prompt-cache analytics, Swarm vs Feedback run classification, automatic ConversationService metadata sync, right-click UI feedback dispatch, and 1-click Normal/Deep Retro launch.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open Skill Retro to inspect Swarm & Feedback runs, cache efficiency, and failure Pareto",
+    "Run a Normal Retro on eligible Swarm runs not yet reviewed",
+    "Compare before and after prompt-cache and swarm metrics across tagged cohorts"
+  ],
+  "author": {
+    "name": "Git Good"
+  }
+}

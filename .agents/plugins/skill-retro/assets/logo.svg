@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <!-- High-contrast Obsidian Forge squircle with ~10% margin (legible on light & dark) -->
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="#0B0E14" stroke="#334158" stroke-width="3" />
+  <rect x="17" y="17" width="94" height="94" rx="20" fill="#121721" stroke="#232C3D" stroke-width="1.5" />
+
+  <!-- Subtle retro loop arc -->
+  <path d="M90 42 A30 30 0 1 0 92 74" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+  <path d="M84 35 L93 43 L82 48" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Telemetry trend bars + cache-hit sparkline -->
+  <rect x="34" y="68" width="10" height="20" rx="3" fill="#222B3E" stroke="#38BDF8" stroke-width="1.5" />
+  <rect x="49" y="58" width="10" height="30" rx="3" fill="#222B3E" stroke="#38BDF8" stroke-width="1.5" />
+  <rect x="64" y="48" width="10" height="40" rx="3" fill="#1A2E26" stroke="#22C55E" stroke-width="1.8" />
+  <rect x="79" y="40" width="10" height="48" rx="3" fill="#1A2E26" stroke="#22C55E" stroke-width="1.8" />
+
+  <!-- Trend line & peak node -->
+  <path d="M39 62 L54 52 L69 43 L84 35" stroke="#4ADE80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="84" cy="35" r="4" fill="#4ADE80" stroke="#0B0E14" stroke-width="1.5" />
+
+  <!-- Amber retro insight pin -->
+  <circle cx="94" cy="90" r="11" fill="#F59E0B" stroke="#FEF3C7" stroke-width="2" />
+  <path d="M94 84 V91 M94 94.5 V95.5" stroke="#090D14" stroke-width="2.6" stroke-linecap="round" />
+</svg>

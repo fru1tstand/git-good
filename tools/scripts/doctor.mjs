@@ -262,21 +262,22 @@ function checkAndroidCli() {
   );
 }
 
-function checkDesignReviewer() {
-  const reviewerDir = path.join(repoRoot, 'tools', 'design-reviewer');
-  const sdkMarker = path.join(reviewerDir, 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json');
-  const distHtml = path.join(reviewerDir, 'dist', 'app.html');
-  const uiDir = path.join(reviewerDir, 'ui');
-  const buildScript = path.join(reviewerDir, 'scripts', 'build-app.mjs');
+function checkMcpAppPackage({ label, toolRelDir }) {
+  const toolDir = path.join(repoRoot, ...toolRelDir);
+  const sdkMarker = path.join(toolDir, 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json');
+  const distHtml = path.join(toolDir, 'dist', 'app.html');
+  const uiDir = path.join(toolDir, 'ui');
+  const buildScript = path.join(toolDir, 'scripts', 'build-app.mjs');
+  const relPath = toolRelDir.join('/');
 
   let depsOk = fs.existsSync(sdkMarker);
   if (!depsOk && AUTO_FIX) {
-    const hasLock = fs.existsSync(path.join(reviewerDir, 'package-lock.json'));
+    const hasLock = fs.existsSync(path.join(toolDir, 'package-lock.json'));
     const npmArgs = [hasLock ? 'ci' : 'install', '--no-audit', '--no-fund'];
     const spawnCmd = IS_WIN ? (process.env.ComSpec || 'cmd.exe') : 'npm';
     const spawnArgs = IS_WIN ? ['/d', '/s', '/c', 'npm.cmd', ...npmArgs] : npmArgs;
     const res = spawnSync(spawnCmd, spawnArgs, {
-      cwd: reviewerDir,
+      cwd: toolDir,
       stdio: 'inherit',
       windowsHide: true,
     });
@@ -288,36 +289,36 @@ function checkDesignReviewer() {
   let bundleFresh = distExists && fs.statSync(distHtml).mtimeMs >= uiMtime;
 
   if (depsOk && !bundleFresh && AUTO_FIX) {
-    const res = spawnSync(process.execPath, [buildScript], { cwd: reviewerDir, stdio: 'inherit', windowsHide: true });
+    const res = spawnSync(process.execPath, [buildScript], { cwd: toolDir, stdio: 'inherit', windowsHide: true });
     bundleFresh = res.status === 0 && fs.existsSync(distHtml);
   }
 
   if (depsOk && bundleFresh) {
     const kb = (fs.statSync(distHtml).size / 1024).toFixed(1);
-    record('PASS', 'Git Good Lab (tools/design-reviewer)', `deps installed & dist/app.html fresh (${kb} KB)`);
+    record('PASS', `${label} (${relPath})`, `deps installed & dist/app.html fresh (${kb} KB)`);
   } else if (!depsOk) {
     record(
       'WARN',
-      'Git Good Lab (tools/design-reviewer)',
+      `${label} (${relPath})`,
       'node_modules not installed yet (auto-bootstraps on first MCP launch)',
-      'Run `node tools/scripts/doctor.mjs --fix` or `npm ci` inside `tools/design-reviewer`.',
+      `Run \`node tools/scripts/doctor.mjs --fix\` or \`npm ci\` inside \`${relPath}\`.`,
     );
   } else {
     record(
       'WARN',
-      'Git Good Lab (tools/design-reviewer)',
+      `${label} (${relPath})`,
       distExists ? 'dist/app.html is older than ui/*' : 'dist/app.html not built yet',
-      'Run `node tools/scripts/doctor.mjs --fix` or `npm run build:ui` inside `tools/design-reviewer`.',
+      `Run \`node tools/scripts/doctor.mjs --fix\` or \`npm run build:ui\` inside \`${relPath}\`.`,
     );
   }
 }
 
-function checkPluginLink() {
-  const workspacePlugin = path.join(repoRoot, '.agents', 'plugins', 'gitgood-lab');
+function checkPluginJunction({ label, pluginName }) {
+  const workspacePlugin = path.join(repoRoot, '.agents', 'plugins', pluginName);
   const globalPluginsDir = path.join(os.homedir(), '.gemini', 'config', 'plugins');
-  const globalLink = path.join(globalPluginsDir, 'gitgood-lab');
+  const globalLink = path.join(globalPluginsDir, pluginName);
   if (!fs.existsSync(path.join(workspacePlugin, 'plugin.json'))) {
-    record('FAIL', 'Git Good Lab plugin bundle', 'Missing .agents/plugins/gitgood-lab/plugin.json');
+    record('FAIL', `${label} plugin bundle`, `Missing .agents/plugins/${pluginName}/plugin.json`);
     return;
   }
 
@@ -331,7 +332,7 @@ function checkPluginLink() {
   } catch { /* ignore */ }
 
   if (linked) {
-    record('PASS', 'Antigravity MCP plugin link', `${globalLink} -> .agents/plugins/gitgood-lab`);
+    record('PASS', `Antigravity MCP plugin link (${pluginName})`, `${globalLink} -> .agents/plugins/${pluginName}`);
     return;
   }
 
@@ -339,12 +340,12 @@ function checkPluginLink() {
     try {
       fs.mkdirSync(globalPluginsDir, { recursive: true });
       fs.symlinkSync(workspacePlugin, globalLink, IS_WIN ? 'junction' : 'dir');
-      record('PASS', 'Antigravity MCP plugin link', `Linked ${globalLink} -> .agents/plugins/gitgood-lab (--fix)`);
+      record('PASS', `Antigravity MCP plugin link (${pluginName})`, `Linked ${globalLink} -> .agents/plugins/${pluginName} (--fix)`);
       return;
     } catch (err) {
       record(
         'WARN',
-        'Antigravity MCP plugin link',
+        `Antigravity MCP plugin link (${pluginName})`,
         `Could not auto-link ${globalLink}: ${err?.message || err}`,
         IS_WIN
           ? `New-Item -ItemType Junction -Path "${globalLink}" -Target "${workspacePlugin}"`
@@ -359,10 +360,10 @@ function checkPluginLink() {
     : `ln -s "${workspacePlugin}" "${globalLink}"`;
   record(
     'WARN',
-    'Antigravity MCP plugin link',
+    `Antigravity MCP plugin link (${pluginName})`,
     fs.existsSync(globalLink)
-      ? `${globalLink} exists but does not point to this repo's .agents/plugins/gitgood-lab`
-      : 'Not linked in ~/.gemini/config/plugins/gitgood-lab (needed for Antigravity MCP auto-start)',
+      ? `${globalLink} exists but does not point to this repo's .agents/plugins/${pluginName}`
+      : `Not linked in ~/.gemini/config/plugins/${pluginName} (needed for Antigravity MCP auto-start)`,
     `Run \`node tools/scripts/doctor.mjs --fix\` or: ${fixCmd}`,
   );
 }
@@ -419,8 +420,10 @@ async function main() {
   checkJdk();
   const { adbBin } = checkAndroidSdkAndLocalProps();
   checkAndroidCli();
-  checkDesignReviewer();
-  checkPluginLink();
+  checkMcpAppPackage({ label: 'Git Good Lab', toolRelDir: ['tools', 'design-reviewer'] });
+  checkPluginJunction({ label: 'Git Good Lab', pluginName: 'gitgood-lab' });
+  checkMcpAppPackage({ label: 'Skill Retro', toolRelDir: ['tools', 'skill-retro'] });
+  checkPluginJunction({ label: 'Skill Retro', pluginName: 'skill-retro' });
   checkOptionalSecrets();
   checkAdbDevices(adbBin);
 

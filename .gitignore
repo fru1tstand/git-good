@@ -44,6 +44,7 @@ Thumbs.db
 tools/design-reviewer/node_modules/
 tools/design-reviewer/dist/
 
-# Local conversation retro reports & derived aggregate metrics (no raw transcripts/PII)
-.retros/
+# Skill Retro dependencies & build outputs
+tools/skill-retro/node_modules/
+tools/skill-retro/dist/
 

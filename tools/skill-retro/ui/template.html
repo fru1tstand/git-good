@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skill Retro</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div id="appShell" class="app-shell" data-ui-target="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" data-ui-target="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">Skill Retro</span>
+        <span class="brand-badge">MCP</span>
+        <span id="scopePill" class="scope-pill">git-good</span>
+        <span id="sidecarStatusPill" class="sidecar-pill off" data-ui-target="sidecar-pill" title="Enable Skill Retro Sync &amp; Launcher under Plugins → Skill Retro for auto-sync &amp; Global 1-click launch">Sidecar Off</span>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="toggleFeedbackDrawerBtn" class="btn btn-ghost btn-sm feedback-btn" type="button" data-ui-target="feedback-toggle" title="Open right-click UI feedback drawer">
+          <span>💬 Feedback</span>
+          <span id="feedbackCountBadge" class="pill-count tabular">0</span>
+        </button>
+        <span id="syncSummaryLabel" class="muted tiny tabular">Not synced</span>
+        <button id="topSyncBtn" class="btn btn-ghost btn-sm" type="button" title="Incremental sync of brain transcripts and sidecar metadata">↻ Sync</button>
+      </div>
+    </header>
+
+    <!-- Always-Visible Action Strip -->
+    <section id="actionStrip" class="action-strip" data-ui-target="action-strip" aria-label="Retro launch actions">
+      <div class="action-buttons">
+        <button id="runQuickRetroBtn" class="btn btn-commit action-btn" type="button" data-ui-target="run-retro-btn" title="Run Normal Retro on eligible Swarm runs">
+          <span class="action-btn-label">Run Retro</span>
+          <span id="quickRetroBadge" class="action-count tabular">0 runs (0 convs)</span>
+        </button>
+
+        <button id="runDeepRetroBtn" class="btn btn-xp action-btn" type="button" data-ui-target="run-deep-retro-btn" title="Run Deep Retro across eligible Swarm runs">
+          <span class="action-btn-label">Run Deep Retro</span>
+          <span id="deepRetroBadge" class="action-count tabular">0 runs (0 convs)</span>
+        </button>
+
+        <label class="check-inline tiny" title="Include only runs not yet included in a previous deep retro">
+          <input id="deepSinceLastToggle" type="checkbox" /> Only since last deep
+        </label>
+      </div>
+
+      <div class="action-meta">
+        <div class="launch-controls">
+          <select id="launchTargetSelect" class="select-input select-sm hidden" aria-label="Retro chat launch target" title="Where to send the retro prompt">
+            <option value="new" selected>New chat</option>
+            <option value="current">Current chat</option>
+          </select>
+          <span id="globalHintBadge" class="hint-badge">Copies prompt · enable Sidecar for 1-click</span>
+          <span id="launchStatusPill" class="status-pill hidden"></span>
+        </div>
+        <div id="quickRetroSub" class="muted tiny tabular">Waiting for dashboard…</div>
+      </div>
+    </section>
+
+    <!-- Collapsible Prompt Preview Bar -->
+    <section id="promptPreviewBar" class="prompt-preview hidden" aria-label="Generated retro prompt preview">
+      <div class="prompt-preview-head">
+        <span id="promptPreviewTitle" class="tiny uppercase muted">Prompt Preview</span>
+        <div class="toolbar-group">
+          <button id="copyPromptBtn" class="btn btn-xp btn-sm" type="button">Copy Prompt</button>
+          <button id="closePromptBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close prompt preview">✕</button>
+        </div>
+      </div>
+      <textarea id="promptPreviewText" class="prompt-textarea mono" rows="4" readonly></textarea>
+    </section>
+
+    <!-- Non-blocking Status / Error Banner -->
+    <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite">
+      <span id="statusBannerText" class="status-banner-text"></span>
+      <button id="statusBannerClose" class="btn btn-ghost btn-sm" type="button" aria-label="Dismiss status">✕</button>
+    </div>
+
+    <!-- 4 Dashboard Tabs -->
+    <nav id="mainTabs" class="tab-bar" data-ui-target="tab-bar" role="tablist" aria-label="Skill Retro Views">
+      <button type="button" class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Overview &amp; Trends</button>
+      <button type="button" class="tab-btn" data-tab="runs" role="tab" aria-selected="false">
+        Runs &amp; Selection <span id="runsTabBadge" class="pill-count tabular">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="compare" role="tab" aria-selected="false">Before / After</button>
+      <button type="button" class="tab-btn" data-tab="settings" role="tab" aria-selected="false">Sync &amp; Settings</button>
+    </nav>
+
+    <!-- Scrollable Main Body -->
+    <main id="appBody" class="app-body">
+      <!-- Tab 1: Overview & Trends -->
+      <section id="tab-overview" class="tab-panel active">
+        <div id="kpiGrid" class="kpi-grid" data-ui-target="kpi-grid"></div>
+        <div class="charts-grid">
+          <article class="card" data-ui-target="trend-chart">
+            <div class="card-head">
+              <span class="card-title">Cache Hit % &amp; Uncached Tokens</span>
+              <span id="trendBucketLabel" class="muted tiny">Recent buckets</span>
+            </div>
+            <div id="trendChartHost" class="chart-host"></div>
+          </article>
+          <article class="card" data-ui-target="pareto-chart">
+            <div class="card-head">
+              <span class="card-title">Failure-Mode Pareto</span>
+              <span class="muted tiny">Top error categories</span>
+            </div>
+            <div id="paretoChartHost" class="chart-host"></div>
+          </article>
+        </div>
+        <div id="overviewInsights" class="insights-grid" data-ui-target="overview-insights"></div>
+      </section>
+
+      <!-- Tab 2: Runs & Selection -->
+      <section id="tab-runs" class="tab-panel hidden">
+        <div id="inclusionFilterBar" class="segmented-bar" data-ui-target="inclusion-filter-bar" role="group" aria-label="Run eligibility filter">
+          <button type="button" class="seg-btn" data-inclusion="next">Next Retro <span id="pillNextCount" class="pill-count tabular">0</span></button>
+          <button type="button" class="seg-btn" data-inclusion="excluded-done">Excluded / Done <span id="pillExcludedCount" class="pill-count tabular">0</span></button>
+          <button type="button" class="seg-btn active" data-inclusion="all">All <span id="pillAllCount" class="pill-count tabular">0</span></button>
+        </div>
+        <div class="filter-bar" data-ui-target="runs-filter-bar">
+          <input id="runsSearchInput" class="text-input" type="search" placeholder="Filter by title, ID, kind, tag, route…" aria-label="Filter runs" />
+          <select id="runsKindSelect" class="select-input select-sm" aria-label="Filter by run kind">
+            <option value="">All Kinds</option>
+            <option value="swarm-feedback">Swarm · Feedback</option>
+            <option value="swarm">Swarm</option>
+            <option value="other">Other</option>
+          </select>
+          <select id="runsSortSelect" class="select-input select-sm" aria-label="Sort runs">
+            <option value="startedAt">Sort: Newest</option>
+            <option value="uncachedInputTokens">Sort: Uncached Tokens</option>
+            <option value="activeSec">Sort: Active Time</option>
+            <option value="failedCommandCount">Sort: Failures</option>
+            <option value="cacheHitPct">Sort: Lowest Cache %</option>
+          </select>
+          <label class="check-inline"><input id="runsBatchOnly" type="checkbox" /> Batch only</label>
+          <button id="resetOverridesBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Clear manual Exclude and +Force overrides">Reset Overrides</button>
+        </div>
+        <div class="runs-layout">
+          <div id="runsListHost" class="runs-list-host" data-ui-target="runs-table"></div>
+          <aside id="runDetailHost" class="run-detail-host hidden" data-ui-target="run-detail" aria-label="Run tree drilldown"></aside>
+        </div>
+      </section>
+
+      <!-- Tab 3: Before / After Compare -->
+      <section id="tab-compare" class="tab-panel hidden">
+        <div class="card compare-controls" data-ui-target="compare-controls">
+          <div class="compare-field">
+            <label class="tiny muted" for="compareBeforeTag">Before Tag</label>
+            <select id="compareBeforeTag" class="select-input select-sm"></select>
+          </div>
+          <div class="compare-field">
+            <label class="tiny muted" for="compareAfterTag">After Tag</label>
+            <select id="compareAfterTag" class="select-input select-sm"></select>
+          </div>
+          <div class="compare-field">
+            <label class="tiny muted" for="compareCutoffInput">Or Cutoff Date (ISO / YYYY-MM-DD)</label>
+            <input id="compareCutoffInput" class="text-input mono" type="text" placeholder="e.g. 2026-12-24" />
+          </div>
+          <div class="toolbar-group">
+            <button id="compareTodayBtn" class="btn btn-ghost btn-sm" type="button">Today Preset</button>
+            <button id="runCompareBtn" class="btn btn-xp btn-sm" type="button">Compare Cohorts</button>
+          </div>
+        </div>
+        <div id="compareResultHost" class="compare-result-host" data-ui-target="compare-results"></div>
+      </section>
+
+      <!-- Tab 4: Sync & Settings -->
+      <section id="tab-settings" class="tab-panel hidden" data-ui-target="settings-panel"></section>
+    </main>
+
+    <!-- Persistent Right-Click Feedback Overlays (mounted outside re-rendered tab panels) -->
+    <div id="uiHighlightBox" class="ui-highlight-box hidden" aria-hidden="true"></div>
+
+    <div id="uiCommentPopover" class="ui-comment-popover hidden" role="dialog" aria-label="Add UI feedback comment">
+      <div class="popover-head">
+        <span class="card-title">Add UI Feedback</span>
+        <button id="popoverCloseBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close popover">✕</button>
+      </div>
+      <div id="popoverTargetChips" class="popover-chips"></div>
+      <div id="popoverSourceLine" class="tiny muted mono"></div>
+      <div id="popoverExistingList" class="popover-existing hidden"></div>
+      <textarea id="popoverCommentInput" class="prompt-textarea" rows="3" placeholder="Describe what should change here… (Ctrl+Enter to save)"></textarea>
+      <div class="popover-actions">
+        <span class="tiny muted">Esc to cancel</span>
+        <div class="toolbar-group">
+          <button id="popoverCancelBtn" class="btn btn-ghost btn-sm" type="button">Cancel</button>
+          <button id="popoverSaveBtn" class="btn btn-commit btn-sm" type="button">Save Comment</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="uiFeedbackDrawer" class="ui-feedback-drawer hidden" role="complementary" aria-label="UI Feedback comments">
+      <div class="drawer-head">
+        <div class="toolbar-group">
+          <span class="card-title">UI Feedback</span>
+          <span id="drawerCountPill" class="pill-count tabular">0</span>
+        </div>
+        <button id="drawerCloseBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close drawer">✕</button>
+      </div>
+      <div class="tiny muted" style="padding:0 12px 6px">Right-click any element in Skill Retro to attach feedback.</div>
+      <div id="drawerCommentsList" class="drawer-list"></div>
+      <div class="drawer-footer">
+        <button id="drawerClearBtn" class="btn btn-ghost btn-sm" type="button">Clear All</button>
+        <button id="drawerCopyBtn" class="btn btn-xp btn-sm" type="button">Copy Prompt</button>
+        <button id="dispatchUiFeedbackBtn" class="btn btn-commit btn-sm" type="button">Address UI Feedback (0)</button>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

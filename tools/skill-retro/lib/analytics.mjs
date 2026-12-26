@@ -1,0 +1,279 @@
+/**
+ * Longitudinal KPIs, time-bucketed trends, failure Pareto, feedback-batch ROI,
+ * skill scorecards, and before/after cohort comparison.
+ */
+
+import { computeCostFromModels, loadOrInitPricing } from './pricing.mjs';
+
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const pct = (num, den) => (den > 0 ? round1((num / den) * 100) : 0);
+
+function bucketLabel(isoDate, bucket) {
+  if (!isoDate) return 'unknown';
+  if (bucket === 'run') return isoDate.slice(0, 16);
+  if (bucket === 'week') {
+    const d = new Date(isoDate);
+    if (Number.isNaN(d.getTime())) return 'unknown';
+    const dayNum = (d.getUTCDay() + 6) % 7;
+    const thurs = new Date(d.getTime());
+    thurs.setUTCDate(d.getUTCDate() - dayNum + 3);
+    const firstThurs = new Date(Date.UTC(thurs.getUTCFullYear(), 0, 4));
+    const week = 1 + Math.round(((thurs - firstThurs) / 86400000 - 3 + ((firstThurs.getUTCDay() + 6) % 7)) / 7);
+    return `${thurs.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+  }
+  return isoDate.slice(0, 10);
+}
+
+function filterEligibleForAnalytics(runs, filters = {}) {
+  return (runs || []).filter((r) => {
+    if (r.excluded) return false;
+    if (filters.runKind) return r.runKind === filters.runKind;
+    if (r.runKind === 'other' && !r.forceInclude) return false;
+    return true;
+  });
+}
+
+export function createAnalytics(store) {
+  function computeDashboardKpis(runs, pricing, filters = {}) {
+    const eligible = filterEligibleForAnalytics(runs, filters);
+    const totalRuns = eligible.length;
+    const totalConversations = eligible.reduce((s, r) => s + (r.agentCount || 1), 0);
+    const uncachedInputTokens = eligible.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
+    const cacheReadTokens = eligible.reduce((s, r) => s + (r.cacheReadTokens || 0), 0);
+    const outputTokens = eligible.reduce((s, r) => s + (r.outputTokens || 0), 0);
+    const estimatedCost = round2(eligible.reduce((s, r) => s + (r.estimatedCost || 0), 0));
+    const avgActiveSec = totalRuns
+      ? Math.round(eligible.reduce((s, r) => s + (r.activeSec || 0), 0) / totalRuns)
+      : 0;
+
+    return {
+      totalRuns,
+      totalConversations,
+      cacheHitPct: pct(cacheReadTokens, uncachedInputTokens + cacheReadTokens),
+      uncachedInputTokens,
+      cacheReadTokens,
+      outputTokens,
+      estimatedCost,
+      costUnitLabel: pricing?.currencySymbol || '$',
+      avgActiveSec,
+      totalFailures: eligible.reduce((s, r) => s + (r.failedCommandCount || 0), 0),
+      totalSpikes: eligible.reduce((s, r) => s + (r.nonColdSpikes || 0), 0),
+      totalSpuriousWakeups: eligible.reduce((s, r) => s + (r.spuriousWakeupTurns || 0), 0),
+    };
+  }
+
+  function computeTrends(filters = {}) {
+    const pricing = loadOrInitPricing(store.paths.pricingPath);
+    const bucketMode = filters.bucket === 'week' || filters.bucket === 'run' ? filters.bucket : 'day';
+    const { runs: rawRuns } = store.listRuns({ ...filters, includeExcluded: true, limit: 2000 });
+    const runs = filterEligibleForAnalytics(rawRuns, filters);
+
+    const bucketMap = new Map();
+    const skillMap = new Map();
+    const modelMap = new Map();
+    const unpricedSet = new Set();
+    const convIds = [];
+    const routeStats = new Map();
+
+    let batchRuns = 0;
+    let totalComments = 0;
+    let batchTokens = 0;
+    let batchActiveSec = 0;
+    let autoSnapCount = 0;
+
+    for (const r of runs) {
+      for (const cid of r.conversationIds || []) convIds.push(cid);
+
+      const lbl = bucketLabel(r.startedAt, bucketMode);
+      if (!bucketMap.has(lbl)) {
+        bucketMap.set(lbl, {
+          label: lbl,
+          runs: 0,
+          uncachedInputTokens: 0,
+          cacheReadTokens: 0,
+          activeSecSum: 0,
+          estimatedCost: 0,
+        });
+      }
+      const b = bucketMap.get(lbl);
+      b.runs += 1;
+      b.uncachedInputTokens += r.uncachedInputTokens || 0;
+      b.cacheReadTokens += r.cacheReadTokens || 0;
+      b.activeSecSum += r.activeSec || 0;
+      b.estimatedCost = round2(b.estimatedCost + (r.estimatedCost || 0));
+
+      for (const sk of r.skillsLoaded || []) {
+        if (!skillMap.has(sk)) {
+          skillMap.set(sk, { skill: sk, runs: 0, cacheSum: 0, uncachedSum: 0, failSum: 0 });
+        }
+        const s = skillMap.get(sk);
+        s.runs += 1;
+        s.cacheSum += r.cacheHitPct || 0;
+        s.uncachedSum += r.uncachedInputTokens || 0;
+        s.failSum += r.failedCommandCount || 0;
+      }
+
+      for (const [mName, val] of Object.entries(r.models || {})) {
+        // Guard against retro-metrics/v1 integer agent-count maps
+        if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+          if (!pricing.models[mName] && mName !== 'unknown') unpricedSet.add(mName);
+          continue;
+        }
+        if (!modelMap.has(mName)) {
+          modelMap.set(mName, { model: mName, turns: 0, uncachedInput: 0, cacheRead: 0, output: 0 });
+        }
+        const mb = modelMap.get(mName);
+        mb.turns += Number(val.turns || 0);
+        mb.uncachedInput += Number(val.uncachedInput || 0);
+        mb.cacheRead += Number(val.cacheRead || 0);
+        mb.output += Number(val.output || 0);
+      }
+
+      if (r.batchSummary) {
+        batchRuns += 1;
+        const cc = Number(r.batchSummary.commentCount || 0);
+        totalComments += cc;
+        batchTokens += r.uncachedInputTokens || 0;
+        batchActiveSec += r.activeSec || 0;
+        if (r.batchSummary.autoInstallAndSnap) autoSnapCount += 1;
+        for (const rt of r.batchSummary.routes || []) {
+          if (!routeStats.has(rt)) routeStats.set(rt, { route: rt, comments: 0, runs: 0 });
+          const rs = routeStats.get(rt);
+          rs.runs += 1;
+          rs.comments += cc;
+        }
+      }
+    }
+
+    const buckets = Array.from(bucketMap.values())
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map((b) => ({
+        label: b.label,
+        runs: b.runs,
+        cacheHitPct: pct(b.cacheReadTokens, b.uncachedInputTokens + b.cacheReadTokens),
+        uncachedInputTokens: b.uncachedInputTokens,
+        avgActiveSec: b.runs ? Math.round(b.activeSecSum / b.runs) : 0,
+        estimatedCost: b.estimatedCost,
+      }));
+
+    const failureRows = store.getFailuresByConversationIds(convIds);
+    const catMap = new Map();
+    for (const f of failureRows) {
+      if (!catMap.has(f.category)) {
+        catMap.set(f.category, { category: f.category, count: 0, sampleSignature: f.signature });
+      }
+      catMap.get(f.category).count += 1;
+    }
+    const totalFailures = failureRows.length;
+    const failurePareto = Array.from(catMap.values())
+      .sort((a, b) => b.count - a.count)
+      .map((c) => ({ ...c, pct: pct(c.count, totalFailures) }));
+
+    const skillScorecard = Array.from(skillMap.values())
+      .sort((a, b) => b.runs - a.runs)
+      .map((s) => ({
+        skill: s.skill,
+        runs: s.runs,
+        avgCacheHitPct: round1(s.cacheSum / s.runs),
+        avgUncachedTokens: Math.round(s.uncachedSum / s.runs),
+        avgFailures: round1(s.failSum / s.runs),
+      }));
+
+    const modelBreakdown = Array.from(modelMap.values())
+      .map((mb) => {
+        const c = computeCostFromModels({ [mb.model]: mb }, pricing);
+        c.unpricedModels.forEach((m) => unpricedSet.add(m));
+        return { ...mb, estimatedCost: c.estimatedCost };
+      })
+      .sort((a, b) => b.uncachedInput - a.uncachedInput);
+
+    const feedbackBatchRoi = {
+      batchRuns,
+      totalComments,
+      avgTokensPerComment: totalComments > 0 ? Math.round(batchTokens / totalComments) : 0,
+      avgActiveSecPerComment: totalComments > 0 ? Math.round(batchActiveSec / totalComments) : 0,
+      autoSnapRatePct: batchRuns > 0 ? pct(autoSnapCount, batchRuns) : 0,
+      topRoutes: Array.from(routeStats.values())
+        .sort((a, b) => b.comments - a.comments)
+        .slice(0, 8),
+    };
+
+    return {
+      buckets,
+      failurePareto,
+      skillScorecard,
+      feedbackBatchRoi,
+      modelBreakdown,
+      unpricedModels: Array.from(unpricedSet).sort(),
+    };
+  }
+
+  function summarizeCohort(runs) {
+    const n = runs.length;
+    const conversations = runs.reduce((s, r) => s + (r.agentCount || 1), 0);
+    const uncached = runs.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
+    const cacheRead = runs.reduce((s, r) => s + (r.cacheReadTokens || 0), 0);
+    const batchRuns = runs.filter((r) => r.batchSummary && r.batchSummary.commentCount > 0);
+    const batchComments = batchRuns.reduce((s, r) => s + r.batchSummary.commentCount, 0);
+    const batchTokens = batchRuns.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
+
+    return {
+      runs: n,
+      conversations,
+      cacheHitPct: pct(cacheRead, uncached + cacheRead),
+      avgUncachedTokens: n ? Math.round(uncached / n) : 0,
+      avgActiveSec: n ? Math.round(runs.reduce((s, r) => s + (r.activeSec || 0), 0) / n) : 0,
+      avgSpikes: n ? round2(runs.reduce((s, r) => s + (r.nonColdSpikes || 0), 0) / n) : 0,
+      avgFailures: n ? round2(runs.reduce((s, r) => s + (r.failedCommandCount || 0), 0) / n) : 0,
+      avgWakeups: n ? round2(runs.reduce((s, r) => s + (r.spuriousWakeupTurns || 0), 0) / n) : 0,
+      avgFixRounds: n ? round2(runs.reduce((s, r) => s + (r.fixRounds || 0), 0) / n) : 0,
+      avgTokensPerComment: batchComments > 0 ? Math.round(batchTokens / batchComments) : 0,
+    };
+  }
+
+  function compareCohorts({ beforeTag, afterTag, cutoffDate, allProjects = false, workflow, runKind } = {}) {
+    const { runs: rawRuns } = store.listRuns({ allProjects, workflow: workflow || null, includeExcluded: true, limit: 2000 });
+    const runs = filterEligibleForAnalytics(rawRuns, { runKind });
+    let beforeRuns = [];
+    let afterRuns = [];
+    let beforeLabel = 'Before';
+    let afterLabel = 'After';
+
+    if (beforeTag || afterTag) {
+      beforeLabel = beforeTag || 'Untagged';
+      afterLabel = afterTag || 'After';
+      beforeRuns = beforeTag ? runs.filter((r) => r.tags.includes(beforeTag) || r.baselineLabel === beforeTag) : [];
+      afterRuns = afterTag ? runs.filter((r) => r.tags.includes(afterTag) || r.baselineLabel === afterTag) : [];
+    } else {
+      const cutoff = cutoffDate || new Date().toISOString().slice(0, 10);
+      beforeLabel = `< ${cutoff}`;
+      afterLabel = `>= ${cutoff}`;
+      beforeRuns = runs.filter((r) => r.startedAt && r.startedAt < cutoff);
+      afterRuns = runs.filter((r) => r.startedAt && r.startedAt >= cutoff);
+    }
+
+    const before = summarizeCohort(beforeRuns);
+    const after = summarizeCohort(afterRuns);
+    const pctDelta = (a, b) => (a > 0 ? round1(((b - a) / a) * 100) : 0);
+
+    return {
+      beforeLabel,
+      afterLabel,
+      before,
+      after,
+      deltas: {
+        cacheHitPct: round1(after.cacheHitPct - before.cacheHitPct),
+        avgUncachedTokensPct: pctDelta(before.avgUncachedTokens, after.avgUncachedTokens),
+        avgActiveSecPct: pctDelta(before.avgActiveSec, after.avgActiveSec),
+        avgSpikes: round2(after.avgSpikes - before.avgSpikes),
+        avgFailures: round2(after.avgFailures - before.avgFailures),
+        avgWakeups: round2(after.avgWakeups - before.avgWakeups),
+        avgFixRounds: round2(after.avgFixRounds - before.avgFixRounds),
+        avgTokensPerCommentPct: pctDelta(before.avgTokensPerComment, after.avgTokensPerComment),
+      },
+    };
+  }
+
+  return { computeDashboardKpis, computeTrends, compareCohorts };
+}

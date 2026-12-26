@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const ALLOW = JSON.stringify({ decision: 'allow' });
 
 const PROTECTED_RE =
-  /(^|[\s"'`;=/\\])(training_data|secrets\.properties|local\.properties|build[\\/]sim-reports|\.design-review|\.retros|[^\s"'`;=/\\]+\.fitnotes)($|[\s"'`;=/\\])/i;
+  /(^|[\s"'`;=/\\])(training_data|secrets\.properties|local\.properties|build[\\/]sim-reports|\.design-review|[^\s"'`;=/\\]+\.fitnotes)($|[\s"'`;=/\\])/i;
 
 const GIT_STAGE_RE = /\bgit\b[^;\n|&]*\b(add|stage)\b/i;
 
@@ -24,7 +24,7 @@ export function evaluateHookPayload(raw) {
     return {
       decision: 'deny',
       reason:
-        'Blocked staging protected path (training_data/, secrets.properties, local.properties, build/sim-reports/, .design-review/, .retros/, or *.fitnotes). Keep personal backups, local review/retro artifacts, and secrets out of git.',
+        'Blocked staging protected path (training_data/, secrets.properties, local.properties, build/sim-reports/, .design-review/, or *.fitnotes). Keep personal backups, local review artifacts, and secrets out of git.',
     };
   }
   return { decision: 'allow' };

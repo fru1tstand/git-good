@@ -1,0 +1,145 @@
+/**
+ * Dedicated Run Tree Drilldown renderer for Runs & Selection.
+ */
+
+import { escapeHtml, formatDuration, formatPct, formatTokens } from './charts.js';
+
+export function verdictBadge(verdict) {
+  if (!verdict) return '<span class="badge">—</span>';
+  const cls = verdict === 'PASS' ? 'badge-pass' : verdict === 'PASS_WITH_NITS' ? 'badge-warn' : 'badge-fail';
+  return `<span class="badge ${cls}">${escapeHtml(verdict)}</span>`;
+}
+
+export function runKindBadge(runKind) {
+  if (runKind === 'swarm-feedback') return '<span class="badge badge-feedback">Swarm · Feedback</span>';
+  if (runKind === 'swarm') return '<span class="badge badge-xp">Swarm</span>';
+  return '<span class="badge">Other</span>';
+}
+
+export function renderRunDetail(detail) {
+  if (!detail || !detail.run) return '';
+  const { run, selfEval, batch, annotations, agents = [], cacheSpikes = [], topFailures = [] } = detail;
+  const tags = annotations?.tags || run.tags || [];
+  const normalAt = annotations?.normalRetroAt || run.normalRetroAt || null;
+  const deepAt = annotations?.deepRetroAt || run.deepRetroAt || null;
+  const excluded = Boolean(annotations?.excluded ?? run.excluded);
+  const forceInclude = Boolean(annotations?.forceInclude ?? run.forceInclude);
+  const catches = selfEval?.planReviewCatches || [];
+  const friction = selfEval?.frictionNotes || [];
+  const deviations = selfEval?.deviationsFromPlan || [];
+
+  return `
+    <div class="card-head" style="margin-bottom:0">
+      <div>
+        <div class="card-title">${escapeHtml(run.title || run.runId)}</div>
+        <div class="toolbar-group tiny muted" style="margin-top:2px">
+          <span class="mono">${escapeHtml(run.runId.slice(0, 8))}</span>
+          ${runKindBadge(run.runKind)}
+          ${run.archived ? '<span class="badge">Archived</span>' : ''}
+          <span class="badge">${escapeHtml(run.metadataSource || 'disk')}</span>
+        </div>
+      </div>
+      <button id="closeDetailBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close drilldown">✕</button>
+    </div>
+
+    <div class="detail-section">
+      <div class="toolbar-group">
+        <button id="detailNormalRetroBtn" class="btn btn-sm ${normalAt ? 'btn-pass-soft' : 'btn-commit'}" type="button">
+          ${normalAt ? 'Normal Retro ✓' : 'Mark Normal Retro'}
+        </button>
+        <button id="detailDeepRetroBtn" class="btn btn-sm ${deepAt ? 'btn-pass-soft' : 'btn-xp'}" type="button">
+          ${deepAt ? 'Deep Retro ✓' : 'Mark Deep Retro'}
+        </button>
+        <button id="detailExcludeBtn" class="btn btn-sm ${excluded ? 'btn-danger-soft' : 'btn-ghost'}" type="button">
+          ${excluded ? 'Excluded ✓' : 'Exclude from Retros'}
+        </button>
+        <button id="detailForceBtn" class="btn btn-sm ${forceInclude ? 'btn-xp' : 'btn-ghost'}" type="button">
+          ${forceInclude ? 'Forced ✓' : '+ Force Include'}
+        </button>
+      </div>
+      <div class="tiny muted" style="margin-top:5px">
+        Normal: <strong>${escapeHtml(run.normalReason || '—')}</strong> · Deep: <strong>${escapeHtml(run.deepReason || '—')}</strong>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <div class="toolbar-group" style="margin-bottom:6px">
+        ${tags.map((t) => `<span class="tag-chip">${escapeHtml(t)} <button type="button" class="remove-tag-btn" data-tag="${escapeHtml(t)}" aria-label="Remove tag">✕</button></span>`).join('') || '<span class="tiny muted">No tags</span>'}
+      </div>
+      <div class="toolbar-group">
+        <input id="detailTagInput" class="text-input" type="text" placeholder="Add tag (e.g. baseline)" />
+        <button id="detailAddTagBtn" class="btn btn-xp btn-sm" type="button">Add Tag</button>
+      </div>
+      <div class="toolbar-group" style="margin-top:6px">
+        <input id="detailBaselineInput" class="text-input" type="text" placeholder="Baseline label" value="${escapeHtml(annotations?.baselineLabel ?? run.baselineLabel ?? '')}" />
+        <button id="detailSaveMetaBtn" class="btn btn-ghost btn-sm" type="button">Save Meta</button>
+      </div>
+      <textarea id="detailNotesInput" class="prompt-textarea" rows="2" placeholder="Retro notes…" style="margin-top:6px">${escapeHtml(annotations?.notes || '')}</textarea>
+    </div>
+
+    ${batch ? `
+      <div class="detail-section">
+        <div class="card-title">Batch ${escapeHtml(batch.batchId || run.batchId)}</div>
+        <div class="tiny muted">${batch.commentCount ?? 0} comments · Routes: ${escapeHtml((batch.routes || []).join(', ') || '—')} · autoSnap: ${batch.autoInstallAndSnap ? 'ON' : 'OFF'}</div>
+      </div>` : ''}
+
+    ${selfEval ? `
+      <div class="detail-section">
+        <div class="card-title">Swarm Self-Eval (${escapeHtml(selfEval.classification || 'STANDARD')} · ${verdictBadge(selfEval.finalVerdict)})</div>
+        ${catches.length ? `<div class="tiny muted">Plan catches:</div><ul class="detail-list tiny">${catches.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : ''}
+        ${friction.length ? `<div class="tiny muted" style="margin-top:4px">Friction:</div><ul class="detail-list tiny">${friction.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>` : ''}
+        ${deviations.length ? `<div class="tiny muted" style="margin-top:4px">Deviations:</div><ul class="detail-list tiny">${deviations.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>` : ''}
+      </div>` : ''}
+
+    <div class="detail-section">
+      <div class="card-title">Agents (${agents.length})</div>
+      <table class="data-table">
+        <thead><tr><th>Role</th><th>Model</th><th>Cache</th><th>Uncached</th><th>Spk/Fail</th></tr></thead>
+        <tbody>${agents.map((a) => `
+          <tr>
+            <td>${escapeHtml(a.role)}</td>
+            <td class="mono tiny">${escapeHtml(a.model || '—')}</td>
+            <td class="tabular">${formatPct(a.cacheHitPct)}</td>
+            <td class="tabular">${formatTokens(a.uncachedInputTokens)}</td>
+            <td class="tabular">${a.nonColdSpikes ?? 0}/${a.failedCommandCount ?? 0}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    ${cacheSpikes.length ? `
+      <div class="detail-section">
+        <div class="card-title">Non-Cold Cache Spikes (${cacheSpikes.length})</div>
+        <ul class="detail-list tiny">${cacheSpikes.slice(0, 6).map((s) => `<li class="mono">step #${s.stepIndex} (${escapeHtml(s.likelyCause)}, gap ${formatDuration(s.gapSec)}): ${formatTokens(s.inputTokens)}</li>`).join('')}</ul>
+      </div>` : ''}
+
+    ${topFailures.length ? `
+      <div class="detail-section">
+        <div class="card-title">Failures (${topFailures.length})</div>
+        <ul class="detail-list tiny">${topFailures.slice(0, 6).map((f) => `<li><span class="badge badge-fail">${escapeHtml(f.category)}</span> <span class="mono">${escapeHtml(f.toolName || '')} #${f.stepIndex}: ${escapeHtml(f.signature)}</span></li>`).join('')}</ul>
+      </div>` : ''}`;
+}
+
+export function handleDetailAction(btn, detailHost, selectedRunId, detail, { closeDetail, updateAnnotation }) {
+  if (!btn || !selectedRunId) return;
+  const r = detail?.run || {};
+  const ann = detail?.annotations || {};
+  if (btn.id === 'closeDetailBtn') return closeDetail();
+  if (btn.id === 'detailNormalRetroBtn') return void updateAnnotation(selectedRunId, { retroKind: 'normal', markNormalRetro: !(ann.normalRetroAt || r.normalRetroAt) });
+  if (btn.id === 'detailDeepRetroBtn') return void updateAnnotation(selectedRunId, { retroKind: 'deep', markDeepRetro: !(ann.deepRetroAt || r.deepRetroAt) });
+  if (btn.id === 'detailExcludeBtn') return void updateAnnotation(selectedRunId, { excluded: !(ann.excluded ?? r.excluded) });
+  if (btn.id === 'detailForceBtn') return void updateAnnotation(selectedRunId, { forceInclude: !(ann.forceInclude ?? r.forceInclude) });
+  if (btn.id === 'detailAddTagBtn') {
+    const tag = detailHost.querySelector('#detailTagInput')?.value?.trim();
+    if (tag) void updateAnnotation(selectedRunId, { addTags: [tag] });
+    return;
+  }
+  if (btn.classList.contains('remove-tag-btn') && btn.dataset.tag) {
+    return void updateAnnotation(selectedRunId, { removeTags: [btn.dataset.tag] });
+  }
+  if (btn.id === 'detailSaveMetaBtn') {
+    const baselineLabel = detailHost.querySelector('#detailBaselineInput')?.value?.trim() || '';
+    const notes = detailHost.querySelector('#detailNotesInput')?.value || '';
+    void updateAnnotation(selectedRunId, { baselineLabel, notes });
+  }
+}

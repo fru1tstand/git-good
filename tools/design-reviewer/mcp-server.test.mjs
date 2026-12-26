@@ -582,7 +582,6 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.match(batchPrompt, /alongside.*read_file.*swarm-harder\/SKILL\.md/);
       assert.match(batchPrompt, /scratch\/plan\.md/);
       assert.doesNotMatch(batchPrompt, /\.swarm-harder-plan/);
-      assert.match(batchPrompt, /\.retros\//);
       assert.doesNotMatch(batchPrompt, /@(architect|reviewer|impl)\b/);
       assert.match(batchPrompt, /Step 1 Smart LGTM Gate/);
       assert.match(batchPrompt, /CLEAR/);
@@ -985,7 +984,6 @@ test('guard-git-stage blocks protected paths including git -C flags and allows n
   assert.equal(evaluateHookPayload(wrap('git -C . add secrets.properties')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add -f build/sim-reports/out.html')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add .design-review/feedback.md')).decision, 'deny');
-  assert.equal(evaluateHookPayload(wrap('git add .retros/2026-12-24-eval.md')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git add local.properties')).decision, 'deny');
   assert.equal(evaluateHookPayload(wrap('git stage foo.fitnotes')).decision, 'deny');
 

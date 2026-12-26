@@ -25,6 +25,10 @@ own context:
 - **Never** read repo files, docs, specs, diffs, logs, or full plan files.
 - **Never** edit code, resolve merge conflicts, or run build/test commands
   directly—delegate all repo work to workers.
+- **Out-of-repo scratch exception:** Alongside Step 0's `swarm/plan.json`, the
+  coordinator may write `<appDataDir>\brain\<coordinator-id>\scratch\self-eval.json`
+  in Step 5 strictly from board summaries already in its context (never reading
+  repo files).
 - **Do** manage worker lifecycle, relay questions/answers between the user and
   workers verbatim, enforce gates and loop caps, and keep the user informed.
 - **Keep the board thin:** Every board post enters your context. Instruct
@@ -159,7 +163,9 @@ Ping `@reviewer` (reusing its Step 2b conversation) with the Step 3 summary
 (changed files + test results) and **explicitly highlight any Step 3 plan
 deviations** for close audit. Instruct reviewer to use a **diff-first** pass
 (inspect `git diff` and test output first rather than re-reading unchanged files)
-against `<planPath>` and Step 1 intent, and post a verdict:
+against `<planPath>` and Step 1 intent, include a compact 1–2 line
+`Retro Notes:` item in the verdict post noting Step 2b/Step 4 catches or
+process/tooling friction (or `none`), and post a verdict:
 
 - **`PASS` / `PASS WITH NITS`:** Proceed to Step 5 (surface nits briefly to the
   user without triggering extra work).
@@ -171,10 +177,38 @@ against `<planPath>` and Step 1 intent, and post a verdict:
 
 1. No repo plan file to delete! If repo files were modified, have the final
    `inherit` worker confirm `git status --short` has no stray scratch artifacts.
-2. `kill` any remaining `share` workers (after landing) and finished
+2. Write `<appDataDir>\brain\<coordinator-id>\scratch\self-eval.json` directly
+   via `write_file` (on **both** `STANDARD` and `TRIVIAL` runs, alongside Step 0's
+   out-of-repo `swarm/plan.json` — zero repo touches, zero extra worker wakeups),
+   using `swarm-self-eval/v1`. Do NOT count tokens, cache hits, or durations here
+   — `skill-retro` derives those deterministically from `transcript.jsonl`:
+   ```json
+   {
+     "schema": "swarm-self-eval/v1",
+     "capturedAt": "<ISO-8601 UTC>",
+     "coordinatorId": "<exact coordinator conversation UUID>",
+     "title": "<short task title>",
+     "workflow": "swarm-harder | feedback-batch+swarm-harder",
+     "batchId": "<batch_... or null>",
+     "classification": "TRIVIAL | STANDARD | CLEAR | NEEDS_ALIGNMENT",
+     "lgtmRounds": 1,
+     "planReviewCatches": ["<short 1-line catch>"],
+     "waveCount": 2,
+     "workers": [{ "name": "architect", "model": "<model>", "workspace": "inherit" }],
+     "deviationsFromPlan": [],
+     "fixRounds": 0,
+     "finalVerdict": "PASS | PASS_WITH_NITS | ESCALATED",
+     "changedFilesCount": 0,
+     "commitSha": "<short sha or null>",
+     "nits": [],
+     "frictionNotes": ["<short actionable friction>"],
+     "tags": ["swarm-harder"]
+   }
+   ```
+3. `kill` any remaining `share` workers (after landing) and finished
    intermediate wave workers, **but keep the core `inherit` trio (`architect`,
    `reviewer`, final `impl`) parked `waiting`** (zero idle cost).
-3. Give the user a concise final summary with `[plan.md](file:///...)`, what
+4. Give the user a concise final summary with `[plan.md](file:///...)`, what
    changed, verification results, and any non-blocking nits or deferred items.
 
 **Post-Step-5 Follow-Ups:** If the user reports live bugs, tweaks, or commit
