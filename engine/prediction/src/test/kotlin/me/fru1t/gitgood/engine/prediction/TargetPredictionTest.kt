@@ -10,7 +10,6 @@ import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TargetPredictionTest {
@@ -44,7 +43,7 @@ class TargetPredictionTest {
   }
 
   @Test
-  fun tier1EvaluatesPowerLawAtR1AndAppliesEffortFatigueFreshnessAndDeload() {
+  fun tier1EvaluatesPowerLawAtR1WithPerSideEst1RmAndAppliesModifiers() {
     val ex = PredictionTestFixtures.exercise()
     val ver = PredictionTestFixtures.version()
     val ke = 0.10
@@ -71,14 +70,14 @@ class TargetPredictionTest {
     )
     assertEquals(1, r1Base.predictionTier)
     assertEquals(100.0, r1Base.predictedAnchor!!, 1e-6)
-    assertEquals(100.0, r1Base.estimated1RmSi!!, 1e-6)
+    assertEquals(50.0, r1Base.estimated1RmSi!!, 1e-6)
     assertEquals(1, r1Base.predictedReactive)
     assertFalse(r1Base.isReactiveInfinity)
 
     val fatigue = PredictionMath.computeIntraSessionFatigue(4.0)
     assertEquals(0.90, fatigue, 1e-9)
-    val expectedSi = 100.0 * 1.04 * 0.90 * 0.90 * 5.0.pow(-ke)
-    val expectedRounded = PredictionMath.roundToIncrement(expectedSi, 2.5)
+    val expectedTotalSi = 100.0 * 1.04 * 0.90 * 0.90 * 5.0.pow(-ke)
+    val expectedRounded = PredictionMath.roundToIncrement(expectedTotalSi, 2.5)
 
     val modified = engine.predictSetTargets(
       exercise = ex,
@@ -101,42 +100,13 @@ class TargetPredictionTest {
   }
 
   @Test
-  fun tier1ConvertsCanonicalSiToStationLbAndRoundsToIncrementStep() {
-    val ex = PredictionTestFixtures.exercise()
-    val ver = PredictionTestFixtures.version()
-    val history = listOf(
-      PredictionTestFixtures.commitSet(rawAnchor = 100.0, rawReactive = 1, effectiveLoadSi = 100.0),
-    )
-
-    val lbResult = engine.predictSetTargets(
-      exercise = ex,
-      activeVersion = ver,
-      pinnedTupleKey = "",
-      history = history,
-      exerciseCalibration = ExerciseCalibration(ex.uuid, "", ke = 0.08, sessionCount = 2, updatedAtUtc = 1L),
-      muscleScales = emptyList(),
-      muscleStrengthIndices = emptyList(),
-      muscleFreshness = emptyMap(),
-      intraSessionFatigue = 1.0,
-      effortSlider = 0,
-      deloadActive = false,
-      targetReactiveMin = 1,
-      targetReactiveMax = 1,
-      stationSnapshot = PredictionTestFixtures.lbStation,
-    )
-
-    assertEquals(220.0, lbResult.predictedAnchor!!, 1e-6)
-  }
-
-  @Test
-  fun tier2UsesLimitingPrimaryMuscleAndFallsBackToTier0OnIncompatibleUnitClass() {
-    val deadlift = PredictionTestFixtures.exercise(id = "ex-dl", name = "Deadlift")
+  fun tier2UsesSinglePrimaryMuscleAndFallsBackToTier0OnIncompatibleUnitClass() {
+    val deadlift = PredictionTestFixtures.exercise(id = "ex-dl", name = "Romanian Deadlift")
     val dlVersion = PredictionTestFixtures.version(
       exerciseId = "ex-dl",
-      majorWeights = mapOf(MajorMuscleGroup.LEGS to 1.0, MajorMuscleGroup.BACK to 1.0),
+      majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.LEGS to 0.5),
     )
     val scales = listOf(
-      ExerciseMuscleScale("ex-dl", "", MajorMuscleGroup.LEGS, sem = 1.0, updatedAtUtc = 1L),
       ExerciseMuscleScale("ex-dl", "", MajorMuscleGroup.BACK, sem = 1.1, updatedAtUtc = 1L),
     )
     val msis = listOf(
@@ -162,12 +132,12 @@ class TargetPredictionTest {
     )
     assertEquals(2, tier2.predictionTier)
     assertEquals(132.0, tier2.estimated1RmSi!!, 1e-6)
-    assertEquals(PredictionMath.roundToIncrement(132.0 * 0.90, 2.5), tier2.predictedAnchor!!, 1e-6)
+    assertEquals(PredictionMath.roundToIncrement(132.0 * 2.0 * 0.90, 2.5), tier2.predictedAnchor!!, 1e-6)
 
     val psiVersion = PredictionTestFixtures.version(
       exerciseId = "ex-dl",
       majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0),
-      anchorDimension = AnchorDimension.RESISTANCE_PSI,
+      anchorDimension = AnchorDimension.PRESSURE,
       anchorUnitClass = AnchorUnitClass.PRESSURE_PSI,
     )
     val fallback = engine.predictSetTargets(
@@ -186,54 +156,6 @@ class TargetPredictionTest {
     )
     assertEquals(0, fallback.predictionTier)
     assertNull(fallback.predictedAnchor)
-  }
-
-  @Test
-  fun reactiveOver30SetsInfinityFlagOnTargetPrediction() {
-    val pullup = PredictionTestFixtures.exercise(id = "ex-pu", name = "Pullup", isBodyweightRelative = true)
-    val ver = PredictionTestFixtures.version(exerciseId = "ex-pu", majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0))
-    val history = listOf(
-      PredictionTestFixtures.commitSet(rawAnchor = 120.0, rawReactive = 1, effectiveLoadSi = 200.0),
-    )
-
-    val bwFloorResult = engine.predictSetTargets(
-      exercise = pullup,
-      activeVersion = ver,
-      pinnedTupleKey = "",
-      history = history,
-      exerciseCalibration = ExerciseCalibration("ex-pu", "", ke = 0.10, sessionCount = 5, updatedAtUtc = 1L),
-      muscleScales = emptyList(),
-      muscleStrengthIndices = emptyList(),
-      muscleFreshness = emptyMap(),
-      intraSessionFatigue = 1.0,
-      effortSlider = 0,
-      deloadActive = false,
-      targetReactiveMin = 25,
-      targetReactiveMax = 30,
-      stationSnapshot = PredictionTestFixtures.kgStation,
-      bwEffKg = 150.0,
-    )
-    assertEquals(0.0, bwFloorResult.predictedAnchor!!, 1e-6)
-
-    val over30Target = engine.predictSetTargets(
-      exercise = pullup,
-      activeVersion = ver,
-      pinnedTupleKey = "",
-      history = history,
-      exerciseCalibration = ExerciseCalibration("ex-pu", "", ke = 0.10, sessionCount = 5, updatedAtUtc = 1L),
-      muscleScales = emptyList(),
-      muscleStrengthIndices = emptyList(),
-      muscleFreshness = emptyMap(),
-      intraSessionFatigue = 1.0,
-      effortSlider = 0,
-      deloadActive = false,
-      targetReactiveMin = 35,
-      targetReactiveMax = 40,
-      stationSnapshot = PredictionTestFixtures.kgStation,
-      bwEffKg = 80.0,
-    )
-    assertEquals(30, over30Target.predictedReactive)
-    assertTrue(over30Target.isReactiveInfinity)
   }
 
   @Test

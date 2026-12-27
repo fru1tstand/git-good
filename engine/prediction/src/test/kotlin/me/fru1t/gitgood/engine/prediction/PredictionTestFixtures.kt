@@ -25,7 +25,9 @@ internal object PredictionTestFixtures {
     presetId = "st-kg",
     presetName = "Barbell KG",
     pulleyRatio = 1.0,
-    loadMode = LoadMode.TOTAL,
+    implementCount = 1,
+    loadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction = 0.0,
     baseWeightSi = 0.0,
     incrementStep = 2.5,
     inputUnit = InputUnit.KG,
@@ -35,10 +37,36 @@ internal object PredictionTestFixtures {
     presetId = "st-lb",
     presetName = "Barbell LB",
     pulleyRatio = 1.0,
-    loadMode = LoadMode.TOTAL,
+    implementCount = 1,
+    loadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction = 0.0,
     baseWeightSi = 0.0,
     incrementStep = 5.0,
     inputUnit = InputUnit.LB,
+  )
+
+  val dbPairKgStation = StationSnapshot(
+    presetId = "st-db-pair-kg",
+    presetName = "Dumbbell Pair KG",
+    pulleyRatio = 1.0,
+    implementCount = 2,
+    loadMode = LoadMode.SYMMETRIC_PER_SIDE,
+    bodyweightFraction = 0.0,
+    baseWeightSi = 0.0,
+    incrementStep = 1.0,
+    inputUnit = InputUnit.KG,
+  )
+
+  val dbSingleKgStation = StationSnapshot(
+    presetId = "st-db-single-kg",
+    presetName = "Single Dumbbell KG",
+    pulleyRatio = 1.0,
+    implementCount = 1,
+    loadMode = LoadMode.INDEPENDENT_PER_SIDE,
+    bodyweightFraction = 0.0,
+    baseWeightSi = 0.0,
+    incrementStep = 1.0,
+    inputUnit = InputUnit.KG,
   )
 
   fun exercise(
@@ -46,18 +74,20 @@ internal object PredictionTestFixtures {
     name: String = "Synthetic Bench Press",
     verb: MovementVerb = MovementVerb.PRESS,
     equipment: EquipmentType = EquipmentType.BARBELL,
+    defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction: Double = 0.0,
     isHidden: Boolean = false,
     defaultRestSeconds: Int? = 120,
-    isBodyweightRelative: Boolean = false,
   ): Exercise = Exercise(
     uuid = id,
     canonicalName = name,
     activeVersionId = "$id-v1",
     movementVerb = verb,
     equipmentType = equipment,
+    defaultLoadMode = defaultLoadMode,
+    bodyweightFraction = bodyweightFraction,
     isHidden = isHidden,
     defaultRestSeconds = defaultRestSeconds,
-    isBodyweightRelative = isBodyweightRelative,
     createdAtUtc = 1_000L,
   )
 
@@ -66,9 +96,10 @@ internal object PredictionTestFixtures {
     familyId: String = "fam-press",
     majorWeights: Map<MajorMuscleGroup, Double> = mapOf(MajorMuscleGroup.CHEST to 1.0),
     subRegionShares: Map<MajorMuscleGroup, Map<MuscleSubRegion, Double>> = emptyMap(),
-    anchorDimension: AnchorDimension = AnchorDimension.LOAD,
+    anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
     anchorUnitClass: AnchorUnitClass = AnchorUnitClass.MASS_KG,
     reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
+    profile: MeasurementProfile? = null,
   ): ExerciseVersion = ExerciseVersion(
     id = "$exerciseId-v1",
     exerciseId = exerciseId,
@@ -77,7 +108,7 @@ internal object PredictionTestFixtures {
       majorWeights = majorWeights,
       subRegionShares = subRegionShares,
     ),
-    measurementProfile = MeasurementProfile(
+    measurementProfile = profile ?: MeasurementProfile(
       anchorDimension = anchorDimension,
       anchorUnitClass = anchorUnitClass,
       reactiveDimension = reactiveDimension,
@@ -93,16 +124,21 @@ internal object PredictionTestFixtures {
     familyId: String = "fam-$id",
     verb: MovementVerb = MovementVerb.COMPOUND,
     equipment: EquipmentType = EquipmentType.BARBELL,
+    defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction: Double = 0.0,
     isHidden: Boolean = false,
     defaultRestSeconds: Int? = 120,
     majorWeights: Map<MajorMuscleGroup, Double>,
     subRegionShares: Map<MajorMuscleGroup, Map<MuscleSubRegion, Double>> = emptyMap(),
+    profile: MeasurementProfile = MeasurementProfile.P01,
   ): CatalogExerciseInput = CatalogExerciseInput(
     exercise = exercise(
       id = id,
       name = name,
       verb = verb,
       equipment = equipment,
+      defaultLoadMode = defaultLoadMode,
+      bodyweightFraction = bodyweightFraction,
       isHidden = isHidden,
       defaultRestSeconds = defaultRestSeconds,
     ),
@@ -111,6 +147,7 @@ internal object PredictionTestFixtures {
       familyId = familyId,
       majorWeights = majorWeights,
       subRegionShares = subRegionShares,
+      profile = profile,
     ),
   )
 
@@ -122,6 +159,7 @@ internal object PredictionTestFixtures {
     rawReactive: Int,
     effectiveLoadSi: Double = rawAnchor,
     station: StationSnapshot = kgStation,
+    perSideEffectiveLoadSi: Double = effectiveLoadSi / station.loadMode.activeLimbDivisor,
     attributes: SetAttributes = SetAttributes(),
     completedAtUtc: Long = 10_000L,
     sequenceIndex: Int = 0,
@@ -135,6 +173,7 @@ internal object PredictionTestFixtures {
     rawReactive = rawReactive,
     stationSnapshot = station,
     effectiveLoadSi = effectiveLoadSi,
+    perSideEffectiveLoadSi = perSideEffectiveLoadSi,
     attributes = attributes,
     completedAtUtc = completedAtUtc,
   )

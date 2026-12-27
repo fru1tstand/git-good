@@ -38,7 +38,7 @@ internal object LedgerTestFixtures {
     versionNum = 1,
     majorSubregionRatios = MajorSubregionRatios(majorWeights = weights),
     measurementProfile = MeasurementProfile(
-      anchorDimension = AnchorDimension.LOAD,
+      anchorDimension = AnchorDimension.WEIGHT,
       anchorUnitClass = AnchorUnitClass.MASS_KG,
       reactiveDimension = ReactiveDimension.REPS,
     ),

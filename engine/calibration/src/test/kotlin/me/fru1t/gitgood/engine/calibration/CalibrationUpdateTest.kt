@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -29,7 +30,7 @@ class CalibrationUpdateTest {
       exerciseCalibrations = listOf(ExerciseCalibration("ex-bench", "", ke = 0.18, sessionCount = 3, updatedAtUtc = 100L)),
       muscleScales = listOf(ExerciseMuscleScale("ex-bench", "", MajorMuscleGroup.CHEST, sem = 1.0, updatedAtUtc = 100L)),
       muscleStrengthIndices = listOf(
-        MuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG, "ex-bench", msi = 100.0, updatedAtUtc = 100L),
+        MuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG, "ex-bench", msi = 50.0, updatedAtUtc = 100L),
       ),
     )
 
@@ -56,19 +57,16 @@ class CalibrationUpdateTest {
 
   @Test
   fun updateCalibration_appliesZeroRepUpperBoundCap_andUnilateralMinLR() {
-    val ex = makeExercise("ex-db", "DB Curl")
+    val ex = makeExercise("ex-db", "DB Curl", loadMode = LoadMode.SYMMETRIC_PER_SIDE)
     val ver = makeVersion("ex-db", primaryMuscles = setOf(MajorMuscleGroup.BICEPS))
     val prior = CalibrationSnapshot(
       exerciseCalibrations = listOf(ExerciseCalibration("ex-db", "", ke = 0.18, sessionCount = 2, updatedAtUtc = 100L)),
       muscleScales = listOf(ExerciseMuscleScale("ex-db", "", MajorMuscleGroup.BICEPS, sem = 0.50, updatedAtUtc = 100L)),
       muscleStrengthIndices = listOf(
-        MuscleStrengthIndex(MajorMuscleGroup.BICEPS, AnchorUnitClass.MASS_KG, "ex-barbell-curl", msi = 100.0, updatedAtUtc = 100L),
+        MuscleStrengthIndex(MajorMuscleGroup.BICEPS, AnchorUnitClass.MASS_KG, "ex-barbell-curl", msi = 50.0, updatedAtUtc = 100L),
       ),
     )
 
-    // Unilateral positive set: min(L=5, R=8) = 5 reps @ 40 kg (fallback RIR = 2.0) -> implied A1 = 40 * 7^0.18 = 56.77
-    // 0-rep failed attempt at 48 kg caps implied A1 to <= 48.0!
-    // Observed s_{e,m} = 48 / 100 = 0.48; EMA = 0.8 * 0.50 + 0.2 * 0.48 = 0.496
     val inputs = listOf(
       makeInput(
         set = makeSet(
@@ -101,7 +99,6 @@ class CalibrationUpdateTest {
     val newSem = result.updatedSnapshot.muscleScales.first { it.exerciseId == "ex-db" }.sem
     assertEquals(0.496, newSem, 1e-6)
 
-    // Sole 0-rep attempt ABOVE prior A1 (50 kg) must NOT pull scale up
     val highFailInputs = listOf(
       makeInput(makeSet("s-fail-high", effectiveLoadSi = 80.0, rawReactive = 0), exercise = ex, version = ver),
     )
@@ -119,10 +116,8 @@ class CalibrationUpdateTest {
   fun updateCalibration_enforces15PercentClampSessions1To5_and5PercentSession6Plus() {
     val ex = makeExercise("ex-incline", "Incline DB Press")
     val ver = makeVersion("ex-incline", primaryMuscles = setOf(MajorMuscleGroup.CHEST))
-    val msi = MuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG, "ex-bench", msi = 100.0, updatedAtUtc = 100L)
+    val msi = MuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG, "ex-bench", msi = 50.0, updatedAtUtc = 100L)
 
-    // Extreme jump: 100 kg x 8 @ 0 RIR -> implied A1 = 100 * 8^0.18 = 145.38; observed s = 1.4538
-    // Prior s = 0.50; EMA = 0.8*0.50 + 0.2*1.4538 = 0.6908 (+38%) -> clamped to +15% = 0.575 on session 5
     val session4State = CalibrationSnapshot(
       exerciseCalibrations = listOf(ExerciseCalibration("ex-incline", "", ke = 0.18, sessionCount = 4, updatedAtUtc = 100L)),
       muscleScales = listOf(ExerciseMuscleScale("ex-incline", "", MajorMuscleGroup.CHEST, sem = 0.50, updatedAtUtc = 100L)),
@@ -140,7 +135,6 @@ class CalibrationUpdateTest {
     val s5 = session5Result.updatedSnapshot.muscleScales.first().sem
     assertEquals(0.50 * 1.15, s5, 1e-9)
 
-    // Session 6 (prior sessionCount = 5) clamps to +5%
     val session5State = CalibrationSnapshot(
       exerciseCalibrations = listOf(ExerciseCalibration("ex-incline", "", ke = 0.18, sessionCount = 5, updatedAtUtc = 100L)),
       muscleScales = listOf(ExerciseMuscleScale("ex-incline", "", MajorMuscleGroup.CHEST, sem = 0.50, updatedAtUtc = 100L)),
@@ -155,19 +149,18 @@ class CalibrationUpdateTest {
   fun updateCalibration_updatesKeWithMultipleDistinctReps_andModulatesBySentimentAndFatigue() {
     val ex = makeExercise("ex-squat", "Back Squat")
     val ver = makeVersion("ex-squat", primaryMuscles = setOf(MajorMuscleGroup.LEGS))
-    val trueA1 = 150.0
+    val trueA1Total = 150.0
     val trueKe = 0.25
     val prior = CalibrationSnapshot(
       exerciseCalibrations = listOf(ExerciseCalibration("ex-squat", "", ke = 0.18, sessionCount = 1, updatedAtUtc = 100L)),
       muscleScales = listOf(ExerciseMuscleScale("ex-squat", "", MajorMuscleGroup.LEGS, sem = 1.0, updatedAtUtc = 100L)),
       muscleStrengthIndices = listOf(
-        MuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.MASS_KG, "ex-squat", msi = 120.0, updatedAtUtc = 100L),
+        MuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.MASS_KG, "ex-squat", msi = 60.0, updatedAtUtc = 100L),
       ),
     )
 
-    // Two distinct rep counts generated from k_e = 0.25 with fatigue = 0.90 on set 2
-    val loadSet1 = trueA1 * (5.0 + 2.0).pow(-trueKe)
-    val loadSet2 = trueA1 * (12.0 + 2.0).pow(-trueKe) * 0.90
+    val loadSet1 = trueA1Total * (5.0 + 2.0).pow(-trueKe)
+    val loadSet2 = trueA1Total * (12.0 + 2.0).pow(-trueKe) * 0.90
     val sets = listOf(
       makeInput(makeSet("s1", sequenceIndex = 0, effectiveLoadSi = loadSet1, rawReactive = 5), ex, ver, inferredRir = 2.0, intraSessionFatigue = 1.0),
       makeInput(makeSet("s2", sequenceIndex = 1, effectiveLoadSi = loadSet2, rawReactive = 12), ex, ver, inferredRir = 2.0, intraSessionFatigue = 0.90),
@@ -177,11 +170,9 @@ class CalibrationUpdateTest {
     val neutralRes = engine.updateCalibration(sets, WorkoutSentiment.NEUTRAL, prior, emptyList(), NOW_UTC)
     val greatRes = engine.updateCalibration(sets, WorkoutSentiment.GREAT, prior, emptyList(), NOW_UTC)
 
-    // EMA k_e = 0.8 * 0.18 + 0.2 * 0.25 = 0.194 (within +/-15% of 0.18 -> 0.207)
     val newKe = neutralRes.updatedSnapshot.exerciseCalibrations.first().ke
     assertEquals(0.194, newKe, 1e-6)
 
-    // Sentiment monotonically modulates MSI updates (DRAINED < NEUTRAL < GREAT)
     val drainedMsi = drainedRes.updatedSnapshot.muscleStrengthIndices.first().msi
     val neutralMsi = neutralRes.updatedSnapshot.muscleStrengthIndices.first().msi
     val greatMsi = greatRes.updatedSnapshot.muscleStrengthIndices.first().msi
@@ -206,7 +197,7 @@ class CalibrationUpdateTest {
           muscleId = MajorMuscleGroup.CHEST,
           anchorUnitClass = AnchorUnitClass.MASS_KG,
           referenceExerciseId = "ex-bench",
-          msi = 120.0,
+          msi = 60.0,
           isManualOverride = false,
           updatedAtUtc = 100L,
         ),
@@ -234,12 +225,10 @@ class CalibrationUpdateTest {
     val newInclineScale = result.updatedSnapshot.muscleScales.first { it.exerciseId == "ex-incline" }.sem
     val newBenchScale = result.updatedSnapshot.muscleScales.first { it.exerciseId == "ex-bench" }.sem
     assertEquals(1.0, newInclineScale, 1e-9)
-    // Bench's derived A1 remains invariant at 120.0 * 1.0 = 120.0
-    assertEquals(120.0, newMsi.msi * newBenchScale, 1e-9)
+    assertEquals(60.0, newMsi.msi * newBenchScale, 1e-9)
     assertTrue(result.diff.exerciseDeltas.any { it.exerciseId == "ex-bench" })
     assertTrue(result.diff.exerciseDeltas.any { it.exerciseId == "ex-incline" })
 
-    // With manualOverride = true, reference stays locked on ex-bench
     val lockedPrior = prior.copy(
       muscleStrengthIndices = listOf(prior.muscleStrengthIndices.first().copy(isManualOverride = true)),
     )

@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -23,12 +24,16 @@ internal object CalibrationTestFixtures {
   fun makeExercise(
     id: String = "ex-bench",
     name: String = "Barbell Bench Press",
+    loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction: Double = 0.0,
   ): Exercise = Exercise(
     uuid = id,
     canonicalName = name,
     activeVersionId = "$id-v1",
     movementVerb = MovementVerb.PRESS,
     equipmentType = EquipmentType.BARBELL,
+    defaultLoadMode = loadMode,
+    bodyweightFraction = bodyweightFraction,
     createdAtUtc = 1_000L,
   )
 
@@ -37,6 +42,7 @@ internal object CalibrationTestFixtures {
     primaryMuscles: Set<MajorMuscleGroup> = setOf(MajorMuscleGroup.CHEST),
     secondaryMuscles: Map<MajorMuscleGroup, Double> = emptyMap(),
     unitClass: AnchorUnitClass = AnchorUnitClass.MASS_KG,
+    profile: MeasurementProfile? = null,
   ): ExerciseVersion {
     val weights = LinkedHashMap<MajorMuscleGroup, Double>()
     primaryMuscles.forEach { weights[it] = 1.0 }
@@ -46,10 +52,10 @@ internal object CalibrationTestFixtures {
       exerciseId = exerciseId,
       versionNum = 1,
       majorSubregionRatios = MajorSubregionRatios(majorWeights = weights),
-      measurementProfile = MeasurementProfile(
+      measurementProfile = profile ?: MeasurementProfile(
         anchorDimension = when (unitClass) {
-          AnchorUnitClass.PRESSURE_PSI -> AnchorDimension.RESISTANCE_PSI
-          else -> AnchorDimension.LOAD
+          AnchorUnitClass.PRESSURE_PSI -> AnchorDimension.PRESSURE
+          else -> AnchorDimension.WEIGHT
         },
         anchorUnitClass = unitClass,
         reactiveDimension = ReactiveDimension.REPS,
@@ -64,7 +70,10 @@ internal object CalibrationTestFixtures {
     id: String = "set-1",
     sequenceIndex: Int = 0,
     effectiveLoadSi: Double = 100.0,
+    rawAnchor: Double = effectiveLoadSi,
     rawReactive: Int = 8,
+    loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    perSideEffectiveLoadSi: Double = effectiveLoadSi / loadMode.activeLimbDivisor,
     attributes: SetAttributes = SetAttributes(),
     isUnilateralSplit: Boolean = false,
     leftReps: Int? = null,
@@ -76,13 +85,14 @@ internal object CalibrationTestFixtures {
     sequenceIndex = sequenceIndex,
     exerciseVersionId = "ex-bench-v1",
     pinnedTupleKey = pinnedTupleKey,
-    rawAnchor = effectiveLoadSi,
+    rawAnchor = rawAnchor,
     rawReactive = rawReactive,
     isUnilateralSplit = isUnilateralSplit,
     actualReactiveLeft = leftReps,
     actualReactiveRight = rightReps,
-    stationSnapshot = StationSnapshot(),
+    stationSnapshot = StationSnapshot(loadMode = loadMode),
     effectiveLoadSi = effectiveLoadSi,
+    perSideEffectiveLoadSi = perSideEffectiveLoadSi,
     attributes = attributes,
     completedAtUtc = NOW_UTC,
   )

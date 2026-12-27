@@ -87,11 +87,11 @@ internal object RecoveryAndWatermarkHelpers {
     driftDaysByMuscle: MutableMap<MajorMuscleGroup, Int>,
     config: XpEconomyConfig,
   ): Double {
-    val subRegions = MuscleSubRegion.forGroup(muscle)
-    val totalSubLoad = subRegions.sumOf {
+    val targetedSubRegions = MuscleSubRegion.forGroup(muscle).filter { it.defaultShare > 0.0 }
+    val targetedTotalLoad = targetedSubRegions.sumOf {
       dayInput?.subRegionLoads?.get(it)?.coerceAtLeast(0.0) ?: 0.0
     }
-    if (totalSubLoad <= 0.0) {
+    if (targetedTotalLoad <= 0.0) {
       val currentDrift = driftDaysByMuscle[muscle] ?: 0
       if (currentDrift > 0) {
         driftDaysByMuscle[muscle] = currentDrift + 1
@@ -99,8 +99,8 @@ internal object RecoveryAndWatermarkHelpers {
       return 0.0
     }
 
-    val l1Error = subRegions.sumOf { subRegion ->
-      val actualShare = (dayInput?.subRegionLoads?.get(subRegion)?.coerceAtLeast(0.0) ?: 0.0) / totalSubLoad
+    val l1Error = targetedSubRegions.sumOf { subRegion ->
+      val actualShare = (dayInput?.subRegionLoads?.get(subRegion)?.coerceAtLeast(0.0) ?: 0.0) / targetedTotalLoad
       abs(actualShare - subRegion.defaultShare)
     }
 

@@ -6,12 +6,15 @@ import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
+import me.fru1t.gitgood.core.model.EffectiveLoad
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -41,51 +44,64 @@ internal class QuickAddCalculator(
     stationSnapshot: StationSnapshot,
     bwEffKg: Double?,
   ): QuickAddPill {
-    fun predictForReps(reps: Int): PredictedSetTarget = targetPredictor.predictSetTargets(
-      exercise = exercise,
-      activeVersion = activeVersion,
-      pinnedTupleKey = pinnedTupleKey,
-      history = history,
-      exerciseCalibration = exerciseCalibration,
-      muscleScales = muscleScales,
-      muscleStrengthIndices = muscleStrengthIndices,
-      muscleFreshness = muscleFreshness,
-      intraSessionFatigue = intraSessionFatigue,
-      effortSlider = effortSlider,
-      deloadActive = deloadActive,
-      targetReactiveMin = reps,
-      targetReactiveMax = reps,
-      stationSnapshot = stationSnapshot,
-      bwEffKg = bwEffKg,
-    )
+    val profile = activeVersion.measurementProfile
+
+    fun predictForBlocks(blocks: Int): PredictedSetTarget {
+      val rawReactive = if (ReactiveScaling.usesTenUnitBlocks(profile)) {
+        ReactiveScaling.blocksToRaw(blocks.toDouble(), profile)
+      } else {
+        blocks
+      }
+      return targetPredictor.predictSetTargets(
+        exercise = exercise,
+        activeVersion = activeVersion,
+        pinnedTupleKey = pinnedTupleKey,
+        history = history,
+        exerciseCalibration = exerciseCalibration,
+        muscleScales = muscleScales,
+        muscleStrengthIndices = muscleStrengthIndices,
+        muscleFreshness = muscleFreshness,
+        intraSessionFatigue = intraSessionFatigue,
+        effortSlider = effortSlider,
+        deloadActive = deloadActive,
+        targetReactiveMin = rawReactive,
+        targetReactiveMax = rawReactive,
+        stationSnapshot = stationSnapshot,
+        bwEffKg = bwEffKg,
+      )
+    }
 
     return when (pillType) {
       QuickAddPillType.WARMUP_SINGLE,
       QuickAddPillType.WARMUP_RAMP -> computeWarmupPill(
         pillType = pillType,
-        set1Working = predictForReps(DEFAULT_WORKING_REPS),
-        unitClass = activeVersion.measurementProfile.anchorUnitClass,
+        set1Working = predictForBlocks(DEFAULT_WORKING_REPS),
+        exercise = exercise,
+        unitClass = profile.anchorUnitClass,
         isFirstExerciseOfFreshMajorMuscle = isFirstExerciseOfFreshMajorMuscle,
         stationSnapshot = stationSnapshot,
+        bwEffKg = bwEffKg,
       )
 
       QuickAddPillType.STRENGTH -> computeRepTargetPill(
         pillType = QuickAddPillType.STRENGTH,
         label = "Strength (1×${config.strengthQuickAddReps})",
-        target = predictForReps(config.strengthQuickAddReps),
+        target = predictForBlocks(config.strengthQuickAddReps),
       )
 
       QuickAddPillType.ENDURANCE -> computeRepTargetPill(
         pillType = QuickAddPillType.ENDURANCE,
         label = "Endurance (1×${config.enduranceQuickAddReps})",
-        target = predictForReps(config.enduranceQuickAddReps),
+        target = predictForBlocks(config.enduranceQuickAddReps),
       )
 
       QuickAddPillType.LAST_SET -> computeLastSetPill(
         pinnedTupleKey = pinnedTupleKey,
+        profile = profile,
         history = history,
         todaySets = todaySets,
         stationSnapshot = stationSnapshot,
+        allowNegative = exercise.bodyweightFraction > 0.0,
       )
     }
   }
@@ -93,9 +109,11 @@ internal class QuickAddCalculator(
   private fun computeWarmupPill(
     pillType: QuickAddPillType,
     set1Working: PredictedSetTarget,
+    exercise: Exercise,
     unitClass: AnchorUnitClass,
     isFirstExerciseOfFreshMajorMuscle: Boolean,
     stationSnapshot: StationSnapshot,
+    bwEffKg: Double?,
   ): QuickAddPill {
     val workingAnchor = set1Working.predictedAnchor
     if (set1Working.predictionTier <= 0 || workingAnchor == null || workingAnchor <= 0.0) {
@@ -123,12 +141,19 @@ internal class QuickAddCalculator(
       )
     }
 
-    val workingAnchorKg = if (unitClass == AnchorUnitClass.MASS_KG) {
-      SiConversions.inputToSi(workingAnchor, stationSnapshot.inputUnit)
+    val workingTotalKg = if (unitClass == AnchorUnitClass.MASS_KG) {
+      EffectiveLoad.computeTotal(
+        rawInputSi = SiConversions.inputToSi(workingAnchor, stationSnapshot.inputUnit),
+        pulleyRatio = stationSnapshot.pulleyRatio,
+        implementCount = stationSnapshot.implementCount,
+        baseWeightSi = stationSnapshot.baseWeightSi,
+        bodyweightFraction = exercise.bodyweightFraction,
+        bwEffKg = bwEffKg,
+      )
     } else {
       workingAnchor
     }
-    val scheme = if (workingAnchorKg < config.warmupRampLightThresholdKg) {
+    val scheme = if (workingTotalKg < config.warmupRampLightThresholdKg) {
       LIGHT_RAMP_SCHEME
     } else {
       STANDARD_RAMP_SCHEME
@@ -167,9 +192,11 @@ internal class QuickAddCalculator(
 
   private fun computeLastSetPill(
     pinnedTupleKey: String,
+    profile: MeasurementProfile,
     history: List<CommitSet>,
     todaySets: List<DraftSet>,
     stationSnapshot: StationSnapshot,
+    allowNegative: Boolean,
   ): QuickAddPill {
     val todayWorking = todaySets
       .filter {
@@ -185,9 +212,11 @@ internal class QuickAddCalculator(
     if (todayWorking != null) {
       return buildLastSetClone(
         rawAnchor = todayWorking.actualAnchor!!,
-        rawReps = todayWorking.actualReactive!!,
+        rawReactive = todayWorking.actualReactive!!,
+        profile = profile,
         sourceStation = todayWorking.stationSnapshot,
         targetStation = stationSnapshot,
+        allowNegative = allowNegative,
       )
     }
 
@@ -199,9 +228,11 @@ internal class QuickAddCalculator(
     if (historyWorking != null) {
       return buildLastSetClone(
         rawAnchor = historyWorking.rawAnchor,
-        rawReps = historyWorking.rawReactive,
+        rawReactive = historyWorking.rawReactive,
+        profile = profile,
         sourceStation = historyWorking.stationSnapshot,
         targetStation = stationSnapshot,
+        allowNegative = allowNegative,
       )
     }
 
@@ -215,24 +246,32 @@ internal class QuickAddCalculator(
 
   private fun buildLastSetClone(
     rawAnchor: Double,
-    rawReps: Int,
+    rawReactive: Int,
+    profile: MeasurementProfile,
     sourceStation: StationSnapshot,
     targetStation: StationSnapshot,
+    allowNegative: Boolean,
   ): QuickAddPill {
     val convertedAnchor = if (sourceStation.inputUnit == targetStation.inputUnit) {
       rawAnchor
     } else {
       val si = SiConversions.inputToSi(rawAnchor, sourceStation.inputUnit)
-      PredictionMath.roundToIncrement(SiConversions.siToInput(si, targetStation.inputUnit), targetStation.incrementStep)
+      PredictionMath.roundToIncrement(
+        value = SiConversions.siToInput(si, targetStation.inputUnit),
+        incrementStep = targetStation.incrementStep,
+        allowNegative = allowNegative,
+      )
     }
+    val isInfinity = ReactiveScaling.isReactiveInfinity(rawReactive, profile)
+    val clampedReactive = PredictionMath.clampRawReactiveForProfile(rawReactive, profile)
     return QuickAddPill(
       type = QuickAddPillType.LAST_SET,
       label = "Last Set",
       previewSets = listOf(
         PredictedSetTarget(
           predictedAnchor = convertedAnchor,
-          predictedReactive = rawReps.coerceIn(PredictionMath.MIN_REACTIVE, PredictionMath.MAX_REACTIVE),
-          isReactiveInfinity = rawReps > PredictionMath.MAX_REACTIVE,
+          predictedReactive = clampedReactive,
+          isReactiveInfinity = isInfinity,
           predictionTier = 1,
           rationale = "Exact clone of prior working set",
         ),

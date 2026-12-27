@@ -4,6 +4,7 @@ import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.CommitExercise
 import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.CommitSet
@@ -33,9 +34,10 @@ internal object CapacityTestFixtures {
       MajorMuscleGroup.TRICEPS to 0.5,
     ),
     subRegionShares: Map<MajorMuscleGroup, Map<MuscleSubRegion, Double>> = emptyMap(),
-    anchorDimension: AnchorDimension = AnchorDimension.LOAD,
+    anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
     anchorUnitClass: AnchorUnitClass = AnchorUnitClass.MASS_KG,
     reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
+    measurementProfile: MeasurementProfile? = null,
     systemicCostFactor: Double = 1.4,
   ): ExerciseVersion = ExerciseVersion(
     id = versionId,
@@ -45,7 +47,7 @@ internal object CapacityTestFixtures {
       majorWeights = majorWeights,
       subRegionShares = subRegionShares,
     ),
-    measurementProfile = MeasurementProfile(
+    measurementProfile = measurementProfile ?: MeasurementProfile(
       anchorDimension = anchorDimension,
       anchorUnitClass = anchorUnitClass,
       reactiveDimension = reactiveDimension,
@@ -94,7 +96,10 @@ internal object CapacityTestFixtures {
     exerciseVersionId: String = "ver-1",
     rawAnchor: Double = 80.0,
     rawReactive: Int = 8,
+    stationSnapshot: StationSnapshot = StationSnapshot(),
     effectiveLoadSi: Double = rawAnchor,
+    perSideEffectiveLoadSi: Double = effectiveLoadSi / stationSnapshot.loadMode.activeLimbDivisor,
+    targetZone: CardioZone? = null,
     attributes: SetAttributes = SetAttributes(),
     isUnilateralSplit: Boolean = false,
     actualReactiveLeft: Int? = null,
@@ -110,8 +115,10 @@ internal object CapacityTestFixtures {
     isUnilateralSplit = isUnilateralSplit,
     actualReactiveLeft = actualReactiveLeft,
     actualReactiveRight = actualReactiveRight,
-    stationSnapshot = StationSnapshot(),
+    stationSnapshot = stationSnapshot,
     effectiveLoadSi = effectiveLoadSi,
+    perSideEffectiveLoadSi = perSideEffectiveLoadSi,
+    targetZone = targetZone,
     attributes = attributes,
     completedAtUtc = 2_000L,
     setStimulus = setStimulus,

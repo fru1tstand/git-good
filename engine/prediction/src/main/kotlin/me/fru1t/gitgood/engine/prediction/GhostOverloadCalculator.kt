@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.engine.prediction
 
-import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.GhostOverloadInput
 import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
 import me.fru1t.gitgood.core.model.CommitSet
@@ -9,7 +8,9 @@ import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
@@ -33,12 +34,17 @@ internal class GhostOverloadCalculator(
     deloadActive: Boolean,
     bwEffKg: Double?,
   ): GhostOverloadPreview {
-    val unitClass = activeVersion.measurementProfile.anchorUnitClass
-    val station = input.stationSnapshot ?: PredictionMath.defaultStationFor(unitClass)
+    val profile = activeVersion.measurementProfile
+    val unitClass = profile.anchorUnitClass
+    val station = input.stationSnapshot ?: PredictionMath.defaultStationFor(
+      unitClass = unitClass,
+      loadMode = exercise.defaultLoadMode,
+      bodyweightFraction = exercise.bodyweightFraction,
+    )
     val fatigueFactor = intraSessionFatigue.coerceIn(config.intraSessionFatigueFloor, 1.0)
     val deloadFactor = if (deloadActive) (1.0 - config.deloadAnchorReductionFraction) else 1.0
 
-    val baseline = targetPredictor.resolveBaseline(
+    val baseline = TargetPredictorBaselineHelper.resolveBaseline(
       exercise = exercise,
       activeVersion = activeVersion,
       pinnedTupleKey = input.pinnedTupleKey,
@@ -53,8 +59,8 @@ internal class GhostOverloadCalculator(
       val rawR = input.candidateReactive
       return GhostOverloadPreview(
         ghostAnchor = input.candidateAnchor,
-        ghostReactive = rawR?.coerceIn(PredictionMath.MIN_REACTIVE, PredictionMath.MAX_REACTIVE),
-        isReactiveInfinity = (rawR ?: 0) > PredictionMath.MAX_REACTIVE,
+        ghostReactive = rawR?.let { PredictionMath.clampRawReactiveForProfile(it, profile) },
+        isReactiveInfinity = rawR != null && ReactiveScaling.isReactiveInfinity(rawR, profile),
         overloadDeltaPct = null,
         intraSessionFatigue = fatigueFactor,
         predictionTier = 0,
@@ -66,18 +72,22 @@ internal class GhostOverloadCalculator(
     val candReactive = input.candidateReactive
 
     if (candAnchor != null && candReactive != null) {
-      val isInfinity = candReactive > PredictionMath.MAX_REACTIVE
-      val boundedR = if (candReactive <= 0) null else candReactive.coerceAtMost(PredictionMath.MAX_REACTIVE)
+      val isInfinity = ReactiveScaling.isReactiveInfinity(candReactive, profile)
+      val boundedR = if (candReactive <= 0) {
+        null
+      } else {
+        PredictionMath.clampRawReactiveForProfile(candReactive, profile)
+      }
       val deltaPct = if (boundedR != null) {
-        val candEffectiveSi = PredictionMath.rawAnchorToEffectiveSi(
+        val candEffectivePerSideSi = PredictionMath.rawAnchorToEffectiveSi(
           rawAnchor = candAnchor,
           unitClass = unitClass,
           station = station,
-          isBodyweightRelative = exercise.isBodyweightRelative,
+          bodyweightFraction = exercise.bodyweightFraction,
           bwEffKg = bwEffKg,
-        )
-        val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, boundedR)
-        if (expectedAtR > 0.0) ((candEffectiveSi - expectedAtR) / expectedAtR) * 100.0 else null
+        ).perSideEffectiveLoadSi
+        val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, boundedR, profile)
+        if (expectedAtR > 0.0) ((candEffectivePerSideSi - expectedAtR) / expectedAtR) * 100.0 else null
       } else {
         null
       }
@@ -92,25 +102,47 @@ internal class GhostOverloadCalculator(
     }
 
     if (candAnchor != null) {
-      val candEffectiveSi = PredictionMath.rawAnchorToEffectiveSi(
+      val candEffectivePerSideSi = PredictionMath.rawAnchorToEffectiveSi(
         rawAnchor = candAnchor,
         unitClass = unitClass,
         station = station,
-        isBodyweightRelative = exercise.isBodyweightRelative,
+        bodyweightFraction = exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
-      )
-      val impliedR = PredictionMath.impliedReactive(fatigueAdjustedA1, baseline.ke, candEffectiveSi)
-      val isInfinity = impliedR > PredictionMath.MAX_REACTIVE
-      val boundedR = if (isInfinity) {
-        PredictionMath.MAX_REACTIVE
-      } else {
-        impliedR.roundToInt().coerceIn(PredictionMath.MIN_REACTIVE, PredictionMath.MAX_REACTIVE)
+      ).perSideEffectiveLoadSi
+
+      if (ReactiveScaling.bypassesRepPowerLaw(profile)) {
+        val defaultR = todayCompletedSets
+          .lastOrNull { !it.attributes.warmup && (it.actualReactive ?: 0) > 0 }
+          ?.actualReactive
+          ?: defaultReactiveFor(profile)
+        val deltaPct = if (fatigueAdjustedA1 > 0.0) {
+          ((candEffectivePerSideSi - fatigueAdjustedA1) / fatigueAdjustedA1) * 100.0
+        } else {
+          null
+        }
+        return GhostOverloadPreview(
+          ghostAnchor = candAnchor,
+          ghostReactive = defaultR,
+          isReactiveInfinity = false,
+          overloadDeltaPct = deltaPct,
+          intraSessionFatigue = fatigueFactor,
+          predictionTier = baseline.tier,
+        )
       }
-      val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, boundedR)
-      val deltaPct = if (expectedAtR > 0.0) ((candEffectiveSi - expectedAtR) / expectedAtR) * 100.0 else null
+
+      val impliedBlocks = PredictionMath.impliedReactive(fatigueAdjustedA1, baseline.ke, candEffectivePerSideSi)
+      val isInfinity = impliedBlocks > PredictionMath.MAX_REACTIVE
+      val boundedBlocks = if (isInfinity) {
+        PredictionMath.MAX_REACTIVE.toDouble()
+      } else {
+        impliedBlocks.coerceIn(PredictionMath.MIN_REACTIVE.toDouble(), PredictionMath.MAX_REACTIVE.toDouble())
+      }
+      val ghostReactive = ReactiveScaling.blocksToRaw(boundedBlocks, profile)
+      val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, ghostReactive, profile)
+      val deltaPct = if (expectedAtR > 0.0) ((candEffectivePerSideSi - expectedAtR) / expectedAtR) * 100.0 else null
       return GhostOverloadPreview(
         ghostAnchor = candAnchor,
-        ghostReactive = boundedR,
+        ghostReactive = ghostReactive,
         isReactiveInfinity = isInfinity,
         overloadDeltaPct = deltaPct,
         intraSessionFatigue = fatigueFactor,
@@ -120,9 +152,9 @@ internal class GhostOverloadCalculator(
 
     val defaultR = candReactive
       ?: todayCompletedSets.lastOrNull { !it.attributes.warmup && (it.actualReactive ?: 0) > 0 }?.actualReactive
-      ?: DEFAULT_GHOST_REPS
-    val isInfinity = defaultR > PredictionMath.MAX_REACTIVE
-    val boundedR = defaultR.coerceIn(PredictionMath.MIN_REACTIVE, PredictionMath.MAX_REACTIVE)
+      ?: defaultReactiveFor(profile)
+    val isInfinity = ReactiveScaling.isReactiveInfinity(defaultR, profile)
+    val boundedR = PredictionMath.clampRawReactiveForProfile(defaultR, profile)
     val target = targetPredictor.predictSetTargets(
       exercise = exercise,
       activeVersion = activeVersion,
@@ -142,15 +174,15 @@ internal class GhostOverloadCalculator(
     )
     val predAnchor = target.predictedAnchor
     val deltaPct = if (predAnchor != null) {
-      val predEffectiveSi = PredictionMath.rawAnchorToEffectiveSi(
+      val predEffectivePerSideSi = PredictionMath.rawAnchorToEffectiveSi(
         rawAnchor = predAnchor,
         unitClass = unitClass,
         station = station,
-        isBodyweightRelative = exercise.isBodyweightRelative,
+        bodyweightFraction = exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
-      )
-      val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, boundedR)
-      if (expectedAtR > 0.0) ((predEffectiveSi - expectedAtR) / expectedAtR) * 100.0 else null
+      ).perSideEffectiveLoadSi
+      val expectedAtR = PredictionMath.anchorAtReactive(fatigueAdjustedA1, baseline.ke, boundedR, profile)
+      if (expectedAtR > 0.0) ((predEffectivePerSideSi - expectedAtR) / expectedAtR) * 100.0 else null
     } else {
       null
     }
@@ -162,6 +194,15 @@ internal class GhostOverloadCalculator(
       intraSessionFatigue = fatigueFactor,
       predictionTier = baseline.tier,
     )
+  }
+
+  private fun defaultReactiveFor(profile: MeasurementProfile): Int {
+    val (minR, _) = PredictionMath.defaultReactiveRange(profile)
+    return if (profile.reactiveDimension == me.fru1t.gitgood.core.model.ReactiveDimension.REPS) {
+      DEFAULT_GHOST_REPS
+    } else {
+      minR
+    }
   }
 
   private companion object {

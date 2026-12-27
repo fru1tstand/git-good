@@ -81,6 +81,15 @@ class SessionFeedbackAndWeeklyTest {
     assertEquals(0.0, zeroBalance, 1e-9)
     assertEquals(40, CycleAndWeeklyBonusCalculator.computeBranchCompletionXp(zeroBalance))
     assertEquals(50, CycleAndWeeklyBonusCalculator.computeSequentialBranchXp(true))
+
+    val defaultTargets = MajorMuscleGroup.defaultNonagonTargetShares()
+    assertEquals(0.22, defaultTargets.getValue(MajorMuscleGroup.LEGS), 1e-9)
+    val perfectDefaultScore = CycleAndWeeklyBonusCalculator.computeBranchCycleBalanceScore(
+      actualCycleStimulus = defaultTargets.mapValues { it.value * 100.0 },
+      targetShares = defaultTargets,
+      injuredMuscles = emptySet(),
+    )
+    assertEquals(1.0, perfectDefaultScore, 1e-9)
   }
 
   @Test

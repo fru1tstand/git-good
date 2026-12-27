@@ -205,4 +205,28 @@ class DailyEwmaRollerTest {
     assertEquals(0.0, day6Chest.subRegionWatermark, 1e-9)
     assertTrue(day7Chest.subRegionWatermark > 1.0)
   }
+
+  @Test
+  fun subRegionWatermarkIgnoresZeroTargetAbductorsBonusLoad() {
+    val balancedLegsWithBonusAbductors = mapOf(
+      MuscleSubRegion.QUADS to 3.5,
+      MuscleSubRegion.HAMSTRINGS to 2.5,
+      MuscleSubRegion.GLUTES to 2.5,
+      MuscleSubRegion.CALVES to 1.0,
+      MuscleSubRegion.ADDUCTORS to 0.5,
+      MuscleSubRegion.ABDUCTORS to 4.0,
+    )
+    val roll = engine.rollDailyEwmas(
+      fromDate = d0,
+      toDate = d0,
+      dailyLoads = mapOf(
+        d0 to DailyLoadInput(d0, mapOf(MajorMuscleGroup.LEGS to 14.0), balancedLegsWithBonusAbductors, commitCount = 1),
+      ),
+      recoveryWindows = emptyList(),
+      priorState = DailyEwmaState(),
+    )
+    val legsSnap = roll.snapshots.first { it.localDate == d0 && it.muscleId == MajorMuscleGroup.LEGS }
+    assertEquals(0.0, legsSnap.subRegionL1Error, 1e-9)
+    assertEquals(0.0, legsSnap.subRegionWatermark, 1e-9)
+  }
 }

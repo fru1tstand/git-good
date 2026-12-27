@@ -1,22 +1,45 @@
 package me.fru1t.gitgood.engine.calibration
 
 import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationSetInput
+import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.EffectiveLoad
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 
-/** Pre-validated working set paired with its resolved RIR and calibration-effective reps. */
+/** Pre-validated working set paired with its resolved SI anchor, RIR, and calibration blocks. */
 internal data class ResolvedCalibrationSet(
   val input: CalibrationSetInput,
-  val effectiveReps: Int,
+  val anchorSi: Double,
+  val effectiveBlocks: Double,
   val effectiveRir: Double,
   val fatigueMultiplier: Double,
 )
+
+/**
+ * Resolves the canonical calibration anchor in SI (`perSideEffectiveLoadSi` for `MASS_KG`,
+ * `rawAnchor` for non-`MASS_KG` profiles such as `P04` PSI and `P06`–`P10` cardio).
+ */
+internal fun resolveCalibrationAnchorSi(
+  set: CommitSet,
+  unitClass: AnchorUnitClass,
+): Double = when (unitClass) {
+  AnchorUnitClass.MASS_KG -> {
+    if (set.perSideEffectiveLoadSi > 0.0) {
+      set.perSideEffectiveLoadSi
+    } else {
+      EffectiveLoad.computePerSide(set.effectiveLoadSi, set.stationSnapshot.loadMode)
+    }
+  }
+  else -> max(0.0, set.rawAnchor)
+}
 
 /**
  * Returns the calibration-effective reactive count for [set], using `min(L, R)` for
@@ -109,18 +132,21 @@ internal fun resolveGroupSetRirs(
 
 /**
  * Estimates observed power-law exponent `k_e` via log-log OLS when at least two distinct
- * rep counts exist in `[1, config.maxEffectiveReps]`, returning `null` otherwise.
+ * power-law reactive block counts exist (`REPS`, `P02` 10s blocks, `P03` 10m blocks), returning
+ * `null` otherwise or for profiles that bypass the rep power-law curve (`P05`–`P10`).
  */
 internal fun estimateObservedKe(
   positiveSets: List<ResolvedCalibrationSet>,
-  config: XpEconomyConfig,
 ): Double? {
-  val distinctReps = positiveSets.map { it.effectiveReps }.distinct()
-  if (distinctReps.size < 2) return null
+  val powerLawSets = positiveSets.filter {
+    !ReactiveScaling.bypassesRepPowerLaw(it.input.version.measurementProfile)
+  }
+  val distinctBlocks = powerLawSets.map { it.effectiveBlocks }.distinct()
+  if (distinctBlocks.size < 2) return null
 
-  val points = positiveSets.mapNotNull { item ->
-    val rEff = item.effectiveReps + item.effectiveRir
-    val deFatiguedLoad = item.input.set.effectiveLoadSi / item.fatigueMultiplier
+  val points = powerLawSets.mapNotNull { item ->
+    val rEff = item.effectiveBlocks + item.effectiveRir
+    val deFatiguedLoad = item.anchorSi / item.fatigueMultiplier
     if (rEff <= 0.0 || deFatiguedLoad <= 0.0) {
       null
     } else {
@@ -146,8 +172,9 @@ internal fun estimateObservedKe(
 }
 
 /**
- * Reconstructs implied fresh `A_{1,e}` from positive working sets (`1..maxEffectiveReps`),
- * applying `WorkoutSentiment` (`0.25x` calibration weight) and any `0`-rep upper-bound caps.
+ * Reconstructs implied fresh `A_{1,e}` from positive working sets (`1..maxEffectiveReps` blocks,
+ * or non-power-law cardio/cycle sessions), applying `WorkoutSentiment` (`0.25x` calibration weight)
+ * and any `0`-rep upper-bound caps.
  */
 internal fun computeSessionImpliedA1(
   positiveSets: List<ResolvedCalibrationSet>,
@@ -165,8 +192,13 @@ internal fun computeSessionImpliedA1(
   }
 
   val topSetImpliedA1 = positiveSets.maxOf { item ->
-    val rEff = (item.effectiveReps + item.effectiveRir).coerceAtLeast(1.0)
-    (item.input.set.effectiveLoadSi * rEff.pow(ke)) / item.fatigueMultiplier
+    val profile = item.input.version.measurementProfile
+    if (ReactiveScaling.bypassesRepPowerLaw(profile)) {
+      item.anchorSi / item.fatigueMultiplier
+    } else {
+      val rEff = (item.effectiveBlocks + item.effectiveRir).coerceAtLeast(1.0)
+      (item.anchorSi * rEff.pow(ke)) / item.fatigueMultiplier
+    }
   }
   val sentimentAdjusted = applySentimentModulation(topSetImpliedA1, sentiment, config)
   return if (minZeroRepCap != null) {

@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -79,15 +80,19 @@ class PredictionEngineImpl internal constructor(
   override fun evaluateLiveAdjustment(
     completedWorkingSet: DraftSet,
     remainingPlannedSets: List<DraftSet>,
+    exercise: Exercise,
     activeVersion: ExerciseVersion,
     exerciseCalibration: ExerciseCalibration?,
     effortSlider: Int,
+    bwEffKg: Double?,
   ): Map<String, LiveAdjustmentChip> = liveAdjustmentEvaluator.evaluateLiveAdjustment(
     completedWorkingSet = completedWorkingSet,
     remainingPlannedSets = remainingPlannedSets,
+    exercise = exercise,
     activeVersion = activeVersion,
     exerciseCalibration = exerciseCalibration,
     effortSlider = effortSlider,
+    bwEffKg = bwEffKg,
   )
 
   override fun computeGhostOverload(
@@ -160,9 +165,12 @@ class PredictionEngineImpl internal constructor(
     activeInjuredExercises: Set<String>,
     candidateHistories: Map<String, List<CommitSet>>,
     candidateCalibrations: Map<String, ExerciseCalibration>,
+    muscleScales: List<ExerciseMuscleScale>,
     muscleStrengthIndices: List<MuscleStrengthIndex>,
+    familiesById: Map<String, ExerciseFamily>,
     effortSlider: Int,
     deloadActive: Boolean,
+    bwEffKg: Double?,
   ): List<SwapCandidate> = swapScorer.scoreSwapCandidates(
     sourceExercise = sourceExercise,
     sourceVersion = sourceVersion,
@@ -171,9 +179,12 @@ class PredictionEngineImpl internal constructor(
     activeInjuredExercises = activeInjuredExercises,
     candidateHistories = candidateHistories,
     candidateCalibrations = candidateCalibrations,
+    muscleScales = muscleScales,
     muscleStrengthIndices = muscleStrengthIndices,
+    familiesById = familiesById,
     effortSlider = effortSlider,
     deloadActive = deloadActive,
+    bwEffKg = bwEffKg,
   )
 
   override fun generateLocalWorkoutPlan(
@@ -188,6 +199,7 @@ class PredictionEngineImpl internal constructor(
     historiesByExercise: Map<String, List<CommitSet>>,
     calibrationsByExercise: Map<String, ExerciseCalibration>,
     muscleStrengthIndices: List<MuscleStrengthIndex>,
+    bwEffKg: Double?,
   ): WorkoutPlanProposal = localPlanner.generateLocalWorkoutPlan(
     constraints = constraints,
     catalog = catalog,
@@ -200,5 +212,6 @@ class PredictionEngineImpl internal constructor(
     historiesByExercise = historiesByExercise,
     calibrationsByExercise = calibrationsByExercise,
     muscleStrengthIndices = muscleStrengthIndices,
+    bwEffKg = bwEffKg,
   )
 }

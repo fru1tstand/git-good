@@ -7,6 +7,8 @@ import me.fru1t.gitgood.core.contracts.workout.SwapCandidate
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
+import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
@@ -27,12 +29,16 @@ internal class SwapCandidateScorer(
     activeInjuredExercises: Set<String>,
     candidateHistories: Map<String, List<CommitSet>>,
     candidateCalibrations: Map<String, ExerciseCalibration>,
+    muscleScales: List<ExerciseMuscleScale>,
     muscleStrengthIndices: List<MuscleStrengthIndex>,
+    familiesById: Map<String, ExerciseFamily>,
     effortSlider: Int,
     deloadActive: Boolean,
+    bwEffKg: Double?,
   ): List<SwapCandidate> {
     val sourceVector = buildSubregionVector(sourceVersion)
     val sourcePrimaries = sourceVersion.majorSubregionRatios.primaryMuscles()
+    val sourceReactive = sourceVersion.measurementProfile.reactiveDimension
 
     return candidates
       .asSequence()
@@ -53,26 +59,32 @@ internal class SwapCandidateScorer(
         }
         val history = candidateHistories[cand.exercise.uuid].orEmpty()
         val calib = candidateCalibrations[cand.exercise.uuid]
+        val (goalMin, goalMax) = PredictionMath.defaultReactiveRange(cand.activeVersion.measurementProfile)
         val predictedTarget = targetPredictor.predictSetTargets(
           exercise = cand.exercise,
           activeVersion = cand.activeVersion,
           pinnedTupleKey = "",
           history = history,
           exerciseCalibration = calib,
-          muscleScales = emptyList(),
+          muscleScales = muscleScales,
           muscleStrengthIndices = muscleStrengthIndices,
           muscleFreshness = emptyMap(),
           intraSessionFatigue = 1.0,
           effortSlider = effortSlider,
           deloadActive = deloadActive,
-          targetReactiveMin = DEFAULT_SWAP_REPS_MIN,
-          targetReactiveMax = DEFAULT_SWAP_REPS_MAX,
+          targetReactiveMin = goalMin,
+          targetReactiveMax = goalMax,
           stationSnapshot = null,
-          bwEffKg = null,
+          bwEffKg = bwEffKg,
         )
+        val familyId = cand.activeVersion.familyId
         SwapCandidate(
           exerciseId = cand.exercise.uuid,
           canonicalName = cand.exercise.canonicalName,
+          familyId = familyId,
+          familyName = familiesById[familyId]?.name.orEmpty(),
+          defaultLoadMode = cand.exercise.defaultLoadMode,
+          reactiveDimension = cand.activeVersion.measurementProfile.reactiveDimension,
           overlapScorePct = overlapPct,
           sameFamily = sameFamily,
           sameSubRegion = sameSubRegion,
@@ -84,14 +96,21 @@ internal class SwapCandidateScorer(
         )
       }
       .sortedWith(
-        compareByDescending<SwapCandidate> { it.overlapScorePct }
+        compareByDescending<SwapCandidate> { it.reactiveDimension == sourceReactive }
           .thenByDescending { it.sameFamily }
+          .thenByDescending { it.overlapScorePct }
           .thenByDescending { it.sameSubRegion }
-          .thenByDescending { it.predictedTarget.predictionTier }
+          .thenByDescending { predictionTierPriority(it.predictedTarget.predictionTier) }
           .thenBy { it.canonicalName }
           .thenBy { it.exerciseId },
       )
       .toList()
+  }
+
+  private fun predictionTierPriority(tier: Int): Int = when (tier) {
+    1 -> 2
+    2 -> 1
+    else -> 0
   }
 
   private fun buildSubregionVector(version: ExerciseVersion): Map<MuscleSubRegion, Double> {
@@ -140,9 +159,4 @@ internal class SwapCandidateScorer(
       .sortedWith(compareByDescending<Map.Entry<MuscleSubRegion, Double>> { it.value }.thenBy { it.key.ordinal })
       .firstOrNull()
       ?.key
-
-  private companion object {
-    const val DEFAULT_SWAP_REPS_MIN: Int = 8
-    const val DEFAULT_SWAP_REPS_MAX: Int = 12
-  }
 }

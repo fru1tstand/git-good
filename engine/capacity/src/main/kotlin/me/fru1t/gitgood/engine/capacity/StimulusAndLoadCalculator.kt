@@ -9,16 +9,14 @@ import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 internal object StimulusAndLoadCalculator {
-
-  private const val DURATION_BLOCK_SECONDS = 10.0
-  private const val CARDIO_ZONE2_MAX_RHO = 0.65
-  private const val CARDIO_ZONE3_4_MAX_RHO = 0.85
 
   fun computeSetStimulus(
     set: CommitSet,
@@ -29,7 +27,17 @@ internal object StimulusAndLoadCalculator {
   ): Double {
     if (set.attributes.warmup) return 0.0
 
-    val reactiveBlocks = normalizedReactiveBlocks(set, version)
+    val profile = version.measurementProfile
+    if (ReactiveScaling.bypassesRepPowerLaw(profile)) {
+      return AerobicStimulusHelper.computeAerobicSetStimulus(
+        set = set,
+        version = version,
+        rawReactiveUnits = rawReactiveUnits(set),
+        config = config,
+      )
+    }
+
+    val reactiveBlocks = normalizedReactiveBlocks(set, profile)
     if (reactiveBlocks <= 0.0) return 0.0
 
     val rEff = min(reactiveBlocks, config.maxEffectiveReps.toDouble())
@@ -76,7 +84,6 @@ internal object StimulusAndLoadCalculator {
 
         if (stimulus > 0.0) {
           systemicLoad += stimulus * version.systemicCostFactor
-          val rho = computeRelativeIntensityRho(set, version, preFinalizationCalib, config)
 
           for ((muscle, weight) in version.majorSubregionRatios.majorWeights) {
             val muscleCredit = stimulus * weight
@@ -84,8 +91,19 @@ internal object StimulusAndLoadCalculator {
 
             muscleLoads[muscle] = (muscleLoads[muscle] ?: 0.0) + muscleCredit
             if (muscle == MajorMuscleGroup.CARDIO) {
-              val zone = cardioZoneForRho(rho)
-              subRegionLoads[zone] = (subRegionLoads[zone] ?: 0.0) + muscleCredit
+              val explicitZone = set.targetZone
+              if (explicitZone != null) {
+                subRegionLoads[explicitZone.subRegion] =
+                  (subRegionLoads[explicitZone.subRegion] ?: 0.0) + muscleCredit
+              } else {
+                val shares = version.majorSubregionRatios.effectiveSubRegionShares(MajorMuscleGroup.CARDIO)
+                for ((subRegion, share) in shares) {
+                  val subCredit = muscleCredit * share
+                  if (subCredit > 0.0) {
+                    subRegionLoads[subRegion] = (subRegionLoads[subRegion] ?: 0.0) + subCredit
+                  }
+                }
+              }
             } else {
               val shares = version.majorSubregionRatios.effectiveSubRegionShares(muscle)
               for ((subRegion, share) in shares) {
@@ -131,17 +149,11 @@ internal object StimulusAndLoadCalculator {
     return (anchorSi / a1e).coerceIn(0.0, 1.0)
   }
 
-  fun cardioZoneForRho(rho: Double): MuscleSubRegion = when {
-    rho < CARDIO_ZONE2_MAX_RHO -> MuscleSubRegion.ZONE_2
-    rho <= CARDIO_ZONE3_4_MAX_RHO -> MuscleSubRegion.ZONE_3_4
-    else -> MuscleSubRegion.ZONE_5
-  }
-
   fun resolveSetAnchorSi(
     set: CommitSet,
     unitClass: AnchorUnitClass,
   ): Double = when (unitClass) {
-    AnchorUnitClass.MASS_KG -> set.effectiveLoadSi.coerceAtLeast(0.0)
+    AnchorUnitClass.MASS_KG -> set.perSideEffectiveLoadSi.coerceAtLeast(0.0)
     else -> (if (set.rawAnchor > 0.0) set.rawAnchor else set.effectiveLoadSi).coerceAtLeast(0.0)
   }
 
@@ -157,13 +169,14 @@ internal object StimulusAndLoadCalculator {
 
   private fun normalizedReactiveBlocks(
     set: CommitSet,
-    version: ExerciseVersion,
+    profile: MeasurementProfile,
   ): Double {
     val raw = rawReactiveUnits(set)
-    return if (version.measurementProfile.reactiveDimension == ReactiveDimension.DURATION) {
-      raw / DURATION_BLOCK_SECONDS
-    } else {
-      raw
+    return when {
+      ReactiveScaling.usesTenUnitBlocks(profile) -> raw / ReactiveScaling.HOLD_SECONDS_PER_BLOCK
+      profile.reactiveDimension == ReactiveDimension.DURATION -> raw / ReactiveScaling.HOLD_SECONDS_PER_BLOCK
+      profile.reactiveDimension == ReactiveDimension.DISTANCE -> raw / ReactiveScaling.CARRY_METERS_PER_BLOCK
+      else -> raw
     }
   }
 
@@ -220,10 +233,18 @@ internal object StimulusAndLoadCalculator {
     val profile = version.measurementProfile
     return when {
       profile.anchorUnitClass == AnchorUnitClass.DISTANCE_M -> set.rawAnchor.coerceAtLeast(0.0)
+      profile.anchorUnitClass == AnchorUnitClass.SPEED_MPS &&
+        profile.reactiveDimension == ReactiveDimension.DURATION -> {
+        if (set.rawAnchor > 0.0 && rawReactiveUnits > 0.0) {
+          set.rawAnchor * rawReactiveUnits
+        } else {
+          (set.pinnedValues[MetricDimension.DISTANCE] ?: 0.0).coerceAtLeast(0.0)
+        }
+      }
       profile.reactiveDimension == ReactiveDimension.DISTANCE -> rawReactiveUnits.coerceAtLeast(0.0)
       MajorMuscleGroup.CARDIO in version.majorSubregionRatios.majorWeights &&
-        MetricDimension.DISTANCE_M in set.pinnedValues -> {
-        val dist = (set.pinnedValues[MetricDimension.DISTANCE_M] ?: 0.0).coerceAtLeast(0.0)
+        MetricDimension.DISTANCE in set.pinnedValues -> {
+        val dist = (set.pinnedValues[MetricDimension.DISTANCE] ?: 0.0).coerceAtLeast(0.0)
         if (profile.reactiveDimension == ReactiveDimension.CYCLES) {
           dist * rawReactiveUnits.coerceAtLeast(0.0)
         } else {

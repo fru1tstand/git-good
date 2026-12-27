@@ -6,6 +6,7 @@ import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 
@@ -24,10 +25,19 @@ internal object CalibrationUpdater {
   ) {
     val resolvedRirs = resolveGroupSetRirs(groupInputs, config)
     val eligibleSets = groupInputs.filter { input ->
+      val profile = input.version.measurementProfile
+      val anchorSi = resolveCalibrationAnchorSi(input.set, profile.anchorUnitClass)
+      val rawReactive = effectiveReactiveForCalibration(input.set)
+      val reactiveOk = when {
+        rawReactive < 0 -> false
+        rawReactive == 0 -> true
+        ReactiveScaling.bypassesRepPowerLaw(profile) -> true
+        else -> !ReactiveScaling.isReactiveInfinity(rawReactive, profile, config.maxEffectiveReps)
+      }
       !input.isCutShort &&
         input.set.attributes.isEligibleForTopSetCalibration &&
-        input.set.effectiveLoadSi > 0.0 &&
-        effectiveReactiveForCalibration(input.set) in 0..config.maxEffectiveReps
+        anchorSi > 0.0 &&
+        reactiveOk
     }
     if (eligibleSets.isEmpty()) return
 
@@ -35,14 +45,18 @@ internal object CalibrationUpdater {
     val zeroRepLoadsSi = ArrayList<Double>()
 
     for (input in eligibleSets) {
-      val reps = effectiveReactiveForCalibration(input.set)
-      if (reps == 0) {
-        zeroRepLoadsSi.add(input.set.effectiveLoadSi)
+      val profile = input.version.measurementProfile
+      val anchorSi = resolveCalibrationAnchorSi(input.set, profile.anchorUnitClass)
+      val rawReactive = effectiveReactiveForCalibration(input.set)
+      if (rawReactive == 0) {
+        zeroRepLoadsSi.add(anchorSi)
       } else {
+        val blocks = ReactiveScaling.effectiveReactiveBlocks(rawReactive, profile) ?: 1.0
         positiveSets.add(
           ResolvedCalibrationSet(
             input = input,
-            effectiveReps = reps,
+            anchorSi = anchorSi,
+            effectiveBlocks = blocks,
             effectiveRir = resolvedRirs[input.set.id] ?: config.fallbackRir,
             fatigueMultiplier = input.intraSessionFatigue
               .coerceIn(CalibrationConstants.MIN_FATIGUE_MULTIPLIER, 1.0),
@@ -60,7 +74,7 @@ internal object CalibrationUpdater {
     }
 
     val priorKe = priorCalib?.ke ?: CalibrationConstants.DEFAULT_KE
-    val observedKe = estimateObservedKe(positiveSets, config)
+    val observedKe = estimateObservedKe(positiveSets)
     val newKe = if (observedKe != null) {
       val emaKe = (1.0 - config.calibrationAlpha) * priorKe + config.calibrationAlpha * observedKe
       clampRelativeChange(emaKe, priorKe, clampFraction)

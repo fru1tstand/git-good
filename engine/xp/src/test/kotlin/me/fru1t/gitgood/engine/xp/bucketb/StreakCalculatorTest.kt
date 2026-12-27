@@ -226,7 +226,7 @@ class StreakCalculatorTest {
     isUnilateralSplit = isUnilateralSplit,
     actualReactiveLeft = actualReactiveLeft,
     actualReactiveRight = actualReactiveRight,
-    stationSnapshot = StationSnapshot(loadMode = LoadMode.TOTAL),
+    stationSnapshot = StationSnapshot(loadMode = LoadMode.COMBINED_BILATERAL),
     effectiveLoadSi = 60.0,
     attributes = attributes,
     completedAtUtc = 1_000L,

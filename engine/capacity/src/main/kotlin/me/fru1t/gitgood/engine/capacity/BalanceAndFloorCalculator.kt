@@ -35,13 +35,28 @@ internal object BalanceAndFloorCalculator {
       (capacities[it] ?: 0.0).coerceAtLeast(0.0)
     }
     val totalCapacity = safeCaps.values.sum()
+    val resolvedTargetShares = MajorMuscleGroup.entries.associateWith {
+      targetShares[it] ?: it.defaultNonagonShare
+    }
+    val normalizedUnclamped = MajorMuscleGroup.entries.associateWith { muscle ->
+      val targetShare = resolvedTargetShares.getValue(muscle)
+      val cap = safeCaps.getValue(muscle)
+      if (targetShare > 0.0) cap / targetShare else 0.0
+    }
+    val sortedAll = normalizedUnclamped.values.sorted()
+    val medianAll = medianOf(sortedAll)
+    val anchor = if (medianAll > 0.0) {
+      medianAll
+    } else {
+      medianOf(sortedAll.filter { it > 0.0 })
+    }
 
     val vertices = MajorMuscleGroup.entries.map { muscle ->
       val cap = safeCaps.getValue(muscle)
       val actualShare = if (totalCapacity > 0.0) cap / totalCapacity else 0.0
-      val targetShare = targetShares[muscle] ?: muscle.defaultNonagonShare
-      val normalizedScore = if (totalCapacity > 0.0 && targetShare > 0.0) {
-        min(actualShare / targetShare, MAX_NONAGON_SCORE)
+      val targetShare = resolvedTargetShares.getValue(muscle)
+      val normalizedScore = if (anchor > 0.0 && targetShare > 0.0) {
+        min(normalizedUnclamped.getValue(muscle) / anchor, MAX_NONAGON_SCORE)
       } else {
         0.0
       }
@@ -113,18 +128,18 @@ internal object BalanceAndFloorCalculator {
 
       val muscleCredit = stimulus * muscleWeight
       if (muscleId == MajorMuscleGroup.CARDIO) {
-        val anchor1Rm = input.anchor1RmSi
-        val rho = if (anchor1Rm != null && anchor1Rm > 0.0) {
-          val anchorSi = StimulusAndLoadCalculator.resolveSetAnchorSi(
-            set = input.set,
-            unitClass = input.version.measurementProfile.anchorUnitClass,
-          )
-          (anchorSi / anchor1Rm).coerceIn(0.0, 1.0)
+        val explicitZone = input.set.targetZone
+        if (explicitZone != null) {
+          totals[explicitZone.subRegion] = (totals[explicitZone.subRegion] ?: 0.0) + muscleCredit
         } else {
-          config.tier0RhoFallback
+          val shares = input.version.majorSubregionRatios.effectiveSubRegionShares(MajorMuscleGroup.CARDIO)
+          for ((subRegion, share) in shares) {
+            val credit = muscleCredit * share
+            if (credit > 0.0) {
+              totals[subRegion] = (totals[subRegion] ?: 0.0) + credit
+            }
+          }
         }
-        val zone = StimulusAndLoadCalculator.cardioZoneForRho(rho)
-        totals[zone] = (totals[zone] ?: 0.0) + muscleCredit
       } else {
         val shares = input.version.majorSubregionRatios.effectiveSubRegionShares(muscleId)
         for ((subRegion, share) in shares) {
@@ -136,18 +151,37 @@ internal object BalanceAndFloorCalculator {
       }
     }
 
-    val totalLoad = totals.values.sum()
-    val rows = MuscleSubRegion.forGroup(muscleId).map { subRegion ->
-      val targetShare = targets[subRegion] ?: subRegion.defaultShare
-      val actualShare = if (totalLoad > 0.0) (totals[subRegion] ?: 0.0) / totalLoad else 0.0
-      SubRegionRow(
-        subRegion = subRegion,
-        targetShare = targetShare,
-        actualShare = actualShare,
-        deltaShare = actualShare - targetShare,
-      )
+    val subRegions = MuscleSubRegion.forGroup(muscleId)
+    val targetBySubRegion = subRegions.associateWith { targets[it] ?: it.defaultShare }
+    val targetedTotalLoad = subRegions
+      .filter { targetBySubRegion.getValue(it) > 0.0 }
+      .sumOf { totals[it] ?: 0.0 }
+    val allSubLoad = totals.values.sum()
+
+    var l1Error = 0.0
+    val rows = subRegions.map { subRegion ->
+      val targetShare = targetBySubRegion.getValue(subRegion)
+      val load = totals[subRegion] ?: 0.0
+      if (targetShare > 0.0) {
+        val actualShare = if (targetedTotalLoad > 0.0) load / targetedTotalLoad else 0.0
+        val deltaShare = actualShare - targetShare
+        l1Error += abs(deltaShare)
+        SubRegionRow(
+          subRegion = subRegion,
+          targetShare = targetShare,
+          actualShare = actualShare,
+          deltaShare = deltaShare,
+        )
+      } else {
+        val actualShare = if (allSubLoad > 0.0) load / allSubLoad else 0.0
+        SubRegionRow(
+          subRegion = subRegion,
+          targetShare = targetShare,
+          actualShare = actualShare,
+          deltaShare = 0.0,
+        )
+      }
     }
-    val l1Error = rows.sumOf { abs(it.deltaShare) }
 
     return SubRegionBalanceView(
       muscleId = muscleId,
@@ -239,5 +273,15 @@ internal object BalanceAndFloorCalculator {
       effectiveRir = config.fallbackRir,
       config = config,
     )
+  }
+
+  private fun medianOf(sortedValues: List<Double>): Double {
+    if (sortedValues.isEmpty()) return 0.0
+    val n = sortedValues.size
+    return if (n % 2 == 1) {
+      sortedValues[n / 2]
+    } else {
+      (sortedValues[n / 2 - 1] + sortedValues[n / 2]) / 2.0
+    }
   }
 }
