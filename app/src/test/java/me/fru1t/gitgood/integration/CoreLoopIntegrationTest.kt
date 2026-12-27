@@ -108,15 +108,15 @@ class CoreLoopIntegrationTest {
     clock.setDateTime(date = workoutDate, hour = 9, minute = 0, newZoneId = "America/Los_Angeles")
     val currentSeason = SeasonId.fromLocalDate(workoutDate)
 
-    // Seed real curated_exercises.json (235 exercises) into Room
-    val catalogAssetFile = File("../core/database/src/main/assets/catalog/curated_exercises.json")
+    // Seed real default_catalog.json (259 exercises) into Room
+    val catalogAssetFile = File("../core/database/src/main/assets/catalog/default_catalog.json")
       .takeIf { it.isFile }
-      ?: File("core/database/src/main/assets/catalog/curated_exercises.json")
-    assertTrue("Curated catalog JSON must exist", catalogAssetFile.isFile)
+      ?: File("core/database/src/main/assets/catalog/default_catalog.json")
+    assertTrue("Default catalog JSON must exist", catalogAssetFile.isFile)
     seedLoader.seedFromJson(catalogAssetFile.readText())
 
     val allCatalog = exerciseStore.getAllExercises()
-    assertEquals(235, allCatalog.size)
+    assertEquals(259, allCatalog.size)
     val benchExercise = allCatalog.first {
       it.activeVersion.majorSubregionRatios.primaryMuscles().contains(MajorMuscleGroup.CHEST) &&
         !it.exercise.isHidden

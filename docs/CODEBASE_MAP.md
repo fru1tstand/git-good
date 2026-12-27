@@ -7,7 +7,7 @@
 
 - **NavHost assembly:** `app/src/main/java/me/fru1t/gitgood/nav/AppNavHost.kt` (wires all 9 feature `*NavGraph` extensions, `WormholeTransitionOverlay`, and `Modifier.debugDesignReviewRoot(currentRouteTag)`).
 - **Typed routes:** `core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contracts/nav/NavRoute.kt` (`@Serializable sealed interface NavRoute` + route enums).
-- **Modal return keys:** `core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contracts/nav/NavResultKeys.kt` (`SavedStateHandle` keys + `SelectedMuscleSlotResult`).
+- **Modal return keys:** `core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contracts/nav/NavResultKeys.kt` (`SavedStateHandle` keys incl. `RESULT_SELECTED_FAMILY_SLOT` + `SelectedMuscleSlotResult`).
 - **Start destination:** `NavRoute.TodayHub`.
 
 ## 2. Views 1–30 → Feature Modules, Routes & Files
@@ -60,25 +60,25 @@ Interfaces live under `core/contracts/src/main/kotlin/me/fru1t/gitgood/core/cont
 | History & Import | `history/`: `AmendCommitUseCase`, `DeleteCommitUseCase`, `LogRetroWorkoutUseCase`, `CopyCommitToDraftUseCase`, `ImportFitNotesUseCase`; `workout/`: `LogBodyweightUseCase` | `management/`: `AmendCommitUseCaseImpl.kt`, `DeleteCommitUseCaseImpl.kt`, `LogRetroWorkoutUseCaseImpl.kt`, `ImportFitNotesUseCaseImpl.kt`, `LogBodyweightUseCaseImpl.kt`; `workout/CopyCommitToDraftUseCaseImpl.kt` |
 | Library & Portability | `library/ManageExerciseUseCase.kt`; `settings/PortabilityContracts.kt`: `ExportDataFileUseCase`, `ImportDataFileUseCase` | `management/`: `ManageExerciseUseCaseImpl.kt`, `ExportDataFileUseCaseImpl.kt`, `ImportDataFileUseCaseImpl.kt` |
 
-Shared utilities: `common/CoroutinesAndClock.kt` (`ClockProvider`, `DispatcherProvider`, `TransactionRunner`), `common/AppResult.kt`, `settings/FullDataSnapshot.kt`.
+Shared core models & utilities (`core/model/src/main/kotlin/me/fru1t/gitgood/core/model/`): `DefaultCatalogSchema.kt` (shared catalog/starter-plan JSON DTOs + `DefaultCatalogParser`), `ReactiveScaling.kt` (shared power-law block scaling across engines), `XpEconomyConfig.kt`. Contracts (`core/contracts/.../`): `common/CoroutinesAndClock.kt` (`ClockProvider`, `DispatcherProvider`, `TransactionRunner`), `common/AppResult.kt`, `settings/FullDataSnapshot.kt`.
 
 ## 4. Stateless Pure-JVM Engines (`:engine:*`)
 
 | Module | Contract Interface | Entrypoint & Key Methods |
 | :--- | :--- | :--- |
-| `:engine:capacity` | `datalab/CapacityEngine.kt` | `engine/capacity/.../CapacityEngineImpl.kt`: `computeSetStimulus`, `computeSessionLoads`, `rollDailyEwmas`, `computeNonagon`, `computeSubRegionBalance`, `computeWorkoutDensity`, `computePopulationFloor` |
-| `:engine:prediction` | `workout/PredictionEngine.kt` | `engine/prediction/.../PredictionEngineImpl.kt`: `predictSetTargets`, `evaluateLiveAdjustment`, `computeGhostOverload`, `computeQuickAddSets`, `scoreSwapCandidates`, `generateLocalWorkoutPlan` |
+| `:engine:capacity` | `datalab/CapacityEngine.kt` | `engine/capacity/.../CapacityEngineImpl.kt` (+ `AerobicStimulusHelper.kt`, `BalanceAndFloorCalculator.kt`): `computeSetStimulus`, `computeSessionLoads`, `rollDailyEwmas`, `computeNonagon` (median-anchored), `computeSubRegionBalance` (0%-target bonus guard), `computeWorkoutDensity`, `computePopulationFloor` |
+| `:engine:prediction` | `workout/PredictionEngine.kt` | `engine/prediction/.../PredictionEngineImpl.kt` (+ `SlotResolverHelpers.kt` for `MUSCLE_SLOT`/`FAMILY_SLOT`): `predictSetTargets`, `evaluateLiveAdjustment`, `computeGhostOverload`, `computeQuickAddSets`, `scoreSwapCandidates`, `generateLocalWorkoutPlan` |
 | `:engine:calibration` | `datalab/CalibrationEngine.kt` | `engine/calibration/.../CalibrationEngineImpl.kt`: `inferSetRirs`, `selectReferenceAnchor`, `rescaleForReferenceChange`, `updateCalibration` |
 | `:engine:xp` | `character/XpLedgerEngine.kt` | `engine/xp/.../ledger/XpLedgerEngineImpl.kt`: `computeDayAggregationDelta`, `computeWeeklyCloseBonus`, `computeLevelFromXp`, `rollDailyStreak`, `evaluateAchievements`, `buildQuarterlyRewindSnapshot` |
 
-All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/gitgood/core/model/XpEconomyConfig.kt`** (mirrors [v1 XP_ECONOMY.md](v1%20XP_ECONOMY.md)).
+All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/gitgood/core/model/XpEconomyConfig.kt`** (mirrors [v1 XP_ECONOMY.md](v1%20XP_ECONOMY.md) + ADR-018 cardio parameters).
 
 ## 5. Persistence, Secrets & Infra Adapters
 
-- **Room SQLite (`:core:database`):** `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/db/GitGoodDatabase.kt` (`git_good.db`, v1, `exportSchema = true`, 6 DAOs: `catalogDao`, `planningDao`, `draftDao`, `commitDao`, `progressionRecoveryDao`, `calibrationCacheDao`).
+- **Room SQLite (`:core:database`):** `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/db/GitGoodDatabase.kt` (`git_good.db`, v1 with zero v1→v2 migration per ADR-018, `exportSchema = true`, 6 DAOs: `catalogDao`, `planningDao`, `draftDao`, `commitDao`, `progressionRecoveryDao`, `calibrationCacheDao`; catalog entities incl. `AppMetadataEntity` in `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/entity/CatalogEntities.kt`).
   - Schema exports: `core/database/schemas/me.fru1t.gitgood.core.database.db.GitGoodDatabase/1.json`.
   - Store implementations: `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/store/{analytics,history,planning}/`.
-  - Catalog seed JSON: `core/database/src/main/assets/catalog/curated_exercises.json` (loaded by `seedloader/CatalogSeedLoader.kt`).
+  - Bundled SSoT catalog & starter-plan JSONs: `core/database/src/main/assets/catalog/default_catalog.json` and `core/database/src/main/assets/catalog/default_starter_plans.json` (parsed via `DefaultCatalogSchema.kt`, seeded idempotently by `seedloader/CatalogSeedLoader.kt` with `AppMetadataEntity` guards).
 - **Preferences DataStore & Tink AEAD (`:core:prefs`):**
   - `PreferencesStoreImpl.kt` (`gitgood_user_preferences`, non-secret `UserPreferences` + validation).
   - `CredentialStoreImpl.kt` (`gitgood_credentials`, Android Keystore master key `android-keystore://gitgood_credentials_master_key`, Tink `AES256_GCM` keyset in `gitgood_credentials_keyset_prefs`).
@@ -93,12 +93,12 @@ All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/
   - `GitGoodTypography.kt` (`ObsidianForgeTypography`, tabular `mono*` styles with `fontFeatureSettings = "tnum"`).
   - `GitGoodTheme.kt` (`GitGoodTheme`, `GitGoodRadii`, `GitGoodSpacing`, `ObsidianDarkColorScheme`).
   - `ReadinessStyle.kt` (continuous `100%→0%` readiness gradient + neglected styling).
-- **Shared primitives:** `core/ui-common/src/main/kotlin/me/fru1t/gitgood/core/ui/` (`StateHost`, `ObsidianCard`, `ModalScrimScaffold`, `ScrimDragHandle`, `RowOverflowFallbackMenu`, `SweatyThumbNumpad`, `HoldFillButton`, `SkillBadge`, `NonagonRadar`, `MuscleIcon`, `CardioHpBar`, `WormholeTransitionOverlay`, `FadingHorizontalChipRow` / `Modifier.horizontalEdgeFade` / `CompactFilterPillChip`, `CompactEffortStrip`, `MuscleSlotCard`, `AddExerciseMuscleCard`, `WorkoutSetPrimitives`, `WorkoutSetMetricPair`, `GitGoodIcons` incl. `PLAYER`).
+- **Shared primitives & formatters:** `core/ui-common/src/main/kotlin/me/fru1t/gitgood/core/ui/` (`StateHost`, `ObsidianCard`, `ModalScrimScaffold`, `ScrimDragHandle`, `RowOverflowFallbackMenu`, `UnitFormatters.kt`, `CatalogLabelFormatters.kt`, `NumpadValidator.kt` [`DURATION_MM_SS`/`PACE_MM_SS`], `SweatyThumbNumpad`, `HoldFillButton`, `SkillBadge`, `NonagonRadar`, `MuscleIcon`, `CardioHpBar`, `WormholeTransitionOverlay`, `FadingHorizontalChipRow` / `Modifier.horizontalEdgeFade` / `CompactFilterPillChip`, `CompactEffortStrip`, `MuscleSlotCard`, `AddExerciseMuscleCard`, `WorkoutSetPrimitives`, `WorkoutSetMetricPair`, `GitGoodIcons` incl. `PLAYER`).
 - **Compose Previews:** `*Previews.kt` files inside `:feature:today`, `:feature:workout`, `:feature:history`, and `:feature:debrief` wrapped in `GitGoodTheme` at `344dp` (Z Fold folded), `390dp` (phone), and `674dp` (Z Fold unfolded).
 
 ## 7. Simulation, Debug & Review Tooling
 
-- **`:tools:sim` (pure-JVM FitNotes simulation CLI):** `tools/sim/` (fast `installDist` wrapper: `node tools/scripts/sim.mjs ...`) — runs real `:core:domain` + `:engine:*` against `:core:testing` in-memory stores with `sqlite-jdbc`. Modes: `replay`, `trace`, `diff`, `export-snapshot`, `export-day`. Outputs live in gitignored `build/sim-reports/` only.
+- **`:tools:sim` (pure-JVM FitNotes simulation CLI):** `tools/sim/` (fast `installDist` wrapper: `node tools/scripts/sim.mjs ...`) — loads `default_catalog.json` via `DefaultCatalogSchema.kt` and runs real `:core:domain` + `:engine:*` against `:core:testing` in-memory stores with `sqlite-jdbc`. Modes: `replay`, `trace`, `diff`, `export-snapshot`, `export-day`. Outputs live in gitignored `build/sim-reports/` only.
 - **Debug review root & Time-Machine (`app/src/debug/`):**
   - `app/src/debug/java/me/fru1t/gitgood/nav/DebugDesignReviewModifier.kt` — exposes Compose `testTag` as Android `resource-id` and stamps `gg_route:<Route>` on the root node (no-op in release).
   - `app/src/debug/java/me/fru1t/gitgood/NavTestActivity.kt` — debug host activity for Compose nav tests.

@@ -91,13 +91,15 @@ class DebugScenarioSeederTest {
   }
 
   @Test
-  fun seed_empty_clearsStateAndKeepsCatalogReady() = runBlocking {
+  fun seed_empty_clearsStateAndKeepsCatalogReadyWithoutStarterPlans() = runBlocking {
     val result = seeder.seed(DebugScenario.EMPTY)
 
     assertEquals(DebugScenario.EMPTY, result.scenario)
     assertNull(draftStore.getActiveDraft())
     assertTrue(commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1)).isEmpty())
     assertTrue(exerciseStore.getAllExercises().isNotEmpty())
+    assertEquals(0, database.planningDao().countTemplates())
+    assertEquals(0, database.planningDao().countBranches())
   }
 
   @Test

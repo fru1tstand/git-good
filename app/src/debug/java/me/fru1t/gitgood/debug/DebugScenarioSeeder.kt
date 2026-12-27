@@ -1,7 +1,6 @@
 package me.fru1t.gitgood.debug
 
 import android.content.Context
-import java.io.File
 import kotlinx.coroutines.flow.first
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
@@ -20,17 +19,8 @@ import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.seedloader.CatalogSeedLoader
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DEFAULT_STALE_DRAFT_THRESHOLD_MS
-import me.fru1t.gitgood.core.model.EquipmentType
-import me.fru1t.gitgood.core.model.Exercise
-import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MajorSubregionRatios
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.MovementVerb
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 
 /** Result metadata describing entities created by [DebugScenarioSeeder.seed]. */
@@ -46,9 +36,9 @@ internal data class DebugScenarioResult(
  * Contains strictly synthetic exercise/template fixtures (zero PII).
  */
 internal class DebugScenarioSeeder(
-  private val context: Context,
-  private val database: GitGoodDatabase,
-  private val catalogSeedLoader: CatalogSeedLoader,
+  context: Context,
+  database: GitGoodDatabase,
+  catalogSeedLoader: CatalogSeedLoader,
   private val exerciseStore: ExerciseStore,
   private val draftStore: DraftStore,
   private val commitStore: CommitStore,
@@ -60,29 +50,21 @@ internal class DebugScenarioSeeder(
   private val finalizeSegment: FinalizeSegmentUseCase,
   private val clockProvider: ClockProvider,
 ) {
+  private val catalogHelper = DebugScenarioCatalogHelper(
+    context = context,
+    database = database,
+    catalogSeedLoader = catalogSeedLoader,
+    exerciseStore = exerciseStore,
+    clockProvider = clockProvider,
+  )
+
   suspend fun seed(scenario: DebugScenario): DebugScenarioResult {
-    resetDatabaseWithCatalog()
+    catalogHelper.resetDatabaseWithCatalog(seedStarterPlans = scenario != DebugScenario.EMPTY)
     return when (scenario) {
       DebugScenario.EMPTY -> DebugScenarioResult(scenario = scenario)
       DebugScenario.MID_WORKOUT_PR -> seedMidWorkoutPr()
       DebugScenario.STALE_DRAFT -> seedStaleDraft()
       DebugScenario.PENDING_DEBRIEF -> seedPendingDebrief()
-    }
-  }
-
-  private suspend fun resetDatabaseWithCatalog() {
-    database.clearAllTables()
-    catalogSeedLoader.seedFromAssetsIfPresent(context)
-    if (exerciseStore.getAllExercises().isEmpty()) {
-      val repoSeed = File("../core/database/src/main/assets/catalog/curated_exercises.json")
-        .takeIf { it.isFile }
-        ?: File("core/database/src/main/assets/catalog/curated_exercises.json")
-      if (repoSeed.isFile) {
-        catalogSeedLoader.seedFromJson(repoSeed.readText(Charsets.UTF_8))
-      }
-    }
-    if (exerciseStore.getAllExercises().isEmpty()) {
-      seedMinimalSyntheticExercises()
     }
   }
 
@@ -213,62 +195,6 @@ internal class DebugScenarioSeeder(
         it.activeVersion.majorSubregionRatios.primaryMuscles().contains(MajorMuscleGroup.BACK)
     } ?: visible.first { it.exercise.uuid != chest.exercise.uuid }
     return chest.exercise.uuid to back.exercise.uuid
-  }
-
-  private suspend fun seedMinimalSyntheticExercises() {
-    val nowUtc = clockProvider.nowUtcMillis()
-    val pressFamily = exerciseStore.createFamily("Synthetic Press", ReactiveDimension.REPS)
-    val rowFamily = exerciseStore.createFamily("Synthetic Row", ReactiveDimension.REPS)
-    val profile = MeasurementProfile(
-      anchorDimension = AnchorDimension.LOAD,
-      anchorUnitClass = AnchorUnitClass.MASS_KG,
-      reactiveDimension = ReactiveDimension.REPS,
-    )
-
-    exerciseStore.upsertExerciseAndVersion(
-      Exercise(
-        uuid = "debug_ex_press",
-        canonicalName = "Synthetic Press",
-        activeVersionId = "debug_ex_press_v1",
-        movementVerb = MovementVerb.PRESS,
-        equipmentType = EquipmentType.BARBELL,
-        createdAtUtc = nowUtc,
-      ),
-      ExerciseVersion(
-        id = "debug_ex_press_v1",
-        exerciseId = "debug_ex_press",
-        versionNum = 1,
-        majorSubregionRatios = MajorSubregionRatios(
-          majorWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
-        ),
-        measurementProfile = profile,
-        familyId = pressFamily.id,
-        systemicCostFactor = 1.0,
-        createdAtUtc = nowUtc,
-      ),
-    )
-    exerciseStore.upsertExerciseAndVersion(
-      Exercise(
-        uuid = "debug_ex_row",
-        canonicalName = "Synthetic Row",
-        activeVersionId = "debug_ex_row_v1",
-        movementVerb = MovementVerb.ROW,
-        equipmentType = EquipmentType.BARBELL,
-        createdAtUtc = nowUtc,
-      ),
-      ExerciseVersion(
-        id = "debug_ex_row_v1",
-        exerciseId = "debug_ex_row",
-        versionNum = 1,
-        majorSubregionRatios = MajorSubregionRatios(
-          majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0),
-        ),
-        measurementProfile = profile,
-        familyId = rowFamily.id,
-        systemicCostFactor = 1.0,
-        createdAtUtc = nowUtc,
-      ),
-    )
   }
 
   private companion object {

@@ -214,32 +214,54 @@ internal fun DebugQueuedSet.resolveMetrics(profile: MeasurementProfile?): DebugR
   val dist = distanceMeters
   val dur = durationSeconds
   return when (profile.anchorDimension) {
-    AnchorDimension.LOAD -> DebugResolvedMetrics(
-      anchor = weightKg,
-      reactive = if (profile.reactiveDimension == ReactiveDimension.DURATION) dur ?: reps else reps,
-    )
+    AnchorDimension.WEIGHT -> {
+      val pinned = buildMap {
+        if (dist != null && MetricDimension.DISTANCE in profile.pinnedTrackedDimensions) {
+          put(MetricDimension.DISTANCE, dist)
+        }
+        if (dur != null && MetricDimension.DURATION in profile.pinnedTrackedDimensions) {
+          put(MetricDimension.DURATION, dur.toDouble())
+        }
+      }
+      DebugResolvedMetrics(
+        anchor = weightKg,
+        reactive = when (profile.reactiveDimension) {
+          ReactiveDimension.DURATION -> dur ?: reps
+          ReactiveDimension.DISTANCE -> dist?.roundToInt() ?: reps
+          else -> reps
+        },
+        pinnedValues = pinned,
+      )
+    }
     AnchorDimension.DISTANCE -> DebugResolvedMetrics(
       anchor = dist ?: weightKg,
       reactive = if (profile.reactiveDimension == ReactiveDimension.DURATION) dur ?: reps else reps ?: dur,
     )
-    AnchorDimension.SPEED -> if (dist != null && dur != null && dur > 0) {
+    AnchorDimension.SPEED -> if (profile.reactiveDimension == ReactiveDimension.DISTANCE) {
+      val speedAnchor = if (dist != null && dur != null && dur > 0) dist / dur.toDouble() else weightKg
+      DebugResolvedMetrics(
+        anchor = speedAnchor,
+        reactive = dist?.roundToInt() ?: reps,
+        pinnedValues = if (dur != null) mapOf(MetricDimension.DURATION to dur.toDouble()) else emptyMap(),
+      )
+    } else if (dist != null && dur != null && dur > 0) {
       DebugResolvedMetrics(
         anchor = dist / dur.toDouble(),
         reactive = dur,
-        pinnedValues = mapOf(MetricDimension.DISTANCE_M to dist),
+        pinnedValues = mapOf(MetricDimension.DISTANCE to dist),
       )
     } else {
       DebugResolvedMetrics(
         anchor = weightKg ?: dist,
         reactive = dur ?: reps,
-        pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE_M to dist) else emptyMap(),
+        pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE to dist) else emptyMap(),
       )
     }
     AnchorDimension.DURATION -> DebugResolvedMetrics(
       anchor = dur?.toDouble() ?: weightKg,
       reactive = if (profile.reactiveDimension == ReactiveDimension.DISTANCE) dist?.roundToInt() ?: reps else reps,
       pinnedValues = if (dist != null && profile.reactiveDimension != ReactiveDimension.DISTANCE) {
-        mapOf(MetricDimension.DISTANCE_M to dist)
+        mapOf(MetricDimension.DISTANCE to dist)
       } else {
         emptyMap()
       },
@@ -251,7 +273,7 @@ internal fun DebugQueuedSet.resolveMetrics(profile: MeasurementProfile?): DebugR
         ReactiveDimension.DISTANCE -> dist?.roundToInt() ?: reps
         else -> reps
       },
-      pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE_M to dist) else emptyMap(),
+      pinnedValues = if (dist != null) mapOf(MetricDimension.DISTANCE to dist) else emptyMap(),
     )
   }
 }

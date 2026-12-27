@@ -104,9 +104,9 @@ class ManifestAndReleaseHygieneTest {
 
   @Test
   fun mainActivityOnStart_triggersLazyCatchUpFinalizingPendingDebrief() = runBlocking {
-    val catalogAssetFile = File("../core/database/src/main/assets/catalog/curated_exercises.json")
+    val catalogAssetFile = File("../core/database/src/main/assets/catalog/default_catalog.json")
       .takeIf { it.isFile }
-      ?: File("core/database/src/main/assets/catalog/curated_exercises.json")
+      ?: File("core/database/src/main/assets/catalog/default_catalog.json")
     seedLoader.seedFromJson(catalogAssetFile.readText())
 
     fakeClock.setDateTime(date = LocalDate.of(2026, 3, 20), hour = 9, minute = 0, newZoneId = "America/Los_Angeles")

@@ -67,9 +67,9 @@ class DebugWorkoutQueuePlayerTest {
   fun setUp() {
     hiltRule.inject()
     fakeClock.setDateTime(LocalDate.of(2026, 4, 20), hour = 10, minute = 0, newZoneId = "UTC")
-    val catalogAsset = File("../core/database/src/main/assets/catalog/curated_exercises.json")
+    val catalogAsset = File("../core/database/src/main/assets/catalog/default_catalog.json")
       .takeIf { it.isFile }
-      ?: File("core/database/src/main/assets/catalog/curated_exercises.json")
+      ?: File("core/database/src/main/assets/catalog/default_catalog.json")
     runBlocking { seedLoader.seedFromJson(catalogAsset.readText(Charsets.UTF_8)) }
 
     player = DebugWorkoutQueuePlayer(
@@ -190,7 +190,10 @@ class DebugWorkoutQueuePlayerTest {
   fun stageAllAndFinishAll_supportsCardioPinnedDistanceAndFinalizesCleanly() = runBlocking {
     val bench = exerciseStore.getAllExercises().first { !it.exercise.isHidden }
     val running = exerciseStore.getAllExercises().first {
-      it.exercise.canonicalName == "Running (Outdoor)"
+      it.exercise.canonicalName == "Outdoor Run"
+    }
+    val distanceRun = exerciseStore.getAllExercises().first {
+      it.exercise.canonicalName == "Outdoor Run (Distance)"
     }
     // Create an existing open draft first to verify stageAll discards it cleanly.
     startDraft.start(LaunchSource.BlankSlate, effortSlider = 5)
@@ -214,6 +217,13 @@ class DebugWorkoutQueuePlayerTest {
             "exerciseName": "${running.exercise.canonicalName}",
             "distanceMeters": 5000.0,
             "durationSeconds": 1500
+          },
+          {
+            "setIndex": 2,
+            "exerciseId": "${distanceRun.exercise.uuid}",
+            "exerciseName": "${distanceRun.exercise.canonicalName}",
+            "distanceMeters": 3000.0,
+            "durationSeconds": 900
           }
         ]
       }
@@ -221,26 +231,35 @@ class DebugWorkoutQueuePlayerTest {
 
     player.loadFromJson(json)
     val staged = (player.stageAll() as AppResult.Ok).value
-    assertEquals(2, staged.exerciseCount)
-    assertEquals(2, staged.setCount)
+    assertEquals(3, staged.exerciseCount)
+    assertEquals(3, staged.setCount)
 
     val activeDraft = observeActiveDraft.observe().first()!!
     assertEquals(DraftState.DRAFT, activeDraft.state)
-    assertEquals(2, activeDraft.totalSetRowsCount)
+    assertEquals(3, activeDraft.totalSetRowsCount)
     val runSet = activeDraft.sections
       .flatMap { it.exercises }
       .first { it.exerciseId == running.exercise.uuid }
       .sets
       .single()
-    assertEquals(5000.0, runSet.pinnedValues[MetricDimension.DISTANCE_M]!!, 0.01)
+    assertEquals(5000.0, runSet.pinnedValues[MetricDimension.DISTANCE]!!, 0.01)
     assertEquals(5000.0 / 1500.0, runSet.plannedAnchor!!, 0.001)
     assertEquals(1500, runSet.plannedReactive)
+
+    val distRunSet = activeDraft.sections
+      .flatMap { it.exercises }
+      .first { it.exerciseId == distanceRun.exercise.uuid }
+      .sets
+      .single()
+    assertEquals(900.0, distRunSet.pinnedValues[MetricDimension.DURATION]!!, 0.01)
+    assertEquals(3000.0 / 900.0, distRunSet.plannedAnchor!!, 0.001)
+    assertEquals(3000, distRunSet.plannedReactive)
 
     // Reload and run finishAll(finalize = true)
     player.loadFromJson(json)
     val finished = (player.finishAll(finalize = true) as AppResult.Ok).value
     assertTrue(finished.finalized)
-    assertEquals(2, finished.setCount)
+    assertEquals(3, finished.setCount)
 
     val commit = commitStore.observeCommitDetail(finished.ref.commitId).first()!!
     val segment = commit.segments.single().segment
