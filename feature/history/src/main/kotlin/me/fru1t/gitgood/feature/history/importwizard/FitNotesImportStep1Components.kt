@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Step 1 — Format Selection, SAF File Picking & Parse Diagnostics (`View 24`). */
 @Composable
@@ -36,7 +37,7 @@ internal fun FitNotesStep1SourceContent(
       modifier = Modifier
         .weight(1f)
         .verticalScroll(rememberScrollState())
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(text = "Select FitNotes Source Format")
@@ -170,7 +171,7 @@ internal fun FitNotesStep1SourceContent(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       OutlinedButton(

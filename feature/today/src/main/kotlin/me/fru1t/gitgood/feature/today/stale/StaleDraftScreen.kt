@@ -1,9 +1,7 @@
 package me.fru1t.gitgood.feature.today.stale
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +25,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
-import me.fru1t.gitgood.core.ui.components.GitGoodIcon
-import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -79,7 +74,6 @@ fun StaleDraftModalContent(
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
 
   Column(
     modifier = modifier
@@ -87,38 +81,11 @@ fun StaleDraftModalContent(
       .background(colors.canvas)
       .testTag("stale_draft_modal"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Surface(
-        onClick = { onEvent(StaleDraftUiEvent.DismissModal) },
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        modifier = Modifier
-          .size(44.dp)
-          .testTag("scrim_dismiss"),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          GitGoodIcon(
-            icon = GitGoodIconType.ARROW_BACK,
-            contentDescription = "Back",
-            tint = colors.inkPrimary,
-            size = 20.dp,
-          )
-        }
-      }
-      Text(
-        text = "Fast-Forward",
-        style = typography.titleLg,
-        color = colors.inkPrimary,
-      )
-    }
-    HorizontalDivider(color = colors.border)
+    GitGoodTopHeader(
+      title = "Fast-Forward",
+      onBackClick = { onEvent(StaleDraftUiEvent.DismissModal) },
+      backButtonTestTag = "scrim_dismiss",
+    )
 
     StateHost(
       state = state.loadState,
@@ -146,7 +113,7 @@ private fun StaleDraftBody(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 16.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 16.dp)
       .testTag("stale_draft_body"),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {

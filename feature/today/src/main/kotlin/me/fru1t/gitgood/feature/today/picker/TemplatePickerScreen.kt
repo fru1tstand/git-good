@@ -36,6 +36,7 @@ import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -109,7 +110,7 @@ fun TemplatePickerScreenContent(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 8.dp, vertical = 12.dp),
+              .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(text = emptyState.message, color = colors.inkSecondary)
@@ -148,7 +149,7 @@ internal fun TemplatePickerBody(
       modifier = Modifier
         .fillMaxSize()
         .testTag("picker_list"),
-      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+      contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       if (content.activeDeload || content.injuredMuscleLabels.isNotEmpty()) {

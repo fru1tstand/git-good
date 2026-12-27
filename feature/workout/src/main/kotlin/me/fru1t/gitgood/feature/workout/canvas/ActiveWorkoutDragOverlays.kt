@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Dashed drop-slot ghost + floating lifted card rendered in the outer overlay [Box] during drag. */
@@ -47,7 +48,7 @@ internal fun BoxScope.DragReorderOverlayLayer(
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp)
+        .padding(horizontal = GitGoodSpacing.screenHorizontal)
         .height(COLLAPSED_CARD_HEIGHT)
         .zIndex(10f)
         .graphicsLayer { translationY = animatedGhostY }
@@ -67,7 +68,7 @@ internal fun BoxScope.DragReorderOverlayLayer(
     val baseY = (controller.canvasSlotRootYs[canvasDrag.canvasKey] ?: canvasDrag.anchorCardRootY) -
       controller.containerRootTopY
     val overlayModifier = Modifier
-      .padding(horizontal = 14.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal)
       .zIndex(30f)
       .graphicsLayer {
         translationY = baseY + canvasDrag.deltaY
@@ -114,7 +115,7 @@ internal fun BoxScope.DragReorderOverlayLayer(
         onEvent = onEvent,
         isDraggedOverlay = true,
         modifier = Modifier
-          .padding(horizontal = 14.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal)
           .zIndex(30f)
           .graphicsLayer {
             translationY = baseY + rowDrag.deltaY

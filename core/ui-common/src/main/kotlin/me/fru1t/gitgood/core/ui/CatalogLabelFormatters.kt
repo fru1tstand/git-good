@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MuscleCreditTier
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 
 /** Human-friendly label for each of the 24 canonical [EquipmentType] values. */
 fun EquipmentType.displayLabel(): String = when (this) {
@@ -79,6 +80,42 @@ fun MuscleCreditTier.displayLabel(): String = when (this) {
   MuscleCreditTier.SYNERGIST -> "Synergist - 0.5x"
   MuscleCreditTier.STABILIZER -> "Stabilizer - 0.25x"
 }
+
+/** Human-friendly label for each of the 31 canonical [MuscleSubRegion] values. */
+val MuscleSubRegion.displayName: String
+  get() = when (this) {
+    MuscleSubRegion.QUADS -> "Quads"
+    MuscleSubRegion.HAMSTRINGS -> "Hamstrings"
+    MuscleSubRegion.GLUTES -> "Glutes"
+    MuscleSubRegion.CALVES -> "Calves"
+    MuscleSubRegion.ADDUCTORS -> "Adductors"
+    MuscleSubRegion.ABDUCTORS -> "Abductors"
+    MuscleSubRegion.LATS -> "Lats"
+    MuscleSubRegion.UPPER_BACK -> "Upper Back"
+    MuscleSubRegion.TRAPS -> "Traps"
+    MuscleSubRegion.LOWER_BACK -> "Lower Back"
+    MuscleSubRegion.MID_CHEST -> "Mid Chest"
+    MuscleSubRegion.UPPER_CHEST -> "Upper Chest"
+    MuscleSubRegion.LOWER_CHEST -> "Lower Chest"
+    MuscleSubRegion.SIDE_DELT -> "Side Delt"
+    MuscleSubRegion.REAR_DELT -> "Rear Delt"
+    MuscleSubRegion.FRONT_DELT -> "Front Delt"
+    MuscleSubRegion.ZONE_2 -> "Zone 2"
+    MuscleSubRegion.ZONE_3_4 -> "Zone 3–4"
+    MuscleSubRegion.ZONE_5 -> "Zone 5"
+    MuscleSubRegion.UPPER_ABS -> "Upper Abs"
+    MuscleSubRegion.LOWER_ABS -> "Lower Abs"
+    MuscleSubRegion.OBLIQUES -> "Obliques"
+    MuscleSubRegion.LONG_HEAD -> "Long Head"
+    MuscleSubRegion.LATERAL_HEAD -> "Lateral Head"
+    MuscleSubRegion.MEDIAL_HEAD -> "Medial Head"
+    MuscleSubRegion.LONG_HEAD_BICEPS -> "Long Head"
+    MuscleSubRegion.SHORT_HEAD_BICEPS -> "Short Head"
+    MuscleSubRegion.BRACHIALIS -> "Brachialis"
+    MuscleSubRegion.BRACHIORADIALIS -> "Brachioradialis"
+    MuscleSubRegion.WRIST_FLEXORS_GRIP -> "Wrist Flexors"
+    MuscleSubRegion.WRIST_EXTENSORS -> "Wrist Extensors"
+  }
 
 private val TRAILING_PAREN_REGEX = Regex("""\s*(\([^)]+\))\s*$""")
 private val TOKEN_TRIM_REGEX = Regex("""^[^a-z0-9-]+|[^a-z0-9-]+$""")

@@ -6,9 +6,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.fru1t.gitgood.core.contracts.branches.BranchDraft
+import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
+import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppResult
-import me.fru1t.gitgood.core.model.FocusPriority
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.store.FakeBranchTemplateStore
@@ -26,7 +27,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class BranchBuilderViewModelTest {
 
-  private fun seedTemplates(count: Int): List<me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems> =
+  private fun seedTemplates(count: Int): List<WorkoutTemplateWithItems> =
     (1..count).map { idx ->
       SyntheticFixtures.workoutTemplate(
         id = "tpl_$idx",
@@ -48,8 +49,15 @@ class BranchBuilderViewModelTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val templates = seedTemplates(8)
     val store = FakeBranchTemplateStore(initialTemplates = templates)
-    val manage = FakeManageBranchCycleUseCase().apply {
+    val baseFake = FakeManageBranchCycleUseCase().apply {
       nextIdResult = AppResult.Ok("branch_saved_1")
+    }
+    var capturedDraft: BranchDraft? = null
+    val manage = object : ManageBranchCycleUseCase by baseFake {
+      override suspend fun saveBranch(draft: BranchDraft, setActive: Boolean): AppResult<String> {
+        capturedDraft = draft
+        return baseFake.saveBranch(draft, setActive)
+      }
     }
     val vm = BranchBuilderViewModel(
       branchTemplateStore = store,
@@ -78,7 +86,7 @@ class BranchBuilderViewModelTest {
       assertNotNull(content.templateCountError)
 
       vm.onEvent(BranchBuilderUiEvent.SaveClicked(setActive = false))
-      assertFalse(manage.recordedCalls.any { it.startsWith("saveBranch") })
+      assertFalse(baseFake.recordedCalls.any { it.startsWith("saveBranch") })
 
       // 2 templates -> valid!
       vm.onEvent(BranchBuilderUiEvent.AttachTemplateSelected("tpl_2"))
@@ -87,7 +95,7 @@ class BranchBuilderViewModelTest {
       assertEquals(2, content.attachedTemplates.size)
       assertNull(content.templateCountError)
       assertTrue(content.isSaveEnabled)
-      assertTrue(manage.recordedCalls.any { it.startsWith("computeBalancePreview(2)") })
+      assertTrue(baseFake.recordedCalls.any { it.startsWith("computeBalancePreview(2)") })
 
       // Attach up to 7 templates; 8th template must be blocked by max 7 cap
       for (i in 3..7) {
@@ -103,17 +111,10 @@ class BranchBuilderViewModelTest {
       content = (vm.uiState.value.loadState as UiLoadState.Success).data
       assertEquals(7, content.attachedTemplates.size)
 
-      // Focus override recalculates preview
-      vm.onEvent(
-        BranchBuilderUiEvent.FocusOverrideChanged(MajorMuscleGroup.BICEPS, FocusPriority.FOCUS),
-      )
-      advanceUntilIdle()
-      content = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals(FocusPriority.FOCUS, content.focusOverrides[MajorMuscleGroup.BICEPS])
-
       vm.onEvent(BranchBuilderUiEvent.SaveClicked(setActive = true))
       advanceUntilIdle()
-      assertTrue(manage.recordedCalls.contains("saveBranch(7 Day Split, setActive=true)"))
+      assertTrue(baseFake.recordedCalls.contains("saveBranch(7 Day Split, setActive=true)"))
+      assertEquals(emptyMap<Any, Any>(), capturedDraft?.perMuscleFocusOverrides)
       assertEquals(
         BranchBuilderUiEffect.BranchSaved("branch_saved_1", setActive = true),
         awaitItem(),

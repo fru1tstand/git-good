@@ -2,7 +2,9 @@ package me.fru1t.gitgood.feature.library.editor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,7 +34,9 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.feature.library.list.displayLabel
 
 @Composable
@@ -79,35 +82,31 @@ fun ExerciseEditorScreenContent(
     onRetry = { onEvent(ExerciseEditorUiEvent.RetryLoad) },
   ) { content ->
     Column(modifier = Modifier.fillMaxSize()) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TextButton(
-          onClick = { onEvent(ExerciseEditorUiEvent.CancelClicked) },
-          modifier = Modifier.testTag("editor_cancel_button"),
-        ) {
-          Text(text = "Cancel")
-        }
-        Text(text = if (content.isEditing) "Edit Exercise" else "Create Exercise")
-        Button(
-          onClick = { onEvent(ExerciseEditorUiEvent.SaveClicked) },
-          enabled = !content.isSaving,
-          modifier = Modifier.testTag("editor_save_button"),
-        ) {
-          Text(text = if (content.isSaving) "Saving..." else "Save")
-        }
-      }
-
-      HorizontalDivider()
+      GitGoodTopHeader(
+        title = if (content.isEditing) "Edit Exercise" else "Create Exercise",
+        onBackClick = { onEvent(ExerciseEditorUiEvent.CancelClicked) },
+        backContentDescription = "Cancel",
+        backButtonTestTag = "editor_cancel_button",
+        actions = {
+          Button(
+            onClick = { onEvent(ExerciseEditorUiEvent.SaveClicked) },
+            enabled = !content.isSaving,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier
+              .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp)
+              .testTag("editor_save_button"),
+          ) {
+            Text(text = if (content.isSaving) "Saving..." else "Save", maxLines = 1)
+          }
+        },
+      )
 
       Column(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(16.dp),
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         if (content.isMidWorkout) {

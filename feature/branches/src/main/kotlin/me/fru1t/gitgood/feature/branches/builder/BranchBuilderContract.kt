@@ -3,7 +3,6 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -28,7 +27,6 @@ data class BranchBuilderContent(
   val templateCountError: String?,
   val canAddMoreTemplates: Boolean,
   val isEditingActiveBranchCycleNote: Boolean,
-  val focusOverrides: Map<MajorMuscleGroup, FocusPriority>,
   val balancePreview: BalancePreviewUi,
   val hasUnsavedChanges: Boolean,
   val isSaveEnabled: Boolean,
@@ -65,6 +63,8 @@ data class NonagonMusclePreviewRowUi(
   val muscle: MajorMuscleGroup,
   val projectedPercentLabel: String,
   val targetPercentLabel: String,
+  val projectedShare: Float,
+  val targetShare: Float,
   val scoreNormalized: Float,
   val scoreLabel: String,
 )
@@ -78,8 +78,11 @@ data class SubRegionGroupPreviewUi(
 @Immutable
 data class SubRegionRowUi(
   val subRegion: MuscleSubRegion,
+  val displayName: String,
   val projectedPercentLabel: String,
   val targetPercentLabel: String,
+  val projectedShare: Float,
+  val targetShare: Float,
   val isBonusOnly: Boolean = false,
 )
 
@@ -95,11 +98,6 @@ sealed interface BranchBuilderUiEvent {
   data class MoveTemplateUp(val templateId: String) : BranchBuilderUiEvent
   data class MoveTemplateDown(val templateId: String) : BranchBuilderUiEvent
   data class RemoveTemplate(val templateId: String) : BranchBuilderUiEvent
-  data class FocusOverrideChanged(
-    val muscle: MajorMuscleGroup,
-    val priority: FocusPriority,
-  ) : BranchBuilderUiEvent
-
   data class SuggestionClicked(val suggestion: BalanceSuggestion) : BranchBuilderUiEvent
   data class SaveClicked(val setActive: Boolean) : BranchBuilderUiEvent
   data object BackClicked : BranchBuilderUiEvent

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun RecoveryWindowManagerRoute(
@@ -60,27 +63,17 @@ fun RecoveryWindowManagerContentView(
       .fillMaxSize()
       .testTag("recovery_manager_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 8.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(RecoveryWindowManagerUiEvent.BackClicked) },
-        modifier = Modifier.testTag("recovery_back_button"),
-      ) {
-        Text(text = "Back")
-      }
-      Text(text = "Recovery Window Manager")
-    }
+    GitGoodTopHeader(
+      title = "Recovery Window Manager",
+      onBackClick = { onEvent(RecoveryWindowManagerUiEvent.BackClicked) },
+      backButtonTestTag = "recovery_back_button",
+    )
 
     state.actionErrorMessage?.let { err ->
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("recovery_error_banner"),
       ) {
         Row(
@@ -109,7 +102,7 @@ fun RecoveryWindowManagerContentView(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Text(text = emptyState.message)
@@ -123,8 +116,8 @@ fun RecoveryWindowManagerContentView(
       LazyColumn(
         modifier = Modifier
           .fillMaxSize()
-          .padding(horizontal = 16.dp)
           .testTag("recovery_manager_list"),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item(key = "quick_create") {

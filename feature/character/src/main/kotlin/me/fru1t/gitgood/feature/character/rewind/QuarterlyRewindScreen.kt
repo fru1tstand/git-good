@@ -11,20 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun QuarterlyRewindRoute(
@@ -61,31 +60,19 @@ fun QuarterlyRewindContentView(
       .fillMaxSize()
       .testTag("quarterly_rewind_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = "Quarterly Rewind",
-        modifier = Modifier.testTag("rewind_title"),
-      )
-      TextButton(
-        onClick = { onEvent(QuarterlyRewindUiEvent.CloseClicked) },
-        modifier = Modifier.testTag("rewind_close_button"),
-      ) {
-        Text(text = "Close")
-      }
-    }
-    HorizontalDivider()
+    GitGoodTopHeader(
+      title = "Quarterly Rewind",
+      onBackClick = { onEvent(QuarterlyRewindUiEvent.CloseClicked) },
+      backContentDescription = "Close",
+      backButtonTestTag = "rewind_close_button",
+      titleTestTag = "rewind_title",
+    )
 
     if (state.availableSeasons.isNotEmpty()) {
       FlowRow(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 8.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp)
           .testTag("rewind_season_switcher"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -119,7 +106,7 @@ private fun RewindSnapshotBody(
     modifier = Modifier
       .fillMaxSize()
       .testTag("rewind_content_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item(key = "header") {

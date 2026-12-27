@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.library.ConsolidationSuggestion
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 internal fun BulkVisibilityBar(
@@ -30,7 +31,7 @@ internal fun BulkVisibilityBar(
   OutlinedCard(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 4.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
       .testTag("library_bulk_bar"),
   ) {
     Row(
@@ -75,7 +76,7 @@ internal fun ConsolidationSuggestionBanner(
   OutlinedCard(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 4.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
       .testTag("library_consolidation_banner"),
   ) {
     Column(

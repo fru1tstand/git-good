@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +24,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun SingleWorkoutPlannerRoute(
@@ -64,23 +65,11 @@ fun SingleWorkoutPlannerScreenContent(
       .fillMaxSize()
       .testTag("planner_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(SingleWorkoutPlannerUiEvent.BackClicked) },
-        modifier = Modifier.testTag("planner_back_button"),
-      ) {
-        Text(text = "Back")
-      }
-      Text(text = "Competing Workout Planner")
-      Text(text = "")
-    }
-    HorizontalDivider()
+    GitGoodTopHeader(
+      title = "Competing Workout Planner",
+      onBackClick = { onEvent(SingleWorkoutPlannerUiEvent.BackClicked) },
+      backButtonTestTag = "planner_back_button",
+    )
 
     val actionError = state.actionError
     if (actionError != null) {
@@ -111,7 +100,7 @@ fun SingleWorkoutPlannerScreenContent(
         modifier = Modifier
           .fillMaxSize()
           .testTag("planner_scroll_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item(key = "constraints") {
@@ -159,7 +148,7 @@ private fun PlannerBannerCard(
   OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 6.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
       .testTag(tag),
   ) {
     Row(

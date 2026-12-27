@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,7 +21,9 @@ import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,16 +39,15 @@ class BranchBuilderScreenTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun lessThanTwoTemplates_disablesSaveButtonsAndShowsValidationNotice() {
+  fun lessThanTwoTemplates_disablesSaveShowsCounterHintAndFallbackBalanceBars() {
     val tpl1 = SyntheticFixtures.workoutTemplate(id = "tpl_1", name = "Upper A")
     val content = BranchBuilderUiMapper.mapContent(
-      name = "Incomplete Split",
+      name = "",
       orderedTemplateIds = listOf("tpl_1"),
       templatesById = mapOf("tpl_1" to tpl1),
       exercisesById = emptyMap(),
       defaultRestSeconds = 120,
       isEditingActiveBranch = false,
-      focusOverrides = emptyMap(),
       balancePreview = null,
       isComputingPreview = false,
       hasUnsavedChanges = true,
@@ -53,21 +55,76 @@ class BranchBuilderScreenTest {
     )
 
     composeRule.setContent {
-      BranchBuilderScreenContent(
-        state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
-        onEvent = {},
-      )
+      GitGoodTheme {
+        BranchBuilderScreenContent(
+          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
     }
 
-    composeRule.onNodeWithTag("branch_builder_template_count_error").assertIsDisplayed()
-    composeRule.onNodeWithText("Add between 2 and 7 Workout Templates", substring = true)
-      .assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_header_title").assertTextEquals("New Rotation")
+    composeRule.onNodeWithTag("branch_builder_back_button").assertIsDisplayed()
+    composeRule.onNodeWithText("Name (Required)").assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_name_error").assertDoesNotExist()
+    composeRule.onNodeWithTag("branch_builder_focus_overrides").assertDoesNotExist()
+
+    composeRule.onNodeWithTag("branch_builder_workouts_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("1/7")
+    composeRule.onNodeWithTag("branch_builder_workout_count_hint")
+      .assertTextEquals("Add at least 2 workouts to make a rotation")
     composeRule.onNodeWithTag("branch_builder_save_button").assertIsNotEnabled()
     composeRule.onNodeWithTag("branch_builder_save_activate_button").assertIsNotEnabled()
+
+    composeRule.onNodeWithTag("branch_builder_list")
+      .performScrollToNode(hasTestTag("branch_builder_balance_preview"))
+    composeRule.onNodeWithTag("branch_builder_balance_title").assertTextEquals("Muscle Balance")
+    composeRule.onNodeWithTag("branch_builder_holo_backdrop", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithTag("branch_builder_nonagon_canvas", useUnmergedTree = true)
+      .assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_nonagon_LEGS", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithTag("branch_builder_nonagon_FOREARMS", useUnmergedTree = true)
+      .assertExists()
+    composeRule.onNodeWithTag("branch_builder_subregions").assertDoesNotExist()
   }
 
   @Test
-  fun validBranch_rendersNonagonPreviewAbductorsBonusAndOverflowMenuActions() {
+  fun maxSevenTemplates_disablesAddButtonsAndShowsMaxHint() {
+    val templates = (1..7).map { idx ->
+      SyntheticFixtures.workoutTemplate(id = "tpl_$idx", name = "Workout $idx")
+    }
+    val content = BranchBuilderUiMapper.mapContent(
+      name = "7 Day Split",
+      orderedTemplateIds = templates.map { it.template.id },
+      templatesById = templates.associateBy { it.template.id },
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      isEditingActiveBranch = false,
+      balancePreview = null,
+      isComputingPreview = false,
+      hasUnsavedChanges = true,
+      isSubmitting = false,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        BranchBuilderScreenContent(
+          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("7/7")
+    composeRule.onNodeWithTag("branch_builder_workout_count_hint")
+      .assertTextEquals("7 workouts max per rotation")
+    composeRule.onNodeWithTag("branch_builder_add_existing_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("branch_builder_create_template_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("branch_builder_save_button").assertIsEnabled()
+  }
+
+  @Test
+  fun validRotation_togglesSubRegionsShowsAbductorsBonusAndDispatchesActions() {
     val tpl1 = SyntheticFixtures.workoutTemplate(id = "tpl_1", name = "Upper A")
     val tpl2 = SyntheticFixtures.workoutTemplate(
       id = "tpl_2",
@@ -116,7 +173,6 @@ class BranchBuilderScreenTest {
       exercisesById = emptyMap(),
       defaultRestSeconds = 120,
       isEditingActiveBranch = false,
-      focusOverrides = emptyMap(),
       balancePreview = preview,
       isComputingPreview = false,
       hasUnsavedChanges = true,
@@ -125,12 +181,17 @@ class BranchBuilderScreenTest {
     val events = mutableListOf<BranchBuilderUiEvent>()
 
     composeRule.setContent {
-      BranchBuilderScreenContent(
-        state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
-        onEvent = { events += it },
-      )
+      GitGoodTheme {
+        BranchBuilderScreenContent(
+          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = { events += it },
+        )
+      }
     }
 
+    composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("2/7")
+    composeRule.onNodeWithTag("branch_builder_workout_count_hint")
+      .assertTextEquals("7 workouts max per rotation")
     composeRule.onNodeWithTag("branch_builder_save_button").assertIsEnabled()
     composeRule.onNodeWithTag("branch_builder_save_activate_button").assertIsEnabled()
 
@@ -141,11 +202,17 @@ class BranchBuilderScreenTest {
     assertTrue(events.contains(BranchBuilderUiEvent.MoveTemplateDown("tpl_1")))
 
     composeRule.onNodeWithTag("branch_builder_list")
-      .performScrollToNode(hasTestTag("branch_builder_balance_preview"))
-    composeRule.onNodeWithTag("branch_builder_balance_preview").assertIsDisplayed()
-    composeRule.onNodeWithTag("branch_builder_list")
-      .performScrollToNode(hasTestTag("branch_builder_subregions"))
-    composeRule.onNodeWithText("ABDUCTORS 8% (Bonus 0%)", substring = true).assertIsDisplayed()
+      .performScrollToNode(hasTestTag("branch_builder_toggle_subregions"))
+    composeRule.onNodeWithTag("branch_builder_subregion_ABDUCTORS").assertDoesNotExist()
+    composeRule.onNodeWithText("Show sub-regions").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("branch_builder_toggle_subregions").performClick()
+    composeRule.onNodeWithText("Hide sub-regions").assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_subregion_ABDUCTORS", useUnmergedTree = true)
+      .assertExists()
+    composeRule.onNodeWithTag("branch_builder_subregion_bonus_ABDUCTORS", useUnmergedTree = true)
+      .assertExists()
+
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_suggestion_UNDER_TARGETED_BACK"))
     composeRule.onNodeWithTag("branch_builder_suggestion_UNDER_TARGETED_BACK").performClick()
@@ -153,5 +220,17 @@ class BranchBuilderScreenTest {
 
     composeRule.onNodeWithTag("branch_builder_save_activate_button").performClick()
     assertTrue(events.contains(BranchBuilderUiEvent.SaveClicked(setActive = true)))
+  }
+
+  @Test
+  fun balanceBarHelpers_enforceToleranceAndScaleMaxEdges() {
+    assertEquals(0.01f, computeScaleMax(listOf(0f, 0f), listOf(0f)), 1e-6f)
+    assertEquals(0.25f, computeScaleMax(listOf(0.10f, 0.25f), listOf(0.22f)), 1e-6f)
+
+    assertTrue(isWithinTargetTolerance(actual = 0.08f, target = 0.10f))
+    assertTrue(isWithinTargetTolerance(actual = 0.12f, target = 0.10f))
+    assertFalse(isWithinTargetTolerance(actual = 0.079f, target = 0.10f))
+    assertFalse(isWithinTargetTolerance(actual = 0.121f, target = 0.10f))
+    assertFalse(isWithinTargetTolerance(actual = 0.08f, target = 0f))
   }
 }

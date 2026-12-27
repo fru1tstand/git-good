@@ -21,6 +21,7 @@ fun NavGraphBuilder.branchesNavGraph(navController: NavHostController) {
           else -> navController.navigate(route)
         }
       },
+      onBack = { navController.popBackStack() },
     )
   }
 

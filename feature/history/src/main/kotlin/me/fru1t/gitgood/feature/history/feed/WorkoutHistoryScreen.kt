@@ -1,17 +1,20 @@
 package me.fru1t.gitgood.feature.history.feed
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -30,6 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Stateful Hilt-backed route for Workout History Feed & Calendar (`View 21`). */
 @Composable
@@ -87,7 +96,26 @@ fun WorkoutHistoryScreen(
         .fillMaxSize()
         .padding(innerPadding),
     ) {
-      HistoryHeaderBar(state = state, onEvent = onEvent)
+      GitGoodTopHeader(
+        title = if (state.pickerMode) "Pick Workout to Copy" else "Workout History",
+        onBackClick = { onEvent(WorkoutHistoryUiEvent.CloseClicked) },
+        backButtonTestTag = "history_close_button",
+        titleTestTag = "history_header_title",
+        actions = {
+          HistoryViewModePill(
+            label = "Feed",
+            isSelected = state.viewMode == HistoryViewMode.FEED,
+            onClick = { onEvent(WorkoutHistoryUiEvent.SelectViewMode(HistoryViewMode.FEED)) },
+            testTag = "history_mode_feed",
+          )
+          HistoryViewModePill(
+            label = "Calendar",
+            isSelected = state.viewMode == HistoryViewMode.CALENDAR,
+            onClick = { onEvent(WorkoutHistoryUiEvent.SelectViewMode(HistoryViewMode.CALENDAR)) },
+            testTag = "history_mode_calendar",
+          )
+        },
+      )
 
       if (!state.pickerMode) {
         HistoryEntryActionRow(onEvent = onEvent)
@@ -106,7 +134,7 @@ fun WorkoutHistoryScreen(
         OutlinedCard(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
             .testTag("history_action_error_banner"),
         ) {
           Row(
@@ -155,40 +183,34 @@ fun WorkoutHistoryScreen(
 }
 
 @Composable
-private fun HistoryHeaderBar(
-  state: WorkoutHistoryUiState,
-  onEvent: (WorkoutHistoryUiEvent) -> Unit,
+private fun HistoryViewModePill(
+  label: String,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  testTag: String,
 ) {
-  Row(
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(GitGoodRadii.full),
+    color = if (isSelected) colors.xpSoftFill else colors.card,
+    border = BorderStroke(1.dp, if (isSelected) colors.xpSoftBorder else colors.borderStrong),
     modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
+      .heightIn(min = 36.dp)
+      .semantics { selected = isSelected }
+      .testTag(testTag),
   ) {
-    Text(
-      text = if (state.pickerMode) "Pick Workout to Copy" else "Workout History",
-      modifier = Modifier.testTag("history_header_title"),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      FilterChip(
-        selected = state.viewMode == HistoryViewMode.FEED,
-        onClick = { onEvent(WorkoutHistoryUiEvent.SelectViewMode(HistoryViewMode.FEED)) },
-        label = { Text(text = "Feed") },
-        modifier = Modifier.testTag("history_mode_feed"),
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = label,
+        style = typography.labelSm,
+        color = if (isSelected) colors.xpHi else colors.inkSecondary,
+        maxLines = 1,
       )
-      FilterChip(
-        selected = state.viewMode == HistoryViewMode.CALENDAR,
-        onClick = { onEvent(WorkoutHistoryUiEvent.SelectViewMode(HistoryViewMode.CALENDAR)) },
-        label = { Text(text = "Calendar") },
-        modifier = Modifier.testTag("history_mode_calendar"),
-      )
-      TextButton(
-        onClick = { onEvent(WorkoutHistoryUiEvent.CloseClicked) },
-        modifier = Modifier.testTag("history_close_button"),
-      ) {
-        Text(text = "Back")
-      }
     }
   }
 }
@@ -200,7 +222,7 @@ private fun HistoryEntryActionRow(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 4.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Button(

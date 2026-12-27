@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -29,6 +30,10 @@ import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun TemplateBuilderRoute(
@@ -63,42 +68,47 @@ fun TemplateBuilderScreenContent(
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxSize()
       .testTag("template_builder_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
-        modifier = Modifier.testTag("template_builder_back_button"),
-      ) {
-        Text(text = "Back")
-      }
-      Text(text = if (state.isEditMode) "Edit Workout Template" else "New Workout Template")
-      val saveEnabled = (state.loadState as? UiLoadState.Success)?.data?.isSaveEnabled == true
-      Button(
-        onClick = { onEvent(TemplateBuilderUiEvent.SaveClicked) },
-        enabled = saveEnabled,
-        modifier = Modifier.testTag("template_builder_save_button"),
-      ) {
-        Text(text = if (state.isSubmitting) "Saving..." else "Save")
-      }
-    }
-    HorizontalDivider()
+    val saveEnabled = (state.loadState as? UiLoadState.Success)?.data?.isSaveEnabled == true
+    GitGoodTopHeader(
+      title = if (state.isEditMode) "Edit Workout Template" else "New Workout Template",
+      onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
+      backButtonTestTag = "template_builder_back_button",
+      actions = {
+        Button(
+          onClick = { onEvent(TemplateBuilderUiEvent.SaveClicked) },
+          enabled = saveEnabled,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.commit,
+            contentColor = colors.inkInverse,
+            disabledContainerColor = colors.interactive,
+            disabledContentColor = colors.inkMuted,
+          ),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.testTag("template_builder_save_button"),
+        ) {
+          Text(
+            text = if (state.isSubmitting) "Saving..." else "Save",
+            style = typography.labelSm,
+          )
+        }
+      },
+    )
 
     val actionError = state.actionError
     if (actionError != null) {
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 6.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
           .testTag("template_builder_action_error"),
       ) {
         Row(
@@ -127,7 +137,7 @@ fun TemplateBuilderScreenContent(
         modifier = Modifier
           .fillMaxSize()
           .testTag("template_builder_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item(key = "header") {

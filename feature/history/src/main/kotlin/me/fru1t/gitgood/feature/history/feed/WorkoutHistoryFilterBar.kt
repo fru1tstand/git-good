@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Filter bar with Search, PRs toggle, Date clear-chip, Branch, Muscle, and Origin chips. */
 @Composable
@@ -38,7 +39,7 @@ internal fun HistoryFilterBar(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 6.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     OutlinedTextField(

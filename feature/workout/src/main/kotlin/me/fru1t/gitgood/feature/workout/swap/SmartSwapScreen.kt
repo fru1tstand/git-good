@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,7 +18,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +31,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -82,22 +82,12 @@ fun SmartSwapScreenContent(
       .background(colors.canvas)
       .testTag("smart_swap_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text = "Smart Swap", style = typography.titleLg, color = colors.inkPrimary)
-      TextButton(
-        onClick = { onEvent(SmartSwapUiEvent.CloseClicked) },
-        modifier = Modifier.testTag("swap_close_button"),
-      ) {
-        Text(text = "Cancel", style = typography.labelSm, color = colors.inkSecondary)
-      }
-    }
-    HorizontalDivider(color = colors.border)
+    GitGoodTopHeader(
+      title = "Smart Swap",
+      onBackClick = { onEvent(SmartSwapUiEvent.CloseClicked) },
+      backContentDescription = "Cancel",
+      backButtonTestTag = "swap_close_button",
+    )
 
     val selectedCandidate = state.selectedCandidate
     if (state.step == SmartSwapStep.CONFIRMATION && selectedCandidate != null) {
@@ -130,7 +120,7 @@ fun SmartSwapScreenContent(
             modifier = Modifier
               .fillMaxWidth()
               .verticalScroll(rememberScrollState())
-              .padding(16.dp),
+              .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
@@ -189,7 +179,7 @@ fun SmartSwapScreenContent(
         }
         LazyColumn(
           modifier = Modifier.fillMaxSize().testTag("swap_candidates_list"),
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           item(key = "filter_controls") {

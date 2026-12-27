@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Monthly calendar grid showing per-`localDate` commit counts and active recovery bands. */
 @Composable
@@ -37,7 +38,7 @@ internal fun HistoryCalendarPane(
     modifier = modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp)
       .testTag("history_calendar_pane"),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {

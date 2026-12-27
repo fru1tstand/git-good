@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun ExerciseLibraryRoute(
@@ -65,42 +69,46 @@ fun ExerciseLibraryScreenContent(
   onEvent: (ExerciseLibraryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxSize()
       .testTag("exercise_library_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
-          onClick = { onEvent(ExerciseLibraryUiEvent.BackClicked) },
-          modifier = Modifier.testTag("library_back_button"),
-        ) {
-          Text(text = "Back")
-        }
-        Text(text = "Exercise Library")
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    GitGoodTopHeader(
+      title = "Exercise Library",
+      onBackClick = { onEvent(ExerciseLibraryUiEvent.BackClicked) },
+      backButtonTestTag = "library_back_button",
+      actions = {
         OutlinedButton(
           onClick = { onEvent(ExerciseLibraryUiEvent.ManageStationPresetsClicked) },
-          modifier = Modifier.testTag("library_manage_stations_button"),
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+          modifier = Modifier
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp)
+            .testTag("library_manage_stations_button"),
         ) {
-          Text(text = "Stations (${state.stationPresetsCount})")
+          Text(
+            text = "Stations (${state.stationPresetsCount})",
+            style = typography.labelSm,
+            maxLines = 1,
+          )
         }
         Button(
           onClick = { onEvent(ExerciseLibraryUiEvent.CreateExerciseClicked) },
-          modifier = Modifier.testTag("library_create_exercise_button"),
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+          modifier = Modifier
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp)
+            .testTag("library_create_exercise_button"),
         ) {
-          Text(text = "+ Create Exercise")
+          Text(
+            text = "+ Create Exercise",
+            style = typography.labelSm,
+            maxLines = 1,
+          )
         }
-      }
-    }
+      },
+    )
 
     LibrarySearchBar(state = state, onEvent = onEvent)
 
@@ -116,7 +124,7 @@ fun ExerciseLibraryScreenContent(
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("library_action_error_banner"),
       ) {
         Row(
@@ -155,7 +163,7 @@ fun ExerciseLibraryScreenContent(
       val autoExpand = state.hasActiveDiscoveryFilters || state.isBulkMode || muscleGroups.size <= 1
       LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("library_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         item(key = "discovery_controls") {
@@ -205,7 +213,7 @@ private fun LibraryEmptyState(
     modifier = Modifier
       .fillMaxWidth()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp)
       .testTag("library_empty_state"),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp),

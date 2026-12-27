@@ -38,6 +38,7 @@ import me.fru1t.gitgood.core.ui.components.LocalWormholeTransitionController
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -114,7 +115,7 @@ fun TodayHubContentView(
       ObsidianCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("today_catchup_error_banner"),
         containerColor = colors.legendarySoftFill,
         borderColor = colors.legendarySoftBorder,
@@ -153,7 +154,7 @@ fun TodayHubContentView(
       ObsidianCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("today_action_error_banner"),
         containerColor = colors.destructiveSoftFill,
         borderColor = colors.destructiveSoftBorder,

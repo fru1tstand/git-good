@@ -2,12 +2,9 @@ package me.fru1t.gitgood.feature.today.picker
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -15,10 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -34,49 +31,12 @@ internal fun PickerTopHeader(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
 
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = 10.dp, vertical = 10.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.weight(1f),
-    ) {
-      Surface(
-        onClick = onClose,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        modifier = Modifier
-          .size(44.dp)
-          .testTag("picker_close_button"),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          GitGoodIcon(
-            icon = GitGoodIconType.ARROW_BACK,
-            contentDescription = "Back",
-            tint = colors.inkPrimary,
-            size = 20.dp,
-          )
-        }
-      }
-      Text(
-        text = "Start Workout",
-        style = typography.titleLg,
-        color = colors.inkPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
+  GitGoodTopHeader(
+    title = "Start Workout",
+    onBackClick = onClose,
+    backButtonTestTag = "picker_close_button",
+    showDivider = false,
+    actions = {
       if (activeDeload) {
         Surface(
           shape = RoundedCornerShape(GitGoodRadii.full),
@@ -138,6 +98,6 @@ internal fun PickerTopHeader(
           }
         }
       }
-    }
-  }
+    },
+  )
 }

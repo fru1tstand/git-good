@@ -2,7 +2,9 @@ package me.fru1t.gitgood.feature.datalab.overview
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,9 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun DataLabOverviewRoute(
@@ -77,7 +82,26 @@ fun DataLabOverviewContentView(
       .fillMaxSize()
       .testTag("datalab_overview_root"),
   ) {
-    DataLabOverviewHeader(onEvent = onEvent)
+    GitGoodTopHeader(
+      title = "Data Lab Overview",
+      onBackClick = { onEvent(DataLabOverviewUiEvent.BackClicked) },
+      backButtonTestTag = "datalab_back_button",
+      actions = {
+        OutlinedButton(
+          onClick = { onEvent(DataLabOverviewUiEvent.WorkoutHistoryClicked) },
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+          modifier = Modifier
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp)
+            .testTag("datalab_workout_history_button"),
+        ) {
+          Text(
+            text = "Workout History",
+            style = GitGoodTheme.typography.labelSm,
+            maxLines = 1,
+          )
+        }
+      },
+    )
 
     state.catchUpErrorMessage?.let { err ->
       OverviewErrorBanner(
@@ -115,7 +139,7 @@ fun DataLabOverviewContentView(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(16.dp),
+              .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(text = emptyState.message)
@@ -152,38 +176,6 @@ fun DataLabOverviewContentView(
 }
 
 @Composable
-private fun DataLabOverviewHeader(
-  onEvent: (DataLabOverviewUiEvent) -> Unit,
-) {
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(DataLabOverviewUiEvent.BackClicked) },
-        modifier = Modifier.testTag("datalab_back_button"),
-      ) {
-        Text(text = "Back")
-      }
-      Text(text = "Data Lab Overview")
-    }
-    OutlinedButton(
-      onClick = { onEvent(DataLabOverviewUiEvent.WorkoutHistoryClicked) },
-      modifier = Modifier.testTag("datalab_workout_history_button"),
-    ) {
-      Text(text = "Workout History")
-    }
-  }
-}
-
-@Composable
 private fun OverviewErrorBanner(
   message: String,
   actionLabel: String,
@@ -194,7 +186,7 @@ private fun OverviewErrorBanner(
   OutlinedCard(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 4.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
       .testTag(bannerTag),
   ) {
     Row(
@@ -224,8 +216,8 @@ private fun DataLabOverviewBody(
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 16.dp)
       .testTag("datalab_overview_list"),
+    contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (emptyBannerMessage != null) {

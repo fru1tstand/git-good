@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,11 +24,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun BranchesHubRoute(
   onNavigate: (NavRoute) -> Unit,
   modifier: Modifier = Modifier,
+  onBack: () -> Unit = {},
   viewModel: BranchesHubViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +47,7 @@ fun BranchesHubRoute(
   BranchesHubScreenContent(
     state = state,
     onEvent = viewModel::onEvent,
+    onBack = onBack,
     modifier = modifier,
   )
 }
@@ -54,29 +57,25 @@ fun BranchesHubScreenContent(
   state: BranchesHubUiState,
   onEvent: (BranchesHubUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  onBack: () -> Unit = {},
 ) {
   Column(
     modifier = modifier
       .fillMaxSize()
       .testTag("branches_hub_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text = "Branches & Workout Templates")
-    }
-    HorizontalDivider()
+    GitGoodTopHeader(
+      title = "Branches & Workout Templates",
+      onBackClick = onBack,
+      backButtonTestTag = "hub_back_button",
+    )
 
     val actionError = state.actionError
     if (actionError != null) {
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 6.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
           .testTag("hub_action_error"),
       ) {
         Row(
@@ -104,7 +103,7 @@ fun BranchesHubScreenContent(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Text(
@@ -119,7 +118,7 @@ fun BranchesHubScreenContent(
         modifier = Modifier
           .fillMaxSize()
           .testTag("hub_content_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item(key = "creation_actions") {

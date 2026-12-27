@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
+import me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppResult
@@ -28,8 +29,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
-import me.fru1t.gitgood.core.model.FocusPriority
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @HiltViewModel
@@ -67,10 +67,8 @@ class BranchBuilderViewModel @Inject constructor(
 
   private var currentName: String = ""
   private var orderedTemplateIds: List<String> = emptyList()
-  private var focusOverrides: Map<MajorMuscleGroup, FocusPriority> = emptyMap()
   private var initialName: String = ""
   private var initialTemplateIds: List<String> = emptyList()
-  private var initialFocusOverrides: Map<MajorMuscleGroup, FocusPriority> = emptyMap()
   private var latestPreview: BalancePreview? = null
   private var isComputingPreview: Boolean = false
 
@@ -124,15 +122,6 @@ class BranchBuilderViewModel @Inject constructor(
         republishAndComputePreview()
       }
 
-      is BranchBuilderUiEvent.FocusOverrideChanged -> {
-        focusOverrides = BranchBuilderSequenceHelper.updateFocusOverride(
-          current = focusOverrides,
-          muscle = event.muscle,
-          priority = event.priority,
-        )
-        republishAndComputePreview()
-      }
-
       is BranchBuilderUiEvent.SuggestionClicked -> handleSuggestionClick()
       is BranchBuilderUiEvent.SaveClicked -> saveBranch(setActive = event.setActive)
       BranchBuilderUiEvent.BackClicked -> handleBack()
@@ -161,7 +150,7 @@ class BranchBuilderViewModel @Inject constructor(
         _uiState.update {
           it.copy(
             loadState = UiLoadState.Error(
-              message = error.message ?: "Unable to load branch builder.",
+              message = error.message ?: "Unable to load rotation builder.",
               retryLabel = "Retry",
             ),
           )
@@ -182,17 +171,15 @@ class BranchBuilderViewModel @Inject constructor(
             ?: branchTemplateStore.getBranch(branchId)
           if (existing == null) {
             _uiState.update {
-              it.copy(loadState = UiLoadState.Error("Branch not found.", retryLabel = "Retry"))
+              it.copy(loadState = UiLoadState.Error("Rotation not found.", retryLabel = "Retry"))
             }
             return@collect
           }
           initializedFromBranch = true
           currentName = existing.branch.name
           orderedTemplateIds = existing.templates.map { it.template.id }
-          focusOverrides = existing.branch.perMuscleFocusOverrides
           initialName = currentName
           initialTemplateIds = orderedTemplateIds
-          initialFocusOverrides = focusOverrides
         } else {
           orderedTemplateIds = orderedTemplateIds.filter { templatesById.containsKey(it) }
         }
@@ -228,7 +215,6 @@ class BranchBuilderViewModel @Inject constructor(
       branchId = branchId,
       name = currentName,
       orderedTemplateIds = orderedTemplateIds,
-      focusOverrides = focusOverrides,
     )
     if (draft == null) {
       _uiState.update { it.copy(actionError = errorMsg) }
@@ -258,11 +244,10 @@ class BranchBuilderViewModel @Inject constructor(
     republishContent()
     previewJob?.cancel()
     val drafts = BranchBuilderUiMapper.toTemplateDrafts(orderedTemplateIds, templatesById)
-    val overrides = focusOverrides
     previewJob = viewModelScope.launch(dispatchers.default) {
       latestPreview = manageBranchCycleUseCase.computeBalancePreview(
         templates = drafts,
-        focusOverrides = overrides,
+        focusOverrides = emptyMap(),
       )
       isComputingPreview = false
       republishContent()
@@ -270,9 +255,7 @@ class BranchBuilderViewModel @Inject constructor(
   }
 
   private fun republishContent() {
-    val hasChanges = currentName != initialName ||
-      orderedTemplateIds != initialTemplateIds ||
-      focusOverrides != initialFocusOverrides
+    val hasChanges = currentName != initialName || orderedTemplateIds != initialTemplateIds
     val content = BranchBuilderUiMapper.mapContent(
       name = currentName,
       orderedTemplateIds = orderedTemplateIds,
@@ -281,7 +264,6 @@ class BranchBuilderViewModel @Inject constructor(
       familiesById = familiesById,
       defaultRestSeconds = defaultRestSeconds,
       isEditingActiveBranch = isEditingActiveBranch,
-      focusOverrides = focusOverrides,
       balancePreview = latestPreview,
       isComputingPreview = isComputingPreview,
       hasUnsavedChanges = hasChanges,
@@ -291,9 +273,9 @@ class BranchBuilderViewModel @Inject constructor(
   }
 
   private data class ObservedData(
-    val branches: List<me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates>,
+    val branches: List<BranchWithTemplates>,
     val standalone: List<WorkoutTemplateWithItems>,
-    val prefs: me.fru1t.gitgood.core.model.UserPreferences,
+    val prefs: UserPreferences,
     val families: List<ExerciseFamily>,
   )
 }

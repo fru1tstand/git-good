@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun CharacterSheetRoute(
@@ -78,31 +79,18 @@ fun CharacterSheetContentView(
       .fillMaxSize()
       .testTag("character_sheet_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = "Character Sheet",
-        modifier = Modifier.testTag("character_sheet_title"),
-      )
-      TextButton(
-        onClick = onNavigateBack,
-        modifier = Modifier.testTag("character_sheet_back"),
-      ) {
-        Text(text = "Back")
-      }
-    }
-    HorizontalDivider()
+    GitGoodTopHeader(
+      title = "Character Sheet",
+      onBackClick = onNavigateBack,
+      backButtonTestTag = "character_sheet_back",
+      titleTestTag = "character_sheet_title",
+    )
 
     state.actionErrorMessage?.let { errorMsg ->
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("character_action_error_banner"),
       ) {
         Row(
@@ -156,7 +144,7 @@ private fun CharacterSheetLazyBody(
     modifier = Modifier
       .fillMaxSize()
       .testTag("character_sheet_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item(key = "hero") {

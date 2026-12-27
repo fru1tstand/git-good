@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -27,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.branches.BranchProposal
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun AiBranchArchitectRoute(
@@ -76,30 +77,18 @@ fun AiBranchArchitectScreenContent(
       .fillMaxSize()
       .testTag("architect_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(AiBranchArchitectUiEvent.BackClicked) },
-        modifier = Modifier.testTag("architect_back_button"),
-      ) {
-        Text(text = "Back")
-      }
-      Text(text = "AI Branch Architect")
-      Text(text = "")
-    }
-    HorizontalDivider()
+    GitGoodTopHeader(
+      title = "AI Branch Architect",
+      onBackClick = { onEvent(AiBranchArchitectUiEvent.BackClicked) },
+      backButtonTestTag = "architect_back_button",
+    )
 
     val actionError = state.actionError
     if (actionError != null) {
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 6.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
           .testTag("architect_action_error"),
       ) {
         Row(
@@ -128,7 +117,7 @@ fun AiBranchArchitectScreenContent(
         modifier = Modifier
           .fillMaxSize()
           .testTag("architect_scroll_list"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         val authWarning = content.authConfigWarning

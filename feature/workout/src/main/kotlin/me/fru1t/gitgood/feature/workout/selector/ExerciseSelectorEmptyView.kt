@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -33,7 +34,7 @@ internal fun ExerciseSelectorEmptyView(
     modifier = Modifier
       .fillMaxWidth()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {

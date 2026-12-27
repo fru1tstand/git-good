@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.SwapScope
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -41,7 +42,7 @@ internal fun SmartSwapConfirmationView(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(16.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 16.dp)
       .testTag("swap_confirmation_step"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {

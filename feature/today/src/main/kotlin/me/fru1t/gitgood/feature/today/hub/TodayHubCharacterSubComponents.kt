@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,9 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.HudCornerReticles
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -185,27 +183,5 @@ internal fun MuscleBalanceExpandableStrip(
         }
       }
     }
-  }
-}
-
-@Composable
-internal fun HudCornerReticles(
-  color: Color,
-  modifier: Modifier = Modifier,
-) {
-  Canvas(modifier = modifier) {
-    val len = 8.dp.toPx()
-    val inset = 10.dp.toPx()
-    val stroke = 1.2.dp.toPx()
-    val w = size.width
-    val h = size.height
-    drawLine(color, Offset(inset, inset), Offset(inset + len, inset), stroke)
-    drawLine(color, Offset(inset, inset), Offset(inset, inset + len), stroke)
-    drawLine(color, Offset(w - inset - len, inset), Offset(w - inset, inset), stroke)
-    drawLine(color, Offset(w - inset, inset), Offset(w - inset, inset + len), stroke)
-    drawLine(color, Offset(inset, h - inset), Offset(inset + len, h - inset), stroke)
-    drawLine(color, Offset(inset, h - inset - len), Offset(inset, h - inset), stroke)
-    drawLine(color, Offset(w - inset - len, h - inset), Offset(w - inset, h - inset), stroke)
-    drawLine(color, Offset(w - inset, h - inset - len), Offset(w - inset, h - inset), stroke)
   }
 }

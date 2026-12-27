@@ -27,6 +27,9 @@ object GitGoodSpacing {
   val lg: Dp = 20.dp
   val xl: Dp = 24.dp
   val xxl: Dp = 32.dp
+
+  /** Canonical near edge-to-edge horizontal screen padding (`8.dp`), matching TemplatePicker. */
+  val screenHorizontal: Dp = xs
 }
 
 val ObsidianDarkColorScheme: ColorScheme = darkColorScheme(

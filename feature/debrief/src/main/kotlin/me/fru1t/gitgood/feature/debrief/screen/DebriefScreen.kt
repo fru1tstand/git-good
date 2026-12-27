@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.components.CalibrationDiffDrawer
 import me.fru1t.gitgood.feature.debrief.components.DebriefBodySection
@@ -178,7 +179,7 @@ private fun DebriefSuccessHost(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(scrollState)
-        .padding(horizontal = 16.dp, vertical = 14.dp)
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 14.dp)
         .testTag("debrief_success_body"),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

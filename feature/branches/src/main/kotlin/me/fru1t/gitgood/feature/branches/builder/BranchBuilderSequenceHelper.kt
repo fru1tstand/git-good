@@ -1,8 +1,6 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import me.fru1t.gitgood.core.contracts.branches.BranchDraft
-import me.fru1t.gitgood.core.model.FocusPriority
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 /** Pure sequence and validation helpers for [BranchBuilderViewModel]. */
 internal object BranchBuilderSequenceHelper {
@@ -32,35 +30,20 @@ internal object BranchBuilderSequenceHelper {
     return mutable
   }
 
-  fun updateFocusOverride(
-    current: Map<MajorMuscleGroup, FocusPriority>,
-    muscle: MajorMuscleGroup,
-    priority: FocusPriority,
-  ): Map<MajorMuscleGroup, FocusPriority> {
-    val next = current.toMutableMap()
-    if (priority == FocusPriority.NORMAL) {
-      next.remove(muscle)
-    } else {
-      next[muscle] = priority
-    }
-    return next
-  }
-
   fun validateDraftOrError(
     branchId: String?,
     name: String,
     orderedTemplateIds: List<String>,
-    focusOverrides: Map<MajorMuscleGroup, FocusPriority>,
   ): Pair<BranchDraft?, String?> {
-    if (name.isBlank()) return null to "Branch name is required."
+    if (name.isBlank()) return null to "Rotation name is required."
     if (orderedTemplateIds.size !in BranchBuilderUiMapper.MIN_TEMPLATES..BranchBuilderUiMapper.MAX_TEMPLATES) {
-      return null to "Branch must contain between 2 and 7 Workout Templates."
+      return null to "Rotation must contain between 2 and 7 workouts."
     }
     val draft = BranchDraft(
       branchId = branchId,
       name = name.trim(),
       orderedTemplateIds = orderedTemplateIds,
-      perMuscleFocusOverrides = focusOverrides,
+      perMuscleFocusOverrides = emptyMap(),
     )
     return draft to null
   }

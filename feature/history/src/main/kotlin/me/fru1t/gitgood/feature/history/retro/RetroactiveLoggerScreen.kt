@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
@@ -28,6 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Stateful Hilt-backed route for Retroactive Workout Logger (`View 23`). */
 @Composable
@@ -83,25 +84,13 @@ fun RetroactiveLoggerScreen(
         .fillMaxSize()
         .padding(innerPadding),
     ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "Log Past Workout",
-          modifier = Modifier.testTag("retro_header_title"),
-        )
-        TextButton(
-          onClick = { onEvent(RetroactiveLoggerUiEvent.CancelClicked) },
-          modifier = Modifier.testTag("retro_cancel_button"),
-        ) {
-          Text(text = "Cancel")
-        }
-      }
-      HorizontalDivider()
+      GitGoodTopHeader(
+        title = "Log Past Workout",
+        onBackClick = { onEvent(RetroactiveLoggerUiEvent.CancelClicked) },
+        backContentDescription = "Cancel",
+        backButtonTestTag = "retro_cancel_button",
+        titleTestTag = "retro_header_title",
+      )
 
       StateHost(
         state = state.loadState,
@@ -142,7 +131,7 @@ private fun RetroactiveLoggerBody(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(16.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     RetroDateAndSeasonSection(content = content, onEvent = onEvent)

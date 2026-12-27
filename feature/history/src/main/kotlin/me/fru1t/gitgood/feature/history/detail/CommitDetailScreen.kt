@@ -1,22 +1,16 @@
 package me.fru1t.gitgood.feature.history.detail
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,10 +26,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
-import me.fru1t.gitgood.core.ui.components.GitGoodIcon
-import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Stateful Hilt-backed route for Commit Detail & Amend (`View 22`). */
@@ -98,41 +91,12 @@ fun CommitDetailScreen(
         .background(colors.canvas)
         .padding(innerPadding),
     ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Surface(
-          onClick = { onEvent(CommitDetailUiEvent.NavigateBackClicked) },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          color = colors.card,
-          border = BorderStroke(1.dp, colors.border),
-          modifier = Modifier
-            .size(38.dp)
-            .testTag("commit_detail_back_button"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            GitGoodIcon(
-              icon = GitGoodIconType.ARROW_BACK,
-              contentDescription = "Back",
-              tint = colors.inkPrimary,
-              size = 18.dp,
-            )
-          }
-        }
-        Text(
-          text = "Commit Detail",
-          style = typography.titleLg,
-          color = colors.inkPrimary,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("commit_detail_header_title"),
-        )
-      }
-      HorizontalDivider(color = colors.border)
+      GitGoodTopHeader(
+        title = "Commit Detail",
+        onBackClick = { onEvent(CommitDetailUiEvent.NavigateBackClicked) },
+        backButtonTestTag = "commit_detail_back_button",
+        titleTestTag = "commit_detail_header_title",
+      )
 
       StateHost(
         state = state.loadState,
@@ -144,7 +108,7 @@ fun CommitDetailScreen(
           modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           if (content.isClosedSeason) {

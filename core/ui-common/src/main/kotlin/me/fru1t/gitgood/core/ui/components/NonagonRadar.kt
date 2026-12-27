@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +69,7 @@ fun NonagonRadar(
   mini: Boolean = false,
   size: Dp = if (mini) 34.dp else 210.dp,
   showLegend: Boolean = !mini,
+  actualLegendLabel: String = "Actual 42d",
   onAxisClick: ((MajorMuscleGroup) -> Unit)? = null,
   tagPrefix: String = "nonagon_radar",
 ) {
@@ -90,8 +90,8 @@ fun NonagonRadar(
   )
 
   val animatedScores = muscles.map { muscle ->
-    val rawAfter = (scores[muscle] ?: 0f).coerceIn(0f, MAX_SCORE)
-    val rawBefore = (beforeScores?.get(muscle) ?: rawAfter).coerceIn(0f, MAX_SCORE)
+    val rawAfter = (scores[muscle] ?: 0f).coerceIn(0f, NONAGON_MAX_SCORE)
+    val rawBefore = (beforeScores?.get(muscle) ?: rawAfter).coerceIn(0f, NONAGON_MAX_SCORE)
     val target = if (beforeScores != null) {
       rawBefore + (rawAfter - rawBefore) * clampedMorph
     } else {
@@ -120,7 +120,7 @@ fun NonagonRadar(
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
         val maxR = if (mini) this.size.minDimension * 0.42f else this.size.minDimension * 0.31f
-        val targetR = maxR * TARGET_RING_RATIO
+        val targetR = maxR * NONAGON_TARGET_RING_RATIO
 
         val outerPath = polygonPath(cx, cy, muscles.size) { maxR }
         if (!mini) {
@@ -169,7 +169,7 @@ fun NonagonRadar(
 
         if (beforeScores != null) {
           val beforePath = polygonPath(cx, cy, muscles.size) { i ->
-            val raw = (beforeScores[muscles[i]] ?: 0f).coerceIn(0f, MAX_SCORE)
+            val raw = (beforeScores[muscles[i]] ?: 0f).coerceIn(0f, NONAGON_MAX_SCORE)
             scoreToRadius(raw, maxR)
           }
           drawPath(beforePath, color = colors.inkMuted.copy(alpha = 0.14f))
@@ -265,7 +265,7 @@ fun NonagonRadar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        LegendSwatch(label = "Actual 42d", color = colors.xp)
+        LegendSwatch(label = actualLegendLabel, color = colors.xp)
         LegendSwatch(label = "Target 1.0×", color = colors.xp.copy(alpha = 0.55f))
         if (beforeScores != null) {
           LegendSwatch(label = "Before", color = colors.inkSecondary)
@@ -294,36 +294,3 @@ private fun LegendSwatch(label: String, color: Color) {
     )
   }
 }
-
-private fun scoreToRadius(score: Float, maxR: Float): Float =
-  ((score / MAX_SCORE) * maxR * 1.05f).coerceIn(maxR * 0.08f, maxR)
-
-private fun vertexOffset(
-  cx: Float,
-  cy: Float,
-  radius: Float,
-  index: Int,
-  count: Int,
-): Offset {
-  val angle = (2.0 * PI * index) / count - PI / 2.0
-  return Offset(
-    x = cx + (radius * cos(angle)).toFloat(),
-    y = cy + (radius * sin(angle)).toFloat(),
-  )
-}
-
-private fun polygonPath(
-  cx: Float,
-  cy: Float,
-  count: Int,
-  radiusForIndex: (Int) -> Float,
-): Path = Path().apply {
-  for (i in 0 until count) {
-    val pt = vertexOffset(cx, cy, radiusForIndex(i), i, count)
-    if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
-  }
-  close()
-}
-
-private const val MAX_SCORE: Float = 2.0f
-private const val TARGET_RING_RATIO: Float = 0.54f

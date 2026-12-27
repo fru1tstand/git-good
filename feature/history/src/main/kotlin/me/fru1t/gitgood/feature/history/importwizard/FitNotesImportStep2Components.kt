@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Step 2 — Exercise Mapping & Soft Canonical Consolidation (`View 24`). */
 @Composable
@@ -29,7 +30,7 @@ internal fun FitNotesStep2MappingContent(
     LazyColumn(
       modifier = Modifier
         .weight(1f)
-        .padding(horizontal = 16.dp)
+        .padding(horizontal = GitGoodSpacing.screenHorizontal)
         .testTag("fitnotes_step2_list"),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -74,7 +75,7 @@ internal fun FitNotesStep2MappingContent(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       OutlinedButton(

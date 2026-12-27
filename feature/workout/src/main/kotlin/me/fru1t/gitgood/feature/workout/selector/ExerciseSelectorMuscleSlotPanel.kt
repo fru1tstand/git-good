@@ -28,6 +28,7 @@ import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -50,7 +51,7 @@ internal fun ExerciseSelectorMuscleSlotPanel(
     contentPadding = PaddingValues(14.dp),
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp)
       .testTag("selector_muscle_slot_panel"),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

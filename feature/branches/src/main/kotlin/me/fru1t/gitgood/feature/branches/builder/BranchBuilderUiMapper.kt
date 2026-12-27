@@ -9,11 +9,12 @@ import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.ExerciseFamily
-import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.displayName
 
 internal object BranchBuilderUiMapper {
 
@@ -28,21 +29,20 @@ internal object BranchBuilderUiMapper {
     familiesById: Map<String, ExerciseFamily> = emptyMap(),
     defaultRestSeconds: Int,
     isEditingActiveBranch: Boolean,
-    focusOverrides: Map<MajorMuscleGroup, FocusPriority>,
     balancePreview: BalancePreview?,
     isComputingPreview: Boolean,
     hasUnsavedChanges: Boolean,
     isSubmitting: Boolean,
   ): BranchBuilderContent {
-    val nameError = if (name.isBlank()) "Branch name is required." else null
+    val nameError = if (name.isBlank()) "Rotation name is required." else null
     val attached = orderedTemplateIds.mapNotNull { id -> templatesById[id] }
     val count = attached.size
     val templateCountError = when {
       count < MIN_TEMPLATES ->
-        "Add between $MIN_TEMPLATES and $MAX_TEMPLATES Workout Templates ($count/$MIN_TEMPLATES minimum)."
+        "Add at least $MIN_TEMPLATES workouts to make a rotation"
 
       count > MAX_TEMPLATES ->
-        "Branch can contain at most $MAX_TEMPLATES Workout Templates ($count/$MAX_TEMPLATES maximum)."
+        "$MAX_TEMPLATES workouts max per rotation"
 
       else -> null
     }
@@ -91,7 +91,6 @@ internal object BranchBuilderUiMapper {
       templateCountError = templateCountError,
       canAddMoreTemplates = count < MAX_TEMPLATES,
       isEditingActiveBranchCycleNote = isEditingActiveBranch,
-      focusOverrides = focusOverrides,
       balancePreview = mapBalancePreview(balancePreview, isComputingPreview),
       hasUnsavedChanges = hasUnsavedChanges,
       isSaveEnabled = isSaveEnabled,
@@ -133,7 +132,7 @@ internal object BranchBuilderUiMapper {
     is AppError.ValidationError -> "${error.field}: ${error.reason}"
     is AppError.InvariantBlocked -> error.reason
     is AppError.NotFound -> "${error.entity} not found"
-    else -> "Failed to save branch."
+    else -> "Failed to save rotation."
   }
 
   private fun mapBalancePreview(
@@ -141,16 +140,18 @@ internal object BranchBuilderUiMapper {
     isComputing: Boolean,
   ): BalancePreviewUi {
     if (preview == null) {
-      return BalancePreviewUi(isComputing = isComputing)
+      return defaultEmptyBalancePreview(isComputing = isComputing)
     }
     val nonagonRows = MajorMuscleGroup.entries.map { muscle ->
-      val projPct = ((preview.projectedMuscleShares[muscle] ?: 0.0) * 100.0).roundToInt()
-      val tgtPct = ((preview.targetMuscleShares[muscle] ?: muscle.defaultNonagonShare) * 100.0).roundToInt()
+      val projected = (preview.projectedMuscleShares[muscle] ?: 0.0).toFloat()
+      val target = (preview.targetMuscleShares[muscle] ?: muscle.defaultNonagonShare).toFloat()
       val score = (preview.nonagonProjectedScores[muscle] ?: 0.0).coerceIn(0.0, 2.0)
       NonagonMusclePreviewRowUi(
         muscle = muscle,
-        projectedPercentLabel = "$projPct%",
-        targetPercentLabel = "$tgtPct%",
+        projectedPercentLabel = "${(projected * 100f).roundToInt()}%",
+        targetPercentLabel = "${(target * 100f).roundToInt()}%",
+        projectedShare = projected,
+        targetShare = target,
         scoreNormalized = score.toFloat(),
         scoreLabel = String.format(Locale.US, "%.2fx", score),
       )
@@ -161,10 +162,15 @@ internal object BranchBuilderUiMapper {
       SubRegionGroupPreviewUi(
         muscle = muscle,
         rows = items.map { item ->
+          val projected = item.projectedShare.toFloat()
+          val target = item.targetShare.toFloat()
           SubRegionRowUi(
             subRegion = item.subRegion,
-            projectedPercentLabel = "${(item.projectedShare * 100.0).roundToInt()}%",
-            targetPercentLabel = "${(item.targetShare * 100.0).roundToInt()}%",
+            displayName = item.subRegion.displayName,
+            projectedPercentLabel = "${(projected * 100f).roundToInt()}%",
+            targetPercentLabel = "${(target * 100f).roundToInt()}%",
+            projectedShare = projected,
+            targetShare = target,
             isBonusOnly = item.targetShare <= 1e-6,
           )
         },
@@ -175,6 +181,43 @@ internal object BranchBuilderUiMapper {
       nonagonRows = nonagonRows,
       subRegionGroups = subRegionGroups,
       suggestions = preview.suggestions,
+    )
+  }
+
+  private fun defaultEmptyBalancePreview(isComputing: Boolean): BalancePreviewUi {
+    val nonagonRows = MajorMuscleGroup.entries.map { muscle ->
+      val target = muscle.defaultNonagonShare.toFloat()
+      NonagonMusclePreviewRowUi(
+        muscle = muscle,
+        projectedPercentLabel = "0%",
+        targetPercentLabel = "${(target * 100f).roundToInt()}%",
+        projectedShare = 0f,
+        targetShare = target,
+        scoreNormalized = 0f,
+        scoreLabel = "0.00x",
+      )
+    }
+    val subRegionGroups = MajorMuscleGroup.entries.map { muscle ->
+      SubRegionGroupPreviewUi(
+        muscle = muscle,
+        rows = MuscleSubRegion.forGroup(muscle).map { sub ->
+          val target = sub.defaultShare.toFloat()
+          SubRegionRowUi(
+            subRegion = sub,
+            displayName = sub.displayName,
+            projectedPercentLabel = "0%",
+            targetPercentLabel = "${(target * 100f).roundToInt()}%",
+            projectedShare = 0f,
+            targetShare = target,
+            isBonusOnly = sub.defaultShare <= 1e-6,
+          )
+        },
+      )
+    }
+    return BalancePreviewUi(
+      isComputing = isComputing,
+      nonagonRows = nonagonRows,
+      subRegionGroups = subRegionGroups,
     )
   }
 

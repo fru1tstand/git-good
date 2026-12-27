@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.history.ImportProgress
 import me.fru1t.gitgood.core.contracts.history.ImportStage
 import me.fru1t.gitgood.core.contracts.history.ImportSummaryCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Step 4 — Atomic Batch Replay Progress, Cancel Rollback & Summary Card (`View 24`). */
 @Composable
@@ -37,7 +38,7 @@ internal fun FitNotesStep4ExecutionContent(
       modifier = Modifier
         .weight(1f)
         .verticalScroll(rememberScrollState())
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       when {
@@ -51,7 +52,7 @@ internal fun FitNotesStep4ExecutionContent(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       when {

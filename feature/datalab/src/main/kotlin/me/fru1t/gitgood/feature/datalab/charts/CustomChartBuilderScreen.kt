@@ -2,7 +2,9 @@ package me.fru1t.gitgood.feature.datalab.charts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 fun CustomChartBuilderRoute(
@@ -58,34 +62,30 @@ fun CustomChartBuilderContentView(
       .fillMaxSize()
       .testTag("chart_builder_root"),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 8.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      TextButton(
-        onClick = { onEvent(CustomChartBuilderUiEvent.CancelClicked) },
-        modifier = Modifier.testTag("chart_builder_cancel"),
-      ) {
-        Text(text = "Cancel")
-      }
-      Text(text = "Custom Chart Builder")
-      Button(
-        onClick = { onEvent(CustomChartBuilderUiEvent.SaveClicked) },
-        enabled = !state.isSaving,
-        modifier = Modifier.testTag("chart_builder_save"),
-      ) {
-        Text(text = "Save")
-      }
-    }
+    GitGoodTopHeader(
+      title = "Custom Chart Builder",
+      onBackClick = { onEvent(CustomChartBuilderUiEvent.CancelClicked) },
+      backContentDescription = "Cancel",
+      backButtonTestTag = "chart_builder_cancel",
+      actions = {
+        Button(
+          onClick = { onEvent(CustomChartBuilderUiEvent.SaveClicked) },
+          enabled = !state.isSaving,
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          modifier = Modifier
+            .defaultMinSize(minWidth = 1.dp, minHeight = 36.dp)
+            .testTag("chart_builder_save"),
+        ) {
+          Text(text = "Save", maxLines = 1)
+        }
+      },
+    )
 
     state.actionErrorMessage?.let { err ->
       OutlinedCard(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp)
           .testTag("chart_builder_error_banner"),
       ) {
         Row(
@@ -114,8 +114,8 @@ fun CustomChartBuilderContentView(
       LazyColumn(
         modifier = Modifier
           .fillMaxSize()
-          .padding(horizontal = 16.dp)
           .testTag("chart_builder_form_list"),
+        contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         item(key = "title_and_axis") {

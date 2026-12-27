@@ -6,25 +6,17 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -34,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.feature.settings.contract.NotificationPermissionStatus
 import me.fru1t.gitgood.feature.settings.contract.SettingsUiEffect
 import me.fru1t.gitgood.feature.settings.contract.SettingsUiEvent
@@ -142,25 +135,12 @@ fun SettingsContentView(
       .testTag("settings_root"),
   ) {
     Column(modifier = Modifier.fillMaxSize()) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "Settings",
-          modifier = Modifier.testTag("settings_title"),
-        )
-        TextButton(
-          onClick = onNavigateBack,
-          modifier = Modifier.testTag("settings_back_button"),
-        ) {
-          Text(text = "Back")
-        }
-      }
-      HorizontalDivider()
+      GitGoodTopHeader(
+        title = "Settings",
+        onBackClick = onNavigateBack,
+        backButtonTestTag = "settings_back_button",
+        titleTestTag = "settings_title",
+      )
 
       StateHost(
         state = state.loadState,

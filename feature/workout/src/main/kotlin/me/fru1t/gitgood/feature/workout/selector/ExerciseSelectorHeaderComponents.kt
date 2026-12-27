@@ -42,6 +42,7 @@ import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -63,7 +64,7 @@ internal fun ExerciseSelectorPinnedHeader(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
 import me.fru1t.gitgood.core.ui.DurationPickerDialog
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.feature.settings.components.AthleteProfileAndDisplaySectionCard
 import me.fru1t.gitgood.feature.settings.components.BlockingRestoreProgressDialog
 import me.fru1t.gitgood.feature.settings.components.DataPortabilitySectionCard
@@ -50,7 +51,7 @@ internal fun SettingsSectionsList(
   LazyColumn(
     state = listState,
     modifier = modifier.testTag("settings_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     val banner = content.banner

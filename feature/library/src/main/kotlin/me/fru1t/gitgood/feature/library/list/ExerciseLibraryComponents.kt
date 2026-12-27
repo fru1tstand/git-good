@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 @Composable
 internal fun LibrarySearchBar(
@@ -37,7 +38,7 @@ internal fun LibrarySearchBar(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 4.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     OutlinedTextField(

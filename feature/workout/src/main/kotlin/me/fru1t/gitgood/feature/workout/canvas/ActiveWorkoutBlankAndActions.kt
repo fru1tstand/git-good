@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.AddExerciseMuscleCard
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.footer.FooterUiState
 
@@ -41,7 +42,7 @@ fun BlankSlateWorkoutContent(
     modifier = modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 14.dp, vertical = 10.dp)
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 10.dp)
       .testTag("workout_blank_slate"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {

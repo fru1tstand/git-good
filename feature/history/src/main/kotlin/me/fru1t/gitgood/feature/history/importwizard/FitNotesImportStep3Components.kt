@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Step 3 — Deduplication Summary & `< 65%` `[W]` Warmup Inference Review (`View 24`). */
 @Composable
@@ -34,7 +35,7 @@ internal fun FitNotesStep3ReviewContent(
     LazyColumn(
       modifier = Modifier
         .weight(1f)
-        .padding(horizontal = 16.dp)
+        .padding(horizontal = GitGoodSpacing.screenHorizontal)
         .testTag("fitnotes_step3_list"),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -117,7 +118,7 @@ internal fun FitNotesStep3ReviewContent(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp),
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       OutlinedButton(

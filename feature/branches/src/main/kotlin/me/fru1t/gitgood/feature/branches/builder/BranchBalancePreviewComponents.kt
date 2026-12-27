@@ -1,28 +1,40 @@
 package me.fru1t.gitgood.feature.branches.builder
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
-import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
+import me.fru1t.gitgood.core.ui.components.HolographicBackdrop
+import me.fru1t.gitgood.core.ui.components.HudCornerReticles
+import me.fru1t.gitgood.core.ui.components.NonagonRadar
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun BranchBalancePreviewSection(
@@ -30,142 +42,173 @@ internal fun BranchBalancePreviewSection(
   onSuggestionClick: (BalanceSuggestion) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  OutlinedCard(
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  var showSubRegions by rememberSaveable { mutableStateOf(false) }
+  val subRegionGroupsByMuscle = remember(preview.subRegionGroups) {
+    preview.subRegionGroups.associateBy { it.muscle }
+  }
+
+  ObsidianCard(
+    containerColor = colors.card,
+    borderColor = colors.borderStrong,
+    cornerRadius = GitGoodRadii.lg,
+    contentPadding = PaddingValues(0.dp),
     modifier = modifier
       .fillMaxWidth()
       .testTag("branch_builder_balance_preview"),
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(text = "Balance Preview (Nonagon & Sub-Regions)")
-        if (preview.isComputing) {
-          Text(text = "Updating...")
-        }
-      }
+    Box(modifier = Modifier.fillMaxWidth()) {
+      HolographicBackdrop(
+        cornerRadius = GitGoodRadii.lg,
+        testTag = "branch_builder_holo_backdrop",
+        modifier = Modifier.matchParentSize(),
+      )
 
-      if (preview.nonagonRows.isNotEmpty()) {
-        StructuralNonagonPreviewCanvas(
-          rows = preview.nonagonRows,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(140.dp)
-            .testTag("branch_builder_nonagon_canvas"),
-        )
-        preview.nonagonRows.forEach { row ->
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("branch_builder_nonagon_${row.muscle.name}"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(text = row.muscle.displayName)
-            Text(
-              text = "Proj ${row.projectedPercentLabel} / Target ${row.targetPercentLabel} (${row.scoreLabel})",
-            )
-          }
-        }
-      }
-
-      if (preview.subRegionGroups.isNotEmpty()) {
-        HorizontalDivider()
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("branch_builder_subregions"),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Text(text = "Sub-Region Balance Preview")
-          preview.subRegionGroups.forEach { group ->
-            Text(text = "${group.muscle.displayName}:")
-            val summary = group.rows.joinToString(" · ") { row ->
-              if (row.isBonusOnly) {
-                "${row.subRegion.name} ${row.projectedPercentLabel} (Bonus 0%)"
-              } else {
-                "${row.subRegion.name} ${row.projectedPercentLabel}/${row.targetPercentLabel}"
-              }
-            }
-            Text(text = summary)
-          }
-        }
-      }
-
-      HorizontalDivider()
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("branch_builder_suggestions"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+          .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text(text = "Coverage Gap Suggestions (${preview.suggestions.size})")
-        if (preview.suggestions.isEmpty()) {
-          Text(text = "No coverage gaps flagged.")
-        } else {
-          preview.suggestions.forEach { suggestion ->
-            OutlinedCard(
-              onClick = { onSuggestionClick(suggestion) },
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("branch_builder_suggestion_${suggestion.code}"),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Muscle Balance",
+            style = typography.titleMd,
+            color = colors.inkPrimary,
+            modifier = Modifier.testTag("branch_builder_balance_title"),
+          )
+          if (preview.isComputing) {
+            Text(
+              text = "Updating…",
+              style = typography.monoMicro,
+              color = colors.xpHi,
+            )
+          }
+        }
+
+        val hudShape = RoundedCornerShape(GitGoodRadii.lg)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(hudShape)
+            .background(
+              Brush.linearGradient(
+                colors = listOf(
+                  colors.elevated.copy(alpha = 0.94f),
+                  colors.canvas.copy(alpha = 0.97f),
+                ),
+              ),
+            )
+            .border(
+              width = 1.dp,
+              color = colors.xp.copy(alpha = 0.45f),
+              shape = hudShape,
+            ),
+        ) {
+          HudCornerReticles(
+            color = colors.xp.copy(alpha = 0.55f),
+            modifier = Modifier.matchParentSize(),
+          )
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            NonagonRadar(
+              scores = preview.nonagonRows.associate { it.muscle to it.scoreNormalized },
+              mini = false,
+              size = 228.dp,
+              actualLegendLabel = "Projected",
+              tagPrefix = "branch_builder_nonagon_canvas",
+            )
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+        ) {
+          Surface(
+            onClick = { showSubRegions = !showSubRegions },
+            shape = RoundedCornerShape(GitGoodRadii.full),
+            color = colors.interactive,
+            border = BorderStroke(
+              width = 1.dp,
+              color = if (showSubRegions) colors.xpSoftBorder else colors.borderStrong,
+            ),
+            modifier = Modifier
+              .defaultMinSize(minHeight = 36.dp)
+              .testTag("branch_builder_toggle_subregions"),
+          ) {
+            Box(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              contentAlignment = Alignment.Center,
             ) {
               Text(
-                text = "[${suggestion.severity.name}] ${suggestion.message}",
-                modifier = Modifier.padding(8.dp),
+                text = if (showSubRegions) "Hide sub-regions" else "Show sub-regions",
+                style = typography.labelSm,
+                color = if (showSubRegions) colors.xpHi else colors.inkPrimary,
               )
             }
           }
         }
+
+        if (preview.nonagonRows.isNotEmpty()) {
+          MuscleBalanceBarList(
+            nonagonRows = preview.nonagonRows,
+            subRegionGroupsByMuscle = subRegionGroupsByMuscle,
+            showSubRegions = showSubRegions,
+          )
+        }
+
+        HorizontalDivider(color = colors.border)
+
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("branch_builder_suggestions"),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = "Coverage Gap Suggestions (${preview.suggestions.size})",
+            style = typography.labelSm,
+            color = colors.inkSecondary,
+          )
+          if (preview.suggestions.isEmpty()) {
+            Text(
+              text = "No coverage gaps flagged.",
+              style = typography.bodyMd,
+              color = colors.inkMuted,
+            )
+          } else {
+            preview.suggestions.forEach { suggestion ->
+              val isWarning = suggestion.severity == BalanceSuggestionSeverity.WARNING
+              ObsidianCard(
+                onClick = { onSuggestionClick(suggestion) },
+                containerColor = colors.elevated,
+                borderColor = if (isWarning) colors.legendarySoftBorder else colors.xpSoftBorder,
+                cornerRadius = GitGoodRadii.md,
+                contentPadding = PaddingValues(10.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("branch_builder_suggestion_${suggestion.code}"),
+              ) {
+                Text(
+                  text = "[${suggestion.severity.name}] ${suggestion.message}",
+                  style = typography.bodyMd,
+                  color = colors.inkPrimary,
+                )
+              }
+            }
+          }
+        }
       }
     }
-  }
-}
-
-@Composable
-private fun StructuralNonagonPreviewCanvas(
-  rows: List<NonagonMusclePreviewRowUi>,
-  modifier: Modifier = Modifier,
-) {
-  Canvas(modifier = modifier) {
-    val count = rows.size
-    if (count < 3) return@Canvas
-    val center = Offset(size.width / 2f, size.height / 2f)
-    val maxRadius = minOf(size.width, size.height) * 0.42f
-    val targetPath = Path()
-    val projectedPath = Path()
-
-    rows.forEachIndexed { idx, row ->
-      val angle = -PI / 2.0 + (2.0 * PI * idx / count)
-      val cosA = cos(angle).toFloat()
-      val sinA = sin(angle).toFloat()
-
-      val targetRadius = maxRadius * 0.5f
-      val tx = center.x + targetRadius * cosA
-      val ty = center.y + targetRadius * sinA
-      if (idx == 0) targetPath.moveTo(tx, ty) else targetPath.lineTo(tx, ty)
-
-      val normalizedRadius = maxRadius * (row.scoreNormalized.coerceIn(0f, 2f) / 2f)
-      val px = center.x + normalizedRadius * cosA
-      val py = center.y + normalizedRadius * sinA
-      if (idx == 0) projectedPath.moveTo(px, py) else projectedPath.lineTo(px, py)
-
-      drawLine(
-        color = Color.LightGray,
-        start = center,
-        end = Offset(center.x + maxRadius * cosA, center.y + maxRadius * sinA),
-        strokeWidth = 1f,
-      )
-    }
-    targetPath.close()
-    projectedPath.close()
-
-    drawPath(path = targetPath, color = Color.Gray, style = Stroke(width = 2f))
-    drawPath(path = projectedPath, color = Color.DarkGray, style = Stroke(width = 3f))
   }
 }

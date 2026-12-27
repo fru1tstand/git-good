@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.displayLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -40,7 +41,7 @@ internal fun SmartSwapSearchBar(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (sourceExerciseName.isNotEmpty()) {

@@ -36,6 +36,7 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private val ListItemPlacementEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -103,7 +104,7 @@ fun ActiveWorkoutSetList(
       state = listState,
       userScrollEnabled = isUserScrollEnabled,
       modifier = Modifier.fillMaxSize().testTag("workout_canvas_list"),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+      contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 10.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       item(key = "session_eyebrow") {

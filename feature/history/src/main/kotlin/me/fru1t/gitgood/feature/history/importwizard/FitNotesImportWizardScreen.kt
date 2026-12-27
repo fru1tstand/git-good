@@ -2,23 +2,15 @@ package me.fru1t.gitgood.feature.history.importwizard
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +18,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 
 /** Stateful Hilt-backed route for FitNotes Dual-Format Import Wizard (`View 24`). */
 @Composable
@@ -131,35 +124,19 @@ fun FitNotesImportWizardScreen(
         .fillMaxSize()
         .padding(innerPadding),
     ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Import from FitNotes",
-            modifier = Modifier.testTag("fitnotes_wizard_title"),
-          )
-          if (successContent != null) {
-            Text(
-              text = "Step ${successContent.step.stepNumber} of 4 · ${successContent.step.title}",
-              modifier = Modifier.testTag("fitnotes_step_indicator"),
-            )
-          }
-        }
-        if (successContent == null || (successContent.step != WizardStep.STEP_4_EXECUTION)) {
-          TextButton(
-            onClick = { onEvent(FitNotesImportWizardUiEvent.CloseWizardClicked) },
-            modifier = Modifier.testTag("fitnotes_wizard_close_button"),
-          ) {
-            Text(text = "Close")
-          }
-        }
-      }
-      HorizontalDivider()
+      GitGoodTopHeader(
+        title = "Import from FitNotes",
+        subtitle = successContent?.let { "Step ${it.step.stepNumber} of 4 · ${it.step.title}" },
+        subtitleTestTag = "fitnotes_step_indicator",
+        onBackClick = if (successContent?.step != WizardStep.STEP_4_EXECUTION) {
+          { onEvent(FitNotesImportWizardUiEvent.CloseWizardClicked) }
+        } else {
+          null
+        },
+        backContentDescription = "Close",
+        backButtonTestTag = "fitnotes_wizard_close_button",
+        titleTestTag = "fitnotes_wizard_title",
+      )
 
       StateHost(
         state = state.loadState,

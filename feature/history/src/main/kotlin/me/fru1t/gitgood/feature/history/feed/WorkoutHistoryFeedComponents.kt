@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 /** Reverse-chronological keyset-paginated feed of [CommitRowUi] cards. */
 @Composable
@@ -35,7 +36,7 @@ internal fun HistoryFeedList(
     modifier = modifier
       .fillMaxSize()
       .testTag("history_feed_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     items(items = content.commits, key = { it.commitId }) { row ->

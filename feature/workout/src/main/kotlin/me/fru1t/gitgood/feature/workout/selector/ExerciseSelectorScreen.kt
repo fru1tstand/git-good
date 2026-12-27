@@ -30,8 +30,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -83,38 +85,31 @@ fun ExerciseSelectorScreenContent(
       .background(colors.canvas)
       .testTag("exercise_selector_root"),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = state.lockedMuscle?.let { "Select ${it.displayName} Exercise" } ?: "Select Exercise",
-        style = typography.titleLg,
-        color = colors.inkPrimary,
-        modifier = Modifier.testTag("selector_title"),
-      )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    GitGoodTopHeader(
+      title = state.lockedMuscle?.let { "Select ${it.displayName} Exercise" } ?: "Select Exercise",
+      onBackClick = { onEvent(ExerciseSelectorUiEvent.CloseClicked) },
+      backContentDescription = "Close",
+      backButtonTestTag = "selector_close_button",
+      titleTestTag = "selector_title",
+      actions = {
         if (state.showMuscleSlotOption && state.isMuscleSlotPanelExpanded) {
           TextButton(
             onClick = { onEvent(ExerciseSelectorUiEvent.ToggleMuscleSlotPanel) },
             modifier = Modifier.testTag("selector_add_muscle_slot_button"),
           ) { Text(text = "Hide Slot Builder", style = typography.labelSm, color = colors.xpHi) }
         }
-        TextButton(
-          onClick = { onEvent(ExerciseSelectorUiEvent.CloseClicked) },
-          modifier = Modifier.testTag("selector_close_button"),
-        ) { Text(text = "Close", style = typography.labelSm, color = colors.inkSecondary) }
-      }
-    }
-    HorizontalDivider(color = colors.border)
+      },
+    )
 
     state.actionError?.let { actionError ->
       ObsidianCard(
         containerColor = colors.destructiveSoftFill,
         borderColor = colors.destructiveSoftBorder,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("selector_action_error"),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
+          .testTag("selector_action_error"),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -168,7 +163,7 @@ fun ExerciseSelectorScreenContent(
 
         LazyColumn(
           modifier = Modifier.fillMaxSize().testTag("selector_list"),
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           sections.forEach { muscleSection ->

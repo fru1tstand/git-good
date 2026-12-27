@@ -37,6 +37,7 @@ import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
@@ -83,7 +84,12 @@ internal fun TodayHubBody(
       modifier = Modifier
         .fillMaxSize()
         .testTag("today_hub_list"),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+      contentPadding = PaddingValues(
+        start = GitGoodSpacing.screenHorizontal,
+        end = GitGoodSpacing.screenHorizontal,
+        top = 12.dp,
+        bottom = 28.dp,
+      ),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item(key = "header_greeting") {
@@ -229,7 +235,7 @@ internal fun TodayHubBody(
       modifier = Modifier
         .align(Alignment.TopEnd)
         .zIndex(5f)
-        .padding(top = 10.dp, end = 12.dp),
+        .padding(top = 10.dp, end = GitGoodSpacing.screenHorizontal),
     )
   }
 }
