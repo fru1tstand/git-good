@@ -5,11 +5,15 @@ import java.math.RoundingMode
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.history.FitNotesSource
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.contracts.history.ImportExerciseMapping
 import me.fru1t.gitgood.core.contracts.history.ImportPlan
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
 import me.fru1t.gitgood.core.contracts.history.ImportProgress
 import me.fru1t.gitgood.core.contracts.history.ImportStage
+import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.Exercise
+import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.WeightUnit
 
@@ -61,10 +65,26 @@ internal object FitNotesImportWizardUiMapper {
         importedSetupNotes = candidate.importedSetupNotes,
         importedDefaultRestSeconds = candidate.importedDefaultRestSeconds,
         importedWeightIncrement = candidate.importedWeightIncrement,
+        disambiguationKind = candidate.disambiguationKind,
+        suggestedInvertWeightSign = candidate.suggestedInvertWeightSign,
+        invertWeightSign = candidate.suggestedInvertWeightSign,
         occurrenceCount = candidate.occurrenceCount,
         resolution = resolution,
       )
     }
+
+  fun detectDisambiguation(
+    importedName: String,
+    exercise: Exercise,
+    activeVersion: ExerciseVersion,
+  ): Pair<ImportDisambiguationKind?, Boolean> = when {
+    exercise.bodyweightFraction > 0.0 &&
+      importedName.contains("assisted", ignoreCase = true) ->
+      ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW to true
+    activeVersion.measurementProfile.anchorUnitClass == AnchorUnitClass.PRESSURE_PSI ->
+      ImportDisambiguationKind.PNEUMATIC_PSI_UNIT to false
+    else -> null to false
+  }
 
   fun buildWarmupRows(preview: ImportPreview): List<WarmupCandidateUi> =
     preview.warmupCandidates.map { row ->
@@ -128,8 +148,13 @@ internal object FitNotesImportWizardUiMapper {
     val mappings = buildMap {
       content.mappingRows.forEach { row ->
         when (val res = row.resolution) {
-          is MappingResolution.Mapped ->
-            put(row.importedName, ImportExerciseMapping.MapToExisting(res.exerciseId))
+          is MappingResolution.Mapped -> put(
+            row.importedName,
+            ImportExerciseMapping.MapToExisting(
+              targetExerciseId = res.exerciseId,
+              invertWeightSign = row.invertWeightSign,
+            ),
+          )
           MappingResolution.Skipped ->
             put(row.importedName, ImportExerciseMapping.Skip)
           MappingResolution.Unmapped -> Unit

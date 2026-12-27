@@ -64,11 +64,7 @@ class ActiveWorkoutSwipeAndPropagationScreenTest {
       canonicalName = "Bench Press",
       restSecondsEffective = 120,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile(
-        AnchorDimension.LOAD,
-        AnchorUnitClass.MASS_KG,
-        ReactiveDimension.REPS,
-      ),
+      measurementProfile = MeasurementProfile.P01,
       sets = sets,
     )
     val draft = ActiveDraftState(

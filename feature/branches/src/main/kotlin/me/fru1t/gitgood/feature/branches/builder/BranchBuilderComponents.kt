@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.displayName
 
 @Composable
 internal fun BranchBuilderTemplateRowCard(
@@ -98,7 +99,7 @@ internal fun BranchFocusOverridesSection(
       MajorMuscleGroup.entries.forEach { muscle ->
         val current = focusOverrides[muscle] ?: FocusPriority.NORMAL
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(text = muscle.name)
+          Text(text = muscle.displayName)
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),

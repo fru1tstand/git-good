@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
@@ -83,7 +84,7 @@ class StationPresetViewModelTest {
 
     vm.effects.test {
       advanceUntilIdle()
-      vm.onEvent(StationPresetUiEvent.LoadModeSelected(LoadMode.PER_HAND))
+      vm.onEvent(StationPresetUiEvent.ImplementCountSelected(2))
       vm.onEvent(StationPresetUiEvent.PulleyRatioChanged("0.5"))
       vm.onEvent(StationPresetUiEvent.BaseWeightChanged("10"))
       vm.onEvent(StationPresetUiEvent.IncrementStepChanged("2.5"))
@@ -95,7 +96,8 @@ class StationPresetViewModelTest {
       val effect = awaitItem() as StationPresetUiEffect.CompletedWithSnapshot
       assertEquals(NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT, effect.resultKey)
       val decoded = Json.decodeFromString(StationSnapshot.serializer(), effect.snapshotJson)
-      assertEquals(LoadMode.PER_HAND, decoded.loadMode)
+      assertEquals(2, decoded.implementCount)
+      assertEquals(LoadMode.COMBINED_BILATERAL, decoded.loadMode)
       assertEquals(0.5, decoded.pulleyRatio, 0.001)
       assertEquals(10.0, decoded.baseWeightSi, 0.001)
       assertEquals(2.5, decoded.incrementStep, 0.001)
@@ -155,7 +157,11 @@ class StationPresetViewModelTest {
   @Test
   fun defaultPickMode_returnsSnapshotWithoutMutatingDraft() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val preset = SyntheticFixtures.stationPreset(id = "st_pick", name = "Keiser Pulley", inputUnit = InputUnit.PSI)
+    val preset = SyntheticFixtures.stationPreset(
+      id = "st_pick",
+      name = "Keiser Pulley",
+      stepsByUnit = mapOf(InputUnit.PSI to UnitIncrementSteps(fine = 1.0, large = 5.0)),
+    )
     val exStore = FakeExerciseStore(initialPresets = listOf(preset))
     val mutateDraft = FakeMutateDraftUseCase()
     val vm = createViewModel(
@@ -181,7 +187,7 @@ class StationPresetViewModelTest {
   @Test
   fun validationErrorsAndEffectiveLoadClampToZeroNoticeAndPlateBreakdown() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(isBodyweightRelative = true)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(bodyweightFraction = 1.0)
     val exStore = FakeExerciseStore(
       initialExercises = listOf(ex),
       initialVersions = listOf(ver),
@@ -222,13 +228,19 @@ class StationPresetViewModelTest {
     assertTrue(clampedState.isClampedToZero)
     assertEquals(0.0, clampedState.effectiveLoadSi, 0.001)
 
-    // Positive load plate breakdown (135 lb - 45 lb base = 45 lb/side)
+    // Positive load plate breakdown with explicit 45 lb bar selector (135 lb - 45 lb bar = 45 lb/side)
     vm.onEvent(StationPresetUiEvent.InputUnitSelected(InputUnit.LB))
-    vm.onEvent(StationPresetUiEvent.BaseWeightChanged("45"))
+    vm.onEvent(StationPresetUiEvent.BaseWeightChanged("0"))
+    vm.onEvent(StationPresetUiEvent.BarWeightSelected(45.0))
     vm.onEvent(StationPresetUiEvent.PreviewRawInputChanged("135"))
     val plateState = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertFalse(plateState.isClampedToZero)
     assertEquals("45 lb / side", plateState.plateBreakdown.perSideTotalLabel)
     assertEquals(listOf("45" to 1), plateState.plateBreakdown.perSidePlates)
+
+    // Switch bar weight to 0 (Sled/Machine) -> 67.5 lb / side
+    vm.onEvent(StationPresetUiEvent.BarWeightSelected(0.0))
+    val sledState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals("67.5 lb / side", sledState.plateBreakdown.perSideTotalLabel)
   }
 }

@@ -1,0 +1,129 @@
+package me.fru1t.gitgood.feature.history.detail
+
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
+import me.fru1t.gitgood.core.testing.common.FakeClockProvider
+import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
+import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
+import me.fru1t.gitgood.core.testing.store.FakeBranchTemplateStore
+import me.fru1t.gitgood.core.testing.store.FakeCommitStore
+import me.fru1t.gitgood.core.testing.store.FakeExerciseStore
+import me.fru1t.gitgood.core.testing.store.FakeLedgerStore
+import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
+import me.fru1t.gitgood.core.testing.usecase.FakeAmendCommitUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeCopyCommitToDraftUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeDeleteCommitUseCase
+import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CommitDetailSsoTTest {
+
+  @Test
+  fun amendUnilateralExercise_autoDefaultsLrSplitAndHardwareSnapshot_andPaceFormatsCorrectly() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val base = SyntheticFixtures.commitAggregate(commitId = "c_uni", setCount = 1)
+    val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_db_curl",
+      canonicalName = "Synthetic Dumbbell Curl",
+      equipmentType = EquipmentType.DUMBBELL,
+      defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+    )
+    val (ergEx, ergVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_erg_row",
+      canonicalName = "Synthetic Erg Row",
+      equipmentType = EquipmentType.ROWING_MACHINE,
+      profile = MeasurementProfile.P06,
+    )
+    val dbPreset = SyntheticFixtures.stationPreset(
+      id = "preset_db_pair",
+      name = "Dumbbell Pair",
+      implementCount = 2,
+      stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(fine = 2.5, large = 5.0)),
+    )
+    val firstSecAgg = base.segments.first().sections.first()
+    val firstExAgg = firstSecAgg.exercises.first()
+    val ergSet = firstExAgg.sets.first().copy(
+      id = "cs_erg",
+      exerciseVersionId = ergVer.id,
+      rawAnchor = 4.0,
+      rawReactive = 720,
+      stationSnapshot = StationSnapshot(inputUnit = InputUnit.LB),
+      effectiveLoadSi = 0.0,
+    )
+    val ergCommitEx = firstExAgg.exercise.copy(
+      id = "ce_erg",
+      exerciseId = ergEx.uuid,
+      exerciseVersionId = ergVer.id,
+      canonicalNameSnapshot = ergEx.canonicalName,
+    )
+    val ergCommit = base.copy(
+      segments = listOf(
+        base.segments.first().copy(
+          sections = listOf(
+            firstSecAgg.copy(
+              exercises = listOf(
+                firstExAgg.copy(
+                  exercise = ergCommitEx,
+                  sets = listOf(ergSet),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    val uniWithPreset = uniEx.copy(defaultStationPresetId = dbPreset.id)
+    val vm = CommitDetailViewModel(
+      commitStore = FakeCommitStore(initialCommits = listOf(ergCommit)),
+      ledgerStore = FakeLedgerStore(),
+      exerciseStore = FakeExerciseStore(
+        initialExercises = listOf(uniWithPreset, ergEx),
+        initialVersions = listOf(uniVer, ergVer),
+        initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+        initialPresets = listOf(dbPreset),
+      ),
+      branchTemplateStore = FakeBranchTemplateStore(),
+      preferencesStore = FakePreferencesStore(),
+      amendCommitUseCase = FakeAmendCommitUseCase(),
+      deleteCommitUseCase = FakeDeleteCommitUseCase(),
+      copyCommitToDraftUseCase = FakeCopyCommitToDraftUseCase(),
+      clockProvider = FakeClockProvider(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+      savedStateHandle = SavedStateHandle(mapOf("commitId" to "c_uni", "startInAmendMode" to true)),
+    )
+    advanceUntilIdle()
+
+    val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
+    val readSet = initial.segments.first().sections.first().exercises.first().sets.first()
+    assertEquals("2:05", readSet.anchorValueLabel)
+    assertEquals("/500m", readSet.anchorUnitLabel)
+    assertEquals("12:00", readSet.reactiveValueLabel)
+    assertFalse(readSet.showEffectiveLoadHint)
+
+    val segId = initial.amendDraft!!.segments.first().segmentId
+    vm.onEvent(CommitDetailUiEvent.AmendRequestAddExercise(segId))
+    vm.onEvent(CommitDetailUiEvent.OnExerciseSelected("ex_db_curl"))
+    advanceUntilIdle()
+
+    val updated = (vm.uiState.value.loadState as UiLoadState.Success).data
+    val addedEx = updated.amendDraft!!.segments.first().sections.last().exercises.first()
+    val addedSet = addedEx.sets.first()
+    assertTrue(addedSet.isUnilateralSplit)
+    assertEquals(LoadMode.INDEPENDENT_PER_SIDE, addedSet.stationSnapshot.loadMode)
+    assertEquals(2, addedSet.stationSnapshot.implementCount)
+    assertEquals(2.5, addedSet.stationSnapshot.incrementStep, 0.001)
+  }
+}

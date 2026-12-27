@@ -304,4 +304,33 @@ class SmartSwapViewModelTest {
     assertTrue(vm.uiState.value.sameFamilyOnly)
     assertTrue(applySwap.recordedCandidateQueries.first().second.sameFamilyOnly)
   }
+
+  @Test
+  fun groupsSameFamilyAndCrossFamilyCandidatesAndSurfacesHiddenCount() = runTest {
+    val testDispatcher = StandardTestDispatcher(testScheduler)
+    val candidates = sampleCandidates() + SwapCandidate(
+      exerciseId = "ex_hidden_alt",
+      canonicalName = "Hidden Floor Press",
+      familyId = "fam_press",
+      familyName = "Horizontal Press",
+      overlapScorePct = 85.0,
+      sameFamily = true,
+      sameSubRegion = true,
+      equipmentType = EquipmentType.BARBELL,
+      isHidden = true,
+      predictedTarget = PredictedSetTarget(predictionTier = 0),
+    )
+    val applySwap = FakeApplySwapUseCase(AppResult.Ok(candidates))
+    val vm = createViewModel(
+      applySwap = applySwap,
+      dispatcher = FakeDispatcherProvider(testDispatcher),
+    )
+    advanceUntilIdle()
+
+    val state = vm.uiState.value
+    assertEquals(1, state.hiddenMatchCount)
+    val content = (state.loadState as UiLoadState.Success).data
+    assertTrue(content.sameFamilyCandidates.any { it.exerciseId == "ex_alt_1" })
+    assertTrue(content.muscleSections.isNotEmpty())
+  }
 }

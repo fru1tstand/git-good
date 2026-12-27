@@ -59,6 +59,7 @@ internal fun CommitDetailAmendBody(
       AmendSegmentCard(
         segment = segment,
         totalSegments = draft.segments.size,
+        unitSystem = content.unitSystem,
         onEvent = onEvent,
       )
     }

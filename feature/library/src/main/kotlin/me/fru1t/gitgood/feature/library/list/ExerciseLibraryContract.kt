@@ -6,8 +6,10 @@ import me.fru1t.gitgood.core.contracts.library.MergePreview
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 /** Display row for an exercise inside View 28 (Exercise Library). */
@@ -15,15 +17,41 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 data class ExerciseLibraryRowUi(
   val id: String,
   val canonicalName: String,
+  val variantChipLabel: String,
   val familyId: String,
   val familyName: String,
+  val primaryMuscle: MajorMuscleGroup,
   val movementVerb: MovementVerb,
   val equipmentType: EquipmentType,
+  val equipmentLabel: String,
+  val loadMode: LoadMode,
+  val loadModeLabel: String,
+  val bodyweightFraction: Double,
   val primaryMusclesLabel: String,
   val isHidden: Boolean,
   val activeVersionNum: Int,
   val totalCommitsCount: Int,
   val referencedByTemplateIds: List<String>,
+)
+
+/** Family accordion section nested under a [ExerciseLibraryMuscleGroupUi] in View 28. */
+@Immutable
+data class ExerciseLibraryFamilyGroupUi(
+  val familyId: String,
+  val familyName: String,
+  val primaryMuscle: MajorMuscleGroup,
+  val reactiveDimension: ReactiveDimension,
+  val variants: List<ExerciseLibraryRowUi>,
+  val hiddenVariantCount: Int = 0,
+)
+
+/** Top-level muscle group accordion section in View 28 (`Muscle -> ExerciseFamily -> Variant`). */
+@Immutable
+data class ExerciseLibraryMuscleGroupUi(
+  val muscle: MajorMuscleGroup,
+  val families: List<ExerciseLibraryFamilyGroupUi>,
+  val visibleVariantCount: Int,
+  val hiddenVariantCount: Int = 0,
 )
 
 /** State for the Merge Confirmation Modal (View 28). */
@@ -79,8 +107,12 @@ data class ExerciseLibraryUiState(
   val selectedEquipment: EquipmentType? = null,
   val selectedFamilyId: String? = null,
   val families: List<ExerciseFamily> = emptyList(),
+  val muscleGroups: List<ExerciseLibraryMuscleGroupUi> = emptyList(),
+  val expandedMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val expandedFamilyIds: Set<String> = emptySet(),
   val showHidden: Boolean = false,
   val hiddenMatchCount: Int = 0,
+  val totalHiddenCount: Int = 0,
   val stationPresetsCount: Int = 0,
   val isBulkMode: Boolean = false,
   val selectedExerciseIds: Set<String> = emptySet(),
@@ -90,7 +122,14 @@ data class ExerciseLibraryUiState(
   val deleteModal: DeleteModalState? = null,
   val isMutating: Boolean = false,
   val actionError: String? = null,
-)
+) {
+  val hasActiveDiscoveryFilters: Boolean
+    get() = searchQuery.isNotBlank() ||
+      selectedMuscle != null ||
+      selectedVerb != null ||
+      selectedEquipment != null ||
+      selectedFamilyId != null
+}
 
 /** All user interactions on View 28. */
 sealed interface ExerciseLibraryUiEvent {
@@ -103,6 +142,8 @@ sealed interface ExerciseLibraryUiEvent {
   data class VerbFilterToggled(val verb: MovementVerb) : ExerciseLibraryUiEvent
   data class EquipmentFilterToggled(val equipment: EquipmentType) : ExerciseLibraryUiEvent
   data class FamilyFilterToggled(val familyId: String) : ExerciseLibraryUiEvent
+  data class ToggleMuscleExpanded(val muscle: MajorMuscleGroup) : ExerciseLibraryUiEvent
+  data class ToggleFamilyExpanded(val familyId: String) : ExerciseLibraryUiEvent
   data object ShowHiddenToggled : ExerciseLibraryUiEvent
   data object ClearFiltersClicked : ExerciseLibraryUiEvent
 

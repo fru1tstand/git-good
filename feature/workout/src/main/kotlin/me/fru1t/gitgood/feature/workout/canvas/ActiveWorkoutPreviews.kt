@@ -11,12 +11,9 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
@@ -233,8 +230,8 @@ private fun sampleExercise(draftExId: String, exId: String, name: String, restSe
     canonicalName = name,
     restSecondsEffective = restSec,
     stationSnapshot = StationSnapshot(),
-    measurementProfile = MeasurementProfile(AnchorDimension.LOAD, AnchorUnitClass.MASS_KG, ReactiveDimension.REPS),
-    isBodyweightRelative = bwRelative,
+    measurementProfile = MeasurementProfile.P01,
+    bodyweightFraction = if (bwRelative) 1.0 else 0.0,
     sets = emptyList(),
   )
 

@@ -4,6 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.toRoute
 import java.util.UUID
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitSystem
 
 internal fun extractRetroInitialLocalDate(savedStateHandle: SavedStateHandle): String? {
   val route = runCatching { savedStateHandle.toRoute<NavRoute.RetroactiveLogger>() }.getOrNull()
@@ -73,17 +77,19 @@ private fun addSetToExercise(
   exerciseKey: String,
 ): RetroactiveLoggerContent = updateExercise(content, exerciseKey) { ex ->
   val last = ex.sets.lastOrNull()
-  val station = last?.stationSnapshot ?: RetroactiveLoggerUiMapper.buildStationSnapshot(
-    preset = null,
-    unitSystem = content.unitSystem,
+  val defaultUnit = if (content.unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+  val station = last?.stationSnapshot ?: StationSnapshot(
+    loadMode = ex.defaultLoadMode,
+    inputUnit = defaultUnit,
   )
+  val defaultSplit = last?.isUnilateralSplit ?: (ex.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE)
   val next = RetroSetUi(
     localKey = "retro_set_${UUID.randomUUID().toString().take(8)}",
     rawAnchorText = last?.rawAnchorText ?: "0",
     rawReactiveText = last?.rawReactiveText ?: "8",
-    isUnilateralSplit = last?.isUnilateralSplit ?: false,
-    leftText = last?.leftText ?: "",
-    rightText = last?.rightText ?: "",
+    isUnilateralSplit = defaultSplit,
+    leftText = last?.leftText ?: if (defaultSplit) "8" else "",
+    rightText = last?.rightText ?: if (defaultSplit) "8" else "",
     stationSnapshot = station,
   )
   ex.copy(sets = ex.sets + next)

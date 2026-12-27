@@ -3,9 +3,11 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.UiLoadState
 
@@ -39,8 +41,12 @@ data class TemplateBuilderItemUi(
   val persistedId: String?,
   val itemType: TemplateItemType,
   val exerciseId: String?,
+  val slotFamilyId: String? = null,
   val title: String,
   val subtitle: String,
+  val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
+  val isSteadyStateCardio: Boolean = false,
+  val targetZone: CardioZone? = null,
   val isHiddenExercise: Boolean,
   val slotMajorMuscle: MajorMuscleGroup?,
   val slotSubRegion: MuscleSubRegion?,
@@ -75,6 +81,7 @@ sealed interface TemplateBuilderUiEvent {
   data object AddExerciseOrSlotClicked : TemplateBuilderUiEvent
   data class ExercisePicked(val exerciseId: String) : TemplateBuilderUiEvent
   data class MuscleSlotPicked(val slot: SelectedMuscleSlotResult) : TemplateBuilderUiEvent
+  data class FamilySlotPicked(val familyId: String) : TemplateBuilderUiEvent
   data class ItemCustomTitleChanged(
     val localId: String,
     val title: String,
@@ -103,6 +110,11 @@ sealed interface TemplateBuilderUiEvent {
   data class ItemReactiveMaxChanged(
     val localId: String,
     val text: String,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemTargetZoneChanged(
+    val localId: String,
+    val zone: CardioZone?,
   ) : TemplateBuilderUiEvent
 
   data class ItemRestPickerOpened(val localId: String) : TemplateBuilderUiEvent

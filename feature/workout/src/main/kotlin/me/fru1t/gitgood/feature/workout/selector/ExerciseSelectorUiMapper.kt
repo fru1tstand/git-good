@@ -7,10 +7,14 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.deriveVariantChipLabel
+import me.fru1t.gitgood.core.ui.displayLabel
 
 internal data class ExerciseSelectorRouteArgs(
   val mode: ExerciseSelectorMode,
@@ -83,11 +87,27 @@ internal object ExerciseSelectorUiMapper {
         actionLabel = if (hiddenMatchCount > 0) "Show Hidden ($hiddenMatchCount)" else null,
       )
     }
-    val families = groupRowsIntoFamilies(rows = rows, selectedMuscle = selectedMuscle)
+    val hiddenRowsByFamily = if (showHidden) {
+      emptyMap()
+    } else {
+      mapAndSort(
+        items = allMatches.filter { it.exercise.isHidden },
+        query = query,
+        injuredMuscles = injuredMuscles,
+        injuredExercises = injuredExercises,
+      ).groupBy { it.familyId.ifBlank { "fam_${it.familyName.lowercase().replace(' ', '_')}" } }
+    }
+    val families = groupRowsIntoFamilies(
+      rows = rows,
+      selectedMuscle = selectedMuscle,
+      hiddenRowsByFamily = hiddenRowsByFamily,
+    )
+    val muscleSections = groupFamiliesByMuscle(families)
     return hiddenMatchCount to UiLoadState.Success(
       ExerciseSelectorCatalogContent(
         items = rows,
         families = families,
+        muscleSections = muscleSections,
         hiddenMatchCount = hiddenMatchCount,
       ),
     )
@@ -107,16 +127,26 @@ internal object ExerciseSelectorUiMapper {
         val primarySorted = primaryMuscles.sortedBy { it.ordinal }
         val hasActiveInjury = item.exercise.uuid in injuredExercises ||
           primaryMuscles.any { it in injuredMuscles }
+        val baseChip = deriveVariantChipLabel(item.exercise.canonicalName, item.familyName)
+        val chipLabel = if (item.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE &&
+          !baseChip.contains("1-", ignoreCase = true) &&
+          !baseChip.contains("L/R", ignoreCase = true)
+        ) {
+          "$baseChip (L/R)"
+        } else {
+          baseChip
+        }
         ExerciseSelectorRowUi(
           exerciseId = item.exercise.uuid,
           canonicalName = item.exercise.canonicalName,
+          variantChipLabel = chipLabel,
           familyId = item.activeVersion.familyId,
           familyName = item.familyName,
           primaryMusclesLabel = primarySorted
-            .joinToString(", ") { formatEnumLabel(it.name) }
+            .joinToString(", ") { it.displayName }
             .ifEmpty { "Unassigned" },
           movementVerbLabel = formatEnumLabel(item.exercise.movementVerb.name),
-          equipmentLabel = formatEnumLabel(item.exercise.equipmentType.name),
+          equipmentLabel = item.exercise.equipmentType.displayLabel(),
           isHidden = item.exercise.isHidden,
           hasActiveInjury = hasActiveInjury,
           totalCommitsCount = item.totalCommitsCount,
@@ -130,6 +160,7 @@ internal object ExerciseSelectorUiMapper {
   fun groupRowsIntoFamilies(
     rows: List<ExerciseSelectorRowUi>,
     selectedMuscle: MajorMuscleGroup?,
+    hiddenRowsByFamily: Map<String, List<ExerciseSelectorRowUi>> = emptyMap(),
   ): List<ExerciseFamilyGroupUi> {
     val grouped = LinkedHashMap<String, MutableList<ExerciseSelectorRowUi>>()
     for (row in rows) {
@@ -143,6 +174,7 @@ internal object ExerciseSelectorUiMapper {
         familyName = variants.first().familyName,
         primaryMuscle = primaryMuscle,
         variants = variants,
+        hiddenVariants = hiddenRowsByFamily[familyId].orEmpty(),
         equipmentLabels = variants.map { it.equipmentLabel }.distinct(),
         totalCommitsCount = variants.sumOf { it.totalCommitsCount },
         isMuscleMatch = selectedMuscle != null && variants.any {
@@ -151,6 +183,22 @@ internal object ExerciseSelectorUiMapper {
         hasActiveInjury = variants.any { it.hasActiveInjury },
       )
     }
+  }
+
+  fun groupFamiliesByMuscle(families: List<ExerciseFamilyGroupUi>): List<ExerciseMuscleSectionUi> {
+    val byMuscle = LinkedHashMap<MajorMuscleGroup?, MutableList<ExerciseFamilyGroupUi>>()
+    for (fam in families) {
+      byMuscle.getOrPut(fam.primaryMuscle) { mutableListOf() }.add(fam)
+    }
+    return byMuscle.entries
+      .sortedBy { it.key?.ordinal ?: Int.MAX_VALUE }
+      .map { (muscle, list) ->
+        ExerciseMuscleSectionUi(
+          muscle = muscle,
+          label = muscle?.displayName ?: "Other",
+          families = list,
+        )
+      }
   }
 
   fun formatEnumLabel(raw: String): String =

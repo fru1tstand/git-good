@@ -28,11 +28,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Flanked Achieved Reps (or paired L/R) card with centered bold presets and auto-`[F]` badge. */
+/** Flanked Achieved Reactive (Reps / mm:ss Duration / Distance / Cycles or L/R) card. */
 @Composable
 internal fun MetricReactiveStepperCard(
   state: SetEntryOverlayState.MetricEditor,
@@ -47,42 +49,78 @@ internal fun MetricReactiveStepperCard(
   onStepRight: (Int) -> Unit,
   onLeftTextChange: (String) -> Unit,
   onRightTextChange: (String) -> Unit,
+  onToggleLrSplit: () -> Unit = {},
+  onOpenNumpad: (ActiveNumpadTarget) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val isDuration = state.reactiveDimension == ReactiveDimension.DURATION
+  val fineDelta = if (isDuration) 15 else 1
+  val fineLabel = if (isDuration) "15s" else ""
 
   if (state.isUnilateralSplit) {
-    Row(
-      modifier = modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      UnilateralSideCard(
-        label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
-        valueText = leftText,
-        onStep = onStepLeft,
-        onTextChange = onLeftTextChange,
-        fieldTag = "entry_field_left",
-        stepMinusTag = "entry_left_minus",
-        stepPlusTag = "entry_left_plus",
-        modifier = Modifier.weight(1f),
-      )
-      UnilateralSideCard(
-        label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
-        valueText = rightText,
-        onStep = onStepRight,
-        onTextChange = onRightTextChange,
-        fieldTag = "entry_field_right",
-        stepMinusTag = "entry_right_minus",
-        stepPlusTag = "entry_right_plus",
-        modifier = Modifier.weight(1f),
-      )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "UNILATERAL L / R",
+          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+          color = colors.xpHi,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (state.supportsLrSplit) {
+            SmallChipButton(
+              label = "Combine L/R",
+              onClick = onToggleLrSplit,
+              modifier = Modifier.testTag("entry_lr_split_toggle"),
+            )
+          }
+          if (isShortfall) AutoFailureShortfallBadge()
+        }
+      }
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        UnilateralSideCard(
+          label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
+          valueText = leftText,
+          isDuration = isDuration,
+          fineDelta = fineDelta,
+          fineLabel = fineLabel,
+          onStep = onStepLeft,
+          onTextChange = onLeftTextChange,
+          fieldTag = "entry_field_left",
+          stepMinusTag = "entry_left_minus",
+          stepPlusTag = "entry_left_plus",
+          modifier = Modifier.weight(1f),
+        )
+        UnilateralSideCard(
+          label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
+          valueText = rightText,
+          isDuration = isDuration,
+          fineDelta = fineDelta,
+          fineLabel = fineLabel,
+          onStep = onStepRight,
+          onTextChange = onRightTextChange,
+          fieldTag = "entry_field_right",
+          stepMinusTag = "entry_right_minus",
+          stepPlusTag = "entry_right_plus",
+          modifier = Modifier.weight(1f),
+        )
+      }
     }
-    if (isShortfall) AutoFailureShortfallBadge()
     return
   }
 
   val reactiveFocusRequester = remember { FocusRequester() }
+  val headerTitle = when (state.reactiveDimension) {
+    ReactiveDimension.REPS -> "ACHIEVED REPS"
+    ReactiveDimension.DURATION -> "DURATION (MM:SS)"
+    ReactiveDimension.DISTANCE -> "DISTANCE (M)"
+    ReactiveDimension.CYCLES -> "CYCLES"
+  }
 
   ObsidianCard(
     modifier = modifier.fillMaxWidth(),
@@ -98,20 +136,45 @@ internal fun MetricReactiveStepperCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "ACHIEVED ${state.reactiveUnitLabel.uppercase()}",
+          text = headerTitle,
           style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
         )
-        if (isShortfall) AutoFailureShortfallBadge()
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (isShortfall) AutoFailureShortfallBadge()
+          if (state.supportsLrSplit) {
+            SmallChipButton(
+              label = "L/R Split",
+              onClick = onToggleLrSplit,
+              modifier = Modifier.testTag("entry_lr_split_toggle"),
+            )
+          }
+          SmallChipButton(
+            label = if (isDuration) "Time Pad" else "Keypad",
+            onClick = { onOpenNumpad(ActiveNumpadTarget.REACTIVE) },
+            modifier = Modifier.testTag("entry_open_numpad_reactive"),
+          )
+        }
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        if (isDuration) {
+          StepperSquareButton(
+            label = "−1m",
+            onClick = { onStepSingle(-60) },
+            compact = true,
+            modifier = Modifier.testTag("entry_reps_large_minus"),
+          )
+        }
         StepperSquareButton(
-          label = "−",
-          onClick = { onStepSingle(-1) },
+          label = "−$fineLabel",
+          onClick = { onStepSingle(-fineDelta) },
           modifier = Modifier.testTag("entry_reps_minus"),
         )
         Row(
@@ -123,24 +186,25 @@ internal fun MetricReactiveStepperCard(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
             ) { reactiveFocusRequester.requestFocus() }
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
           InlineMetricNumericField(
             value = reactiveText,
             onValueChange = onReactiveTextChange,
             keyboardType = KeyboardType.Number,
-            textStyle = typography.monoDisplayLg.copy(
-              fontSize = 32.sp,
-              fontWeight = FontWeight.ExtraBold,
-            ),
+            allowColonTime = isDuration,
+            textStyle = typography.monoDisplayLg.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
             focusRequester = reactiveFocusRequester,
-            modifier = Modifier
-              .widthIn(min = 56.dp, max = 112.dp)
-              .testTag("entry_field_reactive"),
+            modifier = Modifier.widthIn(min = 56.dp, max = 128.dp).testTag("entry_field_reactive"),
           )
           if (state.plannedReactive != null) {
+            val plannedFormatted = if (isDuration) {
+              UnitFormatters.formatDurationMmSs(state.plannedReactive)
+            } else {
+              state.plannedReactive.toString()
+            }
             Text(
-              text = "/ ${state.plannedReactive}",
+              text = "/ $plannedFormatted",
               style = typography.monoBodyMd,
               color = colors.inkMuted,
               modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
@@ -148,103 +212,47 @@ internal fun MetricReactiveStepperCard(
           }
         }
         StepperSquareButton(
-          label = "+",
-          onClick = { onStepSingle(1) },
+          label = "+$fineLabel",
+          onClick = { onStepSingle(fineDelta) },
           modifier = Modifier.testTag("entry_reps_plus"),
         )
+        if (isDuration) {
+          StepperSquareButton(
+            label = "+1m",
+            onClick = { onStepSingle(60) },
+            compact = true,
+            modifier = Modifier.testTag("entry_reps_large_plus"),
+          )
+        }
       }
 
-      val base = (state.plannedReactive ?: reactiveText.toIntOrNull() ?: 8).coerceAtLeast(1)
-      val presets = listOf(0, (base - 2).coerceAtLeast(1), (base - 1).coerceAtLeast(1), base, base + 2)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        val currentVal = reactiveText.toIntOrNull()
+      val presets = buildReactivePresets(state, reactiveText)
+      val currentVal = SetEntryValidator.parseReactiveValue(reactiveText, state.reactiveDimension)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         presets.forEachIndexed { idx, preset ->
-          val active = currentVal == preset
+          val active = currentVal == preset.value
           CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             Surface(
-              onClick = { onSelectPreset(preset) },
+              onClick = { onSelectPreset(preset.value) },
               shape = RoundedCornerShape(GitGoodRadii.sm),
               color = if (active) colors.xpSoftFill else colors.interactive.copy(alpha = 0.7f),
               border = BorderStroke(1.dp, if (active) colors.xp else colors.border),
-              modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 36.dp)
-                .testTag("entry_rep_preset_$idx"),
+              modifier = Modifier.weight(1f).heightIn(min = 36.dp).testTag("entry_rep_preset_$idx"),
             ) {
               Box(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
-                  text = preset.toString(),
+                  text = preset.label,
                   style = typography.monoBodyMd.copy(fontWeight = FontWeight.ExtraBold),
                   color = if (active) colors.xpHi else colors.inkSecondary,
+                  maxLines = 1,
                 )
               }
             }
           }
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun UnilateralSideCard(
-  label: String,
-  valueText: String,
-  onStep: (Int) -> Unit,
-  onTextChange: (String) -> Unit,
-  fieldTag: String,
-  stepMinusTag: String,
-  stepPlusTag: String,
-  modifier: Modifier = Modifier,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  ObsidianCard(
-    modifier = modifier,
-    containerColor = colors.card,
-    borderColor = colors.border,
-    borderWidth = 1.dp,
-    contentPadding = PaddingValues(10.dp),
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(
-        text = label,
-        style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-        color = colors.inkSecondary,
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        StepperSquareButton(
-          label = "−",
-          onClick = { onStep(-1) },
-          compact = true,
-          modifier = Modifier.testTag(stepMinusTag),
-        )
-        InlineMetricNumericField(
-          value = valueText,
-          onValueChange = onTextChange,
-          keyboardType = KeyboardType.Number,
-          textStyle = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
-          modifier = Modifier
-            .weight(1f)
-            .padding(horizontal = 4.dp)
-            .testTag(fieldTag),
-        )
-        StepperSquareButton(
-          label = "+",
-          onClick = { onStep(1) },
-          compact = true,
-          modifier = Modifier.testTag(stepPlusTag),
-        )
       }
     }
   }

@@ -3,14 +3,20 @@ package me.fru1t.gitgood.feature.library.list
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import me.fru1t.gitgood.core.contracts.library.ConsolidationSuggestion
 import me.fru1t.gitgood.core.contracts.library.MergePreview
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,11 +34,17 @@ class ExerciseLibraryScreenTest {
 
   private val sampleRow = ExerciseLibraryRowUi(
     id = "ex_1",
-    canonicalName = "Synthetic Bench Press",
+    canonicalName = "Barbell Bench Press",
+    variantChipLabel = "Barbell",
     familyId = "fam_1",
-    familyName = "Press",
+    familyName = "Bench Press",
+    primaryMuscle = MajorMuscleGroup.CHEST,
     movementVerb = MovementVerb.PRESS,
     equipmentType = EquipmentType.BARBELL,
+    equipmentLabel = "Barbell",
+    loadMode = LoadMode.COMBINED_BILATERAL,
+    loadModeLabel = "Combined Bilateral",
+    bodyweightFraction = 0.0,
     primaryMusclesLabel = "Chest",
     isHidden = false,
     activeVersionNum = 1,
@@ -40,8 +52,24 @@ class ExerciseLibraryScreenTest {
     referencedByTemplateIds = emptyList(),
   )
 
+  private val sampleGroup = ExerciseLibraryMuscleGroupUi(
+    muscle = MajorMuscleGroup.CHEST,
+    visibleVariantCount = 1,
+    hiddenVariantCount = 2,
+    families = listOf(
+      ExerciseLibraryFamilyGroupUi(
+        familyId = "fam_1",
+        familyName = "Bench Press",
+        primaryMuscle = MajorMuscleGroup.CHEST,
+        reactiveDimension = ReactiveDimension.REPS,
+        variants = listOf(sampleRow),
+        hiddenVariantCount = 2,
+      ),
+    ),
+  )
+
   @Test
-  fun emptyWithHiddenMatches_showsPromptAndConsolidationBannerAndOverflowMenu() {
+  fun emptyWithHiddenMatches_showsPromptAndConsolidationBannerAndBadge() {
     val events = mutableListOf<ExerciseLibraryUiEvent>()
     composeRule.setContent {
       ExerciseLibraryScreenContent(
@@ -62,6 +90,7 @@ class ExerciseLibraryScreenTest {
       )
     }
 
+    composeRule.onNodeWithTag("library_show_hidden_label").assertTextContains("Show Hidden (3)")
     composeRule.onNodeWithTag("library_consolidation_banner").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("library_consolidation_rename_mine").performScrollTo().performClick()
     assertTrue(
@@ -75,17 +104,32 @@ class ExerciseLibraryScreenTest {
   }
 
   @Test
-  fun rowOverflowMenu_triggersMergeAndDeleteEvents() {
+  fun hierarchySections_renderVariantChipsHiddenBadgeAndRowOverflowMenu() {
     val events = mutableListOf<ExerciseLibraryUiEvent>()
     composeRule.setContent {
       ExerciseLibraryScreenContent(
         state = ExerciseLibraryUiState(
+          hiddenMatchCount = 2,
+          muscleGroups = listOf(sampleGroup),
+          expandedMuscles = setOf(MajorMuscleGroup.CHEST),
+          expandedFamilyIds = setOf("fam_1"),
           loadState = UiLoadState.Success(listOf(sampleRow)),
         ),
         onEvent = { events += it },
       )
     }
 
+    composeRule.onNodeWithTag("library_list")
+      .performScrollToNode(hasTestTag("library_variant_chip_ex_1"))
+    composeRule.onNodeWithTag("library_variant_chip_ex_1")
+      .assertIsDisplayed()
+      .assertTextContains("Barbell")
+    composeRule.onNodeWithTag("library_family_hidden_chip_fam_1")
+      .assertIsDisplayed()
+      .assertTextContains("+2 hidden")
+
+    composeRule.onNodeWithTag("library_list")
+      .performScrollToNode(hasTestTag("library_row_ex_1_overflow_trigger"))
     composeRule.onNodeWithTag("library_row_ex_1_overflow_trigger").performClick()
     composeRule.onNodeWithTag("library_row_ex_1_overflow_merge").performClick()
     assertTrue(events.contains(ExerciseLibraryUiEvent.OpenMergeModal("ex_1")))

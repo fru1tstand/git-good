@@ -95,6 +95,8 @@ internal object ActiveWorkoutMutationHelpers {
         actualReactiveLeft = event.leftReactive,
         actualReactiveRight = event.rightReactive,
         pinnedValues = event.pinnedValues,
+        targetZone = event.targetZone,
+        clearTargetZone = event.clearTargetZone,
       )
     } else {
       MetricPatch(
@@ -103,6 +105,8 @@ internal object ActiveWorkoutMutationHelpers {
         actualReactiveLeft = event.leftReactive,
         actualReactiveRight = event.rightReactive,
         pinnedValues = event.pinnedValues,
+        targetZone = event.targetZone,
+        clearTargetZone = event.clearTargetZone,
       )
     }
   }

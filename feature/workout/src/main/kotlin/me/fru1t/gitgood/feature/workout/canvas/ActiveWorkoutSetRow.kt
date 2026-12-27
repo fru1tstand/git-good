@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -59,6 +61,7 @@ fun ActiveWorkoutSetRow(
   canMoveDown: Boolean,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   showTier0Hint: Boolean = false,
   isPrBursting: Boolean = false,
   isDraggedOverlay: Boolean = false,
@@ -108,6 +111,8 @@ fun ActiveWorkoutSetRow(
     else -> BorderStroke(1.dp, colors.border)
   }
   val talkBackActions = buildSetRowTalkBackActions(sectionId, set, canMoveUp, canMoveDown, onEvent)
+  val showZoneBadge = (set.targetZone ?: exercise.targetZone) != null
+  val showLrBadge = exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit
 
   Column(
     modifier = modifier
@@ -173,15 +178,21 @@ fun ActiveWorkoutSetRow(
               modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 7.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              if (isSupersetGroup || isPrAnticipation || set.wasSwapped) {
-                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation)
+              if (isSupersetGroup || isPrAnticipation || set.wasSwapped || showZoneBadge || showLrBadge) {
+                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation, exercise)
               }
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                SetRowMetricsRow(set = set, exercise = exercise, onEvent = onEvent, modifier = Modifier.weight(1f))
+                SetRowMetricsRow(
+                  set = set,
+                  exercise = exercise,
+                  onEvent = onEvent,
+                  unitSystem = unitSystem,
+                  modifier = Modifier.weight(1f),
+                )
                 SetInlineAttributePills(
                   set = set,
                   onClick = { onEvent(ActiveWorkoutUiEvent.OpenAttributesPopover(set.setId)) },
@@ -209,7 +220,7 @@ fun ActiveWorkoutSetRow(
                   modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("workout_set_${set.setId}_complete_box"),
                 ) {
                   Text(
-                    text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set),
+                    text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise),
                     style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
                     modifier = Modifier.padding(horizontal = 8.dp),
                   )
@@ -225,7 +236,7 @@ fun ActiveWorkoutSetRow(
               }
               val chip = set.liveAdjustmentChip
               if (chip != null && !set.isCompleted) {
-                SetRowLiveAdjustmentChip(set.setId, chip, exercise, set, onEvent)
+                SetRowLiveAdjustmentChip(set.setId, chip, exercise, set, onEvent, unitSystem = unitSystem)
               }
             }
           }

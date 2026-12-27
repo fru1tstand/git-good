@@ -145,7 +145,14 @@ internal class ScrimBuilderActionsHandler(
     val content = currentContent() ?: return
     val nextAnchor = anchor ?: content.manualAnchorInput
     val nextReactive = reactive ?: content.manualReactiveInput
-    val validation = ExerciseScrimUiMapper.validateManualInput(nextAnchor, nextReactive, content.isBodyweightRelative)
+    val ctx = latestContext() ?: return
+    val profile = ctx.activeVersion.measurementProfile
+    val validation = ExerciseScrimUiMapper.validateManualInput(
+      anchorText = nextAnchor,
+      reactiveText = nextReactive,
+      isBodyweightRelative = content.isBodyweightRelative,
+      profile = profile,
+    )
     updateContent {
       it.copy(
         manualAnchorInput = nextAnchor,
@@ -162,10 +169,12 @@ internal class ScrimBuilderActionsHandler(
 
   fun addManualSet() {
     val content = currentContent() ?: return
+    val profile = latestContext()?.activeVersion?.measurementProfile ?: return
     val validation = ExerciseScrimUiMapper.validateManualInput(
-      content.manualAnchorInput,
-      content.manualReactiveInput,
-      content.isBodyweightRelative,
+      anchorText = content.manualAnchorInput,
+      reactiveText = content.manualReactiveInput,
+      isBodyweightRelative = content.isBodyweightRelative,
+      profile = profile,
     )
     if (!validation.isAddEnabled) return
     val warmup = content.manualWarmupChecked
@@ -207,17 +216,18 @@ internal class ScrimBuilderActionsHandler(
   private fun scheduleDebouncedGhostPreview(anchorText: String, reactiveText: String) {
     ghostJob?.cancel()
     val ctx = latestContext() ?: return
-    val validation = ExerciseScrimUiMapper.validateManualInput(anchorText, reactiveText, ctx.isBodyweightRelative)
+    val profile = ctx.activeVersion.measurementProfile
+    val validation = ExerciseScrimUiMapper.validateManualInput(anchorText, reactiveText, ctx.isBodyweightRelative, profile)
     if (validation.error != null || (validation.anchor == null && validation.reactive == null)) {
       onGhostPreviewUpdated(null)
       updateContent {
         it.copy(
           ghostPreview = ExerciseScrimUiMapper.mapGhostPreview(
-            null,
-            ctx.stationSnapshot.inputUnit,
-            ctx.activeVersion.measurementProfile.reactiveDimension,
-            ctx.intraSessionFatigue,
-            ctx.calibrationCard.predictionTier,
+            preview = null,
+            profile = profile,
+            inputUnit = ctx.stationSnapshot.inputUnit,
+            defaultFatigue = ctx.intraSessionFatigue,
+            defaultTier = ctx.calibrationCard.predictionTier,
           ),
         )
       }
@@ -239,11 +249,11 @@ internal class ScrimBuilderActionsHandler(
       updateContent {
         it.copy(
           ghostPreview = ExerciseScrimUiMapper.mapGhostPreview(
-            preview,
-            ctx.stationSnapshot.inputUnit,
-            ctx.activeVersion.measurementProfile.reactiveDimension,
-            ctx.intraSessionFatigue,
-            ctx.calibrationCard.predictionTier,
+            preview = preview,
+            profile = profile,
+            inputUnit = ctx.stationSnapshot.inputUnit,
+            defaultFatigue = ctx.intraSessionFatigue,
+            defaultTier = ctx.calibrationCard.predictionTier,
           ),
         )
       }

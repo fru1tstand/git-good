@@ -108,12 +108,8 @@ class ActiveWorkoutScreenTest {
       canonicalName = "Pull-Up",
       restSecondsEffective = 120,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile(
-        AnchorDimension.LOAD,
-        AnchorUnitClass.MASS_KG,
-        ReactiveDimension.REPS,
-      ),
-      isBodyweightRelative = missingBw,
+      measurementProfile = MeasurementProfile.P01,
+      bodyweightFraction = if (missingBw) 1.0 else 0.0,
       sets = allSets,
     )
     val total = allSets.size
@@ -304,11 +300,7 @@ class ActiveWorkoutScreenTest {
   @Test
   fun missingBodyweightBannerRendersOnlyUnderBodyweightRelativeExerciseSection() {
     val station = StationSnapshot()
-    val profile = MeasurementProfile(
-      AnchorDimension.LOAD,
-      AnchorUnitClass.MASS_KG,
-      ReactiveDimension.REPS,
-    )
+    val profile = MeasurementProfile.P01
     val benchSet = ActiveDraftSetItem(
       setId = "set_bench_1",
       draftExerciseId = "dex_bench",
@@ -341,7 +333,7 @@ class ActiveWorkoutScreenTest {
       restSecondsEffective = 120,
       stationSnapshot = station,
       measurementProfile = profile,
-      isBodyweightRelative = false,
+      bodyweightFraction = 0.0,
       sets = listOf(benchSet),
     )
     val pullEx = ActiveDraftExerciseItem(
@@ -352,7 +344,7 @@ class ActiveWorkoutScreenTest {
       restSecondsEffective = 120,
       stationSnapshot = station,
       measurementProfile = profile,
-      isBodyweightRelative = true,
+      bodyweightFraction = 1.0,
       sets = listOf(pullSet),
     )
     val draft = ActiveDraftState(
@@ -383,5 +375,58 @@ class ActiveWorkoutScreenTest {
       .fetchSemanticsNode().boundsInRoot.bottom
     assertTrue("Expected banner below Pull-Up header ($bannerTop > $pullHeaderBottom)", bannerTop > pullHeaderBottom)
     composeRule.onNodeWithTag("workout_missing_bw_banner_sec_bench").assertDoesNotExist()
+  }
+
+  @Test
+  fun timedCardioOver30SecondsDoesNotRenderInfinityOrHeavierAndFormatsDuration() {
+    val station = StationSnapshot()
+    val runSet = ActiveDraftSetItem(
+      setId = "set_run_1",
+      draftExerciseId = "dex_run",
+      exerciseId = "ex_run",
+      exerciseCanonicalName = "Stationary Bike",
+      exerciseVersionId = "ex_run_v1",
+      sequenceIndex = 0,
+      isCompleted = false,
+      plannedAnchor = 7.0,
+      plannedReactive = 720,
+      stationSnapshot = station,
+      targetZone = me.fru1t.gitgood.core.model.CardioZone.ZONE_2,
+    )
+    val runEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_run",
+      exerciseId = "ex_run",
+      exerciseVersionId = "ex_run_v1",
+      canonicalName = "Stationary Bike",
+      restSecondsEffective = 60,
+      stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P07,
+      defaultLoadMode = me.fru1t.gitgood.core.model.LoadMode.WHOLE_BODY,
+      targetZone = me.fru1t.gitgood.core.model.CardioZone.ZONE_2,
+      sets = listOf(runSet),
+    )
+    val draft = ActiveDraftState(
+      draftId = "draft_cardio",
+      state = DraftState.ACTIVE,
+      originType = OriginType.TEMPLATE,
+      originLocalDate = LocalDate.of(2026, 1, 15),
+      effortSlider = 5,
+      completedSetRowsCount = 0,
+      totalSetRowsCount = 1,
+      totalCompletedExercises = 0,
+      totalCompletedReps = 0,
+      sections = listOf(
+        ActiveDraftSectionItem("sec_run", 0, false, listOf(runEx), emptyList(), listOf(runSet)),
+      ),
+    )
+    val state = ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
+
+    composeRule.setContent { ActiveWorkoutContent(state = state, onEvent = {}) }
+
+    composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_set_run_1"))
+    composeRule.onNodeWithTag("workout_set_set_run_1_reactive_metric")
+      .assertTextContains("12:00", substring = true)
+    composeRule.onNodeWithTag("workout_set_set_run_1_zone_badge")
+      .assertTextContains("Z2")
   }
 }

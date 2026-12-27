@@ -25,7 +25,7 @@ class ExerciseEditorScreenTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun editorScreen_displaysMidWorkoutVersionImpactGeminiOfflineAndHiddenDuplicates() {
+  fun editorScreen_displaysMidWorkoutVersionImpactGeminiOfflineAnd3TierCredits() {
     val events = mutableListOf<ExerciseEditorUiEvent>()
     val (hiddenEx, hiddenVer) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_dup",
@@ -37,6 +37,7 @@ class ExerciseEditorScreenTest {
       isMidWorkout = true,
       totalCommitsCount = 3,
       canonicalName = "Synthetic Cable Press",
+      muscleWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
       geminiError = "Offline — Gemini AI unavailable. Manual entry remains ready.",
       localDuplicates = listOf(
         ExerciseListItem(
@@ -58,9 +59,9 @@ class ExerciseEditorScreenTest {
           versionNum = 1,
           commitsCount = 3,
           familyName = "Press",
-          profileSummary = "LOAD × REPS",
+          profileSummary = "P01 (WEIGHT × REPS)",
           systemicCostFactor = 1.0,
-          musclesSummary = "CHEST (1.00)",
+          musclesSummary = "Chest (1.00)",
           createdAtUtc = 1L,
         ),
       ),
@@ -89,6 +90,20 @@ class ExerciseEditorScreenTest {
     composeRule.onNodeWithTag("editor_duplicate_use_ex_dup").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseEditorUiEvent.UseDuplicateClicked("ex_dup", isHidden = true)))
 
+    composeRule.onNodeWithTag("editor_muscle_role_CHEST_PRIMARY")
+      .performScrollTo()
+      .assertTextContains("Primary - 1.0x")
+    composeRule.onNodeWithTag("editor_muscle_role_CHEST_SYNERGIST")
+      .performScrollTo()
+      .assertTextContains("Synergist - 0.5x")
+    composeRule.onNodeWithTag("editor_muscle_role_CHEST_STABILIZER")
+      .performScrollTo()
+      .assertTextContains("Stabilizer - 0.25x")
+
+    composeRule.onNodeWithTag("editor_profile_chip_P01").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_bw_fraction_chip_65").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseEditorUiEvent.BodyweightFractionSelected(0.65)))
+
     composeRule.onNodeWithTag("editor_version_history_list").performScrollTo().assertIsDisplayed()
   }
 
@@ -96,11 +111,12 @@ class ExerciseEditorScreenTest {
   fun editorScreen_displaysValidationErrorsInline() {
     val content = ExerciseEditorContent(
       muscleWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
+      isCustomSubRegionsEnabled = true,
       validationErrors = EditorValidationErrors(
         nameError = "Exercise name is required.",
         subRegionErrors = mapOf(MajorMuscleGroup.CHEST to "Sub-region shares for CHEST sum to 50% (must be 100%)."),
         profileError = "Anchor and Reactive dimensions cannot be identical.",
-        systemicCostError = "Systemic cost factor must be > 0.",
+        systemicCostError = "Systemic cost factor must be between 0.5 and 2.0.",
       ),
     )
 

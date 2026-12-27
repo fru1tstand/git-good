@@ -23,9 +23,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -149,6 +151,11 @@ fun SmartSwapScreenContent(
               ) { Text(text = "Clear Filters", style = typography.labelSm) }
             }
             if (!state.showHidden) {
+              val hiddenLabel = if (state.hiddenMatchCount > 0) {
+                "Show Hidden (${state.hiddenMatchCount})"
+              } else {
+                "Show Hidden"
+              }
               OutlinedButton(
                 onClick = { onEvent(SmartSwapUiEvent.ShowHiddenToggled) },
                 shape = RoundedCornerShape(GitGoodRadii.sm),
@@ -158,7 +165,7 @@ fun SmartSwapScreenContent(
                   contentColor = colors.inkPrimary,
                 ),
                 modifier = Modifier.testTag("swap_empty_show_hidden"),
-              ) { Text(text = "Show Hidden", style = typography.labelSm) }
+              ) { Text(text = hiddenLabel, style = typography.labelSm) }
             }
             OutlinedButton(
               onClick = { onEvent(SmartSwapUiEvent.CreateNewExerciseClicked) },
@@ -173,6 +180,13 @@ fun SmartSwapScreenContent(
           }
         },
       ) { content ->
+        val (sameFamily, muscleSections) = remember(content) {
+          if (content.sameFamilyCandidates.isNotEmpty() || content.muscleSections.isNotEmpty()) {
+            content.sameFamilyCandidates to content.muscleSections
+          } else {
+            SmartSwapUiMapper.groupCandidates(content.candidates)
+          }
+        }
         LazyColumn(
           modifier = Modifier.fillMaxSize().testTag("swap_candidates_list"),
           contentPadding = PaddingValues(16.dp),
@@ -181,11 +195,47 @@ fun SmartSwapScreenContent(
           item(key = "filter_controls") {
             SmartSwapFilterControls(state = state, onEvent = onEvent)
           }
-          items(content.candidates, key = { it.exerciseId }) { candidate ->
-            SmartSwapCandidateCard(
-              candidate = candidate,
-              onClick = { onEvent(SmartSwapUiEvent.CandidateSelected(candidate.exerciseId)) },
-            )
+          if (sameFamily.isNotEmpty()) {
+            item(key = "same_family_strip") {
+              SmartSwapSameFamilyStrip(
+                candidates = sameFamily,
+                onSelect = { onEvent(SmartSwapUiEvent.CandidateSelected(it)) },
+              )
+            }
+            items(sameFamily, key = { "sf_${it.exerciseId}" }) { candidate ->
+              SmartSwapCandidateCard(
+                candidate = candidate,
+                onClick = { onEvent(SmartSwapUiEvent.CandidateSelected(candidate.exerciseId)) },
+              )
+            }
+          }
+          muscleSections.forEach { muscleSection ->
+            item(key = "muscle_${muscleSection.label}") {
+              Text(
+                text = muscleSection.label.uppercase(),
+                style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+                color = colors.xpHi,
+                modifier = Modifier
+                  .padding(top = 6.dp)
+                  .testTag("swap_muscle_${muscleSection.muscle?.name ?: "OTHER"}"),
+              )
+            }
+            muscleSection.families.forEach { fam ->
+              item(key = "fam_${fam.familyId}") {
+                Text(
+                  text = fam.familyName,
+                  style = typography.labelSm.copy(fontWeight = FontWeight.SemiBold),
+                  color = colors.inkSecondary,
+                  modifier = Modifier.testTag("swap_family_${fam.familyId}"),
+                )
+              }
+              items(fam.variants, key = { "cf_${it.exerciseId}" }) { candidate ->
+                SmartSwapCandidateCard(
+                  candidate = candidate,
+                  onClick = { onEvent(SmartSwapUiEvent.CandidateSelected(candidate.exerciseId)) },
+                )
+              }
+            }
           }
         }
       }

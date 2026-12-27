@@ -20,16 +20,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
+import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -39,6 +41,7 @@ fun CompletedWorkoutSetRow(
   row: CompletedCanvasSetRow,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   isPrBursting: Boolean = false,
   onPrBurstFinished: () -> Unit = {},
 ) {
@@ -46,6 +49,7 @@ fun CompletedWorkoutSetRow(
   val typography = GitGoodTheme.typography
   val set = row.set
   val supersetAccent = colors.supersetColor(row.supersetSlotIndex)
+  val effectiveZone = set.targetZone ?: row.exercise.targetZone
   val burstState = rememberPrCompletionBurstState(
     isBursting = isPrBursting,
     onFinished = onPrBurstFinished,
@@ -119,6 +123,15 @@ fun CompletedWorkoutSetRow(
                 .weight(1f, fill = false)
                 .clickable { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(row.exercise.draftExerciseId)) },
             )
+            if (effectiveZone != null) {
+              SetStatusTagPill(
+                label = effectiveZone.shortLabel(),
+                accent = colors.cardio,
+                modifier = Modifier
+                  .semantics(mergeDescendants = true) {}
+                  .testTag("workout_set_${set.setId}_zone_badge"),
+              )
+            }
             if (row.isAutoSuperset) {
               SetStatusTagPill(
                 label = "SUPERSET",
@@ -149,7 +162,7 @@ fun CompletedWorkoutSetRow(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = ActiveWorkoutUiMapper.formatAnchorText(set, row.exercise),
+                text = ActiveWorkoutUiMapper.formatAnchorText(set, row.exercise, unitSystem),
                 style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
                 color = colors.inkSecondary,
                 modifier = Modifier.testTag("workout_set_${set.setId}_anchor_metric"),
@@ -187,7 +200,7 @@ fun CompletedWorkoutSetRow(
                 .testTag("workout_set_${set.setId}_complete_box"),
             ) {
               Text(
-                text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set),
+                text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, row.exercise),
                 style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(horizontal = 6.dp),
               )

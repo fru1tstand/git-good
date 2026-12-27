@@ -19,8 +19,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.is500mErgDefault
 
 /** Exercise & set builder card with mandatory `⋮` [RowOverflowFallbackMenu] parity (`View 23`). */
 @Composable
@@ -30,6 +33,7 @@ internal fun RetroExerciseCard(
   totalExercises: Int,
   onEvent: (RetroactiveLoggerUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
 ) {
   OutlinedCard(
     modifier = modifier
@@ -92,10 +96,22 @@ internal fun RetroExerciseCard(
       }
 
       exercise.sets.forEachIndexed { setIdx, set ->
+        val anchorLabel = UnitFormatters.anchorUnitLabel(
+          dimension = exercise.anchorDimension,
+          inputUnit = set.stationSnapshot.inputUnit,
+          unitSystem = unitSystem,
+          is500mErg = exercise.equipmentType?.is500mErgDefault() == true,
+        )
+        val reactiveLabel = UnitFormatters.reactiveUnitLabel(
+          dimension = exercise.reactiveDimension,
+          unitSystem = unitSystem,
+        ).replaceFirstChar { it.uppercase() }
         RetroSetRowEditor(
           exerciseKey = exercise.localKey,
           setIndex = setIdx,
           set = set,
+          anchorLabel = anchorLabel,
+          reactiveLabel = reactiveLabel,
           onEvent = onEvent,
         )
       }
@@ -115,6 +131,8 @@ private fun RetroSetRowEditor(
   exerciseKey: String,
   setIndex: Int,
   set: RetroSetUi,
+  anchorLabel: String,
+  reactiveLabel: String,
   onEvent: (RetroactiveLoggerUiEvent) -> Unit,
 ) {
   Column(
@@ -134,7 +152,7 @@ private fun RetroSetRowEditor(
         onValueChange = {
           onEvent(RetroactiveLoggerUiEvent.SetAnchorChanged(exerciseKey, set.localKey, it))
         },
-        label = { Text(text = set.stationSnapshot.inputUnit.name) },
+        label = { Text(text = anchorLabel) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier
@@ -172,7 +190,7 @@ private fun RetroSetRowEditor(
           onValueChange = {
             onEvent(RetroactiveLoggerUiEvent.SetReactiveChanged(exerciseKey, set.localKey, it))
           },
-          label = { Text(text = "Reps") },
+          label = { Text(text = reactiveLabel) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           modifier = Modifier

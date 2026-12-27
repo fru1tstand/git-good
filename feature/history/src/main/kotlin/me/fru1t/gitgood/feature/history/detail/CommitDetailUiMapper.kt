@@ -5,16 +5,11 @@ import java.util.Locale
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.LedgerEntry
-import me.fru1t.gitgood.core.model.LoadMode
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.XpBucket
-import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.displayName
 
@@ -166,7 +161,7 @@ internal object CommitDetailUiMapper {
             wasSwapped = ex.wasSwapped,
             restSecondsUsed = ex.restSecondsUsed,
             sets = exAgg.sets.mapIndexed { setIdx, set ->
-              mapSet(set, setIdx + 1, unitSystem, exDetail)
+              CommitDetailSetMapper.mapSet(set, setIdx + 1, unitSystem, exDetail)
             },
             primaryMuscles = primaryMuscles,
             stationPresetName = stationPresetName,
@@ -196,80 +191,13 @@ internal object CommitDetailUiMapper {
     )
   }
 
-  private fun mapSet(
-    set: CommitSet,
-    setNumber: Int,
-    unitSystem: UnitSystem,
-    exDetail: ExerciseWithActiveVersion?,
-  ): CommitSetDisplayUi {
-    val profile = exDetail?.activeVersion?.measurementProfile
-    val anchorDim = profile?.anchorDimension ?: AnchorDimension.LOAD
-    val reactiveDim = profile?.reactiveDimension ?: ReactiveDimension.REPS
-    val anchorValueLabel = NumpadValidator.formatNumber(set.rawAnchor)
-    val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
-      dimension = anchorDim,
-      inputUnit = set.stationSnapshot.inputUnit,
-      unitSystem = unitSystem,
-    )
-    val isSplit = set.isUnilateralSplit &&
-      set.actualReactiveLeft != null &&
-      set.actualReactiveRight != null
-    val reactiveValueLabel = if (isSplit) {
-      "${set.actualReactiveLeft}/${set.actualReactiveRight}"
-    } else {
-      "${set.rawReactive}"
-    }
-    val reactiveUnitLabel = if (isSplit) {
-      "L/R"
-    } else {
-      UnitFormatters.reactiveUnitLabel(reactiveDim, unitSystem)
-    }
-    val rawLabel = UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
-    val effectiveLabel = UnitFormatters.formatWeight(set.effectiveLoadSi, unitSystem)
-    val reactiveLabel = if (isSplit) {
-      "L ${set.actualReactiveLeft} / R ${set.actualReactiveRight}"
-    } else {
-      "${set.rawReactive}"
-    }
-    val showEffHint = set.stationSnapshot.loadMode != LoadMode.TOTAL ||
-      set.stationSnapshot.pulleyRatio != 1.0 ||
-      set.stationSnapshot.baseWeightSi > 0.0 ||
-      (exDetail?.exercise?.isBodyweightRelative == true)
-
-    return CommitSetDisplayUi(
-      setId = set.id,
-      setNumber = setNumber,
-      rawLabel = rawLabel,
-      effectiveLoadLabel = effectiveLabel,
-      reactiveLabel = reactiveLabel,
-      attributeTags = buildAttributeTags(set.attributes),
-      prTypes = set.prFlags.types,
-      stimulusLabel = String.format(Locale.US, "%.1f", set.setStimulus),
-      note = set.note,
-      attributes = set.attributes,
-      anchorValueLabel = anchorValueLabel,
-      anchorUnitLabel = anchorUnitLabel,
-      reactiveValueLabel = reactiveValueLabel,
-      reactiveUnitLabel = reactiveUnitLabel,
-      achievedBoxLabel = "✓ $reactiveValueLabel",
-      isUnilateralSplit = isSplit,
-      showEffectiveLoadHint = showEffHint,
-      effectiveLoadHint = if (showEffHint) "Eff $effectiveLabel" else null,
-    )
-  }
-
   fun buildAmendDraft(
     aggregate: CommitAggregate,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
   ): AmendDraftState = buildCommitAmendDraft(aggregate, exercisesById)
 
-  fun buildAttributeTags(attributes: SetAttributes): List<String> = buildList {
-    if (attributes.warmup) add("W")
-    if (attributes.dropSet) add("D")
-    if (attributes.failure) add("F")
-    if (attributes.finisher) add("FIN")
-    if (attributes.restPause) add("RP")
-  }
+  fun buildAttributeTags(attributes: SetAttributes): List<String> =
+    CommitDetailSetMapper.buildAttributeTags(attributes)
 
   fun formatSignedXp(xp: Int): String = if (xp >= 0) "+$xp XP" else "$xp XP"
 

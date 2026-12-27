@@ -33,6 +33,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -70,9 +71,11 @@ class ExerciseSelectorViewModel @Inject constructor(
 
   private var observeJob: Job? = null
   private var searchDebounceJob: Job? = null
+  private var allFamilies: List<ExerciseFamily> = emptyList()
 
   init {
     observeCatalog()
+    observeFamiliesForSlot()
     observeCreatedExerciseResult()
   }
 
@@ -90,13 +93,17 @@ class ExerciseSelectorViewModel @Inject constructor(
         _uiState.update { it.copy(isFiltersExpanded = !it.isFiltersExpanded) }
       }
       ExerciseSelectorUiEvent.ClearFiltersClicked -> clearFilters()
-      is ExerciseSelectorUiEvent.FamilyToggled -> _uiState.update { state ->
-        val next = if (event.familyId in state.expandedFamilyIds) {
-          state.expandedFamilyIds - event.familyId
-        } else {
-          state.expandedFamilyIds + event.familyId
-        }
-        state.copy(expandedFamilyIds = next)
+      is ExerciseSelectorUiEvent.MuscleSectionToggled -> _uiState.update { s ->
+        val next = if (event.muscle in s.collapsedMuscleGroups) s.collapsedMuscleGroups - event.muscle else s.collapsedMuscleGroups + event.muscle
+        s.copy(collapsedMuscleGroups = next)
+      }
+      is ExerciseSelectorUiEvent.FamilyToggled -> _uiState.update { s ->
+        val next = if (event.familyId in s.expandedFamilyIds) s.expandedFamilyIds - event.familyId else s.expandedFamilyIds + event.familyId
+        s.copy(expandedFamilyIds = next)
+      }
+      is ExerciseSelectorUiEvent.FamilyHiddenRevealedToggled -> _uiState.update { s ->
+        val next = if (event.familyId in s.revealedHiddenFamilyIds) s.revealedHiddenFamilyIds - event.familyId else s.revealedHiddenFamilyIds + event.familyId
+        s.copy(revealedHiddenFamilyIds = next)
       }
       is ExerciseSelectorUiEvent.ExerciseClicked -> handleExerciseSelection(event.exerciseId)
       is ExerciseSelectorUiEvent.ToggleHiddenClicked -> viewModelScope.launch(dispatchers.io) {
@@ -111,12 +118,32 @@ class ExerciseSelectorViewModel @Inject constructor(
       ExerciseSelectorUiEvent.ToggleMuscleSlotPanel -> if (mode == ExerciseSelectorMode.TEMPLATE_BUILDER) {
         _uiState.update { it.copy(isMuscleSlotPanelExpanded = !it.isMuscleSlotPanelExpanded) }
       }
+      is ExerciseSelectorUiEvent.SlotTabSelected -> _uiState.update { it.copy(activeSlotTab = event.tab) }
       is ExerciseSelectorUiEvent.SlotMajorMuscleSelected -> _uiState.update { state ->
-        state.copy(slotMajorMuscle = event.muscle, slotSubRegion = state.slotSubRegion?.takeIf { it.parentGroup == event.muscle })
+        state.copy(
+          slotMajorMuscle = event.muscle,
+          slotSubRegion = state.slotSubRegion?.takeIf { it.parentGroup == event.muscle },
+          availableFamiliesForSlot = allFamilies.filter { it.primaryMuscle == event.muscle },
+        )
       }
       is ExerciseSelectorUiEvent.SlotSubRegionSelected -> _uiState.update { it.copy(slotSubRegion = event.subRegion) }
       is ExerciseSelectorUiEvent.SlotMovementVerbSelected -> _uiState.update { it.copy(slotMovementVerb = event.verb) }
       ExerciseSelectorUiEvent.ConfirmMuscleSlotClicked -> confirmMuscleSlot()
+      is ExerciseSelectorUiEvent.ConfirmFamilySlotClicked -> confirmFamilySlot(event.familyId)
+    }
+  }
+
+  private fun observeFamiliesForSlot() {
+    if (mode != ExerciseSelectorMode.TEMPLATE_BUILDER) return
+    viewModelScope.launch(dispatchers.io) {
+      exerciseStore.observeFamilies().collect { families ->
+        allFamilies = families
+        _uiState.update { state ->
+          state.copy(
+            availableFamiliesForSlot = families.filter { it.primaryMuscle == state.slotMajorMuscle },
+          )
+        }
+      }
     }
   }
 
@@ -138,6 +165,7 @@ class ExerciseSelectorViewModel @Inject constructor(
         selectedMuscle = next,
         slotMajorMuscle = nextSlotMuscle,
         slotSubRegion = state.slotSubRegion?.takeIf { it.parentGroup == nextSlotMuscle },
+        availableFamiliesForSlot = allFamilies.filter { it.primaryMuscle == nextSlotMuscle },
       )
     }
     activeFilterFlow.update { it.copy(muscleId = next) }
@@ -255,6 +283,11 @@ class ExerciseSelectorViewModel @Inject constructor(
     val slot = SelectedMuscleSlotResult(state.slotMajorMuscle, state.slotSubRegion, state.slotMovementVerb)
     val serialized = Json.encodeToString(SelectedMuscleSlotResult.serializer(), slot)
     _effects.tryEmit(ExerciseSelectorUiEffect.ReturnMuscleSlot(slot, serialized))
+  }
+
+  private fun confirmFamilySlot(familyId: String) {
+    if (mode != ExerciseSelectorMode.TEMPLATE_BUILDER) return
+    _effects.tryEmit(ExerciseSelectorUiEffect.ReturnFamilySlot(familyId))
   }
 
   companion object {

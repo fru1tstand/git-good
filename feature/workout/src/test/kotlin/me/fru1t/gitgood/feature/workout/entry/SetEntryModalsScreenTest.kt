@@ -16,13 +16,13 @@ import androidx.compose.ui.test.performTouchInput
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.ui.PaceUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,12 +69,8 @@ class SetEntryModalsScreenTest {
       canonicalName = "Pull-Up",
       restSecondsEffective = 120,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile(
-        AnchorDimension.LOAD,
-        AnchorUnitClass.MASS_KG,
-        ReactiveDimension.REPS,
-      ),
-      isBodyweightRelative = isBodyweightRelative,
+      measurementProfile = MeasurementProfile.P01,
+      bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0,
       sets = listOf(set),
     )
     return set to ex
@@ -293,5 +289,63 @@ class SetEntryModalsScreenTest {
     assertEquals(11, uniSave.leftReactive)
     assertEquals(10, uniSave.rightReactive)
     assertTrue(uniSave.pinAnchor && uniSave.pinReactive)
+  }
+
+  @Test
+  fun metricEditorSupportsDurationMmSsPaceAndTargetZoneAndLargeSteppers() {
+    val station = StationSnapshot(incrementStep = 5.0, largeIncrementStep = 50.0, inputUnit = InputUnit.LB)
+    val cardioSet = ActiveDraftSetItem(
+      setId = "set_cardio",
+      draftExerciseId = "dex_run",
+      exerciseId = "ex_run",
+      exerciseCanonicalName = "Treadmill Run",
+      exerciseVersionId = "ex_run_v1",
+      sequenceIndex = 0,
+      isCompleted = false,
+      plannedAnchor = 3.218688, // ~8:20 /mi
+      plannedReactive = 720, // 12:00
+      stationSnapshot = station,
+      targetZone = CardioZone.ZONE_2,
+    )
+    val cardioEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_run",
+      exerciseId = "ex_run",
+      exerciseVersionId = "ex_run_v1",
+      canonicalName = "Treadmill Run",
+      restSecondsEffective = 60,
+      stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P06,
+      defaultLoadMode = LoadMode.WHOLE_BODY,
+      bodyweightFraction = 0.0,
+      targetZone = CardioZone.ZONE_2,
+      sets = listOf(cardioSet),
+    )
+    val state = SetEntryUiMapper.buildMetricEditor(
+      set = cardioSet,
+      exercise = cardioEx,
+      isCustomAchievedCompletion = false,
+      initialField = MetricTargetField.REACTIVE,
+    )
+    val events = mutableListOf<SetEntryUiEvent>()
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = state, onEvent = { events += it })
+    }
+
+    composeRule.onNodeWithTag("entry_pace_unit_MIN_PER_MILE").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_cardio_zone_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_zone_chip_ZONE_3_4").performClick()
+    assertEquals(SetEntryUiEvent.UpdateTargetZone("set_cardio", CardioZone.ZONE_3_4), events.last())
+
+    // Step duration +1m (12:00 -> 13:00) and switch pace unit to min/km
+    composeRule.onNodeWithTag("entry_reps_large_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_reactive").assertTextContains("13:00")
+
+    composeRule.onNodeWithTag("entry_field_anchor").performScrollTo().performTextReplacement("8:00")
+    composeRule.onNodeWithTag("entry_metric_hold_to_log").performTouchInput { longClick() }
+    val saved = events.last() as SetEntryUiEvent.SaveMetrics
+    assertEquals(780, saved.reactiveValue)
+    assertEquals(CardioZone.ZONE_3_4, saved.targetZone)
+    assertEquals(PaceUnit.MIN_PER_MILE.paceSecondsToSpeedMps(480.0), saved.anchorValue!!, 0.01)
   }
 }

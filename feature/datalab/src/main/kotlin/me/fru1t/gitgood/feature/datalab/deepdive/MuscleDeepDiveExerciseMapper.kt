@@ -5,9 +5,13 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.datalab.ChartDataPoint
 import me.fru1t.gitgood.core.contracts.datalab.PerExerciseAnalytics
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.displayLabel
 
 /** Per-exercise mapping and unit-aware formatting helpers for `View 19`. */
 internal object MuscleDeepDiveExerciseMapper {
@@ -17,27 +21,54 @@ internal object MuscleDeepDiveExerciseMapper {
     unitSystem: UnitSystem,
     calibrationRow: CalibrationRowUi?,
   ): PerExerciseDetailUi {
-    val unitClass = detail.activeVersion.measurementProfile.anchorUnitClass
+    val profile = detail.activeVersion.measurementProfile
+    val unitClass = profile.anchorUnitClass
+    val equipmentType = detail.exercise.equipmentType
     return PerExerciseDetailUi(
       exerciseId = detail.exercise.uuid,
       canonicalName = detail.exercise.canonicalName,
-      metadataLabel = "${detail.exercise.movementVerb.name} • ${detail.exercise.equipmentType.name}",
-      latestA1eLabel = detail.latestA1e?.let { formatAnchor(it, unitClass, unitSystem) },
+      metadataLabel = "${detail.exercise.movementVerb.name} • ${equipmentType.displayLabel()}",
+      latestA1eLabel = detail.latestA1e?.let { formatAnchor(it, unitClass, unitSystem, equipmentType) },
       availablePinnedTuples = detail.availablePinnedTuples.ifEmpty { listOf("") },
       selectedPinnedTupleKey = detail.selectedPinnedTupleKey,
       prTable = detail.prTable.map { pr ->
         PerExercisePrRowUi(
-          repLabel = "${pr.reactiveCount}RM",
-          bestAnchorLabel = formatAnchor(pr.bestAnchor, unitClass, unitSystem),
-          effectiveLoadLabel = UnitFormatters.formatWeight(pr.effectiveLoadSi, unitSystem),
+          repLabel = formatReactivePrLabel(pr.reactiveCount, profile, unitSystem),
+          bestAnchorLabel = formatAnchor(pr.bestAnchor, unitClass, unitSystem, equipmentType),
+          effectiveLoadLabel = if (unitClass == AnchorUnitClass.MASS_KG) {
+            UnitFormatters.formatWeight(pr.effectiveLoadSi, unitSystem)
+          } else {
+            ""
+          },
           dateLabel = pr.achievedLocalDate.toString(),
         )
       },
-      est1RmTrend = mapSeries(detail.est1RmTrend) { formatAnchor(it, unitClass, unitSystem) },
+      est1RmTrend = mapSeries(detail.est1RmTrend) { formatAnchor(it, unitClass, unitSystem, equipmentType) },
       volumeTrend = mapSeries(detail.volumeTrend) { UnitFormatters.formatCompactMass(it, unitSystem) },
       commitHistory = detail.commitHistory.map { day ->
         val summary = day.sets.joinToString(", ") { s ->
-          "${UnitFormatters.formatWeight(s.effectiveLoadSi, unitSystem)}×${s.rawReactive}"
+          val anchorPart = if (unitClass == AnchorUnitClass.MASS_KG) {
+            UnitFormatters.formatWeight(s.effectiveLoadSi, unitSystem)
+          } else {
+            UnitFormatters.formatAnchorValue(
+              rawAnchor = s.rawAnchor,
+              profile = profile,
+              inputUnit = s.stationSnapshot.inputUnit,
+              unitSystem = unitSystem,
+              equipmentType = equipmentType,
+            )
+          }
+          val reactivePart = if (profile.reactiveDimension == ReactiveDimension.REPS) {
+            "${s.rawReactive}"
+          } else {
+            UnitFormatters.formatReactiveValue(
+              rawReactive = s.rawReactive,
+              dimension = profile.reactiveDimension,
+              unitSystem = unitSystem,
+              isShortDistance = profile.id == "P03",
+            )
+          }
+          "$anchorPart×$reactivePart"
         }
         PerExerciseHistoryDayUi(
           commitId = day.commitId,
@@ -82,20 +113,33 @@ internal object MuscleDeepDiveExerciseMapper {
     unitSystem: UnitSystem,
   ): String = if (normalized) formatDecimal(value, 2) else formatAnchor(value, unitClass, unitSystem)
 
+  private fun formatReactivePrLabel(
+    reactiveCount: Int,
+    profile: MeasurementProfile,
+    unitSystem: UnitSystem,
+  ): String = when (profile.reactiveDimension) {
+    ReactiveDimension.REPS -> "${reactiveCount}RM"
+    ReactiveDimension.DURATION -> UnitFormatters.formatDurationMmSs(reactiveCount)
+    ReactiveDimension.DISTANCE ->
+      if (profile.id == "P03") {
+        UnitFormatters.formatShortDistance(reactiveCount.toDouble(), unitSystem)
+      } else {
+        UnitFormatters.formatDistance(reactiveCount.toDouble(), unitSystem)
+      }
+    ReactiveDimension.CYCLES -> "$reactiveCount cyc"
+  }
+
   fun formatAnchor(
     value: Double,
     unitClass: AnchorUnitClass,
     unitSystem: UnitSystem,
-  ): String = when (unitClass) {
-    AnchorUnitClass.MASS_KG -> UnitFormatters.formatWeight(value, unitSystem)
-    AnchorUnitClass.DURATION_S -> UnitFormatters.formatDuration(value.roundToInt())
-    AnchorUnitClass.DISTANCE_M -> UnitFormatters.formatDistance(value, unitSystem)
-    AnchorUnitClass.PRESSURE_PSI -> "${formatDecimal(value, 1)} psi"
-    AnchorUnitClass.MACHINE_LEVEL -> "Lv ${formatDecimal(value, 1)}"
-    AnchorUnitClass.REPS_COUNT -> "${value.roundToInt()} reps"
-    AnchorUnitClass.SPEED_MPS -> "${formatDecimal(value, 2)} m/s"
-    AnchorUnitClass.INCLINE_PCT -> "${formatDecimal(value, 1)}%"
-  }
+    equipmentType: EquipmentType? = null,
+  ): String = UnitFormatters.formatAnchorByUnitClass(
+    valueSi = value,
+    unitClass = unitClass,
+    unitSystem = unitSystem,
+    equipmentType = equipmentType,
+  )
 
   fun formatDensity(
     valueKgPerMin: Double,

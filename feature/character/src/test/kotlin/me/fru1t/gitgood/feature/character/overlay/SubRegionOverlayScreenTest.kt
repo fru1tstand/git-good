@@ -99,6 +99,46 @@ class SubRegionOverlayScreenTest {
     assertTrue(events.contains(SubRegionOverlayUiEvent.OpenMuscleDeepDiveClicked))
 
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
-    assertTrue(events.contains(SubRegionOverlayUiEvent.CloseClicked))
+    composeRule.runOnIdle {
+      assertTrue(events.contains(SubRegionOverlayUiEvent.CloseClicked))
+    }
+  }
+
+  @Test
+  fun zeroTargetAbductors_rendersBonusBadgeAndNonPenalizedSubtitle() {
+    val uiState = SubRegionOverlayUiState(
+      muscleId = MajorMuscleGroup.LEGS,
+      muscleLabel = "Legs",
+      callerView = SubRegionCallerView.CHARACTER_SHEET,
+      selectedWindow = SubRegionWindow.DAYS_42,
+      loadState = UiLoadState.Success(
+        SubRegionOverlayContent(
+          muscleId = MajorMuscleGroup.LEGS,
+          window = SubRegionWindow.DAYS_42,
+          rows = listOf(
+            SubRegionRowUi(
+              subRegion = MuscleSubRegion.ABDUCTORS,
+              label = "Abductors",
+              targetPercentLabel = "0%",
+              actualPercentLabel = "8%",
+              deltaPercentLabel = "Bonus (0%)",
+              targetFraction = 0f,
+              actualFraction = 0.08f,
+              isBonusOnly = true,
+            ),
+          ),
+          l1ErrorLabel = "0.0%",
+          recentBalanceBonusEarned = true,
+        ),
+      ),
+    )
+
+    composeRule.setContent {
+      SubRegionOverlayContentView(state = uiState, onEvent = {})
+    }
+
+    composeRule.onNodeWithTag("subregion_bonus_badge_ABDUCTORS").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Bonus (0%)").assertIsDisplayed()
+    composeRule.onNodeWithText("Bonus work: 8% (0% target · non-penalized)").assertIsDisplayed()
   }
 }

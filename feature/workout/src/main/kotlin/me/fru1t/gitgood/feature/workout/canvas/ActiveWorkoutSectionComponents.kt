@@ -14,7 +14,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.ui.components.WorkoutSectionHeaderRow
+import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -66,8 +69,18 @@ fun ActiveWorkoutSectionHeader(
     }
   }
 
+  val snap = primary.stationSnapshot
+  val riggingParts = buildList {
+    if (snap.implementCount > 1) add("${snap.implementCount}×")
+    if (snap.pulleyRatio != 1.0) add("${snap.pulleyRatio}:1")
+  }
   val summary = buildList {
-    primary.stationSnapshot.presetName?.let { add(it) }
+    snap.presetName?.let { add(it) }
+    if (riggingParts.isNotEmpty()) add(riggingParts.joinToString(" "))
+    if (primary.defaultLoadMode != LoadMode.COMBINED_BILATERAL) {
+      add(primary.defaultLoadMode.displayLabel())
+    }
+    primary.targetZone?.let { add(it.shortLabel()) }
     primary.setupNotes?.takeIf { it.isNotBlank() }?.let { add(it) }
     if (primary.hasActiveInjury) add("⚠ Injury")
     if (primary.isCutShort) add("Cut Short")

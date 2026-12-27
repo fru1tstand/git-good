@@ -12,6 +12,8 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.shortLabel
 
 internal object AiBranchArchitectUiMapper {
 
@@ -57,7 +59,9 @@ internal object AiBranchArchitectUiMapper {
         itemCountLabel = "${tpl.items.size} slots",
         itemSummaries = tpl.items.map(::formatItemSummary),
         musclesLabel = if (muscles.isNotEmpty()) {
-          muscles.joinToString(", ") { it.name }
+          muscles.joinToString(", ") { it.displayName }
+        } else if (tpl.items.any { it.itemType == TemplateItemType.FAMILY_SLOT }) {
+          "Family Slots / Mixed"
         } else {
           "Mixed / Exact Exercises"
         },
@@ -93,17 +97,23 @@ internal object AiBranchArchitectUiMapper {
     } else {
       "${item.reactiveGoalMin}–${item.reactiveGoalMax}"
     }
+    val zoneSuffix = item.targetZone?.let { " · ${it.shortLabel()}" } ?: ""
     return when (item.itemType) {
       TemplateItemType.MUSCLE_SLOT -> {
-        val muscle = item.slotMajorMuscleId?.name ?: "SLOT"
+        val muscle = item.slotMajorMuscleId?.displayName ?: "Slot"
         val verb = item.slotMovementVerb?.name?.let { " $it" } ?: ""
         val sub = item.slotSubRegionId?.name?.let { " ($it)" } ?: ""
-        "$muscle$verb$sub · ${item.targetSetCount}×$range"
+        "$muscle$verb$sub · ${item.targetSetCount}×$range$zoneSuffix"
+      }
+
+      TemplateItemType.FAMILY_SLOT -> {
+        val label = item.customSectionTitle ?: item.slotFamilyId ?: "Family Slot"
+        "$label · ${item.targetSetCount}×$range$zoneSuffix"
       }
 
       TemplateItemType.EXACT_EXERCISE -> {
         val label = item.customSectionTitle ?: item.exerciseId ?: "Exercise"
-        "$label · ${item.targetSetCount}×$range"
+        "$label · ${item.targetSetCount}×$range$zoneSuffix"
       }
     }
   }

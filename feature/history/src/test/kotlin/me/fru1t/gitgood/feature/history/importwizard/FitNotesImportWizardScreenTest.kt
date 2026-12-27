@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
 import me.fru1t.gitgood.core.contracts.history.ImportProgress
 import me.fru1t.gitgood.core.contracts.history.ImportStage
@@ -122,6 +123,42 @@ class FitNotesImportWizardScreenTest {
     composeRule.onNodeWithTag("fitnotes_mapping_0_overflow_trigger").performClick()
     composeRule.onNodeWithTag("fitnotes_mapping_0_overflow_toggle_skip").performClick()
     assertTrue(events.contains(FitNotesImportWizardUiEvent.ToggleSkipExercise("Synthetic Press")))
+  }
+
+  @Test
+  fun step2_counterweightDisambiguation_displaysAndTogglesSignInversion() {
+    val events = mutableListOf<FitNotesImportWizardUiEvent>()
+    val row = ExerciseMappingRowUi(
+      importedName = "Assisted Pull-Up Machine",
+      importedCategory = "Back",
+      autoMatchedExerciseId = "ex_pullup",
+      autoMatchedCanonicalName = "Pull-Up",
+      confidence = MatchConfidence.SYNONYM,
+      disambiguationKind = ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW,
+      suggestedInvertWeightSign = true,
+      invertWeightSign = true,
+      occurrenceCount = 6,
+      resolution = MappingResolution.Mapped("ex_pullup", "Pull-Up"),
+    )
+
+    val state = FitNotesImportWizardUiState(
+      loadState = UiLoadState.Success(
+        FitNotesImportWizardContent(
+          step = WizardStep.STEP_2_MAPPING,
+          mappingRows = listOf(row),
+        ),
+      ),
+    )
+
+    composeRule.setContent {
+      FitNotesImportWizardScreen(state = state, onEvent = { events.add(it) })
+    }
+
+    composeRule.onNodeWithTag("fitnotes_mapping_row_assisted_pull_up_machine_disambiguation_card")
+      .assertIsDisplayed()
+    composeRule.onNodeWithTag("fitnotes_mapping_row_assisted_pull_up_machine_invert_sign_toggle")
+      .performClick()
+    assertTrue(events.contains(FitNotesImportWizardUiEvent.ToggleInvertWeightSign("Assisted Pull-Up Machine")))
   }
 
   @Test

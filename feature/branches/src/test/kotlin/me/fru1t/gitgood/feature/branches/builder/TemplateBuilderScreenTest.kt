@@ -3,14 +3,19 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -68,7 +73,13 @@ class TemplateBuilderScreenTest {
   }
 
   @Test
-  fun muscleSlotAddAndOverflowMenuActions_dispatchEvents() {
+  fun familySlotCardioZoneAndOverflowMenuActions_renderAndDispatchEvents() {
+    val cardioFamily = SyntheticFixtures.exerciseFamily(
+      id = "fam_run",
+      name = "Treadmill Run",
+      primaryMuscle = MajorMuscleGroup.CARDIO,
+      reactiveDimension = ReactiveDimension.DURATION,
+    )
     val items = listOf(
       EditableTemplateItem(
         localId = "item_slot_1",
@@ -80,18 +91,20 @@ class TemplateBuilderScreenTest {
         reactiveGoalMaxText = "12",
       ),
       EditableTemplateItem(
-        localId = "item_slot_2",
-        itemType = TemplateItemType.MUSCLE_SLOT,
-        slotMajorMuscle = MajorMuscleGroup.BICEPS,
-        targetSetCount = 3,
-        reactiveGoalMinText = "10",
-        reactiveGoalMaxText = "15",
+        localId = "item_family_cardio",
+        itemType = TemplateItemType.FAMILY_SLOT,
+        slotFamilyId = "fam_run",
+        targetSetCount = 1,
+        reactiveGoalMinText = "12:00",
+        reactiveGoalMaxText = "12:00",
+        targetZone = CardioZone.ZONE_2,
       ),
     )
     val content = TemplateBuilderUiMapper.mapContent(
-      name = "Pull Day",
+      name = "Pull + Conditioning",
       items = items,
       exercisesById = emptyMap(),
+      familiesById = mapOf("fam_run" to cardioFamily),
       defaultRestSeconds = 120,
       hasUnsavedChanges = true,
       isSubmitting = false,
@@ -109,8 +122,19 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_add_item_button").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.AddExerciseOrSlotClicked))
 
+    composeRule.onNodeWithTag("template_builder_list")
+      .performScrollToNode(hasTestTag("template_builder_item_title_item_family_cardio"))
+    composeRule.onNodeWithTag("template_builder_item_title_item_family_cardio")
+      .assertTextContains("Family Slot: Treadmill Run", substring = true)
+    composeRule.onNodeWithTag("template_builder_list")
+      .performScrollToNode(hasTestTag("template_builder_zone_item_family_cardio_ZONE_5"))
+    composeRule.onNodeWithTag("template_builder_zone_item_family_cardio_ZONE_5")
+      .performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemTargetZoneChanged("item_family_cardio", CardioZone.ZONE_5)))
+
+    composeRule.onNodeWithTag("template_builder_list")
+      .performScrollToNode(hasTestTag("template_builder_item_item_slot_1_overflow_trigger"))
     composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_trigger")
-      .performScrollTo()
       .performClick()
     composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_superset")
       .performClick()

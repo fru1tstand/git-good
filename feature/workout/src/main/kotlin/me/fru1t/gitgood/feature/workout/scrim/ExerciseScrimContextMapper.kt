@@ -7,7 +7,9 @@ import me.fru1t.gitgood.core.contracts.workout.ScrimCalibrationCard
 import me.fru1t.gitgood.core.contracts.workout.ScrimHistoryDay
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -17,17 +19,28 @@ internal object ExerciseScrimContextMapper {
 
   fun mapHistoryDays(
     history: List<ScrimHistoryDay>,
-    reactiveDim: ReactiveDimension,
+    profile: MeasurementProfile,
     unitSystem: UnitSystem,
   ): List<ScrimHistoryDayUi> = history.map { day ->
+    val reactiveDim = profile.reactiveDimension
     ScrimHistoryDayUi(
       commitId = day.commitId,
       dateLabel = day.localDate.toString(),
       sets = day.sets.mapIndexed { idx, s ->
-        val anchorStr = UnitFormatters.formatInputValue(s.rawAnchor, s.stationSnapshot.inputUnit)
+        val anchorStr = UnitFormatters.formatAnchorValue(
+          rawAnchor = s.rawAnchor,
+          profile = profile,
+          inputUnit = s.stationSnapshot.inputUnit,
+          unitSystem = unitSystem,
+        )
+        val reactiveStr = if (reactiveDim == ReactiveDimension.DURATION) {
+          UnitFormatters.formatDurationMmSs(s.rawReactive)
+        } else {
+          "${s.rawReactive} ${reactiveUnitShort(reactiveDim)}"
+        }
         ScrimHistorySetUi(
           indexInDay = idx,
-          summaryLabel = "$anchorStr × ${s.rawReactive} ${reactiveUnitShort(reactiveDim)}",
+          summaryLabel = "$anchorStr × $reactiveStr",
           effectiveLoadLabel = UnitFormatters.formatWeight(s.effectiveLoadSi, unitSystem),
           tagsLabel = buildTagsLabel(s.attributes, s.prFlags.hasAnyPr, wasSwapped = false),
           note = s.note,
@@ -40,12 +53,24 @@ internal object ExerciseScrimContextMapper {
     context: ExerciseScrimContext,
     unitSystem: UnitSystem,
   ): List<ScrimPrRowUi> {
-    val reactiveDim = context.activeVersion.measurementProfile.reactiveDimension
+    val profile = context.activeVersion.measurementProfile
+    val reactiveDim = profile.reactiveDimension
     return context.prTable.map { pr ->
-      val suffix = if (pr.reactiveCount > 30) " (Exact)" else ""
+      val isInf = ReactiveScaling.isReactiveInfinity(pr.reactiveCount, profile)
+      val suffix = if (isInf) " (Exact)" else ""
+      val countLabel = if (reactiveDim == ReactiveDimension.DURATION) {
+        "${UnitFormatters.formatDurationMmSs(pr.reactiveCount)}$suffix"
+      } else {
+        "${pr.reactiveCount}${reactiveUnitShort(reactiveDim)}$suffix"
+      }
       ScrimPrRowUi(
-        label = "${pr.reactiveCount}${reactiveUnitShort(reactiveDim)}$suffix",
-        bestAnchorLabel = UnitFormatters.formatInputValue(pr.bestAnchor, context.stationSnapshot.inputUnit),
+        label = countLabel,
+        bestAnchorLabel = UnitFormatters.formatAnchorValue(
+          rawAnchor = pr.bestAnchor,
+          profile = profile,
+          inputUnit = context.stationSnapshot.inputUnit,
+          unitSystem = unitSystem,
+        ),
         effectiveLoadLabel = UnitFormatters.formatWeight(pr.effectiveLoadSi, unitSystem),
         achievedDateLabel = pr.achievedLocalDate.toString(),
       )
@@ -61,16 +86,16 @@ internal object ExerciseScrimContextMapper {
     val est1Rm = context.est1RmTrend.map { pt ->
       ScrimTrendRowUi(
         dateLabel = pt.localDate.toString(),
-        valueLabel = formatTrendScalar(pt.value, unitClass, unitSystem),
+        valueLabel = UnitFormatters.formatAnchorByUnitClass(pt.value, unitClass, unitSystem),
       )
     }
     val volume = context.volumeTrend.map { pt ->
       ScrimTrendRowUi(
         dateLabel = pt.localDate.toString(),
-        valueLabel = if (unitClass == AnchorUnitClass.MASS_KG) {
-          UnitFormatters.formatCompactMass(pt.value, unitSystem)
-        } else {
-          "${pt.value.roundToInt()} ${reactiveUnitShort(reactiveDim)}"
+        valueLabel = when {
+          unitClass == AnchorUnitClass.MASS_KG -> UnitFormatters.formatCompactMass(pt.value, unitSystem)
+          reactiveDim == ReactiveDimension.DURATION -> UnitFormatters.formatDurationMmSs(pt.value.roundToInt())
+          else -> "${pt.value.roundToInt()} ${reactiveUnitShort(reactiveDim)}"
         },
       )
     }
@@ -95,7 +120,7 @@ internal object ExerciseScrimContextMapper {
       "—"
     } else {
       card.msiByMuscle.entries.joinToString(", ") { (m, v) ->
-        "${m.name}: ${formatTrendScalar(v, unitClass, unitSystem)}"
+        "${m.name}: ${UnitFormatters.formatAnchorByUnitClass(v, unitClass, unitSystem)}"
       }
     }
     val clampPctInt = (card.clampPct * 100.0).roundToInt()
@@ -127,12 +152,21 @@ internal object ExerciseScrimContextMapper {
   fun mapProjection(
     context: ExerciseScrimContext,
     inputUnit: InputUnit,
-  ): List<ScrimProjectionRowUi> = context.projectionCurvePoints.map { pt ->
-    ScrimProjectionRowUi(
-      reactive = pt.reactive,
-      projectedAnchorLabel = UnitFormatters.formatInputValue(pt.projectedAnchor, inputUnit),
-      projectedAnchorValue = pt.projectedAnchor,
-    )
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): List<ScrimProjectionRowUi> {
+    val profile = context.activeVersion.measurementProfile
+    return context.projectionCurvePoints.map { pt ->
+      ScrimProjectionRowUi(
+        reactive = pt.reactive,
+        projectedAnchorLabel = UnitFormatters.formatAnchorValue(
+          rawAnchor = pt.projectedAnchor,
+          profile = profile,
+          inputUnit = inputUnit,
+          unitSystem = unitSystem,
+        ),
+        projectedAnchorValue = pt.projectedAnchor,
+      )
+    }
   }
 
   fun reactiveUnitShort(dim: ReactiveDimension): String = when (dim) {
@@ -157,16 +191,5 @@ internal object ExerciseScrimContextMapper {
       if (wasSwapped) add("[SWAP]")
     }
     return tags.joinToString(" ")
-  }
-
-  private fun formatTrendScalar(
-    valueSi: Double,
-    unitClass: AnchorUnitClass,
-    unitSystem: UnitSystem,
-  ): String = when (unitClass) {
-    AnchorUnitClass.MASS_KG -> UnitFormatters.formatWeight(valueSi, unitSystem)
-    AnchorUnitClass.DISTANCE_M -> UnitFormatters.formatDistance(valueSi, unitSystem)
-    AnchorUnitClass.DURATION_S -> UnitFormatters.formatDuration(valueSi.roundToInt())
-    else -> String.format(Locale.US, "%.1f", valueSi)
   }
 }

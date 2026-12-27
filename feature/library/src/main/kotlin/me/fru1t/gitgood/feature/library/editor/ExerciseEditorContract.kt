@@ -7,21 +7,27 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.ui.UiLoadState
 
-/** Role of a [MajorMuscleGroup] in an exercise's muscle credit breakdown. */
-enum class MuscleCreditRole {
-  NONE,
-  PRIMARY,
-  SECONDARY,
+/** Discrete 3-tier muscle credit role (plus `NONE`) in View 29. */
+enum class MuscleCreditRole(val tier: MuscleCreditTier?) {
+  NONE(null),
+  PRIMARY(MuscleCreditTier.PRIMARY),
+  SYNERGIST(MuscleCreditTier.SYNERGIST),
+  STABILIZER(MuscleCreditTier.STABILIZER),
 }
 
 /** Conditional version-impact summary shown when editing an exercise with `>= 1` commit. */
@@ -74,27 +80,33 @@ data class ExerciseEditorContent(
   val exerciseId: String? = null,
   val isMidWorkout: Boolean = false,
   val totalCommitsCount: Int = 0,
+  val originalExercise: Exercise? = null,
   val originalActiveVersion: ExerciseVersion? = null,
   val canonicalName: String = "",
   val synonymsInput: String = "",
   val movementVerb: MovementVerb = MovementVerb.PRESS,
   val equipmentType: EquipmentType = EquipmentType.BARBELL,
+  val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val bodyweightFraction: Double = 0.0,
+  val fixtures: Set<FixtureTag> = emptySet(),
   val isHidden: Boolean = false,
   val setupNotes: String = "",
-  val defaultRestSeconds: Int? = null,
-  val globalDefaultRestSeconds: Int = 120,
+  val defaultRestSeconds: Int? = 90,
+  val globalDefaultRestSeconds: Int = 90,
   val defaultStationPresetId: String? = null,
   val defaultStationLabel: String? = null,
-  val isBodyweightRelative: Boolean = false,
   val familyId: String? = null,
   val families: List<ExerciseFamily> = emptyList(),
   val stationPresets: List<StationPreset> = emptyList(),
   val muscleWeights: Map<MajorMuscleGroup, Double> = emptyMap(),
   val subRegionPercentages: Map<MajorMuscleGroup, Map<MuscleSubRegion, String>> = emptyMap(),
-  val anchorDimension: AnchorDimension = AnchorDimension.LOAD,
+  val isCustomSubRegionsEnabled: Boolean = false,
+  val selectedProfileId: String = MeasurementProfile.P01.id,
+  val anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
   val anchorUnitClass: AnchorUnitClass = AnchorUnitClass.MASS_KG,
   val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
   val pinnedTrackedDimensions: Set<MetricDimension> = emptySet(),
+  val isCustomProfileExpanded: Boolean = false,
   val systemicCostInput: String = "1.0",
   val freeformDescription: String = "",
   val localDuplicates: List<ExerciseListItem> = emptyList(),
@@ -103,7 +115,10 @@ data class ExerciseEditorContent(
   val geminiError: String? = null,
   val isCreateFamilyDialogVisible: Boolean = false,
   val newFamilyNameInput: String = "",
+  val newFamilyPrimaryMuscle: MajorMuscleGroup = MajorMuscleGroup.CHEST,
   val newFamilyReactive: ReactiveDimension = ReactiveDimension.REPS,
+  val newFamilySubRegionPercentages: Map<MuscleSubRegion, String> =
+    ExerciseEditorValidation.toPercentStrings(emptyMap(), MajorMuscleGroup.CHEST),
   val newFamilyError: String? = null,
   val isRestDialogVisible: Boolean = false,
   val isVersionHistoryExpanded: Boolean = false,
@@ -138,8 +153,10 @@ sealed interface ExerciseEditorUiEvent {
   data class SynonymsChanged(val text: String) : ExerciseEditorUiEvent
   data class MovementVerbSelected(val verb: MovementVerb) : ExerciseEditorUiEvent
   data class EquipmentTypeSelected(val equipment: EquipmentType) : ExerciseEditorUiEvent
+  data class LoadModeSelected(val loadMode: LoadMode) : ExerciseEditorUiEvent
+  data class BodyweightFractionSelected(val fraction: Double) : ExerciseEditorUiEvent
+  data class FixtureToggled(val fixture: FixtureTag) : ExerciseEditorUiEvent
   data class HiddenToggled(val hidden: Boolean) : ExerciseEditorUiEvent
-  data class BodyweightRelativeToggled(val enabled: Boolean) : ExerciseEditorUiEvent
   data class SetupNotesChanged(val text: String) : ExerciseEditorUiEvent
   data class SystemicCostChanged(val text: String) : ExerciseEditorUiEvent
 
@@ -154,18 +171,26 @@ sealed interface ExerciseEditorUiEvent {
   data class FamilySelected(val familyId: String) : ExerciseEditorUiEvent
   data object OpenCreateFamilyDialog : ExerciseEditorUiEvent
   data class NewFamilyNameChanged(val text: String) : ExerciseEditorUiEvent
+  data class NewFamilyPrimaryMuscleSelected(val muscle: MajorMuscleGroup) : ExerciseEditorUiEvent
   data class NewFamilyReactiveSelected(val reactive: ReactiveDimension) : ExerciseEditorUiEvent
+  data class NewFamilySubRegionPercentChanged(
+    val subRegion: MuscleSubRegion,
+    val text: String,
+  ) : ExerciseEditorUiEvent
+
   data object ConfirmCreateFamily : ExerciseEditorUiEvent
   data object DismissCreateFamilyDialog : ExerciseEditorUiEvent
 
   data class MuscleRoleSelected(val muscle: MajorMuscleGroup, val role: MuscleCreditRole) : ExerciseEditorUiEvent
-  data class SecondaryWeightChanged(val muscle: MajorMuscleGroup, val weight: Double) : ExerciseEditorUiEvent
+  data class ToggleCustomSubRegions(val enabled: Boolean) : ExerciseEditorUiEvent
   data class SubRegionPercentChanged(
     val muscle: MajorMuscleGroup,
     val subRegion: MuscleSubRegion,
     val text: String,
   ) : ExerciseEditorUiEvent
 
+  data class MeasurementProfileSelected(val profile: MeasurementProfile) : ExerciseEditorUiEvent
+  data object ToggleCustomProfileExpanded : ExerciseEditorUiEvent
   data class AnchorDimensionSelected(val anchor: AnchorDimension) : ExerciseEditorUiEvent
   data class AnchorUnitClassSelected(val unitClass: AnchorUnitClass) : ExerciseEditorUiEvent
   data class ReactiveDimensionSelected(val reactive: ReactiveDimension) : ExerciseEditorUiEvent

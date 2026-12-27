@@ -2,6 +2,9 @@ package me.fru1t.gitgood.feature.history.detail
 
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.ReactiveDimension
 
 /** Builds an editable [AmendDraftState] from a persisted [CommitAggregate]. */
 internal fun buildCommitAmendDraft(
@@ -23,7 +26,9 @@ internal fun buildCommitAmendDraft(
           isSupersetGroup = secAgg.section.isSupersetGroup,
           exercises = secAgg.exercises.map { exAgg ->
             val ex = exAgg.exercise
-            val isBwRel = exercisesById[ex.exerciseId]?.exercise?.isBodyweightRelative ?: false
+            val exDetail = exercisesById[ex.exerciseId]
+            val isBwRel = exDetail?.exercise?.isBodyweightRelative ?: false
+            val profile = exDetail?.activeVersion?.measurementProfile
             AmendExerciseEditUi(
               localKey = ex.id,
               existingCommitExerciseId = ex.id,
@@ -36,6 +41,10 @@ internal fun buildCommitAmendDraft(
               isCutShort = ex.isCutShort,
               wasSwapped = ex.wasSwapped,
               isBodyweightRelative = isBwRel,
+              defaultLoadMode = exDetail?.exercise?.defaultLoadMode ?: LoadMode.COMBINED_BILATERAL,
+              anchorDimension = profile?.anchorDimension ?: AnchorDimension.WEIGHT,
+              reactiveDimension = profile?.reactiveDimension ?: ReactiveDimension.REPS,
+              equipmentType = exDetail?.exercise?.equipmentType,
               sets = exAgg.sets.map { set ->
                 AmendSetEditUi(
                   localKey = set.id,

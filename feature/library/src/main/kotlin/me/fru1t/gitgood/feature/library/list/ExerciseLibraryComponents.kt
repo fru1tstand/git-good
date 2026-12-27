@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.library.list
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,10 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -24,9 +21,9 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
-import me.fru1t.gitgood.core.ui.OverflowMenuAction
-import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.displayLabel
 
 @Composable
 internal fun LibrarySearchBar(
@@ -34,6 +31,9 @@ internal fun LibrarySearchBar(
   onEvent: (ExerciseLibraryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val hiddenBadgeCount = if (state.showHidden) state.totalHiddenCount else state.hiddenMatchCount
+  val showHiddenLabel = if (hiddenBadgeCount > 0) "Show Hidden ($hiddenBadgeCount)" else "Show Hidden"
+
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -55,7 +55,10 @@ internal fun LibrarySearchBar(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = "Show Hidden")
+        Text(
+          text = showHiddenLabel,
+          modifier = Modifier.testTag("library_show_hidden_label"),
+        )
         Switch(
           checked = state.showHidden,
           onCheckedChange = { onEvent(ExerciseLibraryUiEvent.ShowHiddenToggled) },
@@ -101,7 +104,7 @@ internal fun LibraryDiscoveryControls(
         FilterChip(
           selected = state.selectedMuscle == muscle,
           onClick = { onEvent(ExerciseLibraryUiEvent.MuscleFilterToggled(muscle)) },
-          label = { Text(text = muscle.name) },
+          label = { Text(text = muscle.displayName) },
           modifier = Modifier.testTag("library_muscle_chip_${muscle.name}"),
         )
       }
@@ -118,7 +121,7 @@ internal fun LibraryDiscoveryControls(
         FilterChip(
           selected = state.selectedVerb == verb,
           onClick = { onEvent(ExerciseLibraryUiEvent.VerbFilterToggled(verb)) },
-          label = { Text(text = verb.name) },
+          label = { Text(text = verb.displayLabel()) },
           modifier = Modifier.testTag("library_verb_chip_${verb.name}"),
         )
       }
@@ -135,76 +138,10 @@ internal fun LibraryDiscoveryControls(
         FilterChip(
           selected = state.selectedEquipment == equip,
           onClick = { onEvent(ExerciseLibraryUiEvent.EquipmentFilterToggled(equip)) },
-          label = { Text(text = equip.name) },
+          label = { Text(text = equip.displayLabel()) },
           modifier = Modifier.testTag("library_equipment_chip_${equip.name}"),
         )
       }
-    }
-  }
-}
-
-@Composable
-internal fun ExerciseLibraryRow(
-  row: ExerciseLibraryRowUi,
-  isBulkMode: Boolean,
-  isSelected: Boolean,
-  onEvent: (ExerciseLibraryUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  OutlinedCard(
-    modifier = modifier
-      .fillMaxWidth()
-      .clickable { onEvent(ExerciseLibraryUiEvent.ExerciseRowClicked(row.id)) }
-      .testTag("library_row_${row.id}"),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(12.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (isBulkMode) {
-        Checkbox(
-          checked = isSelected,
-          onCheckedChange = { onEvent(ExerciseLibraryUiEvent.ToggleSelectExercise(row.id)) },
-          modifier = Modifier.testTag("library_row_checkbox_${row.id}"),
-        )
-      }
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        val hiddenTag = if (row.isHidden) " [Hidden]" else ""
-        Text(text = "${row.canonicalName}$hiddenTag")
-        Text(text = "${row.primaryMusclesLabel} · ${row.movementVerb} · ${row.equipmentType}")
-        Text(
-          text = "Family: ${row.familyName} · v${row.activeVersionNum} · " +
-            "${row.totalCommitsCount} commits · ${row.referencedByTemplateIds.size} templates",
-        )
-      }
-      RowOverflowFallbackMenu(
-        actions = listOf(
-          OverflowMenuAction(id = "edit", label = "Edit"),
-          OverflowMenuAction(
-            id = "toggle_hidden",
-            label = if (row.isHidden) "Unhide" else "Hide",
-          ),
-          OverflowMenuAction(id = "merge", label = "Merge into Another Exercise"),
-          OverflowMenuAction(id = "delete", label = "Delete", isDestructive = true),
-        ),
-        onActionClick = { action ->
-          when (action.id) {
-            "edit" -> onEvent(ExerciseLibraryUiEvent.ExerciseRowClicked(row.id))
-            "toggle_hidden" -> onEvent(
-              ExerciseLibraryUiEvent.ToggleExerciseHiddenClicked(row.id, row.isHidden),
-            )
-            "merge" -> onEvent(ExerciseLibraryUiEvent.OpenMergeModal(row.id))
-            "delete" -> onEvent(ExerciseLibraryUiEvent.RequestDeleteExercise(row.id))
-          }
-        },
-        tagPrefix = "library_row_${row.id}",
-      )
     }
   }
 }

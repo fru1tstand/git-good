@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.library.editor
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +33,8 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.StateHost
-import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.feature.library.list.displayLabel
 
 @Composable
 fun ExerciseEditorRoute(
@@ -168,36 +168,24 @@ fun ExerciseEditorScreenContent(
         )
 
         Text(text = "Movement Verb")
-        val verbScrollState = rememberScrollState()
-        Row(
-          modifier = Modifier
-            .horizontalEdgeFade(verbScrollState)
-            .horizontalScroll(verbScrollState),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        EditorChipScrollRow {
           MovementVerb.entries.forEach { verb ->
             FilterChip(
               selected = content.movementVerb == verb,
               onClick = { onEvent(ExerciseEditorUiEvent.MovementVerbSelected(verb)) },
-              label = { Text(text = verb.name) },
+              label = { Text(text = verb.displayLabel()) },
               modifier = Modifier.testTag("editor_verb_chip_${verb.name}"),
             )
           }
         }
 
         Text(text = "Equipment Type")
-        val equipmentScrollState = rememberScrollState()
-        Row(
-          modifier = Modifier
-            .horizontalEdgeFade(equipmentScrollState)
-            .horizontalScroll(equipmentScrollState),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        EditorChipScrollRow {
           EquipmentType.entries.forEach { equip ->
             FilterChip(
               selected = content.equipmentType == equip,
               onClick = { onEvent(ExerciseEditorUiEvent.EquipmentTypeSelected(equip)) },
-              label = { Text(text = equip.name) },
+              label = { Text(text = equip.displayLabel()) },
               modifier = Modifier.testTag("editor_equipment_chip_${equip.name}"),
             )
           }
@@ -210,7 +198,7 @@ fun ExerciseEditorScreenContent(
         OutlinedTextField(
           value = content.systemicCostInput,
           onValueChange = { onEvent(ExerciseEditorUiEvent.SystemicCostChanged(it)) },
-          label = { Text(text = "Systemic Cost Factor (e.g. 0.65 isolation · 1.0 upper · 1.6 squat)") },
+          label = { Text(text = "Systemic Cost Factor (0.5–2.0)") },
           singleLine = true,
           isError = content.validationErrors.systemicCostError != null,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

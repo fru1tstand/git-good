@@ -74,12 +74,17 @@ class FitNotesImportWizardViewModel @Inject constructor(
       FitNotesImportWizardUiEvent.CloseWizardClicked ->
         if (!contentFlow.value.isImporting) _effects.tryEmit(FitNotesImportWizardUiEffect.NavigateBack)
 
-      is FitNotesImportWizardUiEvent.MapToExistingClicked -> handleMapToExisting(event.importedName)
+      is FitNotesImportWizardUiEvent.MapToExistingClicked -> {
+        setPendingMappingName(event.importedName)
+        _effects.tryEmit(FitNotesImportWizardUiEffect.Navigate(NavRoute.ExerciseSelector(ExerciseSelectorMode.FITNOTES_MAP)))
+      }
       is FitNotesImportWizardUiEvent.CreateNewExerciseClicked -> handleCreateNewExercise(event.importedName)
       is FitNotesImportWizardUiEvent.OnExerciseSelected -> resolvePendingMapping(event.exerciseId)
       is FitNotesImportWizardUiEvent.OnExerciseCreated -> resolvePendingMapping(event.exerciseId)
       is FitNotesImportWizardUiEvent.ToggleSkipExercise ->
         updateContent { FitNotesImportWizardMutator.toggleSkipExercise(it, event.importedName) }
+      is FitNotesImportWizardUiEvent.ToggleInvertWeightSign ->
+        updateContent { FitNotesImportWizardMutator.toggleInvertWeightSign(it, event.importedName) }
       is FitNotesImportWizardUiEvent.ResetToAutoMatch ->
         updateContent { FitNotesImportWizardMutator.resetToAutoMatch(it, event.importedName) }
       is FitNotesImportWizardUiEvent.AcceptConsolidation -> acceptConsolidations(setOf(event.importedName))
@@ -185,13 +190,6 @@ class FitNotesImportWizardViewModel @Inject constructor(
     savedStateHandle[KEY_PENDING_IMPORTED_NAME] = importedName
   }
 
-  private fun handleMapToExisting(importedName: String) {
-    setPendingMappingName(importedName)
-    _effects.tryEmit(
-      FitNotesImportWizardUiEffect.Navigate(NavRoute.ExerciseSelector(ExerciseSelectorMode.FITNOTES_MAP)),
-    )
-  }
-
   private fun handleCreateNewExercise(importedName: String) {
     setPendingMappingName(importedName)
     val row = contentFlow.value.mappingRows.firstOrNull { it.importedName == importedName }
@@ -205,16 +203,16 @@ class FitNotesImportWizardViewModel @Inject constructor(
   }
 
   private fun resolvePendingMapping(exerciseId: String) {
-    val targetImportedName = pendingMappingImportedName ?: return
+    val target = pendingMappingImportedName ?: return
     pendingMappingImportedName = null
     savedStateHandle[KEY_PENDING_IMPORTED_NAME] = null
     viewModelScope.launch(dispatchers.io) {
-      val detail = exerciseStore.getExerciseWithVersions(exerciseId)
-      val canonicalName = detail?.exercise?.canonicalName
-        ?: exerciseStore.getAllExercises().firstOrNull { it.exercise.uuid == exerciseId }?.exercise?.canonicalName
+      val pair = exerciseStore.getExerciseWithVersions(exerciseId)?.let { it.exercise to it.activeVersion }
+        ?: exerciseStore.getAllExercises().firstOrNull { it.exercise.uuid == exerciseId }?.let { it.exercise to it.activeVersion }
         ?: return@launch
+      val (kind, invert) = FitNotesImportWizardUiMapper.detectDisambiguation(target, pair.first, pair.second)
       updateContent {
-        FitNotesImportWizardMutator.applyResolvedExercise(it, targetImportedName, exerciseId, canonicalName)
+        FitNotesImportWizardMutator.applyResolvedExercise(it, target, exerciseId, pair.first.canonicalName, kind, invert)
       }
     }
   }

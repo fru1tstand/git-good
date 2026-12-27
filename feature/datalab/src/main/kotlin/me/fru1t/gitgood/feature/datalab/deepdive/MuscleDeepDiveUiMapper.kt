@@ -201,6 +201,7 @@ internal object MuscleDeepDiveUiMapper {
   ): SubRegionSectionUi {
     val balance = deepDive.subRegionBalance
     val rows = balance.rows.map { r ->
+      val isBonusOnly = r.targetShare <= 0.0
       val deltaPct = r.deltaShare * 100.0
       val sign = if (deltaPct > 0.0) "+" else ""
       SubRegionRowUi(
@@ -208,7 +209,8 @@ internal object MuscleDeepDiveUiMapper {
         label = MuscleDeepDiveSubRegionHelper.formatSubRegionName(r.subRegion),
         targetPct = r.targetShare * 100.0,
         actualPct = r.actualShare * 100.0,
-        deltaLabel = "$sign${formatDecimal(deltaPct, 1)}%",
+        deltaLabel = if (isBonusOnly) "Bonus" else "$sign${formatDecimal(deltaPct, 1)}%",
+        isBonusOnly = isBonusOnly,
       )
     }
     return SubRegionSectionUi(

@@ -146,10 +146,17 @@ fun ExerciseLibraryScreenContent(
         )
       },
     ) { rows ->
+      val muscleGroups = state.muscleGroups.ifEmpty {
+        ExerciseLibraryUiMapper.groupRowsByMuscleAndFamily(
+          rows = rows,
+          familiesById = state.families.associateBy { it.id },
+        )
+      }
+      val autoExpand = state.hasActiveDiscoveryFilters || state.isBulkMode || muscleGroups.size <= 1
       LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("library_list"),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         item(key = "discovery_controls") {
           LibraryDiscoveryControls(state = state, onEvent = onEvent)
@@ -163,11 +170,15 @@ fun ExerciseLibraryScreenContent(
             )
           }
         }
-        items(rows, key = { it.id }) { row ->
-          ExerciseLibraryRow(
-            row = row,
+        items(muscleGroups, key = { it.muscle.name }) { group ->
+          LibraryMuscleGroupSection(
+            group = group,
+            isExpanded = autoExpand || group.muscle in state.expandedMuscles,
+            expandedFamilyIds = state.expandedFamilyIds,
+            autoExpandFamilies = autoExpand,
+            showHidden = state.showHidden,
             isBulkMode = state.isBulkMode,
-            isSelected = row.id in state.selectedExerciseIds,
+            selectedExerciseIds = state.selectedExerciseIds,
             onEvent = onEvent,
           )
         }

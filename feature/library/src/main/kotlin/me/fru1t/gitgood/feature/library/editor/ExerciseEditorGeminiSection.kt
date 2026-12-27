@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.displayLabel
+
 
 @Composable
 internal fun GeminiAssistSection(
@@ -122,7 +124,7 @@ internal fun GeminiAssistSection(
                   text = "${dup.exercise.canonicalName}$hiddenSuffix",
                   modifier = Modifier.testTag("editor_duplicate_name_${dup.exercise.uuid}"),
                 )
-                Text(text = "${dup.familyName} · ${dup.exercise.equipmentType}")
+                Text(text = "${dup.familyName} · ${dup.exercise.equipmentType.displayLabel()}")
               }
               OutlinedButton(
                 onClick = {

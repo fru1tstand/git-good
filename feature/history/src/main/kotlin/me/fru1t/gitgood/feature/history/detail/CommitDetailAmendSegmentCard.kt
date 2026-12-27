@@ -26,11 +26,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.is500mErgDefault
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -38,6 +41,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 internal fun AmendSegmentCard(
   segment: AmendSegmentEditUi,
   totalSegments: Int,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   onEvent: (CommitDetailUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
@@ -102,6 +106,7 @@ internal fun AmendSegmentCard(
           AmendExerciseEditorCard(
             segmentId = segment.segmentId,
             exercise = ex,
+            unitSystem = unitSystem,
             onEvent = onEvent,
           )
         }
@@ -129,6 +134,7 @@ internal fun AmendSegmentCard(
 private fun AmendExerciseEditorCard(
   segmentId: String,
   exercise: AmendExerciseEditUi,
+  unitSystem: UnitSystem,
   onEvent: (CommitDetailUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
@@ -191,12 +197,24 @@ private fun AmendExerciseEditorCard(
     }
 
     exercise.sets.forEachIndexed { idx, set ->
+      val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
+        dimension = exercise.anchorDimension,
+        inputUnit = set.stationSnapshot.inputUnit,
+        unitSystem = unitSystem,
+        is500mErg = exercise.equipmentType?.is500mErgDefault() == true,
+      )
+      val reactiveUnitLabel = UnitFormatters.reactiveUnitLabel(
+        dimension = exercise.reactiveDimension,
+        unitSystem = unitSystem,
+      ).replaceFirstChar { it.uppercase() }
       AmendSetRowEditor(
         segmentId = segmentId,
         exerciseKey = exercise.localKey,
         setIndex = idx,
         totalSets = exercise.sets.size,
         set = set,
+        anchorLabel = anchorUnitLabel,
+        reactiveLabel = reactiveUnitLabel,
         onEvent = onEvent,
       )
     }

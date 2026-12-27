@@ -14,7 +14,12 @@ import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -181,5 +186,74 @@ class RetroactiveLoggerViewModelTest {
       )
       cancelAndIgnoreRemainingEvents()
     }
+  }
+
+  @Test
+  fun unilateralExerciseAndFamilySlotTemplate_applyHardwareSnapshotAndDefaultLrSplit() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_db_1",
+      canonicalName = "Synthetic One-Arm Row",
+      defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+    )
+    val dbPreset = SyntheticFixtures.stationPreset(
+      id = "preset_db_single",
+      name = "Single Dumbbell",
+      implementCount = 1,
+      stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(fine = 2.5, large = 5.0)),
+    )
+    val tplWithFamilySlot = SyntheticFixtures.workoutTemplate(
+      id = "tpl_mixed",
+      name = "Mixed Slot Template",
+      items = listOf(
+        TemplateItem(
+          id = "item_exact",
+          templateId = "tpl_mixed",
+          sortOrder = 0,
+          itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = "ex_db_1",
+          targetSetCount = 1,
+          reactiveGoalMin = 10,
+          reactiveGoalMax = 10,
+        ),
+        TemplateItem(
+          id = "item_fam",
+          templateId = "tpl_mixed",
+          sortOrder = 1,
+          itemType = TemplateItemType.FAMILY_SLOT,
+          slotFamilyId = "fam_press_1",
+          targetSetCount = 3,
+          reactiveGoalMin = 8,
+          reactiveGoalMax = 12,
+        ),
+      ),
+    )
+    val vm = RetroactiveLoggerViewModel(
+      logRetroWorkoutUseCase = FakeLogRetroWorkoutUseCase(),
+      exerciseStore = FakeExerciseStore(
+        initialExercises = listOf(uniEx.copy(defaultStationPresetId = dbPreset.id)),
+        initialVersions = listOf(uniVer),
+        initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+        initialPresets = listOf(dbPreset),
+      ),
+      branchTemplateStore = FakeBranchTemplateStore(initialTemplates = listOf(tplWithFamilySlot)),
+      preferencesStore = FakePreferencesStore(),
+      clockProvider = FakeClockProvider(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+      savedStateHandle = SavedStateHandle(),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(RetroactiveLoggerUiEvent.TemplateSelected("tpl_mixed", null))
+    advanceUntilIdle()
+
+    val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(1, content.exercises.size)
+    val stagedSet = content.exercises.single().sets.single()
+    assertTrue(stagedSet.isUnilateralSplit)
+    assertEquals("10", stagedSet.leftText)
+    assertEquals("10", stagedSet.rightText)
+    assertEquals(LoadMode.INDEPENDENT_PER_SIDE, stagedSet.stationSnapshot.loadMode)
+    assertEquals(2.5, stagedSet.stationSnapshot.incrementStep, 0.001)
   }
 }

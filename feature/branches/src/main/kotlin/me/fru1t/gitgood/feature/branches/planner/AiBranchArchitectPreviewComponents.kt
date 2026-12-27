@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.displayName
 
 @Composable
 internal fun ArchitectProposalPreviewSection(
@@ -114,7 +115,7 @@ internal fun ArchitectProposalPreviewSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(text = row.muscle.name)
+            Text(text = row.muscle.displayName)
             Text(
               text = "Proj ${row.projectedPercentLabel} / Target ${row.targetPercentLabel} (${row.scoreLabel})",
             )

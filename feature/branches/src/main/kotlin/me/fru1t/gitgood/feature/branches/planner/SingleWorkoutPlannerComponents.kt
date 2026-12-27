@@ -27,6 +27,8 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.displayLabel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -57,7 +59,7 @@ internal fun PlannerConstraintsCard(
           FilterChip(
             selected = muscle in content.selectedMuscles,
             onClick = { onEvent(SingleWorkoutPlannerUiEvent.ToggleMuscleFilter(muscle)) },
-            label = { Text(text = muscle.name) },
+            label = { Text(text = muscle.displayName) },
             modifier = Modifier.testTag("planner_muscle_${muscle.name}"),
           )
         }
@@ -155,7 +157,7 @@ internal fun PlannerConstraintsCard(
           FilterChip(
             selected = equip in content.selectedEquipment,
             onClick = { onEvent(SingleWorkoutPlannerUiEvent.ToggleEquipmentFilter(equip)) },
-            label = { Text(text = equip.name) },
+            label = { Text(text = equip.displayLabel()) },
             modifier = Modifier.testTag("planner_equip_${equip.name}"),
           )
         }

@@ -22,6 +22,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
+import me.fru1t.gitgood.core.ui.components.displayName
 
 @Composable
 internal fun BranchBalancePreviewSection(
@@ -65,7 +66,7 @@ internal fun BranchBalancePreviewSection(
               .testTag("branch_builder_nonagon_${row.muscle.name}"),
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(text = row.muscle.name)
+            Text(text = row.muscle.displayName)
             Text(
               text = "Proj ${row.projectedPercentLabel} / Target ${row.targetPercentLabel} (${row.scoreLabel})",
             )
@@ -83,9 +84,13 @@ internal fun BranchBalancePreviewSection(
         ) {
           Text(text = "Sub-Region Balance Preview")
           preview.subRegionGroups.forEach { group ->
-            Text(text = "${group.muscle.name}:")
-            val summary = group.rows.joinToString(" · ") {
-              "${it.subRegion.name} ${it.projectedPercentLabel}/${it.targetPercentLabel}"
+            Text(text = "${group.muscle.displayName}:")
+            val summary = group.rows.joinToString(" · ") { row ->
+              if (row.isBonusOnly) {
+                "${row.subRegion.name} ${row.projectedPercentLabel} (Bonus 0%)"
+              } else {
+                "${row.subRegion.name} ${row.projectedPercentLabel}/${row.targetPercentLabel}"
+              }
             }
             Text(text = summary)
           }

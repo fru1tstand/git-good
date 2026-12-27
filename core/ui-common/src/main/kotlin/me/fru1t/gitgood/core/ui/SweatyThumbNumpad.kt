@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,14 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * Obsidian Forge numeric keypad with `±` equipment-increment steppers for sweaty-thumb set entry.
+ * Obsidian Forge numeric keypad with fine (`incrementStep`) + optional large (`largeIncrementStep`)
+ * equipment steppers, `mm:ss` duration mode, and `m:ss` pace mode with unit toggle.
  */
 @Composable
 fun SweatyThumbNumpad(
@@ -36,9 +35,12 @@ fun SweatyThumbNumpad(
   onConfirm: (Double) -> Unit,
   modifier: Modifier = Modifier,
   initialText: String = "",
-  incrementStep: Double = if (mode == NumpadMode.REACTIVE_INTEGER) 1.0 else 2.5,
+  incrementStep: Double = defaultNumpadStep(mode),
+  largeIncrementStep: Double? = null,
   allowNegativeLoad: Boolean = false,
   unitLabel: String? = null,
+  initialPaceUnit: PaceUnit = PaceUnit.MIN_PER_MILE,
+  onPaceUnitChanged: ((PaceUnit) -> Unit)? = null,
   confirmLabel: String = "Confirm",
   onDismiss: (() -> Unit)? = null,
   onValueTextChanged: ((String) -> Unit)? = null,
@@ -46,10 +48,13 @@ fun SweatyThumbNumpad(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   var text by remember(initialText, mode, allowNegativeLoad) { mutableStateOf(initialText) }
-  val validation = NumpadValidator.validate(text, mode, allowNegativeLoad)
+  var paceUnit by remember(mode, initialPaceUnit) { mutableStateOf(initialPaceUnit) }
+
+  val validation = NumpadValidator.validate(text, mode, allowNegativeLoad, paceUnit)
   val showDecimal = mode == NumpadMode.ANCHOR_DECIMAL
+  val showColon = mode == NumpadMode.DURATION_MM_SS || mode == NumpadMode.PACE_MM_SS
   val showSignToggle = mode == NumpadMode.ANCHOR_DECIMAL && allowNegativeLoad
-  val stepLabel = NumpadValidator.formatNumber(incrementStep)
+  val isTimeBased = showColon
 
   fun updateText(updated: String) {
     text = updated
@@ -60,11 +65,17 @@ fun SweatyThumbNumpad(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
+    val activeUnitSuffix = when {
+      mode == NumpadMode.PACE_MM_SS -> paceUnit.shortLabel
+      unitLabel != null -> unitLabel
+      else -> null
+    }
     val displayText = when {
       text.isEmpty() -> "—"
-      unitLabel != null -> "$text $unitLabel"
+      activeUnitSuffix != null -> "$text $activeUnitSuffix"
       else -> text
     }
+
     Surface(
       modifier = Modifier.fillMaxWidth(),
       shape = RoundedCornerShape(GitGoodRadii.sm),
@@ -81,7 +92,24 @@ fun SweatyThumbNumpad(
       Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        if (mode == NumpadMode.PACE_MM_SS) {
+          PaceUnitToggleRow(
+            selectedUnit = paceUnit,
+            onSelectUnit = { newUnit ->
+              if (newUnit != paceUnit) {
+                val currentValid = NumpadValidator.validate(text, mode, allowNegativeLoad, paceUnit)
+                if (currentValid is NumpadValidationResult.Valid && currentValid.value > 0.0) {
+                  updateText(NumpadValidator.paceInputFromSpeedMps(currentValid.value, newUnit))
+                }
+                paceUnit = newUnit
+                onPaceUnitChanged?.invoke(newUnit)
+              }
+            },
+            modifier = Modifier.align(Alignment.Start),
+          )
+        }
         Text(
           text = displayText,
           style = typography.monoDisplayLg,
@@ -99,24 +127,14 @@ fun SweatyThumbNumpad(
       }
     }
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      NumpadKey(
-        label = "-$stepLabel",
-        onClick = { updateText(NumpadValidator.step(text, -incrementStep, mode, allowNegativeLoad)) },
-        containerColor = colors.xpSoftFill,
-        borderColor = colors.xpSoftBorder,
-        contentColor = colors.xpHi,
-        modifier = Modifier.weight(1f).testTag("numpad_step_minus"),
-      )
-      NumpadKey(
-        label = "+$stepLabel",
-        onClick = { updateText(NumpadValidator.step(text, incrementStep, mode, allowNegativeLoad)) },
-        containerColor = colors.xpSoftFill,
-        borderColor = colors.xpSoftBorder,
-        contentColor = colors.xpHi,
-        modifier = Modifier.weight(1f).testTag("numpad_step_plus"),
-      )
-    }
+    NumpadStepperRow(
+      incrementStep = incrementStep,
+      largeIncrementStep = largeIncrementStep,
+      isTimeBased = isTimeBased,
+      onStep = { delta ->
+        updateText(NumpadValidator.step(text, delta, mode, allowNegativeLoad))
+      },
+    )
 
     listOf(listOf('7', '8', '9'), listOf('4', '5', '6'), listOf('1', '2', '3')).forEach { row ->
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,14 +149,18 @@ fun SweatyThumbNumpad(
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (showDecimal) {
-        NumpadKey(
+      when {
+        showDecimal -> NumpadKey(
           label = ".",
           onClick = { updateText(NumpadValidator.appendDecimal(text, mode)) },
           modifier = Modifier.weight(1f).testTag("numpad_key_decimal"),
         )
-      } else {
-        NumpadKey(
+        showColon -> NumpadKey(
+          label = ":",
+          onClick = { updateText(NumpadValidator.appendColon(text, mode)) },
+          modifier = Modifier.weight(1f).testTag("numpad_key_colon"),
+        )
+        else -> NumpadKey(
           label = "Clear",
           onClick = { updateText(NumpadValidator.clear()) },
           contentColor = colors.inkSecondary,
@@ -167,7 +189,7 @@ fun SweatyThumbNumpad(
           modifier = Modifier.weight(1f).testTag("numpad_sign"),
         )
       }
-      if (showDecimal) {
+      if (showDecimal || showColon) {
         NumpadKey(
           label = "Clear",
           onClick = { updateText(NumpadValidator.clear()) },
@@ -198,25 +220,9 @@ fun SweatyThumbNumpad(
   }
 }
 
-@Composable
-private fun NumpadKey(
-  label: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  containerColor: Color = GitGoodTheme.colors.interactive,
-  borderColor: Color = GitGoodTheme.colors.border,
-  contentColor: Color = GitGoodTheme.colors.inkPrimary,
-) {
-  OutlinedButton(
-    onClick = onClick,
-    shape = RoundedCornerShape(GitGoodRadii.sm),
-    border = BorderStroke(1.dp, borderColor),
-    colors = ButtonDefaults.outlinedButtonColors(
-      containerColor = containerColor,
-      contentColor = contentColor,
-    ),
-    modifier = modifier.heightIn(min = 48.dp),
-  ) {
-    Text(text = label, style = GitGoodTheme.typography.monoTitleMd)
-  }
+private fun defaultNumpadStep(mode: NumpadMode): Double = when (mode) {
+  NumpadMode.REACTIVE_INTEGER -> 1.0
+  NumpadMode.ANCHOR_DECIMAL -> 2.5
+  NumpadMode.DURATION_MM_SS -> 15.0
+  NumpadMode.PACE_MM_SS -> 5.0
 }

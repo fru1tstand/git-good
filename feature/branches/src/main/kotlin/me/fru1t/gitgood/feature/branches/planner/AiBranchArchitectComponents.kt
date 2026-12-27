@@ -23,6 +23,8 @@ import me.fru1t.gitgood.core.contracts.workout.CatalogScope
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.displayLabel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -121,7 +123,7 @@ internal fun ArchitectBriefCard(
           FilterChip(
             selected = isFocused,
             onClick = { onEvent(AiBranchArchitectUiEvent.ToggleFocusMuscle(muscle)) },
-            label = { Text(text = muscle.name) },
+            label = { Text(text = muscle.displayName) },
             modifier = Modifier.testTag("architect_focus_${muscle.name}"),
           )
         }
@@ -136,7 +138,7 @@ internal fun ArchitectBriefCard(
           FilterChip(
             selected = equip in content.selectedEquipment,
             onClick = { onEvent(AiBranchArchitectUiEvent.ToggleEquipmentFilter(equip)) },
-            label = { Text(text = equip.name) },
+            label = { Text(text = equip.displayLabel()) },
             modifier = Modifier.testTag("architect_equip_${equip.name}"),
           )
         }

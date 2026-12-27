@@ -140,6 +140,38 @@ class SubRegionOverlayViewModelTest {
   }
 
   @Test
+  fun zeroTargetAbductors_mapsAsNonPenalizedBonusRow() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fakeUseCase = FakeObserveCharacterUseCase().apply {
+      subRegionFlow.value = SubRegionComparison(
+        muscleId = MajorMuscleGroup.LEGS,
+        window = SubRegionWindow.DAYS_42,
+        rows = listOf(
+          SubRegionRow(MuscleSubRegion.QUADS, targetShare = 0.35, actualShare = 0.35, deltaShare = 0.0),
+          SubRegionRow(MuscleSubRegion.ABDUCTORS, targetShare = 0.0, actualShare = 0.08, deltaShare = 0.0),
+        ),
+        l1Error = 0.0,
+      )
+    }
+
+    val vm = SubRegionOverlayViewModel(
+      observeCharacterUseCase = fakeUseCase,
+      savedStateHandle = createSavedStateHandle(
+        muscleId = MajorMuscleGroup.LEGS,
+        callerView = SubRegionCallerView.CHARACTER_SHEET,
+      ),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    val abductors = content.rows.first { it.subRegion == MuscleSubRegion.ABDUCTORS }
+    assertTrue(abductors.isBonusOnly)
+    assertEquals("Bonus (0%)", abductors.deltaPercentLabel)
+    assertEquals("8%", abductors.actualPercentLabel)
+  }
+
+  @Test
   fun emptyAndErrorStates_recoverOnRetry() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var shouldThrow = true

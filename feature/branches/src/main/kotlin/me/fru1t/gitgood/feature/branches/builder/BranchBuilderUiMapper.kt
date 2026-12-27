@@ -1,7 +1,6 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import java.util.Locale
-import kotlin.math.max
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
@@ -9,24 +8,24 @@ import me.fru1t.gitgood.core.contracts.branches.TemplateItemDraft
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.ui.components.displayName
 
 internal object BranchBuilderUiMapper {
 
   const val MIN_TEMPLATES = 2
   const val MAX_TEMPLATES = 7
 
-  private const val SECONDS_PER_SET = 45
-  private const val TRANSITION_SECONDS_PER_EX = 120
-
   fun mapContent(
     name: String,
     orderedTemplateIds: List<String>,
     templatesById: Map<String, WorkoutTemplateWithItems>,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
     defaultRestSeconds: Int,
     isEditingActiveBranch: Boolean,
     focusOverrides: Map<MajorMuscleGroup, FocusPriority>,
@@ -49,8 +48,13 @@ internal object BranchBuilderUiMapper {
     }
 
     val attachedRows = attached.mapIndexed { idx, tpl ->
-      val muscles = deriveTargetedMuscles(tpl.items, exercisesById)
-      val duration = estimateDurationMinutes(tpl.items, exercisesById, defaultRestSeconds)
+      val muscles = deriveTargetedMuscles(tpl.items, exercisesById, familiesById)
+      val duration = TemplateDurationEstimator.estimateFromStored(
+        items = tpl.items,
+        exercisesById = exercisesById,
+        familiesById = familiesById,
+        defaultRestSeconds = defaultRestSeconds,
+      )
       BranchBuilderTemplateRowUi(
         templateId = tpl.template.id,
         orderNumber = idx + 1,
@@ -66,7 +70,7 @@ internal object BranchBuilderUiMapper {
       .filterNot { it.template.id in attachedSet }
       .sortedBy { it.template.name.lowercase() }
       .map { tpl ->
-        val muscles = deriveTargetedMuscles(tpl.items, exercisesById)
+        val muscles = deriveTargetedMuscles(tpl.items, exercisesById, familiesById)
         AttachableTemplateOptionUi(
           templateId = tpl.template.id,
           name = tpl.template.name,
@@ -107,6 +111,7 @@ internal object BranchBuilderUiMapper {
           id = item.id,
           itemType = item.itemType,
           exerciseId = item.exerciseId,
+          slotFamilyId = item.slotFamilyId,
           slotMajorMuscleId = item.slotMajorMuscleId,
           slotSubRegionId = item.slotSubRegionId,
           slotMovementVerb = item.slotMovementVerb,
@@ -118,6 +123,7 @@ internal object BranchBuilderUiMapper {
           warmupFlags = item.warmupFlags,
           restSecondsOverride = item.restSecondsOverride,
           supersetGroupId = item.supersetGroupId,
+          targetZone = item.targetZone,
         )
       },
     )
@@ -159,6 +165,7 @@ internal object BranchBuilderUiMapper {
             subRegion = item.subRegion,
             projectedPercentLabel = "${(item.projectedShare * 100.0).roundToInt()}%",
             targetPercentLabel = "${(item.targetShare * 100.0).roundToInt()}%",
+            isBonusOnly = item.targetShare <= 1e-6,
           )
         },
       )
@@ -174,6 +181,7 @@ internal object BranchBuilderUiMapper {
   private fun deriveTargetedMuscles(
     items: List<TemplateItem>,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
   ): List<MajorMuscleGroup> {
     val result = LinkedHashSet<MajorMuscleGroup>()
     for (item in items) {
@@ -182,33 +190,19 @@ internal object BranchBuilderUiMapper {
           val version = item.exerciseId?.let { exercisesById[it]?.activeVersion } ?: continue
           result.addAll(version.majorSubregionRatios.primaryMuscles())
         }
-
+        TemplateItemType.FAMILY_SLOT -> {
+          item.slotFamilyId?.let { familiesById[it]?.primaryMuscle }?.let { result.add(it) }
+        }
         TemplateItemType.MUSCLE_SLOT -> item.slotMajorMuscleId?.let { result.add(it) }
       }
     }
     return result.toList()
   }
 
-  private fun estimateDurationMinutes(
-    items: List<TemplateItem>,
-    exercisesById: Map<String, ExerciseWithActiveVersion>,
-    defaultRestSeconds: Int,
-  ): Int {
-    if (items.isEmpty()) return 0
-    val totalSeconds = items.sumOf { item ->
-      val exRest = item.exerciseId?.let { exercisesById[it]?.exercise?.defaultRestSeconds }
-      val restSec = item.restSecondsOverride ?: exRest ?: defaultRestSeconds
-      val totalSets = max(0, item.targetSetCount) + max(0, item.warmupSetCount)
-      val restIntervals = max(0, item.targetSetCount - 1)
-      totalSets * SECONDS_PER_SET + restIntervals * max(0, restSec) + TRANSITION_SECONDS_PER_EX
-    }
-    return max(1, (totalSeconds / 60.0).roundToInt())
-  }
-
   private fun formatMuscles(muscles: List<MajorMuscleGroup>): String =
     if (muscles.isEmpty()) {
       "General"
     } else {
-      muscles.joinToString(", ") { it.name.lowercase().replaceFirstChar { ch -> ch.uppercaseChar() } }
+      muscles.joinToString(", ") { it.displayName }
     }
 }

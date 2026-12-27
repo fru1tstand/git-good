@@ -27,6 +27,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -60,6 +61,7 @@ class BranchBuilderViewModel @Inject constructor(
   private var initializedFromBranch: Boolean = branchId == null
   private var templatesById: Map<String, WorkoutTemplateWithItems> = emptyMap()
   private var exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap()
+  private var familiesById: Map<String, ExerciseFamily> = emptyMap()
   private var defaultRestSeconds: Int = 120
   private var isEditingActiveBranch: Boolean = false
 
@@ -152,8 +154,9 @@ class BranchBuilderViewModel @Inject constructor(
         branchTemplateStore.observeBranches(),
         branchTemplateStore.observeStandaloneTemplates(),
         preferencesStore.observePreferences(),
-      ) { branches, standalone, prefs ->
-        Triple(branches, standalone, prefs)
+        exerciseStore.observeFamilies(),
+      ) { branches, standalone, prefs, families ->
+        ObservedData(branches, standalone, prefs, families)
       }.catch { error ->
         _uiState.update {
           it.copy(
@@ -163,8 +166,9 @@ class BranchBuilderViewModel @Inject constructor(
             ),
           )
         }
-      }.collect { (branches, standalone, prefs) ->
+      }.collect { (branches, standalone, prefs, families) ->
         exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
+        familiesById = families.associateBy { it.id }
         defaultRestSeconds = prefs.defaultRestSeconds
         isEditingActiveBranch = branchId != null && prefs.activeBranchId == branchId
 
@@ -274,6 +278,7 @@ class BranchBuilderViewModel @Inject constructor(
       orderedTemplateIds = orderedTemplateIds,
       templatesById = templatesById,
       exercisesById = exercisesById,
+      familiesById = familiesById,
       defaultRestSeconds = defaultRestSeconds,
       isEditingActiveBranch = isEditingActiveBranch,
       focusOverrides = focusOverrides,
@@ -284,4 +289,11 @@ class BranchBuilderViewModel @Inject constructor(
     )
     _uiState.update { it.copy(loadState = UiLoadState.Success(content)) }
   }
+
+  private data class ObservedData(
+    val branches: List<me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates>,
+    val standalone: List<WorkoutTemplateWithItems>,
+    val prefs: me.fru1t.gitgood.core.model.UserPreferences,
+    val families: List<ExerciseFamily>,
+  )
 }

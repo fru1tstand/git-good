@@ -103,7 +103,7 @@ private fun sampleScrimContent(
   customSectionTitle = customSlot,
   draftRestSeconds = 120,
   restLabel = "2:00",
-  stationLabel = "Rack A · Total · 1x · LB",
+  stationLabel = "Rack A · Combined Bilateral · 1x · LB",
   stationSnapshot = StationSnapshot(presetName = "Rack A"),
   setupNotesInput = "Bench pin 3, feet tucked, controlled 2s eccentric.",
   isCutShort = false,

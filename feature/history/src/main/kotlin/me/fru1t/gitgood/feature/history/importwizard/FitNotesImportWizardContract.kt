@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.history.importwizard
 import androidx.compose.runtime.Immutable
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
 import me.fru1t.gitgood.core.contracts.history.ImportProgress
 import me.fru1t.gitgood.core.contracts.history.ImportSummaryCard
@@ -55,6 +56,9 @@ data class ExerciseMappingRowUi(
   val importedSetupNotes: String? = null,
   val importedDefaultRestSeconds: Int? = null,
   val importedWeightIncrement: Double? = null,
+  val disambiguationKind: ImportDisambiguationKind? = null,
+  val suggestedInvertWeightSign: Boolean = false,
+  val invertWeightSign: Boolean = false,
   val occurrenceCount: Int = 0,
   val resolution: MappingResolution = MappingResolution.Unmapped,
 )
@@ -170,6 +174,7 @@ sealed interface FitNotesImportWizardUiEvent {
   data class OnExerciseSelected(val exerciseId: String) : FitNotesImportWizardUiEvent
   data class OnExerciseCreated(val exerciseId: String) : FitNotesImportWizardUiEvent
   data class ToggleSkipExercise(val importedName: String) : FitNotesImportWizardUiEvent
+  data class ToggleInvertWeightSign(val importedName: String) : FitNotesImportWizardUiEvent
   data class ResetToAutoMatch(val importedName: String) : FitNotesImportWizardUiEvent
   data class AcceptConsolidation(val importedName: String) : FitNotesImportWizardUiEvent
   data class DismissConsolidation(val importedName: String) : FitNotesImportWizardUiEvent

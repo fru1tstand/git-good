@@ -12,9 +12,12 @@ import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -54,25 +57,46 @@ class TemplateBuilderViewModelTest {
   )
 
   private fun createFakeExerciseStore(): FakeExerciseStore {
+    val famChest = SyntheticFixtures.exerciseFamily(
+      id = "fam_press_1",
+      name = "Bench Press",
+      primaryMuscle = MajorMuscleGroup.CHEST,
+      reactiveDimension = ReactiveDimension.REPS,
+    )
+    val famCardio = SyntheticFixtures.exerciseFamily(
+      id = "fam_cardio_run",
+      name = "Treadmill Run",
+      primaryMuscle = MajorMuscleGroup.CARDIO,
+      reactiveDimension = ReactiveDimension.DURATION,
+    )
     val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_press_1",
       canonicalName = "Synthetic Barbell Bench Press",
+      familyId = "fam_press_1",
       isHidden = false,
     )
     val (ex2, ver2) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_hidden_2",
       canonicalName = "Synthetic Hidden Fly",
+      familyId = "fam_press_1",
       isHidden = true,
     )
+    val (exCardio, verCardio) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_run_1",
+      canonicalName = "Synthetic Treadmill Run",
+      familyId = "fam_cardio_run",
+      profile = MeasurementProfile.P06,
+      isHidden = false,
+    )
     return FakeExerciseStore(
-      initialExercises = listOf(ex1, ex2),
-      initialVersions = listOf(ver1, ver2),
-      initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+      initialExercises = listOf(ex1, ex2, exCardio),
+      initialVersions = listOf(ver1, ver2, verCardio),
+      initialFamilies = listOf(famChest, famCardio),
     )
   }
 
   @Test
-  fun navResultsForExactExerciseAndMuscleSlot_updateLivePreviewAndSave() = runTest {
+  fun navResultsForExactExerciseMuscleSlotAndFamilySlot_updateLivePreviewAndSave() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val savedStateHandle = SavedStateHandle()
     val manage = FakeManageBranchCycleUseCase().apply {
@@ -111,19 +135,36 @@ class TemplateBuilderViewModelTest {
       advanceUntilIdle()
       assertNull(savedStateHandle.get<String>(NavResultKeys.RESULT_SELECTED_MUSCLE_SLOT))
 
-      vm.onEvent(TemplateBuilderUiEvent.NameChanged("Push + Back"))
-      val content = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals(2, content.items.size)
+      savedStateHandle[NavResultKeys.RESULT_SELECTED_FAMILY_SLOT] = "fam_cardio_run"
+      advanceUntilIdle()
+      assertNull(savedStateHandle.get<String>(NavResultKeys.RESULT_SELECTED_FAMILY_SLOT))
+
+      vm.onEvent(TemplateBuilderUiEvent.NameChanged("Push + Back + Cardio"))
+      var content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(3, content.items.size)
       assertEquals(TemplateItemType.EXACT_EXERCISE, content.items[0].itemType)
       assertEquals(TemplateItemType.MUSCLE_SLOT, content.items[1].itemType)
+      assertEquals(TemplateItemType.FAMILY_SLOT, content.items[2].itemType)
+      assertEquals("fam_cardio_run", content.items[2].slotFamilyId)
+      assertTrue(content.items[2].isSteadyStateCardio)
+      assertEquals("12:00", content.items[2].reactiveGoalMinText)
       assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.CHEST))
       assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.BACK))
-      assertTrue(content.estimatedDurationMinutes > 0)
+      assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.CARDIO))
+      // Cardio 12:00 + strength exercises should be well above 15 minutes
+      assertTrue(content.estimatedDurationMinutes >= 20)
+
+      val cardioLocalId = content.items[2].localId
+      vm.onEvent(TemplateBuilderUiEvent.ItemTargetZoneChanged(cardioLocalId, CardioZone.ZONE_2))
+      vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMinChanged(cardioLocalId, "15:00"))
+      vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMaxChanged(cardioLocalId, "20:00"))
+      content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(CardioZone.ZONE_2, content.items[2].targetZone)
       assertTrue(content.isSaveEnabled)
 
       vm.onEvent(TemplateBuilderUiEvent.SaveClicked)
       advanceUntilIdle()
-      assertTrue(manage.recordedCalls.contains("saveTemplate(Push + Back)"))
+      assertTrue(manage.recordedCalls.contains("saveTemplate(Push + Back + Cardio)"))
       assertEquals(TemplateBuilderUiEffect.TemplateSaved("tpl_new_99"), awaitItem())
     }
   }
@@ -179,11 +220,13 @@ class TemplateBuilderViewModelTest {
     val firstId = content.items[0].localId
     val secondId = content.items[1].localId
     assertTrue(content.items[0].isHiddenExercise)
+    val unpairedDuration = content.estimatedDurationMinutes
 
     vm.onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(firstId))
     content = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertNotNull(content.items[0].supersetGroupId)
     assertEquals(content.items[0].supersetGroupId, content.items[1].supersetGroupId)
+    assertTrue(content.estimatedDurationMinutes < unpairedDuration)
 
     vm.onEvent(TemplateBuilderUiEvent.ItemMoveDown(firstId))
     content = (vm.uiState.value.loadState as UiLoadState.Success).data

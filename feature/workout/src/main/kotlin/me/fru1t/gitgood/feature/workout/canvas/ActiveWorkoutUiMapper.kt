@@ -6,17 +6,13 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.UnitSystem
-import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UiLoadState
-import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 import me.fru1t.gitgood.feature.workout.footer.FooterUiMapper
 
 /** Pure mapping and formatting helpers for View 5 (Active Workout Canvas). */
 object ActiveWorkoutUiMapper {
-
-  private const val MAX_PREDICTION_REACTIVE = 30
 
   fun map(
     draft: ActiveDraftState?,
@@ -72,7 +68,7 @@ object ActiveWorkoutUiMapper {
     val finishedForRir = effectiveDraft.sections
       .flatMap { it.exercises }
       .filter { ex -> (ex.sets.isNotEmpty() && ex.sets.all { it.isCompleted }) || ex.rirFeedback != null }
-    val overlay = resolveOverlay(effectiveDraft, flags.overlayTarget)
+    val overlay = resolveOverlay(effectiveDraft, flags.overlayTarget, unitSystem)
     val targetPropagationPrompt = ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
       draft = effectiveDraft,
       pending = flags.pendingTargetPropagation,
@@ -112,6 +108,7 @@ object ActiveWorkoutUiMapper {
   fun resolveOverlay(
     draft: ActiveDraftState,
     target: OverlayTarget?,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   ): SetEntryOverlayState {
     if (target == null) return SetEntryOverlayState.None
     val pair = when (target) {
@@ -127,6 +124,7 @@ object ActiveWorkoutUiMapper {
         exercise = exercise,
         isCustomAchievedCompletion = target.isCustomAchievedCompletion,
         initialField = target.initialField,
+        unitSystem = unitSystem,
       )
       is OverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exercise)
       is OverlayTarget.NoteEditor -> SetEntryUiMapper.buildNoteEditor(set, exercise)
@@ -149,124 +147,54 @@ object ActiveWorkoutUiMapper {
   fun formatAnchorText(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
-  ): String {
-    val raw = if (set.isCompleted) {
-      set.actualAnchor ?: set.plannedAnchor
-    } else {
-      set.plannedAnchor
-    }
-    if (raw == null) return "—"
-    val unit = SetEntryUiMapper.anchorUnitLabel(
-      exercise.measurementProfile.anchorDimension,
-      set.stationSnapshot.inputUnit,
-    )
-    return "${NumpadValidator.formatNumber(raw)} $unit"
-  }
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): String = ActiveWorkoutFormatters.formatAnchorText(set, exercise, unitSystem)
 
   fun formatReactiveText(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
-  ): String {
-    val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
-    if (set.isCompleted) {
-      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "L ${set.actualReactiveLeft} / R ${set.actualReactiveRight} $unit"
-      }
-      val r = set.actualReactive ?: set.plannedReactive ?: 0
-      return "$r $unit"
-    }
-    val planned = set.plannedReactive
-    return when {
-      planned == null -> "— $unit"
-      planned > MAX_PREDICTION_REACTIVE -> "∞ $unit"
-      set.isUnilateralSplit -> "L $planned / R $planned $unit"
-      else -> "$planned $unit"
-    }
-  }
+  ): String = ActiveWorkoutFormatters.formatReactiveText(set, exercise)
 
-  fun formatAnchorValueOnly(set: ActiveDraftSetItem): String {
-    val raw = if (set.isCompleted) {
-      set.actualAnchor ?: set.plannedAnchor
-    } else {
-      set.plannedAnchor
-    }
-    return raw?.let(NumpadValidator::formatNumber) ?: "—"
-  }
+  fun formatAnchorValueOnly(
+    set: ActiveDraftSetItem,
+    exercise: ActiveDraftExerciseItem? = null,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): String = ActiveWorkoutFormatters.formatAnchorValueOnly(set, exercise, unitSystem)
 
   fun formatAnchorUnitOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   ): String = SetEntryUiMapper.anchorUnitLabel(
-    exercise.measurementProfile.anchorDimension,
-    set.stationSnapshot.inputUnit,
+    dimension = exercise.measurementProfile.anchorDimension,
+    inputUnit = set.stationSnapshot.inputUnit,
+    unitSystem = unitSystem,
   )
 
-  fun formatReactiveValueOnly(set: ActiveDraftSetItem): String {
-    if (set.isCompleted) {
-      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "${set.actualReactiveLeft}/${set.actualReactiveRight}"
-      }
-      return (set.actualReactive ?: set.plannedReactive ?: 0).toString()
-    }
-    val planned = set.plannedReactive
-    return when {
-      planned == null -> "—"
-      planned > MAX_PREDICTION_REACTIVE -> "∞"
-      set.isUnilateralSplit -> {
-        val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
-        val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "$left/$right"
-      }
-      else -> planned.toString()
-    }
-  }
+  fun formatReactiveValueOnly(
+    set: ActiveDraftSetItem,
+    exercise: ActiveDraftExerciseItem? = null,
+  ): String = ActiveWorkoutFormatters.formatReactiveValueOnly(set, exercise)
 
   fun formatReactiveUnitOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
-  ): String {
-    val planned = set.plannedReactive
-    if (!set.isCompleted && planned != null && planned > MAX_PREDICTION_REACTIVE) {
-      return "heavier!"
-    }
-    if (set.isUnilateralSplit) return "L / R"
-    return SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
-  }
+  ): String = ActiveWorkoutFormatters.formatReactiveUnitOnly(set, exercise)
 
-  fun formatAchievedBoxLabel(set: ActiveDraftSetItem): String {
-    if (set.isCompleted) {
-      return if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        "✓ ${set.actualReactiveLeft}/${set.actualReactiveRight}"
-      } else {
-        "✓ ${set.actualReactive ?: set.plannedReactive ?: 0}"
-      }
-    }
-    val planned = set.plannedReactive
-    return when {
-      planned == null -> "—"
-      planned > MAX_PREDICTION_REACTIVE -> "∞"
-      else -> "$planned"
-    }
-  }
+  fun formatAchievedBoxLabel(
+    set: ActiveDraftSetItem,
+    exercise: ActiveDraftExerciseItem? = null,
+  ): String = ActiveWorkoutFormatters.formatAchievedBoxLabel(set, exercise)
 
   fun formatEffectiveLoadPreview(
     effectiveLoadPreviewSi: Double,
+    perSideEffectiveLoadPreviewSi: Double? = null,
     unitSystem: UnitSystem,
     anchorDimension: AnchorDimension,
-  ): String? {
-    if (anchorDimension != AnchorDimension.LOAD) return null
-    val clamped = effectiveLoadPreviewSi.coerceAtLeast(0.0)
-    return "Eff: ${UnitFormatters.formatWeight(clamped, unitSystem)}"
-  }
+  ): String? = ActiveWorkoutFormatters.formatEffectiveLoadPreview(
+    effectiveLoadPreviewSi, perSideEffectiveLoadPreviewSi, unitSystem, anchorDimension,
+  )
 
-  fun formatAttributeTags(set: ActiveDraftSetItem): String {
-    val tags = buildList {
-      if (set.attributes.warmup) add("[W]")
-      if (set.attributes.dropSet) add("[D]")
-      if (set.attributes.failure) add("[F]")
-      if (set.attributes.finisher) add("Finisher")
-      if (set.attributes.restPause) add("[RP]")
-    }
-    return if (tags.isEmpty()) "+ Tags" else tags.joinToString(" ")
-  }
+  fun formatAttributeTags(set: ActiveDraftSetItem): String =
+    ActiveWorkoutFormatters.formatAttributeTags(set)
 }

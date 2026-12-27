@@ -1,13 +1,19 @@
 package me.fru1t.gitgood.feature.workout.station
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,9 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StationEffectiveLoadAndPlatesSection(
   content: StationPresetContent,
@@ -60,7 +70,7 @@ internal fun StationEffectiveLoadAndPlatesSection(
       }
     } else if (content.isBodyweightRelative) {
       Text(
-        "Bodyweight_eff: ${content.bwEffLabel ?: "None"}",
+        "Exercise Mode: ${content.exerciseLoadMode.displayLabel()} · Bodyweight_eff: ${content.bwEffLabel ?: "None"}",
         style = typography.monoLabelSm,
         color = colors.inkSecondary,
       )
@@ -74,11 +84,19 @@ internal fun StationEffectiveLoadAndPlatesSection(
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-          text = "Effective Load (L_eff): ${content.effectiveLoadDisplay}",
+          text = "Total Effective Load: ${content.effectiveLoadDisplay}",
           style = typography.monoTitleMd,
           color = colors.xpHi,
           modifier = Modifier.testTag("station_effective_load_value"),
         )
+        if (abs(content.perSideEffectiveLoadSi - content.effectiveLoadSi) > 0.05) {
+          Text(
+            text = "Per-Side Calibration Load: ${content.perSideEffectiveLoadDisplay}",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+            modifier = Modifier.testTag("station_per_side_load_value"),
+          )
+        }
         if (content.isClampedToZero) {
           Text(
             text = "Assistance exceeds Bodyweight_eff — L_eff clamped to 0",
@@ -96,7 +114,7 @@ internal fun StationEffectiveLoadAndPlatesSection(
       contentPadding = PaddingValues(10.dp),
       modifier = Modifier.fillMaxWidth().testTag("station_plate_calc_card"),
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -115,6 +133,32 @@ internal fun StationEffectiveLoadAndPlatesSection(
           }
         }
         if (content.plateBreakdownExpanded) {
+          val barOptions = StationPresetUiMapper.barOptionsFor(content.inputUnit)
+          if (barOptions.isNotEmpty()) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.testTag("station_plate_bar_selector"),
+            ) {
+              barOptions.forEach { (barW, barLabel) ->
+                val selected = abs(content.selectedBarWeight - barW) < 0.01
+                Surface(
+                  onClick = { onEvent(StationPresetUiEvent.BarWeightSelected(barW)) },
+                  shape = RoundedCornerShape(GitGoodRadii.full),
+                  color = if (selected) colors.xpSoftFill else colors.interactive,
+                  border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
+                  modifier = Modifier.testTag("station_bar_weight_${StationPresetUiMapper.formatDecimal(barW)}"),
+                ) {
+                  Text(
+                    text = barLabel,
+                    style = typography.monoLabelSm,
+                    color = if (selected) colors.xpHi else colors.inkSecondary,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+          }
           val plates = content.plateBreakdown
           if (!plates.isSupported || plates.message != null) {
             Text(

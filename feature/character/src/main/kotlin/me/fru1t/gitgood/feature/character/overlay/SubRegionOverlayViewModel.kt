@@ -136,6 +136,7 @@ class SubRegionOverlayViewModel @Inject constructor(
       )
     }
     val rowItems = comparison.rows.map { row ->
+      val isBonusOnly = row.targetShare <= 0.0
       val targetPct = (row.targetShare * 100.0)
       val actualPct = (row.actualShare * 100.0)
       val deltaPct = (row.deltaShare * 100.0)
@@ -145,9 +146,14 @@ class SubRegionOverlayViewModel @Inject constructor(
         label = formatLabel(row.subRegion.name),
         targetPercentLabel = String.format(Locale.US, "%.0f%%", targetPct),
         actualPercentLabel = String.format(Locale.US, "%.0f%%", actualPct),
-        deltaPercentLabel = String.format(Locale.US, "%s%.0f%%", sign, abs(deltaPct)),
+        deltaPercentLabel = if (isBonusOnly) {
+          "Bonus (0%)"
+        } else {
+          String.format(Locale.US, "%s%.0f%%", sign, abs(deltaPct))
+        },
         targetFraction = row.targetShare.toFloat().coerceIn(0f, 1f),
         actualFraction = row.actualShare.toFloat().coerceIn(0f, 1f),
+        isBonusOnly = isBonusOnly,
       )
     }
     return UiLoadState.Success(

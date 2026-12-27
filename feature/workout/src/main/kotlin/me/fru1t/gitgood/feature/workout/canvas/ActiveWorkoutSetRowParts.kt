@@ -18,28 +18,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
-import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.ReactiveScaling
+import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.SetAttributePills
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
+import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 
-/** Top badge strip for superset exercise label, PR anticipation, and swap status on planned set rows. */
+/** Top badge strip for superset exercise label, PR anticipation, cardio zone, L/R, and swap status. */
 @Composable
 internal fun SetRowHeaderBadges(
   set: ActiveDraftSetItem,
   isSupersetGroup: Boolean,
   supersetAccent: Color,
   isPrAnticipation: Boolean,
+  exercise: ActiveDraftExerciseItem? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val effectiveZone = set.targetZone ?: exercise?.targetZone
   Row(
     horizontalArrangement = Arrangement.spacedBy(6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -66,6 +73,24 @@ internal fun SetRowHeaderBadges(
           modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
       }
+    }
+    if (effectiveZone != null) {
+      SetStatusTagPill(
+        label = effectiveZone.shortLabel(),
+        accent = colors.cardio,
+        modifier = Modifier
+          .semantics(mergeDescendants = true) {}
+          .testTag("workout_set_${set.setId}_zone_badge"),
+      )
+    }
+    if (exercise?.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit) {
+      SetStatusTagPill(
+        label = "L/R",
+        accent = colors.xpHi,
+        modifier = Modifier
+          .semantics(mergeDescendants = true) {}
+          .testTag("workout_set_${set.setId}_lr_badge"),
+      )
     }
     if (set.wasSwapped) {
       SetStatusTagPill(
@@ -103,14 +128,22 @@ fun SetRowLiveAdjustmentChip(
   set: ActiveDraftSetItem,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val unit = SetEntryUiMapper.anchorUnitLabel(
-    exercise.measurementProfile.anchorDimension,
-    set.stationSnapshot.inputUnit,
+  val anchorLabel = UnitFormatters.formatAnchorValue(
+    rawAnchor = chip.suggestedAnchor,
+    profile = exercise.measurementProfile,
+    inputUnit = set.stationSnapshot.inputUnit,
+    unitSystem = unitSystem,
   )
-  val reactiveLabel = if (chip.suggestedReactive > 30) "∞" else chip.suggestedReactive.toString()
+  val reactiveLabel = when {
+    ReactiveScaling.isReactiveInfinity(chip.suggestedReactive, exercise.measurementProfile) -> "∞"
+    exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION ->
+      UnitFormatters.formatDurationMmSs(chip.suggestedReactive)
+    else -> chip.suggestedReactive.toString()
+  }
   Row(
     modifier = modifier
       .fillMaxWidth()
@@ -132,7 +165,7 @@ fun SetRowLiveAdjustmentChip(
         .testTag("workout_set_${setId}_live_chip_apply"),
     ) {
       Text(
-        text = "↗ Try ${NumpadValidator.formatNumber(chip.suggestedAnchor)} $unit × $reactiveLabel · ${chip.reason}",
+        text = "↗ Try $anchorLabel × $reactiveLabel · ${chip.reason}",
         style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
       )
     }

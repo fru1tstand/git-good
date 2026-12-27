@@ -6,6 +6,7 @@ import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -32,6 +33,7 @@ data class ExerciseScrimContent(
   val restInputDirty: Boolean = false,
   val stationLabel: String,
   val stationSnapshot: StationSnapshot,
+  val targetZone: CardioZone? = null,
   val setupNotesInput: String,
   val setupNotesDirty: Boolean = false,
   val isSavingNotes: Boolean = false,
@@ -45,6 +47,8 @@ data class ExerciseScrimContent(
   val showTier0Notice: Boolean,
   val manualAnchorInput: String = "",
   val manualReactiveInput: String = "",
+  val anchorInputLabel: String = "Load (${stationSnapshot.inputUnit.name})",
+  val reactiveInputLabel: String = "Reps / Target",
   val manualWarmupChecked: Boolean = false,
   val manualInputError: String? = null,
   val isAddSetEnabled: Boolean = false,

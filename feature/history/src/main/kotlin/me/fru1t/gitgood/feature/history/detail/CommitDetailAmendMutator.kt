@@ -8,9 +8,11 @@ import me.fru1t.gitgood.core.contracts.history.AmendSegmentPatch
 import me.fru1t.gitgood.core.contracts.history.AmendSetDraft
 import me.fru1t.gitgood.core.contracts.library.ExerciseDetail
 import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.feature.history.common.HistoryStationSnapshotHelper
 
 /** Pure immutable state transformations and patch building for inline `git commit --amend`. */
 internal object CommitDetailAmendMutator {
@@ -64,6 +66,7 @@ internal object CommitDetailAmendMutator {
   ): AmendDraftState = updateExercise(draft, segmentId, exerciseKey) { ex ->
     val template = ex.sets.lastOrNull()
     val defaultUnit = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+    val defaultSplit = template?.isUnilateralSplit ?: (ex.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE)
     val newSet = AmendSetEditUi(
       localKey = "new_set_${UUID.randomUUID().toString().take(8)}",
       existingSetId = null,
@@ -72,10 +75,13 @@ internal object CommitDetailAmendMutator {
       pinnedValues = template?.pinnedValues ?: emptyMap(),
       rawAnchorText = template?.rawAnchorText ?: "0",
       rawReactiveText = template?.rawReactiveText ?: "8",
-      isUnilateralSplit = template?.isUnilateralSplit ?: false,
-      leftText = template?.leftText ?: "",
-      rightText = template?.rightText ?: "",
-      stationSnapshot = template?.stationSnapshot ?: StationSnapshot(inputUnit = defaultUnit),
+      isUnilateralSplit = defaultSplit,
+      leftText = template?.leftText ?: if (defaultSplit) "8" else "",
+      rightText = template?.rightText ?: if (defaultSplit) "8" else "",
+      stationSnapshot = template?.stationSnapshot ?: StationSnapshot(
+        loadMode = ex.defaultLoadMode,
+        inputUnit = defaultUnit,
+      ),
       attributes = template?.attributes?.copy(failure = false) ?: me.fru1t.gitgood.core.model.SetAttributes(),
       note = "",
       completedAtUtc = template?.completedAtUtc,
@@ -130,23 +136,13 @@ internal object CommitDetailAmendMutator {
     defaultPreset: StationPreset?,
     unitSystem: UnitSystem,
   ): AmendDraftState {
-    val defaultUnit = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    val station = if (defaultPreset != null) {
-      StationSnapshot(
-        presetId = defaultPreset.id,
-        presetName = defaultPreset.name,
-        pulleyRatio = defaultPreset.pulleyRatio,
-        loadMode = defaultPreset.loadMode,
-        baseWeightSi = me.fru1t.gitgood.core.model.SiConversions.inputToSi(
-          defaultPreset.baseWeight,
-          defaultPreset.inputUnit,
-        ),
-        incrementStep = defaultPreset.incrementStep,
-        inputUnit = defaultPreset.inputUnit,
-      )
-    } else {
-      StationSnapshot(inputUnit = defaultUnit)
-    }
+    val station = HistoryStationSnapshotHelper.build(
+      exercise = detail.exercise,
+      activeVersion = detail.activeVersion,
+      defaultPreset = defaultPreset,
+      unitSystem = unitSystem,
+    )
+    val isUnilateral = detail.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE
     val exKey = "new_ex_${UUID.randomUUID().toString().take(8)}"
     val setKey = "new_set_${UUID.randomUUID().toString().take(8)}"
     val newExercise = AmendExerciseEditUi(
@@ -157,6 +153,10 @@ internal object CommitDetailAmendMutator {
       canonicalName = detail.exercise.canonicalName,
       restSecondsUsed = detail.exercise.defaultRestSeconds ?: 120,
       isBodyweightRelative = detail.exercise.isBodyweightRelative,
+      defaultLoadMode = detail.exercise.defaultLoadMode,
+      anchorDimension = detail.activeVersion.measurementProfile.anchorDimension,
+      reactiveDimension = detail.activeVersion.measurementProfile.reactiveDimension,
+      equipmentType = detail.exercise.equipmentType,
       sets = listOf(
         AmendSetEditUi(
           localKey = setKey,
@@ -164,6 +164,9 @@ internal object CommitDetailAmendMutator {
           exerciseVersionId = detail.activeVersion.id,
           rawAnchorText = "0",
           rawReactiveText = "8",
+          isUnilateralSplit = isUnilateral,
+          leftText = if (isUnilateral) "8" else "",
+          rightText = if (isUnilateral) "8" else "",
           stationSnapshot = station,
         ),
       ),

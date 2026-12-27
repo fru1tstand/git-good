@@ -19,10 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.displayLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -101,10 +103,15 @@ internal fun SmartSwapFilterControls(
         )
       }
       item(key = "show_hidden") {
+        val label = when {
+          state.showHidden -> "Showing Hidden"
+          state.hiddenMatchCount > 0 -> "Show Hidden (${state.hiddenMatchCount})"
+          else -> "Show Hidden"
+        }
         FilterChip(
           selected = state.showHidden,
           onClick = { onEvent(SmartSwapUiEvent.ShowHiddenToggled) },
-          label = { Text(text = if (state.showHidden) "Showing Hidden" else "Show Hidden", style = typography.labelSm) },
+          label = { Text(text = label, style = typography.labelSm) },
           colors = chipColors,
           modifier = Modifier.testTag("swap_filter_show_hidden"),
         )
@@ -127,10 +134,52 @@ internal fun SmartSwapFilterControls(
         FilterChip(
           selected = state.equipmentFilter == equip,
           onClick = { onEvent(SmartSwapUiEvent.EquipmentFilterToggled(equip)) },
-          label = { Text(text = SmartSwapUiMapper.formatEnumLabel(equip.name), style = typography.labelSm) },
+          label = { Text(text = equip.displayLabel(), style = typography.labelSm) },
           colors = chipColors,
           modifier = Modifier.testTag("swap_filter_equipment_${equip.name}"),
         )
+      }
+    }
+  }
+}
+
+@Composable
+internal fun SmartSwapSameFamilyStrip(
+  candidates: List<SwapCandidateRowUi>,
+  onSelect: (String) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  ObsidianCard(
+    containerColor = colors.card,
+    borderColor = colors.xpSoftBorder,
+    contentPadding = PaddingValues(10.dp),
+    modifier = modifier.fillMaxWidth().testTag("swap_same_family_strip"),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(
+        text = "SAME FAMILY — 1-STEP VARIANT SWAP",
+        style = typography.monoMicro.copy(fontWeight = FontWeight.Bold),
+        color = colors.xpHi,
+      )
+      FadingHorizontalChipRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(candidates, key = { it.exerciseId }) { candidate ->
+          Surface(
+            onClick = { onSelect(candidate.exerciseId) },
+            shape = RoundedCornerShape(GitGoodRadii.full),
+            color = colors.interactive,
+            border = BorderStroke(1.dp, colors.xpSoftBorder),
+            modifier = Modifier.testTag("swap_variant_chip_${candidate.exerciseId}"),
+          ) {
+            Text(
+              text = "${candidate.variantChipLabel} · ${candidate.overlapPct}%",
+              style = typography.monoLabelSm.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.inkPrimary,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+          }
+        }
       }
     }
   }

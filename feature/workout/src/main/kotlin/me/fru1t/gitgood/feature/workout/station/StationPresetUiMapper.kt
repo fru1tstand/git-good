@@ -11,19 +11,47 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 
-/** Pure validation, EffectiveLoad preview, and Plate Calculator helpers for View 9 (`station/`). */
+/** Pure validation, Dual EffectiveLoad preview, `stepsByUnit`, and Plate Calculator helpers. */
 internal object StationPresetUiMapper {
 
   private val LB_PLATES = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
   private val KG_PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
 
+  val LB_BAR_OPTIONS: List<Pair<Double, String>> = listOf(
+    45.0 to "45 lb Bar",
+    35.0 to "35 lb Bar",
+    20.0 to "20 lb EZ",
+    0.0 to "0 (Sled/Machine)",
+  )
+
+  val KG_BAR_OPTIONS: List<Pair<Double, String>> = listOf(
+    20.0 to "20 kg Bar",
+    15.0 to "15 kg Bar",
+    10.0 to "10 kg EZ",
+    0.0 to "0 (Sled/Machine)",
+  )
+
+  fun defaultBarWeight(unit: InputUnit): Double = when (unit) {
+    InputUnit.LB -> 45.0
+    InputUnit.KG -> 20.0
+    InputUnit.PSI, InputUnit.INTENSITY -> 0.0
+  }
+
+  fun barOptionsFor(unit: InputUnit): List<Pair<Double, String>> = when (unit) {
+    InputUnit.LB -> LB_BAR_OPTIONS
+    InputUnit.KG -> KG_BAR_OPTIONS
+    InputUnit.PSI, InputUnit.INTENSITY -> emptyList()
+  }
+
   data class StationFormValidation(
     val pulleyRatio: Double?,
     val baseWeight: Double?,
     val incrementStep: Double?,
+    val largeIncrementStep: Double?,
     val pulleyRatioError: String?,
     val baseWeightError: String?,
     val incrementStepError: String?,
@@ -35,7 +63,9 @@ internal object StationPresetUiMapper {
 
   data class EffectiveLoadPreviewResult(
     val effectiveLoadSi: Double,
+    val perSideEffectiveLoadSi: Double,
     val effectiveLoadDisplay: String,
+    val perSideEffectiveLoadDisplay: String,
     val isClampedToZero: Boolean,
     val previewRawError: String?,
   )
@@ -44,6 +74,7 @@ internal object StationPresetUiMapper {
     pulleyRatioText: String,
     baseWeightText: String,
     incrementStepText: String,
+    largeIncrementStepText: String = "",
   ): StationFormValidation {
     val pulley = pulleyRatioText.trim().toDoubleOrNull()
     val pulleyErr = if (pulley == null || !pulley.isFinite() || pulley <= 0.0) {
@@ -66,16 +97,39 @@ internal object StationPresetUiMapper {
       null
     }
 
-    return StationFormValidation(pulley, base, step, pulleyErr, baseErr, stepErr)
+    val largeStep = largeIncrementStepText.trim().takeIf { it.isNotEmpty() }
+      ?.toDoubleOrNull()
+      ?.takeIf { it.isFinite() && it > 0.0 }
+
+    return StationFormValidation(pulley, base, step, largeStep, pulleyErr, baseErr, stepErr)
+  }
+
+  fun parseStepsByUnit(
+    stepsByUnit: Map<InputUnit, UnitStepInputs>,
+    activeUnit: InputUnit,
+    activeFine: Double,
+    activeLarge: Double?,
+  ): Map<InputUnit, UnitIncrementSteps> {
+    val out = LinkedHashMap<InputUnit, UnitIncrementSteps>()
+    stepsByUnit.forEach { (unit, inputs) ->
+      val fine = inputs.fineInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+      val large = inputs.largeInput.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+      if (fine != null) {
+        out[unit] = UnitIncrementSteps(fine = fine, large = large)
+      }
+    }
+    out[activeUnit] = UnitIncrementSteps(fine = activeFine, large = activeLarge)
+    return out
   }
 
   fun computeEffectiveLoadPreview(
     previewRawText: String,
     pulleyRatio: Double,
+    implementCount: Int,
     baseWeight: Double,
     loadMode: LoadMode,
     inputUnit: InputUnit,
-    isBodyweightRelative: Boolean,
+    bodyweightFraction: Double,
     bwEffKg: Double?,
     unitSystem: UnitSystem,
   ): EffectiveLoadPreviewResult {
@@ -83,15 +137,20 @@ internal object StationPresetUiMapper {
     if (parsedRaw == null || !parsedRaw.isFinite()) {
       return EffectiveLoadPreviewResult(
         effectiveLoadSi = 0.0,
+        perSideEffectiveLoadSi = 0.0,
         effectiveLoadDisplay = "—",
+        perSideEffectiveLoadDisplay = "—",
         isClampedToZero = false,
         previewRawError = "Enter a valid number",
       )
     }
-    if (!isBodyweightRelative && parsedRaw < 0.0) {
+    val bwRelative = bodyweightFraction > 0.0
+    if (!bwRelative && parsedRaw < 0.0) {
       return EffectiveLoadPreviewResult(
         effectiveLoadSi = 0.0,
+        perSideEffectiveLoadSi = 0.0,
         effectiveLoadDisplay = "—",
+        perSideEffectiveLoadDisplay = "—",
         isClampedToZero = false,
         previewRawError = "Raw input must be >= 0",
       )
@@ -99,38 +158,48 @@ internal object StationPresetUiMapper {
 
     val rawInputSi = SiConversions.inputToSi(parsedRaw, inputUnit)
     val baseWeightSi = SiConversions.inputToSi(baseWeight, inputUnit)
-    val modeMult = if (loadMode == LoadMode.PER_HAND) 2.0 else 1.0
-    val bwComponent = if (isBodyweightRelative) (bwEffKg ?: 0.0) else 0.0
-    val unclamped = (rawInputSi * pulleyRatio + baseWeightSi) * modeMult + bwComponent
-    val effectiveSi = EffectiveLoad.compute(
+    val bwComponent = (bwEffKg ?: 0.0) * bodyweightFraction
+    val unclamped = rawInputSi * pulleyRatio * implementCount + baseWeightSi + bwComponent
+    val dual = EffectiveLoad.computeDual(
       rawInputSi = rawInputSi,
       pulleyRatio = pulleyRatio,
+      implementCount = implementCount,
       baseWeightSi = baseWeightSi,
       loadMode = loadMode,
-      isBodyweightRelative = isBodyweightRelative,
+      bodyweightFraction = bodyweightFraction,
       bwEffKg = bwEffKg,
     )
-    val display = when (inputUnit) {
-      InputUnit.LB, InputUnit.KG -> UnitFormatters.formatWeight(effectiveSi, unitSystem)
-      InputUnit.PSI, InputUnit.LEVEL -> UnitFormatters.formatInputValue(effectiveSi, inputUnit)
-    }
+    val totalDisplay = formatPreviewLoad(dual.totalEffectiveLoadSi, inputUnit, unitSystem)
+    val perSideDisplay = formatPreviewLoad(dual.perSideEffectiveLoadSi, inputUnit, unitSystem)
     return EffectiveLoadPreviewResult(
-      effectiveLoadSi = effectiveSi,
-      effectiveLoadDisplay = display,
+      effectiveLoadSi = dual.totalEffectiveLoadSi,
+      perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
+      effectiveLoadDisplay = totalDisplay,
+      perSideEffectiveLoadDisplay = perSideDisplay,
       isClampedToZero = unclamped < 0.0,
       previewRawError = null,
     )
   }
 
+  private fun formatPreviewLoad(
+    valueSi: Double,
+    inputUnit: InputUnit,
+    unitSystem: UnitSystem,
+  ): String = when (inputUnit) {
+    InputUnit.LB, InputUnit.KG -> UnitFormatters.formatWeight(valueSi, unitSystem)
+    InputUnit.PSI, InputUnit.INTENSITY -> UnitFormatters.formatInputValue(valueSi, inputUnit)
+  }
+
   fun computePlateBreakdown(
     previewRawText: String,
     baseWeightText: String,
+    selectedBarWeight: Double,
     inputUnit: InputUnit,
   ): PlateBreakdownUi {
     val plates = when (inputUnit) {
       InputUnit.LB -> LB_PLATES
       InputUnit.KG -> KG_PLATES
-      InputUnit.PSI, InputUnit.LEVEL -> {
+      InputUnit.PSI, InputUnit.INTENSITY -> {
         return PlateBreakdownUi(
           isSupported = false,
           message = "Plate calculator applies to LB / KG stations.",
@@ -142,11 +211,14 @@ internal object StationPresetUiMapper {
     if (raw == null || !raw.isFinite()) {
       return PlateBreakdownUi(isSupported = true, message = "Enter a valid preview load.")
     }
-    val net = raw - base
+    val totalTare = base + selectedBarWeight
+    val net = raw - totalTare
+    val unitSuffix = inputUnit.name.lowercase()
     if (net < 0.0) {
       return PlateBreakdownUi(
         isSupported = true,
-        message = "Preview input is below base weight (${formatDecimal(base)} ${inputUnit.name.lowercase()}).",
+        barWeightLabel = "${formatDecimal(selectedBarWeight)} $unitSuffix bar",
+        message = "Preview input is below bar/base tare (${formatDecimal(totalTare)} $unitSuffix).",
       )
     }
     val perSide = net / 2.0
@@ -159,29 +231,28 @@ internal object StationPresetUiMapper {
         remaining -= qty * plate
       }
     }
-    val unitSuffix = inputUnit.name.lowercase()
     val remLabel = if (remaining > 0.01) "${formatDecimal(remaining)} $unitSuffix" else null
     return PlateBreakdownUi(
       isSupported = true,
       perSidePlates = counts,
       perSideTotalLabel = "${formatDecimal(perSide)} $unitSuffix / side",
+      barWeightLabel = if (selectedBarWeight > 0.0) "${formatDecimal(selectedBarWeight)} $unitSuffix bar" else "No bar tare",
       remainderLabel = remLabel,
     )
   }
 
   fun mapPresetRow(preset: StationPreset, selectedId: String?): StationPresetRowUi {
-    val modeLabel = when (preset.loadMode) {
-      LoadMode.TOTAL -> "Total"
-      LoadMode.PER_HAND -> "Per-Hand"
-      LoadMode.UNILATERAL -> "Unilateral"
-    }
+    val primaryUnit = preset.stepsByUnit.keys.firstOrNull() ?: InputUnit.LB
+    val steps = preset.stepsFor(primaryUnit)
+    val implLabel = if (preset.implementCount > 1) "${preset.implementCount}× Pair" else "1× Single"
     val ratioLabel = String.format(Locale.US, "%.2gx", preset.pulleyRatio)
-    val baseLabel = formatDecimal(preset.baseWeight)
-    val stepLabel = formatDecimal(preset.incrementStep)
+    val baseLabel = formatDecimal(SiConversions.siToInput(preset.baseWeightSi, primaryUnit))
+    val largeSuffix = steps.large?.let { "/${formatDecimal(it)}" }.orEmpty()
+    val stepLabel = "${formatDecimal(steps.fine)}$largeSuffix ${primaryUnit.name}"
     return StationPresetRowUi(
       id = preset.id,
       name = preset.name,
-      summaryLabel = "$modeLabel · $ratioLabel · base $baseLabel · step $stepLabel ${preset.inputUnit.name}",
+      summaryLabel = "$implLabel · $ratioLabel · base $baseLabel · step $stepLabel",
       isSelected = preset.id == selectedId,
     )
   }
@@ -190,17 +261,23 @@ internal object StationPresetUiMapper {
     presetId: String?,
     presetName: String?,
     pulleyRatio: Double,
+    implementCount: Int,
     loadMode: LoadMode,
+    bodyweightFraction: Double,
     baseWeight: Double,
     incrementStep: Double,
+    largeIncrementStep: Double?,
     inputUnit: InputUnit,
   ): StationSnapshot = StationSnapshot(
     presetId = presetId,
     presetName = presetName?.trim()?.takeIf { it.isNotEmpty() },
     pulleyRatio = pulleyRatio,
+    implementCount = implementCount.coerceIn(1, 2),
     loadMode = loadMode,
+    bodyweightFraction = bodyweightFraction,
     baseWeightSi = SiConversions.inputToSi(baseWeight, inputUnit),
     incrementStep = incrementStep,
+    largeIncrementStep = largeIncrementStep,
     inputUnit = inputUnit,
   )
 

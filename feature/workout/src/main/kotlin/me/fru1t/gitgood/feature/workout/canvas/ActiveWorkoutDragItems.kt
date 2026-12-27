@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -105,6 +106,7 @@ internal fun PlannedSetDragRowItem(
   rowIndex: Int,
   supersetSlotIndex: Int,
   isCurrentSet: Boolean,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   isSwipeDeleteEnabled: Boolean,
   isDeleteRevealed: Boolean,
   onDeleteRevealChanged: (Boolean) -> Unit,
@@ -147,6 +149,7 @@ internal fun PlannedSetDragRowItem(
     isCurrentSet = isCurrentSet,
     canMoveUp = rowIndex > 0,
     canMoveDown = rowIndex < section.plannedSets.lastIndex,
+    unitSystem = unitSystem,
     showTier0Hint = rowIndex == 0 && set.predictionTier == 0 && set.plannedAnchor == null,
     isSwipeDeleteEnabled = isSwipeDeleteEnabled,
     isDeleteRevealed = isDeleteRevealed,

@@ -74,6 +74,10 @@ class SmartSwapScreenTest {
     composeRule.onNodeWithTag("swap_filter_same_subregion").performClick()
 
     composeRule.onNodeWithTag("swap_candidates_list")
+      .performScrollToNode(hasTestTag("swap_same_family_strip"))
+    composeRule.onNodeWithTag("swap_variant_chip_ex_alt_1", useUnmergedTree = true).assertIsDisplayed()
+
+    composeRule.onNodeWithTag("swap_candidates_list")
       .performScrollToNode(hasTestTag("swap_candidate_ex_alt_1"))
     composeRule.onNodeWithTag("swap_candidate_ex_alt_1_overlap", useUnmergedTree = true)
       .assertTextContains("88% Overlap")

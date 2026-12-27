@@ -2,20 +2,21 @@ package me.fru1t.gitgood.feature.workout.scrim
 
 import java.util.Locale
 import me.fru1t.gitgood.core.contracts.common.AppError
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
 import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
-import me.fru1t.gitgood.core.contracts.workout.QuickAddPill
-import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.ScrimHistorySetItem
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.shortLabel
 
 /** Pure domain-to-UI mapping, validation, and localization helpers for View 8 (`scrim/`). */
 internal object ExerciseScrimUiMapper {
@@ -34,18 +35,42 @@ internal object ExerciseScrimUiMapper {
     ghostPreview: GhostOverloadPreview?,
     activeOverlayTarget: ScrimOverlayTarget? = null,
   ): ExerciseScrimContent {
-    val reactiveDim = context.activeVersion.measurementProfile.reactiveDimension
-    val unitClass = context.activeVersion.measurementProfile.anchorUnitClass
+    val profile = context.activeVersion.measurementProfile
+    val reactiveDim = profile.reactiveDimension
+    val unitClass = profile.anchorUnitClass
     val sameExercise = priorContent?.draftExerciseId == context.draftExerciseId
     val anchorInput = if (sameExercise) priorContent.manualAnchorInput else ""
     val reactiveInput = if (sameExercise) priorContent.manualReactiveInput else ""
-    val manualValidation = validateManualInput(anchorInput, reactiveInput, context.isBodyweightRelative)
+    val manualValidation = validateManualInput(
+      anchorText = anchorInput,
+      reactiveText = reactiveInput,
+      isBodyweightRelative = context.isBodyweightRelative,
+      profile = profile,
+      unitSystem = unitSystem,
+    )
 
     val notesDirty = sameExercise && (priorContent.isSavingNotes || priorContent.setupNotesDirty)
     val notesInput = if (notesDirty) priorContent.setupNotesInput else context.setupNotes.orEmpty()
     val restDirty = sameExercise && priorContent.restInputDirty
     val restInput = if (restDirty) priorContent.restInput else context.draftRestSeconds.toString()
     val (est1RmTrend, volumeTrend) = ExerciseScrimContextMapper.mapTrends(context, unitSystem)
+
+    val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
+      dimension = profile.anchorDimension,
+      inputUnit = context.stationSnapshot.inputUnit,
+      unitSystem = unitSystem,
+    )
+    val anchorInputLabel = when (profile.anchorDimension) {
+      AnchorDimension.SPEED -> "Pace ($anchorUnitLabel, m:ss)"
+      AnchorDimension.DURATION -> "Duration (mm:ss)"
+      else -> "${profile.anchorDimension.name.lowercase().replaceFirstChar { it.uppercase() }} ($anchorUnitLabel)"
+    }
+    val reactiveInputLabel = when (reactiveDim) {
+      ReactiveDimension.DURATION -> "Duration (mm:ss)"
+      ReactiveDimension.DISTANCE -> "Distance (m)"
+      ReactiveDimension.CYCLES -> "Cycles"
+      ReactiveDimension.REPS -> "Reps"
+    }
 
     return ExerciseScrimContent(
       draftExerciseId = context.draftExerciseId,
@@ -56,8 +81,9 @@ internal object ExerciseScrimUiMapper {
       restLabel = UnitFormatters.formatDuration(context.draftRestSeconds),
       restInput = restInput,
       restInputDirty = restDirty,
-      stationLabel = formatStationBadge(context.stationSnapshot),
+      stationLabel = formatStationBadge(context.stationSnapshot, context.targetZone),
       stationSnapshot = context.stationSnapshot,
+      targetZone = context.targetZone,
       setupNotesInput = notesInput,
       setupNotesDirty = sameExercise && priorContent.setupNotesDirty,
       isSavingNotes = sameExercise && priorContent.isSavingNotes,
@@ -70,18 +96,21 @@ internal object ExerciseScrimUiMapper {
         ScrimSetOverlayMapper.mapTodaySet(item, idx + 1, context, unitSystem)
       },
       quickAddPills = context.quickAddPills.map {
-        mapQuickAddPill(it, context.stationSnapshot.inputUnit, reactiveDim)
+        ScrimInputAndPreviewMapper.mapQuickAddPill(it, profile, context.stationSnapshot.inputUnit, unitSystem)
       },
       showTier0Notice = context.calibrationCard.predictionTier == 0 && context.multiDayHistory.isEmpty(),
       manualAnchorInput = anchorInput,
       manualReactiveInput = reactiveInput,
+      anchorInputLabel = anchorInputLabel,
+      reactiveInputLabel = reactiveInputLabel,
       manualWarmupChecked = sameExercise && priorContent.manualWarmupChecked,
       manualInputError = manualValidation.error,
       isAddSetEnabled = manualValidation.isAddEnabled,
       ghostPreview = mapGhostPreview(
         preview = ghostPreview,
+        profile = profile,
         inputUnit = context.stationSnapshot.inputUnit,
-        reactiveDim = reactiveDim,
+        unitSystem = unitSystem,
         defaultFatigue = context.intraSessionFatigue,
         defaultTier = context.calibrationCard.predictionTier,
       ),
@@ -89,17 +118,17 @@ internal object ExerciseScrimUiMapper {
         ScrimPinnedTupleOption(key = key, label = if (key.isEmpty()) "Default (No Pinned)" else key)
       },
       selectedPinnedTupleKey = context.selectedPinnedTupleKey,
-      projectionCurve = ExerciseScrimContextMapper.mapProjection(context, context.stationSnapshot.inputUnit),
-      todayScatterPoints = mapScatterPoints(context.todaySets),
+      projectionCurve = ExerciseScrimContextMapper.mapProjection(context, context.stationSnapshot.inputUnit, unitSystem),
+      todayScatterPoints = ScrimInputAndPreviewMapper.mapScatterPoints(context.todaySets, profile, unitSystem),
       showAllProjectionPoints = sameExercise && priorContent.showAllProjectionPoints,
-      multiDayHistory = ExerciseScrimContextMapper.mapHistoryDays(context.multiDayHistory, reactiveDim, unitSystem),
+      multiDayHistory = ExerciseScrimContextMapper.mapHistoryDays(context.multiDayHistory, profile, unitSystem),
       prTable = ExerciseScrimContextMapper.mapPrTable(context, unitSystem),
       est1RmTrend = est1RmTrend,
       volumeTrend = volumeTrend,
       calibrationCard = ExerciseScrimContextMapper.mapCalibrationCard(context.calibrationCard, unitClass, unitSystem),
       versionHistory = ExerciseScrimContextMapper.mapVersions(context),
       versionHistoryExpanded = sameExercise && priorContent.versionHistoryExpanded,
-      activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget),
+      activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget, unitSystem),
       pendingUndoToken = if (sameExercise) priorContent.pendingUndoToken else null,
       bannerMessage = if (sameExercise) priorContent.bannerMessage else null,
     )
@@ -107,73 +136,24 @@ internal object ExerciseScrimUiMapper {
 
   fun mapGhostPreview(
     preview: GhostOverloadPreview?,
+    profile: MeasurementProfile = MeasurementProfile.P01,
     inputUnit: InputUnit,
-    reactiveDim: ReactiveDimension,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
     defaultFatigue: Double,
     defaultTier: Int,
-  ): ScrimGhostPreviewUi {
-    if (preview == null) {
-      return ScrimGhostPreviewUi(
-        fatigueLabel = String.format(Locale.US, "%.2fx", defaultFatigue),
-        tierLabel = "Tier $defaultTier",
-      )
-    }
-    val anchorStr = preview.ghostAnchor?.let { UnitFormatters.formatInputValue(it, inputUnit) } ?: "—"
-    val reactiveStr = when {
-      preview.isReactiveInfinity -> "∞"
-      preview.ghostReactive != null ->
-        "${preview.ghostReactive} ${ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)}"
-      else -> "—"
-    }
-    val overloadStr = preview.overloadDeltaPct?.let { pct ->
-      val sign = if (pct >= 0.0) "+" else ""
-      String.format(Locale.US, "%s%.1f%%", sign, pct)
-    } ?: if (preview.predictionTier == 0) "N/A (Tier 0)" else "—"
-
-    return ScrimGhostPreviewUi(
-      suggestedTargetLabel = "$anchorStr × $reactiveStr",
-      overloadDeltaLabel = overloadStr,
-      isReactiveInfinity = preview.isReactiveInfinity,
-      fatigueLabel = String.format(Locale.US, "%.2fx", preview.intraSessionFatigue),
-      tierLabel = "Tier ${preview.predictionTier}",
-      isComputing = false,
-    )
-  }
+  ): ScrimGhostPreviewUi = ScrimInputAndPreviewMapper.mapGhostPreview(
+    preview, profile, inputUnit, unitSystem, defaultFatigue, defaultTier,
+  )
 
   fun validateManualInput(
     anchorText: String,
     reactiveText: String,
     isBodyweightRelative: Boolean,
-  ): ManualInputValidation {
-    val trimmedAnchor = anchorText.trim()
-    val trimmedReactive = reactiveText.trim()
-    if (trimmedAnchor.isEmpty() && trimmedReactive.isEmpty()) {
-      return ManualInputValidation(null, null, error = null, isAddEnabled = false)
-    }
-
-    var parsedAnchor: Double? = null
-    if (trimmedAnchor.isNotEmpty()) {
-      val a = trimmedAnchor.toDoubleOrNull()
-      if (a == null || !a.isFinite()) {
-        return ManualInputValidation(null, null, error = "Enter a valid number for load/anchor.", isAddEnabled = false)
-      }
-      if (!isBodyweightRelative && a < 0.0) {
-        return ManualInputValidation(null, null, error = "Load cannot be negative unless bodyweight-relative.", isAddEnabled = false)
-      }
-      parsedAnchor = a
-    }
-
-    var parsedReactive: Int? = null
-    if (trimmedReactive.isNotEmpty()) {
-      val r = trimmedReactive.toIntOrNull()
-      if (r == null || r < 0) {
-        return ManualInputValidation(null, null, error = "Enter a whole number >= 0 for reps/reactive.", isAddEnabled = false)
-      }
-      parsedReactive = r
-    }
-
-    return ManualInputValidation(parsedAnchor, parsedReactive, error = null, isAddEnabled = parsedAnchor != null && parsedReactive != null)
-  }
+    profile: MeasurementProfile = MeasurementProfile.P01,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  ): ManualInputValidation = ScrimInputAndPreviewMapper.validateManualInput(
+    anchorText, reactiveText, isBodyweightRelative, profile, unitSystem,
+  )
 
   fun buildCommitSetForCopy(
     item: ScrimHistorySetItem,
@@ -205,55 +185,16 @@ internal object ExerciseScrimUiMapper {
     else -> "Unable to complete action."
   }
 
-  private fun mapQuickAddPill(
-    pill: QuickAddPill,
-    inputUnit: InputUnit,
-    reactiveDim: ReactiveDimension,
-  ): ScrimQuickAddPillUi {
-    val visible = when (pill.type) {
-      QuickAddPillType.LAST_SET, QuickAddPillType.WARMUP_RAMP -> pill.enabled
-      else -> true
-    }
-    val preview = if (pill.previewSets.isEmpty()) {
-      "—"
-    } else {
-      val first = pill.previewSets.first()
-      val a = first.predictedAnchor?.let { UnitFormatters.formatInputValue(it, inputUnit) } ?: "—"
-      val unitShort = ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)
-      val r = when {
-        first.isReactiveInfinity -> "∞"
-        first.predictedReactive != null -> "${first.predictedReactive}$unitShort"
-        else -> "—"
-      }
-      if (pill.previewSets.size > 1) "${pill.previewSets.size}× ($a × $r)" else "$a × $r"
-    }
-    return ScrimQuickAddPillUi(pill.type, pill.label, preview, pill.enabled, visible)
-  }
-
-  private fun mapScatterPoints(sets: List<ActiveDraftSetItem>): List<ScrimScatterPointUi> =
-    sets.mapIndexedNotNull { idx, item ->
-      val r = if (item.isCompleted) item.actualReactive else item.plannedReactive
-      val a = if (item.isCompleted) item.actualAnchor else item.plannedAnchor
-      if (r == null || a == null) {
-        null
-      } else {
-        ScrimScatterPointUi(
-          setNumber = idx + 1,
-          reactive = r,
-          anchorLabel = UnitFormatters.formatInputValue(a, item.stationSnapshot.inputUnit),
-          isCompleted = item.isCompleted,
-          rawAnchorValue = a,
-        )
-      }
-    }
-
-  private fun formatStationBadge(station: StationSnapshot): String {
+  private fun formatStationBadge(station: StationSnapshot, targetZone: CardioZone?): String {
     val name = station.presetName ?: "Custom Station"
-    val mode = when (station.loadMode) {
-      LoadMode.TOTAL -> "Total"
-      LoadMode.PER_HAND -> "Per-Hand"
-      LoadMode.UNILATERAL -> "Unilateral"
+    val parts = buildList {
+      add(name)
+      if (station.implementCount > 1) add("${station.implementCount}×")
+      add(station.loadMode.displayLabel())
+      add("${String.format(Locale.US, "%.2gx", station.pulleyRatio)}")
+      add(station.inputUnit.name)
+      targetZone?.let { add(it.shortLabel()) }
     }
-    return "$name · $mode · ${String.format(Locale.US, "%.2gx", station.pulleyRatio)} · ${station.inputUnit.name}"
+    return parts.joinToString(" · ")
   }
 }

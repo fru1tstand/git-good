@@ -39,6 +39,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val MAX_DECIMAL_LENGTH = 8
 private const val MAX_INTEGER_LENGTH = 4
+private const val MAX_TIME_LENGTH = 8
 
 /**
  * Sanitizes decimal load text while preserving intermediate editing states
@@ -65,6 +66,23 @@ internal fun sanitizeDecimalInput(raw: String, allowNegative: Boolean): String {
 internal fun sanitizeIntegerInput(raw: String): String =
   raw.filter { it in '0'..'9' }.take(MAX_INTEGER_LENGTH)
 
+/** Sanitizes `mm:ss` / `h:mm:ss` duration or pace text (`0-9` and up to two `:` separators). */
+internal fun sanitizeTimeInput(raw: String): String {
+  val sb = StringBuilder(raw.length.coerceAtMost(MAX_TIME_LENGTH))
+  var colons = 0
+  for (ch in raw) {
+    if (sb.length >= MAX_TIME_LENGTH) break
+    when {
+      ch in '0'..'9' -> sb.append(ch)
+      ch == ':' && colons < 2 -> {
+        colons++
+        sb.append(ch)
+      }
+    }
+  }
+  return sb.toString()
+}
+
 /**
  * Inline numeric IME [BasicTextField] with select-all-on-focus, tap-caret overwrite protection,
  * no auto-focus on mount, and focus-only callback guarding so tapping never flips touched flags.
@@ -75,6 +93,7 @@ internal fun InlineMetricNumericField(
   onValueChange: (String) -> Unit,
   keyboardType: KeyboardType,
   allowNegative: Boolean = false,
+  allowColonTime: Boolean = false,
   textStyle: TextStyle,
   placeholder: String = "—",
   modifier: Modifier = Modifier,
@@ -117,10 +136,11 @@ internal fun InlineMetricNumericField(
   BasicTextField(
     value = currentValue,
     onValueChange = { incoming ->
-      val sanitized = if (keyboardType == KeyboardType.Decimal) {
-        sanitizeDecimalInput(incoming.text, allowNegative = allowNegative)
-      } else {
-        sanitizeIntegerInput(incoming.text)
+      val sanitized = when {
+        allowColonTime -> sanitizeTimeInput(incoming.text)
+        keyboardType == KeyboardType.Decimal ->
+          sanitizeDecimalInput(incoming.text, allowNegative = allowNegative)
+        else -> sanitizeIntegerInput(incoming.text)
       }
       if (incoming.text == textFieldValue.text) {
         val nextSelection = if (pendingSelectAll) {
@@ -146,7 +166,7 @@ internal fun InlineMetricNumericField(
     cursorBrush = SolidColor(colors.xp),
     textStyle = textStyle.copy(color = colors.inkPrimary, textAlign = TextAlign.Center),
     keyboardOptions = KeyboardOptions(
-      keyboardType = keyboardType,
+      keyboardType = if (allowColonTime) KeyboardType.Text else keyboardType,
       imeAction = ImeAction.Done,
     ),
     keyboardActions = KeyboardActions(

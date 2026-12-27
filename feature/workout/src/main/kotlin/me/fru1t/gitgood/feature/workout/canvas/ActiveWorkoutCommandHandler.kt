@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
+import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftSetCountMode
@@ -63,6 +64,16 @@ internal class ActiveWorkoutCommandHandler(
       SetEntryUiEvent.Dismiss -> flagsFlow.update { it.copy(overlayTarget = null) }
       is SetEntryUiEvent.SaveMetrics -> saveMetrics(event)
       is SetEntryUiEvent.SavePlannedTarget -> savePlannedTarget(event)
+      is SetEntryUiEvent.ToggleLrSplit -> {
+        val split = ActiveWorkoutMutationHelpers.buildUnilateralTogglePatch(latestDraft(), event.setId) ?: return
+        runMutation { mutateDraftUseCase.splitUnilateral(event.setId, split) }
+      }
+      is SetEntryUiEvent.UpdateTargetZone -> runMutation {
+        mutateDraftUseCase.editSetMetrics(
+          event.setId,
+          MetricPatch(targetZone = event.targetZone, clearTargetZone = event.targetZone == null),
+        )
+      }
       is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
       is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
       is SetEntryUiEvent.SaveNote -> {
@@ -205,6 +216,12 @@ internal class ActiveWorkoutCommandHandler(
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
     scope.launch(dispatchers.main) {
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
+        if (event.targetZone != null || event.clearTargetZone) {
+          mutateDraftUseCase.editSetMetrics(
+            event.setId,
+            MetricPatch(targetZone = event.targetZone, clearTargetZone = event.clearTargetZone),
+          )
+        }
         completeSetUseCase.completeWithCustom(
           event.setId, event.anchorValue, event.reactiveValue, event.leftReactive, event.rightReactive,
         ).also { res ->

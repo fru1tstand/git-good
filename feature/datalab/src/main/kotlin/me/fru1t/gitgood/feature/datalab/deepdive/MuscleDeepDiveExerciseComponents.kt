@@ -208,7 +208,8 @@ internal fun PerExerciseDetailSection(
           Text(text = "No PR records yet.")
         } else {
           detail.prTable.forEach { pr ->
-            Text(text = "${pr.repLabel}: ${pr.bestAnchorLabel} (Eff ${pr.effectiveLoadLabel}) • ${pr.dateLabel}")
+            val effSuffix = if (pr.effectiveLoadLabel.isNotEmpty()) " (Eff ${pr.effectiveLoadLabel})" else ""
+            Text(text = "${pr.repLabel}: ${pr.bestAnchorLabel}$effSuffix • ${pr.dateLabel}")
           }
         }
       }

@@ -116,6 +116,12 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
           ?.set(NavResultKeys.RESULT_SELECTED_MUSCLE_SLOT, slotJson)
         navController.popBackStack()
       },
+      onSelectFamilySlotId = { familyId ->
+        navController.previousBackStackEntry
+          ?.savedStateHandle
+          ?.set(NavResultKeys.RESULT_SELECTED_FAMILY_SLOT, familyId)
+        navController.popBackStack()
+      },
       onNavigateToExerciseEditor = { editorRoute -> navController.navigate(editorRoute) },
       onDismiss = { navController.popBackStack() },
     )

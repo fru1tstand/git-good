@@ -63,7 +63,7 @@ fun StationPresetScreenContent(
   val typography = GitGoodTheme.typography
   val mode = (state.loadState as? UiLoadState.Success)?.data?.mode
   val title = when (mode) {
-    StationSheetMode.DRAFT_APPLY -> "Station & Load Mode (Draft)"
+    StationSheetMode.DRAFT_APPLY -> "Station & Rigging (Draft)"
     StationSheetMode.LIBRARY_MANAGE -> "Manage Station Presets"
     StationSheetMode.DEFAULT_PICK -> "Pick Default Station"
     null -> "Station Preset"

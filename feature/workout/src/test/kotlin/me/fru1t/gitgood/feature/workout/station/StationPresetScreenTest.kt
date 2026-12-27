@@ -74,7 +74,7 @@ class StationPresetScreenTest {
               mode = StationSheetMode.DEFAULT_PICK,
               pulleyRatioError = "Pulley ratio must be > 0",
               presets = listOf(
-                StationPresetRowUi("p1", "Cable Row", "Total · 0.50x · base 0 · step 5 LB", isSelected = false),
+                StationPresetRowUi("p1", "Cable Row", "1× Single · 0.50x · base 0 · step 5 LB", isSelected = false),
               ),
             ),
           ),

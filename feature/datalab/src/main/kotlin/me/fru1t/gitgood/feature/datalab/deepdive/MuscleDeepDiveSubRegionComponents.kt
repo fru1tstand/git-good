@@ -88,9 +88,16 @@ internal fun SubRegionBalanceCard(
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
               Text(text = row.label)
-              Text(
-                text = "Actual ${row.actualPct.toInt()}% / Target ${row.targetPct.toInt()}% (${row.deltaLabel})",
-              )
+              if (row.isBonusOnly) {
+                Text(
+                  text = "Bonus (0%) · Actual ${row.actualPct.toInt()}%",
+                  modifier = Modifier.testTag("datalab_deepdive_subregion_bonus_${row.subRegion.name}"),
+                )
+              } else {
+                Text(
+                  text = "Actual ${row.actualPct.toInt()}% / Target ${row.targetPct.toInt()}% (${row.deltaLabel})",
+                )
+              }
             }
             LinearProgressIndicator(
               progress = { (row.actualPct / 100.0).toFloat().coerceIn(0f, 1f) },

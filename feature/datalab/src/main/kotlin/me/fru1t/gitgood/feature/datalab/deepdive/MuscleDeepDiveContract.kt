@@ -74,6 +74,7 @@ data class SubRegionRowUi(
   val targetPct: Double,
   val actualPct: Double,
   val deltaLabel: String,
+  val isBonusOnly: Boolean = false,
 )
 
 @Immutable

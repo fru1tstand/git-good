@@ -28,6 +28,7 @@ import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveExerciseScrimUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 
@@ -52,6 +53,7 @@ class ExerciseScrimViewModel @Inject constructor(
   private var activeDraftExerciseId: String? = savedStateHandle.get<String>("draftExerciseId")
   private var requestedTupleKey: String? = null
   private var latestContext: ExerciseScrimContext? = null
+  private var latestUnitSystem: UnitSystem = UnitSystem.IMPERIAL
   private var latestGhostPreview: GhostOverloadPreview? = null
   private var activeOverlayTarget: ScrimOverlayTarget? = null
   private var observeJob: Job? = null
@@ -208,6 +210,7 @@ class ExerciseScrimViewModel @Inject constructor(
         }
         .collect { (ctx, unitSystem) ->
           latestContext = ctx
+          latestUnitSystem = unitSystem
           if (ctx == null) {
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Empty("Exercise not found in active draft."))
           } else {
@@ -229,7 +232,7 @@ class ExerciseScrimViewModel @Inject constructor(
     val ctx = latestContext
     updateSuccess { content ->
       val resolved = if (ctx != null) {
-        ScrimSetOverlayMapper.resolveOverlay(ctx, target)
+        ScrimSetOverlayMapper.resolveOverlay(ctx, target, latestUnitSystem)
       } else {
         SetEntryOverlayState.None
       }

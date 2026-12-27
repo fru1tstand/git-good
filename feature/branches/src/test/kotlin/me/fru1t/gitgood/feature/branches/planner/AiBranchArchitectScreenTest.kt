@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
 import me.fru1t.gitgood.core.contracts.branches.TemplateItemDraft
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.usecase.FakeManageBranchCycleUseCase
@@ -133,11 +134,12 @@ class AiBranchArchitectScreenTest {
           name = "Lower Day",
           items = listOf(
             TemplateItemDraft(
-              itemType = TemplateItemType.MUSCLE_SLOT,
-              slotMajorMuscleId = MajorMuscleGroup.LEGS,
+              itemType = TemplateItemType.FAMILY_SLOT,
+              slotFamilyId = "fam_squat",
               targetSetCount = 4,
               reactiveGoalMin = 6,
               reactiveGoalMax = 10,
+              targetZone = CardioZone.ZONE_2,
             ),
           ),
         ),

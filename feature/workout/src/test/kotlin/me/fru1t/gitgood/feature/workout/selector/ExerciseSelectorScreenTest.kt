@@ -43,15 +43,17 @@ class ExerciseSelectorScreenTest {
     familyName: String = "Horizontal Press",
     equipmentLabel: String = "Barbell",
     hasActiveInjury: Boolean = false,
+    isHidden: Boolean = false,
   ) = ExerciseSelectorRowUi(
     exerciseId = id,
     canonicalName = name,
+    variantChipLabel = name,
     familyId = familyId,
     familyName = familyName,
     primaryMusclesLabel = "Chest",
     movementVerbLabel = "Press",
     equipmentLabel = equipmentLabel,
-    isHidden = false,
+    isHidden = isHidden,
     hasActiveInjury = hasActiveInjury,
     totalCommitsCount = 3,
     primaryMuscle = MajorMuscleGroup.CHEST,
@@ -59,12 +61,14 @@ class ExerciseSelectorScreenTest {
 
   private fun sampleFamily(
     rows: List<ExerciseSelectorRowUi> = listOf(sampleRow()),
+    hiddenRows: List<ExerciseSelectorRowUi> = emptyList(),
     isMuscleMatch: Boolean = false,
   ) = ExerciseFamilyGroupUi(
     familyId = rows.first().familyId,
     familyName = rows.first().familyName,
     primaryMuscle = rows.first().primaryMuscle,
     variants = rows,
+    hiddenVariants = hiddenRows,
     equipmentLabels = rows.map { it.equipmentLabel }.distinct(),
     totalCommitsCount = rows.sumOf { it.totalCommitsCount },
     isMuscleMatch = isMuscleMatch,
@@ -285,5 +289,31 @@ class ExerciseSelectorScreenTest {
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_trigger").performClick()
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_edit").performClick()
     assertTrue(events.contains(ExerciseSelectorUiEvent.EditExerciseClicked("ex_bench")))
+  }
+
+  @Test
+  fun familyCardExposesInlineHiddenRevealChipAndFamilySlotInTemplateBuilder() {
+    val events = mutableListOf<ExerciseSelectorUiEvent>()
+    val hiddenRow = sampleRow(id = "ex_hidden", name = "Floor Press", isHidden = true)
+    val family = sampleFamily(rows = listOf(sampleRow(id = "ex_bb")), hiddenRows = listOf(hiddenRow))
+    composeRule.setContent {
+      ExerciseSelectorScreenContent(
+        state = ExerciseSelectorUiState(
+          mode = ExerciseSelectorMode.TEMPLATE_BUILDER,
+          showMuscleSlotOption = true,
+          expandedFamilyIds = setOf("fam_1"),
+          loadState = UiLoadState.Success(
+            ExerciseSelectorCatalogContent(items = family.variants, families = listOf(family)),
+          ),
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.onNodeWithTag("selector_family_fam_1_slot_btn").performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.ConfirmFamilySlotClicked("fam_1")))
+
+    composeRule.onNodeWithTag("selector_family_fam_1_reveal_hidden").performClick()
+    assertTrue(events.contains(ExerciseSelectorUiEvent.FamilyHiddenRevealedToggled("fam_1")))
   }
 }

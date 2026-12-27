@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.displayLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -82,7 +83,7 @@ internal fun ExerciseSelectorFiltersDrawer(
         FadingHorizontalChipRow(modifier = Modifier.weight(1f).testTag("selector_equipment_chips")) {
           items(EquipmentType.entries, key = { it.name }) { equip ->
             CompactFilterPillChip(
-              label = ExerciseSelectorUiMapper.formatEnumLabel(equip.name),
+              label = equip.displayLabel(),
               selected = state.selectedEquipment == equip,
               onClick = { onEvent(ExerciseSelectorUiEvent.EquipmentFilterToggled(equip)) },
               modifier = Modifier.testTag("selector_filter_equipment_${equip.name}"),
@@ -98,8 +99,13 @@ internal fun ExerciseSelectorFiltersDrawer(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        val hiddenLabel = if (state.hiddenMatchCount > 0 && !state.showHidden) {
+          "Show hidden exercises (${state.hiddenMatchCount})"
+        } else {
+          "Show hidden exercises"
+        }
         CompactFilterPillChip(
-          label = "Show hidden exercises",
+          label = hiddenLabel,
           selected = state.showHidden,
           onClick = { onEvent(ExerciseSelectorUiEvent.ShowHiddenToggled) },
           modifier = Modifier.testTag("selector_show_hidden_chip"),

@@ -35,6 +35,7 @@ data class SubRegionRowUi(
   val deltaPercentLabel: String,
   val targetFraction: Float,
   val actualFraction: Float,
+  val isBonusOnly: Boolean = false,
 )
 
 sealed interface SubRegionOverlayUiEvent {

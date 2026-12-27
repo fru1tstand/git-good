@@ -1,26 +1,30 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 
-private const val MAX_PREDICTION_REACTIVE = 30
-
 /**
  * Scrim-local mapper adapting [ExerciseScrimContext] + [ActiveDraftSetItem] to View 7 overlays
- * (`SetMetricEditorModal`, `SetAttributesPopover`, `SetNoteModal`) and `WorkoutSetMetricPair` text,
- * keeping `feature/workout/entry/` strictly untouched.
+ * (`SetMetricEditorModal`, `SetAttributesPopover`, `SetNoteModal`) and `WorkoutSetMetricPair` text.
  */
 internal object ScrimSetOverlayMapper {
 
   fun resolveOverlay(
     context: ExerciseScrimContext,
     target: ScrimOverlayTarget?,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   ): SetEntryOverlayState {
     if (target == null) return SetEntryOverlayState.None
     val setId = when (target) {
@@ -36,6 +40,7 @@ internal object ScrimSetOverlayMapper {
         exercise = exerciseItem,
         isCustomAchievedCompletion = target.isCustomAchievedCompletion,
         initialField = target.initialField,
+        unitSystem = unitSystem,
       )
       is ScrimOverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exerciseItem)
       is ScrimOverlayTarget.NoteEditor -> SetEntryUiMapper.buildNoteEditor(set, exerciseItem)
@@ -54,7 +59,9 @@ internal object ScrimSetOverlayMapper {
       restSecondsOverride = context.draftRestSeconds,
       stationSnapshot = context.stationSnapshot,
       measurementProfile = context.activeVersion.measurementProfile,
-      isBodyweightRelative = context.isBodyweightRelative,
+      defaultLoadMode = context.defaultLoadMode,
+      bodyweightFraction = context.bodyweightFraction,
+      targetZone = context.targetZone,
       isCutShort = context.isCutShort,
       sets = context.todaySets,
     )
@@ -68,17 +75,29 @@ internal object ScrimSetOverlayMapper {
     val profile = context.activeVersion.measurementProfile
     val activeAnchor = if (item.isCompleted) item.actualAnchor ?: item.plannedAnchor else item.plannedAnchor
     val activeReactive = if (item.isCompleted) item.actualReactive ?: item.plannedReactive else item.plannedReactive
-    val anchorValStr = activeAnchor?.let(NumpadValidator::formatNumber) ?: "—"
+    val anchorValStr = formatAnchorValueText(activeAnchor, profile, unitSystem)
     val anchorUnitStr = UnitFormatters.anchorUnitLabel(
       dimension = profile.anchorDimension,
       inputUnit = item.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
     )
-    val reactiveUnitStr = UnitFormatters.reactiveUnitLabel(profile.reactiveDimension, unitSystem)
-    val reactiveValStr = formatReactiveValue(item)
-    val achievedBox = formatAchievedBox(item)
-    val anchorLabel = activeAnchor?.let { UnitFormatters.formatInputValue(it, item.stationSnapshot.inputUnit) } ?: "—"
+    val isInfinity = !item.isCompleted &&
+      item.plannedReactive != null &&
+      ReactiveScaling.isReactiveInfinity(item.plannedReactive!!, profile)
+    val reactiveUnitStr = if (isInfinity) {
+      "heavier!"
+    } else if (item.isUnilateralSplit) {
+      "L / R"
+    } else {
+      SetEntryUiMapper.reactiveUnitLabel(profile.reactiveDimension)
+    }
+    val reactiveValStr = formatReactiveValue(item, profile)
+    val achievedBox = formatAchievedBox(item, profile)
+    val anchorLabel = activeAnchor?.let {
+      UnitFormatters.formatAnchorValue(it, profile, item.stationSnapshot.inputUnit, unitSystem)
+    } ?: "—"
     val reactiveLabel = if (reactiveValStr == "—") "—" else "$reactiveValStr $reactiveUnitStr"
+    val effectiveLoadLabel = formatDualEffectiveLoad(item, unitSystem)
 
     return ScrimTodaySetUi(
       setId = item.setId,
@@ -95,8 +114,8 @@ internal object ScrimSetOverlayMapper {
       isReactivePinned = item.isReactivePinned,
       isPrFlagged = item.isPrFlagged,
       wasSwapped = item.wasSwapped,
-      isTooLightReactive = !item.isCompleted && (item.plannedReactive ?: 0) > MAX_PREDICTION_REACTIVE,
-      effectiveLoadLabel = UnitFormatters.formatWeight(item.effectiveLoadPreviewSi, unitSystem),
+      isTooLightReactive = isInfinity,
+      effectiveLoadLabel = effectiveLoadLabel,
       rawAnchorValue = activeAnchor,
       rawReactiveValue = activeReactive,
       isUnilateralSplit = item.isUnilateralSplit,
@@ -105,51 +124,93 @@ internal object ScrimSetOverlayMapper {
       tagsLabel = ExerciseScrimContextMapper.buildTagsLabel(item.attributes, item.isPrFlagged, item.wasSwapped),
       attributes = item.attributes,
       note = item.note,
-      liveAdjustmentLabel = item.liveAdjustmentChip?.let {
-        "${UnitFormatters.formatInputValue(it.suggestedAnchor, item.stationSnapshot.inputUnit)} × ${it.suggestedReactive}"
+      liveAdjustmentLabel = item.liveAdjustmentChip?.let { chip ->
+        val adjAnchor = UnitFormatters.formatAnchorValue(
+          chip.suggestedAnchor,
+          profile,
+          item.stationSnapshot.inputUnit,
+          unitSystem,
+        )
+        val adjReactive = when {
+          ReactiveScaling.isReactiveInfinity(chip.suggestedReactive, profile) -> "∞"
+          profile.reactiveDimension == ReactiveDimension.DURATION ->
+            UnitFormatters.formatDurationMmSs(chip.suggestedReactive)
+          else -> chip.suggestedReactive.toString()
+        }
+        "$adjAnchor × $adjReactive"
       },
       liveAdjustmentReason = item.liveAdjustmentChip?.reason,
     )
   }
 
-  private fun formatReactiveValue(set: ActiveDraftSetItem): String {
-    if (set.isCompleted) {
-      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "${set.actualReactiveLeft}/${set.actualReactiveRight}"
-      }
-      return (set.actualReactive ?: set.plannedReactive ?: 0).toString()
-    }
-    val planned = set.plannedReactive
-    return when {
-      planned == null -> "—"
-      planned > MAX_PREDICTION_REACTIVE -> "∞"
-      set.isUnilateralSplit -> {
-        val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
-        val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "$left/$right"
-      }
-      else -> planned.toString()
+  private fun formatDualEffectiveLoad(
+    item: ActiveDraftSetItem,
+    unitSystem: UnitSystem,
+  ): String {
+    val total = item.effectiveLoadPreviewSi.coerceAtLeast(0.0)
+    val totalLabel = UnitFormatters.formatWeight(total, unitSystem)
+    val perSide = item.perSideEffectiveLoadPreviewSi?.coerceAtLeast(0.0)
+    return if (perSide != null && abs(perSide - total) > 0.05) {
+      "$totalLabel (${UnitFormatters.formatWeight(perSide, unitSystem)}/side)"
+    } else {
+      totalLabel
     }
   }
 
-  private fun formatAchievedBox(set: ActiveDraftSetItem): String {
+  private fun formatAnchorValueText(
+    anchor: Double?,
+    profile: MeasurementProfile,
+    unitSystem: UnitSystem,
+  ): String {
+    if (anchor == null) return "—"
+    return when (profile.anchorDimension) {
+      AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(anchor, unitSystem)
+      AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(anchor.roundToInt())
+      else -> NumpadValidator.formatNumber(anchor)
+    }
+  }
+
+  private fun formatSingleReactive(value: Int, dim: ReactiveDimension): String =
+    if (dim == ReactiveDimension.DURATION) UnitFormatters.formatDurationMmSs(value) else value.toString()
+
+  private fun formatReactiveValue(set: ActiveDraftSetItem, profile: MeasurementProfile): String {
+    val dim = profile.reactiveDimension
     if (set.isCompleted) {
       if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "✓ ${set.actualReactiveLeft}/${set.actualReactiveRight}"
+        return "${formatSingleReactive(set.actualReactiveLeft!!, dim)}/${formatSingleReactive(set.actualReactiveRight!!, dim)}"
       }
-      val r = set.actualReactive ?: set.plannedReactive ?: 0
-      return "✓ $r"
+      return formatSingleReactive(set.actualReactive ?: set.plannedReactive ?: 0, dim)
     }
-    val planned = set.plannedReactive
+    val planned = set.plannedReactive ?: return "—"
     return when {
-      planned == null -> "—"
-      planned > MAX_PREDICTION_REACTIVE -> "∞"
+      ReactiveScaling.isReactiveInfinity(planned, profile) -> "∞"
       set.isUnilateralSplit -> {
         val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
         val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "$left/$right"
+        "${formatSingleReactive(left, dim)}/${formatSingleReactive(right, dim)}"
       }
-      else -> planned.toString()
+      else -> formatSingleReactive(planned, dim)
+    }
+  }
+
+  private fun formatAchievedBox(set: ActiveDraftSetItem, profile: MeasurementProfile): String {
+    val dim = profile.reactiveDimension
+    if (set.isCompleted) {
+      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
+        return "✓ ${formatSingleReactive(set.actualReactiveLeft!!, dim)}/${formatSingleReactive(set.actualReactiveRight!!, dim)}"
+      }
+      val r = set.actualReactive ?: set.plannedReactive ?: 0
+      return "✓ ${formatSingleReactive(r, dim)}"
+    }
+    val planned = set.plannedReactive ?: return "—"
+    return when {
+      ReactiveScaling.isReactiveInfinity(planned, profile) -> "∞"
+      set.isUnilateralSplit -> {
+        val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
+        val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
+        "${formatSingleReactive(left, dim)}/${formatSingleReactive(right, dim)}"
+      }
+      else -> formatSingleReactive(planned, dim)
     }
   }
 }

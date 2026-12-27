@@ -2,9 +2,12 @@ package me.fru1t.gitgood.feature.library.editor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -16,14 +19,73 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.displayLabel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExerciseEditorMetaSection(
   content: ExerciseEditorContent,
   onEvent: (ExerciseEditorUiEvent) -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(text = "Default Load Mode")
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      LoadMode.entries.forEach { mode ->
+        FilterChip(
+          selected = content.defaultLoadMode == mode,
+          onClick = { onEvent(ExerciseEditorUiEvent.LoadModeSelected(mode)) },
+          label = { Text(text = mode.displayLabel()) },
+          modifier = Modifier.testTag("editor_load_mode_chip_${mode.name}"),
+        )
+      }
+    }
+
+    Text(text = "Bodyweight Fraction")
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      BODYWEIGHT_FRACTION_TIERS.forEach { tier ->
+        val pct = (tier * 100).toInt()
+        val label = when (pct) {
+          0 -> "0% External"
+          30 -> "30% Trunk/Leg"
+          65 -> "65% Levered"
+          100 -> "100% Full BW"
+          else -> "$pct%"
+        }
+        FilterChip(
+          selected = abs(content.bodyweightFraction - tier) <= 1e-6,
+          onClick = { onEvent(ExerciseEditorUiEvent.BodyweightFractionSelected(tier)) },
+          label = { Text(text = label) },
+          modifier = Modifier.testTag("editor_bw_fraction_chip_$pct"),
+        )
+      }
+    }
+
+    Text(text = "Apparatus Fixtures")
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      FixtureTag.entries.forEach { fixture ->
+        FilterChip(
+          selected = fixture in content.fixtures,
+          onClick = { onEvent(ExerciseEditorUiEvent.FixtureToggled(fixture)) },
+          label = { Text(text = fixture.displayLabel()) },
+          modifier = Modifier.testTag("editor_fixture_chip_${fixture.name}"),
+        )
+      }
+    }
+
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -72,19 +134,6 @@ internal fun ExerciseEditorMetaSection(
       label = { Text(text = "Setup Notes (pins, seat height, grip)") },
       modifier = Modifier.fillMaxWidth().testTag("editor_setup_notes_input"),
     )
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text = "Bodyweight-Relative Exercise")
-      Switch(
-        checked = content.isBodyweightRelative,
-        onCheckedChange = { onEvent(ExerciseEditorUiEvent.BodyweightRelativeToggled(it)) },
-        modifier = Modifier.testTag("editor_bodyweight_switch"),
-      )
-    }
 
     Row(
       modifier = Modifier.fillMaxWidth(),

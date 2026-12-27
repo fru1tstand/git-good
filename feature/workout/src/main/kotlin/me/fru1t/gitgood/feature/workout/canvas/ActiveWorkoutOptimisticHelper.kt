@@ -5,8 +5,10 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
@@ -256,17 +258,19 @@ internal object ActiveWorkoutOptimisticHelper {
     remainingCount: Int,
   ): String {
     val anchorPart = if (effectivePinAnchor) {
-      val unit = SetEntryUiMapper.anchorUnitLabel(
-        exercise.measurementProfile.anchorDimension,
-        source.stationSnapshot.inputUnit,
+      UnitFormatters.formatAnchorValue(
+        rawAnchor = pending.anchorValue!!,
+        profile = exercise.measurementProfile,
+        inputUnit = source.stationSnapshot.inputUnit,
       )
-      "${NumpadValidator.formatNumber(pending.anchorValue!!)} $unit"
     } else {
       null
     }
     val reactivePart = if (effectivePinReactive) {
       if (pending.leftReactive != null && pending.rightReactive != null) {
         "${pending.leftReactive}/${pending.rightReactive} L/R"
+      } else if (exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION) {
+        UnitFormatters.formatDurationMmSs(pending.reactiveValue!!)
       } else {
         val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
         "${pending.reactiveValue!!} $unit"

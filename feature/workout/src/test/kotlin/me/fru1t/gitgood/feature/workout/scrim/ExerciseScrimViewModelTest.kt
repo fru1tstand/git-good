@@ -47,7 +47,9 @@ class ExerciseScrimViewModelTest {
     bwEffKg: Double? = 80.0,
     setupNotes: String? = "Keep elbows tucked",
   ): ExerciseScrimContext {
-    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(isBodyweightRelative = isBodyweightRelative)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(
+      bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0,
+    )
     val station = SyntheticFixtures.stationSnapshot()
     return ExerciseScrimContext(
       draftExerciseId = draftExerciseId,
@@ -57,7 +59,7 @@ class ExerciseScrimViewModelTest {
       draftRestSeconds = 90,
       activeVersion = ver,
       stationSnapshot = station,
-      isBodyweightRelative = isBodyweightRelative,
+      bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0,
       bwEffKg = bwEffKg,
       todaySets = listOf(
         ActiveDraftSetItem(
@@ -323,5 +325,68 @@ class ExerciseScrimViewModelTest {
     val afterSave = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(SetEntryOverlayState.None, afterSave.activeSetOverlay)
     assertTrue(mutateDraft.recordedCalls.contains("setSetNote(set_1, Pause at bottom)"))
+  }
+
+  @Test
+  fun timedCardioProfile_doesNotShowInfinityAbove30AndFormatsPaceAndDuration() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_run",
+      canonicalName = "Treadmill Run",
+      profile = me.fru1t.gitgood.core.model.MeasurementProfile.P06,
+    )
+    val station = SyntheticFixtures.stationSnapshot()
+    val ctx = ExerciseScrimContext(
+      draftExerciseId = "dex_run",
+      exerciseId = ex.uuid,
+      canonicalName = ex.canonicalName,
+      draftRestSeconds = 60,
+      activeVersion = ver,
+      stationSnapshot = station,
+      targetZone = me.fru1t.gitgood.core.model.CardioZone.ZONE_2,
+      todaySets = listOf(
+        ActiveDraftSetItem(
+          setId = "set_run_1",
+          draftExerciseId = "dex_run",
+          exerciseId = ex.uuid,
+          exerciseCanonicalName = ex.canonicalName,
+          exerciseVersionId = ver.id,
+          sequenceIndex = 0,
+          isCompleted = false,
+          plannedAnchor = 3.218688, // 8:20 /mi
+          plannedReactive = 720, // 12:00
+          stationSnapshot = station,
+          effectiveLoadPreviewSi = 0.0,
+        ),
+      ),
+      quickAddPills = emptyList(),
+      availablePinnedTuples = listOf(""),
+      selectedPinnedTupleKey = "",
+      projectionCurvePoints = emptyList(),
+      multiDayHistory = emptyList(),
+      prTable = emptyList(),
+      est1RmTrend = emptyList(),
+      volumeTrend = emptyList(),
+      calibrationCard = ScrimCalibrationCard(predictionTier = 1, sessionCount = 2),
+      versionHistory = emptyList(),
+    )
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(ctx),
+      mutateDraftUseCase = FakeMutateDraftUseCase(),
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_run")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    val setUi = content.todaySets.single()
+    assertFalse(setUi.isTooLightReactive)
+    assertEquals("12:00", setUi.reactiveValueText)
+    assertEquals("8:20", setUi.anchorValueText)
+    assertEquals("/mi", setUi.anchorUnitText)
   }
 }

@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.displayName
+
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,7 +61,7 @@ internal fun TemplateBuilderHeaderSummary(
           FilterChip(
             selected = true,
             onClick = {},
-            label = { Text(text = muscle.name) },
+            label = { Text(text = muscle.displayName) },
           )
         }
       }

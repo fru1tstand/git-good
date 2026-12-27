@@ -119,6 +119,9 @@ class ExerciseSelectorModesTest {
         ),
         decoded,
       )
+
+      vm.onEvent(ExerciseSelectorUiEvent.ConfirmFamilySlotClicked("fam_1"))
+      assertEquals(ExerciseSelectorUiEffect.ReturnFamilySlot("fam_1"), awaitItem())
     }
   }
 

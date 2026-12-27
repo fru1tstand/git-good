@@ -80,6 +80,7 @@ data class SubRegionRowUi(
   val subRegion: MuscleSubRegion,
   val projectedPercentLabel: String,
   val targetPercentLabel: String,
+  val isBonusOnly: Boolean = false,
 )
 
 sealed interface BranchBuilderUiEvent {

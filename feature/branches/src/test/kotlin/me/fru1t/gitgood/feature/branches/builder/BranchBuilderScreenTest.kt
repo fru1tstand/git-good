@@ -12,9 +12,15 @@ import androidx.compose.ui.test.performScrollToNode
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
+import me.fru1t.gitgood.core.contracts.branches.SubRegionBalancePreviewItem
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,13 +67,35 @@ class BranchBuilderScreenTest {
   }
 
   @Test
-  fun validBranch_rendersNonagonPreviewSuggestionsAndOverflowMenuActions() {
+  fun validBranch_rendersNonagonPreviewAbductorsBonusAndOverflowMenuActions() {
     val tpl1 = SyntheticFixtures.workoutTemplate(id = "tpl_1", name = "Upper A")
-    val tpl2 = SyntheticFixtures.workoutTemplate(id = "tpl_2", name = "Lower A")
+    val tpl2 = SyntheticFixtures.workoutTemplate(
+      id = "tpl_2",
+      name = "Conditioning",
+      items = listOf(
+        TemplateItem(
+          id = "item_fam_1",
+          templateId = "tpl_2",
+          sortOrder = 0,
+          itemType = TemplateItemType.FAMILY_SLOT,
+          slotFamilyId = "fam_run",
+          targetSetCount = 1,
+          reactiveGoalMin = 720,
+          reactiveGoalMax = 720,
+          targetZone = CardioZone.ZONE_2,
+        ),
+      ),
+    )
     val preview = BalancePreview(
       nonagonProjectedScores = MajorMuscleGroup.entries.associateWith { 1.0 },
       projectedMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
       targetMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
+      subRegionPreviews = mapOf(
+        MajorMuscleGroup.LEGS to listOf(
+          SubRegionBalancePreviewItem(MuscleSubRegion.QUADS, projectedShare = 0.35, targetShare = 0.35),
+          SubRegionBalancePreviewItem(MuscleSubRegion.ABDUCTORS, projectedShare = 0.08, targetShare = 0.0),
+        ),
+      ),
       suggestions = listOf(
         BalanceSuggestion(
           code = "UNDER_TARGETED_BACK",
@@ -77,6 +105,10 @@ class BranchBuilderScreenTest {
         ),
       ),
     )
+    val drafts = BranchBuilderUiMapper.toTemplateDrafts(listOf("tpl_2"), mapOf("tpl_2" to tpl2))
+    assertEquals("fam_run", drafts.single().items.single().slotFamilyId)
+    assertEquals(CardioZone.ZONE_2, drafts.single().items.single().targetZone)
+
     val content = BranchBuilderUiMapper.mapContent(
       name = "Upper / Lower",
       orderedTemplateIds = listOf("tpl_1", "tpl_2"),
@@ -111,6 +143,9 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_balance_preview"))
     composeRule.onNodeWithTag("branch_builder_balance_preview").assertIsDisplayed()
+    composeRule.onNodeWithTag("branch_builder_list")
+      .performScrollToNode(hasTestTag("branch_builder_subregions"))
+    composeRule.onNodeWithText("ABDUCTORS 8% (Bonus 0%)", substring = true).assertIsDisplayed()
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_suggestion_UNDER_TARGETED_BACK"))
     composeRule.onNodeWithTag("branch_builder_suggestion_UNDER_TARGETED_BACK").performClick()

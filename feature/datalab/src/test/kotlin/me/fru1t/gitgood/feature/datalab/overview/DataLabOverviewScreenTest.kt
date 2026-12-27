@@ -92,7 +92,7 @@ class DataLabOverviewScreenTest {
     )
     val overview = DataLabOverview(
       nonagonVertices = listOf(
-        NonagonVertex(MajorMuscleGroup.LEGS, 18.0, 0.30, 0.18, 1.5, null, true),
+        NonagonVertex(MajorMuscleGroup.LEGS, 18.0, 0.30, 0.22, 1.5, null, true),
       ),
       pushPullRatio = 1.0,
       posteriorQuadsRatio = 0.9,

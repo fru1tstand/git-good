@@ -96,6 +96,13 @@ internal class ScrimSetActionsHandler(
       SetEntryUiEvent.Dismiss -> setOverlayTarget(null)
       is SetEntryUiEvent.SaveMetrics -> saveMetrics(event)
       is SetEntryUiEvent.SavePlannedTarget -> savePlannedTarget(event)
+      is SetEntryUiEvent.ToggleLrSplit -> toggleUnilateralSplit(event.setId)
+      is SetEntryUiEvent.UpdateTargetZone -> runMutation {
+        mutateDraftUseCase.editSetMetrics(
+          event.setId,
+          MetricPatch(targetZone = event.targetZone, clearTargetZone = event.targetZone == null),
+        )
+      }
       is SetEntryUiEvent.ToggleAttribute -> toggleSetAttribute(event.setId, event.attribute)
       is SetEntryUiEvent.ToggleCutShort -> runMutation {
         mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort)
@@ -129,6 +136,12 @@ internal class ScrimSetActionsHandler(
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
     scope.launch(dispatchers.io) {
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
+        if (event.targetZone != null || event.clearTargetZone) {
+          mutateDraftUseCase.editSetMetrics(
+            event.setId,
+            MetricPatch(targetZone = event.targetZone, clearTargetZone = event.clearTargetZone),
+          )
+        }
         completeSetUseCase.completeWithCustom(
           setId = event.setId,
           actualAnchor = event.anchorValue,
@@ -150,6 +163,8 @@ internal class ScrimSetActionsHandler(
             actualReactiveLeft = event.leftReactive,
             actualReactiveRight = event.rightReactive,
             pinnedValues = event.pinnedValues,
+            targetZone = event.targetZone,
+            clearTargetZone = event.clearTargetZone,
           )
         } else {
           MetricPatch(
@@ -158,6 +173,8 @@ internal class ScrimSetActionsHandler(
             actualReactiveLeft = event.leftReactive,
             actualReactiveRight = event.rightReactive,
             pinnedValues = event.pinnedValues,
+            targetZone = event.targetZone,
+            clearTargetZone = event.clearTargetZone,
           )
         }
         mutateDraftUseCase.editSetMetrics(event.setId, patch)

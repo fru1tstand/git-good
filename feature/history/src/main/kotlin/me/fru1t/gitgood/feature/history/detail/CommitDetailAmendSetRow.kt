@@ -30,6 +30,8 @@ internal fun AmendSetRowEditor(
   totalSets: Int,
   set: AmendSetEditUi,
   onEvent: (CommitDetailUiEvent) -> Unit,
+  anchorLabel: String = set.stationSnapshot.inputUnit.name,
+  reactiveLabel: String = "Reps",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -56,7 +58,7 @@ internal fun AmendSetRowEditor(
         onValueChange = {
           onEvent(CommitDetailUiEvent.AmendSetAnchorChanged(segmentId, exerciseKey, set.localKey, it))
         },
-        label = { Text(text = set.stationSnapshot.inputUnit.name, style = typography.monoMicro) },
+        label = { Text(text = anchorLabel, style = typography.monoMicro) },
         singleLine = true,
         colors = amendTextFieldColors(),
         shape = RoundedCornerShape(GitGoodRadii.sm),
@@ -100,7 +102,7 @@ internal fun AmendSetRowEditor(
           onValueChange = {
             onEvent(CommitDetailUiEvent.AmendSetReactiveChanged(segmentId, exerciseKey, set.localKey, it))
           },
-          label = { Text(text = "Reps", style = typography.monoMicro) },
+          label = { Text(text = reactiveLabel, style = typography.monoMicro) },
           singleLine = true,
           colors = amendTextFieldColors(),
           shape = RoundedCornerShape(GitGoodRadii.sm),

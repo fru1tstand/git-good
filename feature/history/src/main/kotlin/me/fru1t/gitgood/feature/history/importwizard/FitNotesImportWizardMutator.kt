@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.feature.history.importwizard
 
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 
@@ -103,10 +104,30 @@ internal object FitNotesImportWizardMutator {
     importedName: String,
     exerciseId: String,
     canonicalName: String,
+    disambiguationKind: ImportDisambiguationKind? = null,
+    suggestedInvertWeightSign: Boolean = false,
   ): FitNotesImportWizardContent = updateMappingRows(current) { rows ->
     rows.map { row ->
       if (row.importedName == importedName) {
-        row.copy(resolution = MappingResolution.Mapped(exerciseId = exerciseId, canonicalName = canonicalName))
+        row.copy(
+          resolution = MappingResolution.Mapped(exerciseId = exerciseId, canonicalName = canonicalName),
+          disambiguationKind = disambiguationKind ?: row.disambiguationKind,
+          suggestedInvertWeightSign = suggestedInvertWeightSign,
+          invertWeightSign = suggestedInvertWeightSign,
+        )
+      } else {
+        row
+      }
+    }
+  }
+
+  fun toggleInvertWeightSign(
+    current: FitNotesImportWizardContent,
+    importedName: String,
+  ): FitNotesImportWizardContent = updateMappingRows(current) { rows ->
+    rows.map { row ->
+      if (row.importedName == importedName) {
+        row.copy(invertWeightSign = !row.invertWeightSign)
       } else {
         row
       }
@@ -140,7 +161,10 @@ internal object FitNotesImportWizardMutator {
       if (row.importedName != importedName) return@map row
       val autoId = row.autoMatchedExerciseId ?: return@map row
       val autoName = row.autoMatchedCanonicalName ?: return@map row
-      row.copy(resolution = MappingResolution.Mapped(autoId, autoName))
+      row.copy(
+        resolution = MappingResolution.Mapped(autoId, autoName),
+        invertWeightSign = row.suggestedInvertWeightSign,
+      )
     }
   }
 

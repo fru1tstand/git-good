@@ -56,7 +56,7 @@ class ActiveWorkoutViewModelPolishTest {
       canonicalName = "Bench",
       restSecondsEffective = 120,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile(AnchorDimension.LOAD, AnchorUnitClass.MASS_KG, ReactiveDimension.REPS),
+      measurementProfile = MeasurementProfile.P01,
       sets = sets,
     )
     return ActiveDraftState(
@@ -91,7 +91,7 @@ class ActiveWorkoutViewModelPolishTest {
     val ex = ActiveDraftExerciseItem(
       draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "v1", canonicalName = "Bench",
       restSecondsEffective = 120, stationSnapshot = station,
-      measurementProfile = MeasurementProfile(AnchorDimension.LOAD, AnchorUnitClass.MASS_KG, ReactiveDimension.REPS),
+      measurementProfile = MeasurementProfile.P01,
       sets = sets,
     )
     val completed = sets.filter { it.isCompleted }

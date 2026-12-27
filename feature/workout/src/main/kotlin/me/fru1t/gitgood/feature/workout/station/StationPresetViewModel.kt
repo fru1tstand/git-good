@@ -29,8 +29,6 @@ import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.model.BodyweightEff
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
-import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -89,39 +87,76 @@ class StationPresetViewModel @Inject constructor(
 
   fun onEvent(event: StationPresetUiEvent) {
     when (event) {
-      StationPresetUiEvent.RetryLoad -> {
-        initializedForm = false
-        loadInitial()
-      }
-
+      StationPresetUiEvent.RetryLoad -> { initializedForm = false; loadInitial() }
       StationPresetUiEvent.DismissClicked -> _effects.tryEmit(StationPresetUiEffect.Dismissed)
       is StationPresetUiEvent.PresetNameChanged -> updateContent {
         it.copy(presetNameInput = event.text, presetNameError = null, submitError = null)
       }
-
-      is StationPresetUiEvent.LoadModeSelected -> updateAndRecompute { it.copy(loadMode = event.loadMode) }
+      is StationPresetUiEvent.ImplementCountSelected -> updateAndRecompute {
+        it.copy(implementCount = event.implementCount.coerceIn(1, 2))
+      }
       is StationPresetUiEvent.PulleyRatioChanged -> updateAndRecompute { it.copy(pulleyRatioInput = event.text) }
-      is StationPresetUiEvent.BaseWeightChanged -> updateAndRecompute { it.copy(baseWeightInput = event.text) }
-      is StationPresetUiEvent.IncrementStepChanged -> updateAndRecompute { it.copy(incrementStepInput = event.text) }
-      is StationPresetUiEvent.InputUnitSelected -> updateAndRecompute { it.copy(inputUnit = event.inputUnit) }
+      is StationPresetUiEvent.BaseWeightChanged -> updateAndRecompute {
+        val baseVal = event.text.trim().toDoubleOrNull() ?: 0.0
+        val nextBar = if (baseVal > 0.0) 0.0 else it.selectedBarWeight
+        it.copy(baseWeightInput = event.text, selectedBarWeight = nextBar)
+      }
+      is StationPresetUiEvent.IncrementStepChanged -> updateAndRecompute {
+        val existing = it.stepsByUnit[it.inputUnit] ?: UnitStepInputs()
+        it.copy(
+          incrementStepInput = event.text,
+          stepsByUnit = it.stepsByUnit + (it.inputUnit to existing.copy(fineInput = event.text)),
+        )
+      }
+      is StationPresetUiEvent.LargeIncrementStepChanged -> updateAndRecompute {
+        val existing = it.stepsByUnit[it.inputUnit] ?: UnitStepInputs()
+        it.copy(
+          largeIncrementStepInput = event.text,
+          stepsByUnit = it.stepsByUnit + (it.inputUnit to existing.copy(largeInput = event.text)),
+        )
+      }
+      is StationPresetUiEvent.UnitStepsChanged -> updateAndRecompute {
+        val updated = it.stepsByUnit + (event.unit to UnitStepInputs(event.fineText, event.largeText))
+        if (event.unit == it.inputUnit) {
+          it.copy(stepsByUnit = updated, incrementStepInput = event.fineText, largeIncrementStepInput = event.largeText)
+        } else {
+          it.copy(stepsByUnit = updated)
+        }
+      }
+      is StationPresetUiEvent.InputUnitSelected -> updateAndRecompute {
+        val steps = it.stepsByUnit[event.inputUnit]
+        val fine = steps?.fineInput ?: if (event.inputUnit == InputUnit.KG) "2.5" else "5"
+        it.copy(
+          inputUnit = event.inputUnit,
+          incrementStepInput = fine,
+          largeIncrementStepInput = steps?.largeInput ?: "",
+          selectedBarWeight = StationPresetUiMapper.defaultBarWeight(event.inputUnit),
+        )
+      }
       is StationPresetUiEvent.PreviewRawInputChanged -> updateAndRecompute { it.copy(previewRawInput = event.text) }
       is StationPresetUiEvent.BodyweightRelativePreviewToggled -> updateAndRecompute {
-        it.copy(isBodyweightRelative = event.enabled)
+        it.copy(isBodyweightRelative = event.enabled, exerciseBodyweightFraction = if (event.enabled) 1.0 else 0.0)
       }
-
-      StationPresetUiEvent.ApplyStandardDefaultClicked -> applyStandardDefault()
-      is StationPresetUiEvent.SelectPresetClicked -> applyPresetToForm(event.presetId, forEdit = false)
-      is StationPresetUiEvent.EditPresetClicked -> applyPresetToForm(event.presetId, forEdit = true)
+      is StationPresetUiEvent.BarWeightSelected -> updateAndRecompute {
+        it.copy(selectedBarWeight = event.barWeight.coerceAtLeast(0.0))
+      }
+      StationPresetUiEvent.ApplyStandardDefaultClicked -> updateAndRecompute {
+        StationPresetStateHelpers.withStandardDefault(it, latestUnitSystem, latestPresets)
+      }
+      is StationPresetUiEvent.SelectPresetClicked -> latestPresets.firstOrNull { it.id == event.presetId }?.let { preset ->
+        updateAndRecompute { StationPresetStateHelpers.withAppliedPreset(it, preset, forEdit = false, latestPresets) }
+      }
+      is StationPresetUiEvent.EditPresetClicked -> latestPresets.firstOrNull { it.id == event.presetId }?.let { preset ->
+        updateAndRecompute { StationPresetStateHelpers.withAppliedPreset(it, preset, forEdit = true, latestPresets) }
+      }
       is StationPresetUiEvent.DeletePresetClicked -> actions.deletePreset(event.presetId)
       StationPresetUiEvent.ClearPresetSelectionClicked -> updateAndRecompute {
         it.copy(editingPresetId = null, selectedPresetId = null, presetNameInput = "", presetNameError = null)
       }
-
       StationPresetUiEvent.SavePresetClicked -> actions.savePreset()
       StationPresetUiEvent.TogglePlateCalculator -> updateContent {
         it.copy(plateBreakdownExpanded = !it.plateBreakdownExpanded)
       }
-
       StationPresetUiEvent.ApplyOrDoneClicked -> actions.submitApplyOrDone()
     }
   }
@@ -131,15 +166,12 @@ class StationPresetViewModel @Inject constructor(
     _uiState.value = StationPresetUiState(loadState = UiLoadState.Loading)
     loadJob = viewModelScope.launch(dispatchers.io) {
       val draftInfo = actions.loadDraftExerciseContext(draftExerciseId)
-      val today = clockProvider.currentLocalDate()
       val bwPage = bodyweightStore.getBodyweightPage(cursor = null, limit = 50)
-      val bwEffKg = BodyweightEff.compute(today, bwPage.items)?.bwEffKg
+      val bwEffKg = BodyweightEff.compute(clockProvider.currentLocalDate(), bwPage.items)?.bwEffKg
 
-      combine(
-        exerciseStore.observeStationPresets(),
-        preferencesStore.observePreferences(),
-      ) { presets, prefs -> presets to prefs.unitSystem }
-        .flowOn(dispatchers.io)
+      combine(exerciseStore.observeStationPresets(), preferencesStore.observePreferences()) { presets, prefs ->
+        presets to prefs.unitSystem
+      }.flowOn(dispatchers.io)
         .catch { err ->
           _uiState.value = StationPresetUiState(
             loadState = UiLoadState.Error(err.message ?: "Unable to load station presets.", retryLabel = "Retry"),
@@ -152,7 +184,9 @@ class StationPresetViewModel @Inject constructor(
           val existing = currentContent()
           val baseContent = if (!initializedForm || existing == null) {
             initializedForm = true
-            buildInitialContent(draftInfo, bwEffKg, bwLabel, unitSystem, presets)
+            StationPresetStateHelpers.buildInitialContent(
+              mode, draftExerciseId, draftInfo, bwEffKg, bwLabel, unitSystem, presets,
+            )
           } else {
             existing.copy(
               bwEffKg = bwEffKg,
@@ -160,112 +194,15 @@ class StationPresetViewModel @Inject constructor(
               presets = presets.map { StationPresetUiMapper.mapPresetRow(it, existing.selectedPresetId) },
             )
           }
-          _uiState.value = StationPresetUiState(loadState = UiLoadState.Success(recomputeDerived(baseContent)))
+          _uiState.value = StationPresetUiState(
+            loadState = UiLoadState.Success(StationPresetStateHelpers.recomputeDerived(baseContent, unitSystem)),
+          )
         }
     }
   }
 
-  private fun buildInitialContent(
-    draftInfo: StationPresetActionsHandler.DraftStationContext?,
-    bwEffKg: Double?,
-    bwLabel: String?,
-    unitSystem: UnitSystem,
-    presets: List<StationPreset>,
-  ): StationPresetContent {
-    val snap = draftInfo?.snapshot
-    val unit = snap?.inputUnit ?: if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    val baseWeight = snap?.let { SiConversions.siToInput(it.baseWeightSi, it.inputUnit) } ?: 0.0
-    val step = snap?.incrementStep ?: if (unit == InputUnit.KG) 2.5 else 5.0
-    val previewAnchor = draftInfo?.previewRawAnchor ?: if (draftInfo?.isBodyweightRelative == true) 0.0 else 45.0
-    return StationPresetContent(
-      mode = mode,
-      draftExerciseId = draftExerciseId,
-      selectedPresetId = snap?.presetId,
-      presetNameInput = snap?.presetName.orEmpty(),
-      loadMode = snap?.loadMode ?: LoadMode.TOTAL,
-      pulleyRatioInput = StationPresetUiMapper.formatDecimal(snap?.pulleyRatio ?: 1.0),
-      baseWeightInput = StationPresetUiMapper.formatDecimal(baseWeight),
-      incrementStepInput = StationPresetUiMapper.formatDecimal(step),
-      inputUnit = unit,
-      previewRawInput = StationPresetUiMapper.formatDecimal(previewAnchor),
-      isBodyweightRelative = draftInfo?.isBodyweightRelative ?: false,
-      isBodyweightToggleAllowed = draftInfo == null,
-      bwEffKg = bwEffKg,
-      bwEffLabel = bwLabel,
-      presets = presets.map { StationPresetUiMapper.mapPresetRow(it, snap?.presetId) },
-    )
-  }
-
-  private fun applyStandardDefault() {
-    val unit = if (latestUnitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    val step = if (unit == InputUnit.KG) "2.5" else "5"
-    updateAndRecompute {
-      it.copy(
-        editingPresetId = null,
-        selectedPresetId = null,
-        presetNameInput = "Standard (1:1, Total)",
-        loadMode = LoadMode.TOTAL,
-        pulleyRatioInput = "1.0",
-        baseWeightInput = "0",
-        incrementStepInput = step,
-        inputUnit = unit,
-        presets = latestPresets.map { p -> StationPresetUiMapper.mapPresetRow(p, null) },
-      )
-    }
-  }
-
-  private fun applyPresetToForm(presetId: String, forEdit: Boolean) {
-    val preset = latestPresets.firstOrNull { it.id == presetId } ?: return
-    updateAndRecompute {
-      it.copy(
-        editingPresetId = if (forEdit) preset.id else null,
-        selectedPresetId = preset.id,
-        presetNameInput = preset.name,
-        loadMode = preset.loadMode,
-        pulleyRatioInput = StationPresetUiMapper.formatDecimal(preset.pulleyRatio),
-        baseWeightInput = StationPresetUiMapper.formatDecimal(preset.baseWeight),
-        incrementStepInput = StationPresetUiMapper.formatDecimal(preset.incrementStep),
-        inputUnit = preset.inputUnit,
-        presetNameError = null,
-        presets = latestPresets.map { p -> StationPresetUiMapper.mapPresetRow(p, preset.id) },
-      )
-    }
-  }
-
-  private fun recomputeDerived(content: StationPresetContent): StationPresetContent {
-    val form = StationPresetUiMapper.validateStationForm(
-      content.pulleyRatioInput, content.baseWeightInput, content.incrementStepInput,
-    )
-    val preview = StationPresetUiMapper.computeEffectiveLoadPreview(
-      previewRawText = content.previewRawInput,
-      pulleyRatio = form.pulleyRatio ?: 1.0,
-      baseWeight = form.baseWeight ?: 0.0,
-      loadMode = content.loadMode,
-      inputUnit = content.inputUnit,
-      isBodyweightRelative = content.isBodyweightRelative,
-      bwEffKg = content.bwEffKg,
-      unitSystem = latestUnitSystem,
-    )
-    val plateBreakdown = StationPresetUiMapper.computePlateBreakdown(
-      previewRawText = content.previewRawInput,
-      baseWeightText = content.baseWeightInput,
-      inputUnit = content.inputUnit,
-    )
-    return content.copy(
-      pulleyRatioError = form.pulleyRatioError,
-      baseWeightError = form.baseWeightError,
-      incrementStepError = form.incrementStepError,
-      effectiveLoadSi = preview.effectiveLoadSi,
-      effectiveLoadDisplay = preview.effectiveLoadDisplay,
-      isClampedToZero = preview.isClampedToZero,
-      previewRawError = preview.previewRawError,
-      plateBreakdown = plateBreakdown,
-      submitError = null,
-    )
-  }
-
   private inline fun updateAndRecompute(transform: (StationPresetContent) -> StationPresetContent) {
-    updateContent { current -> recomputeDerived(transform(current)) }
+    updateContent { current -> StationPresetStateHelpers.recomputeDerived(transform(current), latestUnitSystem) }
   }
 
   private fun currentContent(): StationPresetContent? = (_uiState.value.loadState as? UiLoadState.Success)?.data

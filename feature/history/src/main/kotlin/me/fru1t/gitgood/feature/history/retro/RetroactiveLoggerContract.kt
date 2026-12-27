@@ -3,6 +3,10 @@ package me.fru1t.gitgood.feature.history.retro
 import androidx.compose.runtime.Immutable
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -32,6 +36,10 @@ data class RetroExerciseUi(
   val exerciseId: String,
   val canonicalName: String,
   val isBodyweightRelative: Boolean = false,
+  val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
+  val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
+  val equipmentType: EquipmentType? = null,
   val restSecondsUsed: Int = 120,
   val rirFeedback: RirFeedback? = null,
   val sets: List<RetroSetUi>,

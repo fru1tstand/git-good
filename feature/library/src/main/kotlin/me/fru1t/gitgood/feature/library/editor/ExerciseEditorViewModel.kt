@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.displayLabel
 
 /** ViewModel for View 29: Exercise Editor & Gemini AI Creator. */
 @HiltViewModel
@@ -117,10 +118,15 @@ class ExerciseEditorViewModel @Inject constructor(
       is ExerciseEditorUiEvent.SynonymsChanged -> actions.updateContent { it.copy(synonymsInput = event.text) }
       is ExerciseEditorUiEvent.MovementVerbSelected -> actions.updateContent { it.copy(movementVerb = event.verb) }
       is ExerciseEditorUiEvent.EquipmentTypeSelected -> actions.updateContent { it.copy(equipmentType = event.equipment) }
-      is ExerciseEditorUiEvent.HiddenToggled -> actions.updateContent { it.copy(isHidden = event.hidden) }
-      is ExerciseEditorUiEvent.BodyweightRelativeToggled -> actions.updateContent {
-        it.copy(isBodyweightRelative = event.enabled)
+      is ExerciseEditorUiEvent.LoadModeSelected -> actions.updateContent { it.copy(defaultLoadMode = event.loadMode) }
+      is ExerciseEditorUiEvent.BodyweightFractionSelected -> actions.updateContent {
+        it.copy(bodyweightFraction = event.fraction)
       }
+      is ExerciseEditorUiEvent.FixtureToggled -> actions.updateContent {
+        val next = if (event.fixture in it.fixtures) it.fixtures - event.fixture else it.fixtures + event.fixture
+        it.copy(fixtures = next)
+      }
+      is ExerciseEditorUiEvent.HiddenToggled -> actions.updateContent { it.copy(isHidden = event.hidden) }
       is ExerciseEditorUiEvent.SetupNotesChanged -> actions.updateContent { it.copy(setupNotes = event.text) }
       is ExerciseEditorUiEvent.SystemicCostChanged -> actions.updateContent {
         it.copy(systemicCostInput = event.text, validationErrors = it.validationErrors.copy(systemicCostError = null))
@@ -144,13 +150,27 @@ class ExerciseEditorViewModel @Inject constructor(
         ExerciseEditorStateBuilder.selectFamily(it, event.familyId)
       }
       ExerciseEditorUiEvent.OpenCreateFamilyDialog -> actions.updateContent {
-        it.copy(isCreateFamilyDialogVisible = true, newFamilyReactive = it.reactiveDimension, newFamilyError = null)
+        val primary = it.muscleWeights.entries.firstOrNull { (_, w) -> kotlin.math.abs(w - 1.0) <= 1e-6 }?.key
+          ?: MajorMuscleGroup.CHEST
+        it.copy(
+          isCreateFamilyDialogVisible = true,
+          newFamilyPrimaryMuscle = primary,
+          newFamilyReactive = it.reactiveDimension,
+          newFamilySubRegionPercentages = ExerciseEditorValidation.toPercentStrings(emptyMap(), primary),
+          newFamilyError = null,
+        )
       }
       is ExerciseEditorUiEvent.NewFamilyNameChanged -> actions.updateContent {
         it.copy(newFamilyNameInput = event.text, newFamilyError = null)
       }
+      is ExerciseEditorUiEvent.NewFamilyPrimaryMuscleSelected -> actions.updateContent {
+        ExerciseEditorStateTransitions.selectNewFamilyPrimaryMuscle(it, event.muscle)
+      }
       is ExerciseEditorUiEvent.NewFamilyReactiveSelected -> actions.updateContent {
         it.copy(newFamilyReactive = event.reactive)
+      }
+      is ExerciseEditorUiEvent.NewFamilySubRegionPercentChanged -> actions.updateContent {
+        ExerciseEditorStateTransitions.updateNewFamilySubRegionPercent(it, event.subRegion, event.text)
       }
       ExerciseEditorUiEvent.ConfirmCreateFamily -> actions.createFamily()
       ExerciseEditorUiEvent.DismissCreateFamilyDialog -> actions.updateContent {
@@ -158,31 +178,37 @@ class ExerciseEditorViewModel @Inject constructor(
       }
 
       is ExerciseEditorUiEvent.MuscleRoleSelected -> actions.updateContent {
-        ExerciseEditorStateBuilder.selectMuscleRole(it, event.muscle, event.role)
+        ExerciseEditorStateTransitions.selectMuscleRole(it, event.muscle, event.role)
       }
-      is ExerciseEditorUiEvent.SecondaryWeightChanged -> actions.updateContent {
-        val clamped = event.weight.coerceIn(0.25, 0.50)
-        it.copy(muscleWeights = it.muscleWeights + (event.muscle to clamped))
+      is ExerciseEditorUiEvent.ToggleCustomSubRegions -> actions.updateContent {
+        ExerciseEditorStateTransitions.toggleCustomSubRegions(it, event.enabled)
       }
       is ExerciseEditorUiEvent.SubRegionPercentChanged -> actions.updateContent {
-        ExerciseEditorStateBuilder.updateSubRegionPercent(it, event)
+        ExerciseEditorStateTransitions.updateSubRegionPercent(it, event)
       }
 
+      is ExerciseEditorUiEvent.MeasurementProfileSelected -> actions.updateContent {
+        ExerciseEditorStateTransitions.selectMeasurementProfile(it, event.profile)
+      }
+      ExerciseEditorUiEvent.ToggleCustomProfileExpanded -> actions.updateContent {
+        it.copy(isCustomProfileExpanded = !it.isCustomProfileExpanded)
+      }
       is ExerciseEditorUiEvent.AnchorDimensionSelected -> actions.updateContent {
         it.copy(
+          selectedProfileId = "CUSTOM",
           anchorDimension = event.anchor,
           anchorUnitClass = ExerciseEditorValidation.defaultUnitClassFor(event.anchor),
           validationErrors = it.validationErrors.copy(profileError = null),
         )
       }
       is ExerciseEditorUiEvent.AnchorUnitClassSelected -> actions.updateContent {
-        it.copy(anchorUnitClass = event.unitClass)
+        it.copy(selectedProfileId = "CUSTOM", anchorUnitClass = event.unitClass)
       }
       is ExerciseEditorUiEvent.ReactiveDimensionSelected -> actions.updateContent {
-        ExerciseEditorStateBuilder.selectReactiveDimension(it, event.reactive)
+        ExerciseEditorStateTransitions.selectReactiveDimension(it, event.reactive)
       }
       is ExerciseEditorUiEvent.PinnedDimensionToggled -> actions.updateContent {
-        ExerciseEditorStateBuilder.togglePinnedDimension(it, event.dimension)
+        ExerciseEditorStateTransitions.togglePinnedDimension(it, event.dimension)
       }
 
       ExerciseEditorUiEvent.ToggleVersionHistory -> actions.updateContent {
@@ -233,7 +259,7 @@ class ExerciseEditorViewModel @Inject constructor(
                 it.reactiveDimension == existing.reactiveDimension
               }?.id ?: families.firstOrNull()?.id,
               versionHistory = versions.sortedByDescending { it.versionNum }.map { ver ->
-                ExerciseEditorValidation.mapVersionRow(ver, detail?.commitsPerVersionId?.get(ver.id) ?: 0, families)
+                ExerciseEditorSupport.mapVersionRow(ver, detail?.commitsPerVersionId?.get(ver.id) ?: 0, families)
               },
             )
           }
@@ -256,7 +282,7 @@ class ExerciseEditorViewModel @Inject constructor(
               Json.decodeFromString(StationSnapshot.serializer(), rawJson)
             }.getOrNull() ?: return@collect
             val label = snapshot.presetName?.takeIf { it.isNotBlank() }
-              ?: "${snapshot.loadMode} · ${snapshot.pulleyRatio}x"
+              ?: "${snapshot.loadMode.displayLabel()} · ${snapshot.pulleyRatio}x"
             actions.updateContent {
               it.copy(defaultStationPresetId = snapshot.presetId, defaultStationLabel = label)
             }

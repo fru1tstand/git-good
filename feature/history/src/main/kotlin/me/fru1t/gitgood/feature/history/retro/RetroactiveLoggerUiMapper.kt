@@ -7,13 +7,13 @@ import me.fru1t.gitgood.core.contracts.history.RetroDraft
 import me.fru1t.gitgood.core.contracts.history.RetroExerciseDraft
 import me.fru1t.gitgood.core.contracts.history.RetroSetDraft
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
-import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.feature.history.common.HistoryStationSnapshotHelper
 
 /** Pure validation, template-expansion, and `RetroDraft` building helpers for `View 23`. */
 internal object RetroactiveLoggerUiMapper {
@@ -31,24 +31,15 @@ internal object RetroactiveLoggerUiMapper {
   }
 
   fun buildStationSnapshot(
+    ex: ExerciseWithActiveVersion,
     preset: StationPreset?,
     unitSystem: UnitSystem,
-  ): StationSnapshot {
-    val defaultUnit = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    return if (preset != null) {
-      StationSnapshot(
-        presetId = preset.id,
-        presetName = preset.name,
-        pulleyRatio = preset.pulleyRatio,
-        loadMode = preset.loadMode,
-        baseWeightSi = SiConversions.inputToSi(preset.baseWeight, preset.inputUnit),
-        incrementStep = preset.incrementStep,
-        inputUnit = preset.inputUnit,
-      )
-    } else {
-      StationSnapshot(inputUnit = defaultUnit)
-    }
-  }
+  ): StationSnapshot = HistoryStationSnapshotHelper.build(
+    exercise = ex.exercise,
+    activeVersion = ex.activeVersion,
+    defaultPreset = preset,
+    unitSystem = unitSystem,
+  )
 
   fun buildExerciseFromCatalog(
     ex: ExerciseWithActiveVersion,
@@ -56,18 +47,27 @@ internal object RetroactiveLoggerUiMapper {
     unitSystem: UnitSystem,
     defaultRestSeconds: Int,
   ): RetroExerciseUi {
-    val station = buildStationSnapshot(defaultPreset, unitSystem)
+    val station = buildStationSnapshot(ex, defaultPreset, unitSystem)
+    val isUnilateral = ex.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE
+    val profile = ex.activeVersion.measurementProfile
     return RetroExerciseUi(
       localKey = "retro_ex_${UUID.randomUUID().toString().take(8)}",
       exerciseId = ex.exercise.uuid,
       canonicalName = ex.exercise.canonicalName,
       isBodyweightRelative = ex.exercise.isBodyweightRelative,
+      defaultLoadMode = ex.exercise.defaultLoadMode,
+      anchorDimension = profile.anchorDimension,
+      reactiveDimension = profile.reactiveDimension,
+      equipmentType = ex.exercise.equipmentType,
       restSecondsUsed = ex.exercise.defaultRestSeconds ?: defaultRestSeconds,
       sets = listOf(
         RetroSetUi(
           localKey = "retro_set_${UUID.randomUUID().toString().take(8)}",
           rawAnchorText = "0",
           rawReactiveText = "8",
+          isUnilateralSplit = isUnilateral,
+          leftText = if (isUnilateral) "8" else "",
+          rightText = if (isUnilateral) "8" else "",
           stationSnapshot = station,
         ),
       ),
@@ -82,11 +82,18 @@ internal object RetroactiveLoggerUiMapper {
     defaultRestSeconds: Int,
   ): List<RetroExerciseUi> {
     return template.items.mapNotNull { item ->
-      if (item.itemType != TemplateItemType.EXACT_EXERCISE) return@mapNotNull null
+      when (item.itemType) {
+        TemplateItemType.EXACT_EXERCISE -> Unit
+        TemplateItemType.MUSCLE_SLOT,
+        TemplateItemType.FAMILY_SLOT,
+        -> return@mapNotNull null
+      }
       val exId = item.exerciseId ?: return@mapNotNull null
       val catalog = exercisesById[exId] ?: return@mapNotNull null
       val preset = catalog.exercise.defaultStationPresetId?.let { presetsById[it] }
-      val station = buildStationSnapshot(preset, unitSystem)
+      val station = buildStationSnapshot(catalog, preset, unitSystem)
+      val isUnilateral = catalog.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE
+      val profile = catalog.activeVersion.measurementProfile
       val count = item.targetSetCount.coerceAtLeast(1)
       val reactiveDefault = ((item.reactiveGoalMin + item.reactiveGoalMax) / 2).coerceAtLeast(1)
       val sets = (0 until count).map { idx ->
@@ -95,6 +102,9 @@ internal object RetroactiveLoggerUiMapper {
           localKey = "retro_set_${UUID.randomUUID().toString().take(8)}",
           rawAnchorText = "0",
           rawReactiveText = reactiveDefault.toString(),
+          isUnilateralSplit = isUnilateral,
+          leftText = if (isUnilateral) reactiveDefault.toString() else "",
+          rightText = if (isUnilateral) reactiveDefault.toString() else "",
           stationSnapshot = station,
           attributes = SetAttributes(warmup = isWarmup),
         )
@@ -104,6 +114,10 @@ internal object RetroactiveLoggerUiMapper {
         exerciseId = catalog.exercise.uuid,
         canonicalName = catalog.exercise.canonicalName,
         isBodyweightRelative = catalog.exercise.isBodyweightRelative,
+        defaultLoadMode = catalog.exercise.defaultLoadMode,
+        anchorDimension = profile.anchorDimension,
+        reactiveDimension = profile.reactiveDimension,
+        equipmentType = catalog.exercise.equipmentType,
         restSecondsUsed = item.restSecondsOverride ?: catalog.exercise.defaultRestSeconds ?: defaultRestSeconds,
         sets = sets,
       )

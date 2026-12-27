@@ -1,0 +1,167 @@
+package me.fru1t.gitgood.feature.workout.scrim
+
+import java.util.Locale
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
+import me.fru1t.gitgood.core.contracts.workout.QuickAddPill
+import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
+import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.ui.NumpadMode
+import me.fru1t.gitgood.core.ui.NumpadValidationResult
+import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.feature.workout.entry.SetEntryValidator
+
+internal object ScrimInputAndPreviewMapper {
+
+  fun mapGhostPreview(
+    preview: GhostOverloadPreview?,
+    profile: MeasurementProfile,
+    inputUnit: InputUnit,
+    unitSystem: UnitSystem,
+    defaultFatigue: Double,
+    defaultTier: Int,
+  ): ScrimGhostPreviewUi {
+    if (preview == null) {
+      return ScrimGhostPreviewUi(
+        fatigueLabel = String.format(Locale.US, "%.2fx", defaultFatigue),
+        tierLabel = "Tier $defaultTier",
+      )
+    }
+    val anchorStr = preview.ghostAnchor?.let {
+      UnitFormatters.formatAnchorValue(it, profile, inputUnit, unitSystem)
+    } ?: "—"
+    val reactiveDim = profile.reactiveDimension
+    val reactiveStr = when {
+      preview.isReactiveInfinity -> "∞"
+      preview.ghostReactive != null && reactiveDim == ReactiveDimension.DURATION ->
+        UnitFormatters.formatDurationMmSs(preview.ghostReactive!!)
+      preview.ghostReactive != null ->
+        "${preview.ghostReactive} ${ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)}"
+      else -> "—"
+    }
+    val overloadStr = preview.overloadDeltaPct?.let { pct ->
+      val sign = if (pct >= 0.0) "+" else ""
+      String.format(Locale.US, "%s%.1f%%", sign, pct)
+    } ?: if (preview.predictionTier == 0) "N/A (Tier 0)" else "—"
+
+    return ScrimGhostPreviewUi(
+      suggestedTargetLabel = "$anchorStr × $reactiveStr",
+      overloadDeltaLabel = overloadStr,
+      isReactiveInfinity = preview.isReactiveInfinity,
+      fatigueLabel = String.format(Locale.US, "%.2fx", preview.intraSessionFatigue),
+      tierLabel = "Tier ${preview.predictionTier}",
+      isComputing = false,
+    )
+  }
+
+  fun validateManualInput(
+    anchorText: String,
+    reactiveText: String,
+    isBodyweightRelative: Boolean,
+    profile: MeasurementProfile,
+    unitSystem: UnitSystem,
+  ): ExerciseScrimUiMapper.ManualInputValidation {
+    val trimmedAnchor = anchorText.trim()
+    val trimmedReactive = reactiveText.trim()
+    if (trimmedAnchor.isEmpty() && trimmedReactive.isEmpty()) {
+      return ExerciseScrimUiMapper.ManualInputValidation(null, null, error = null, isAddEnabled = false)
+    }
+
+    var parsedAnchor: Double? = null
+    if (trimmedAnchor.isNotEmpty()) {
+      val anchorMode = SetEntryValidator.anchorNumpadMode(profile.anchorDimension)
+      val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem)
+      when (
+        val res = NumpadValidator.validate(
+          rawText = trimmedAnchor,
+          mode = anchorMode,
+          allowNegativeLoad = isBodyweightRelative && profile.anchorDimension == AnchorDimension.WEIGHT,
+          paceUnit = paceUnit,
+        )
+      ) {
+        is NumpadValidationResult.Valid -> parsedAnchor = res.value
+        is NumpadValidationResult.Invalid -> {
+          val msg = if (anchorMode == NumpadMode.ANCHOR_DECIMAL && !isBodyweightRelative && trimmedAnchor.startsWith("-")) {
+            "Load cannot be negative unless bodyweight-relative."
+          } else {
+            res.reason
+          }
+          return ExerciseScrimUiMapper.ManualInputValidation(null, null, error = msg, isAddEnabled = false)
+        }
+      }
+    }
+
+    var parsedReactive: Int? = null
+    if (trimmedReactive.isNotEmpty()) {
+      val r = SetEntryValidator.parseReactiveValue(trimmedReactive, profile.reactiveDimension)
+      if (r == null) {
+        val reason = if (profile.reactiveDimension == ReactiveDimension.DURATION) {
+          "Enter valid duration (mm:ss or seconds)."
+        } else {
+          "Enter a whole number >= 0 for reps/reactive."
+        }
+        return ExerciseScrimUiMapper.ManualInputValidation(null, null, error = reason, isAddEnabled = false)
+      }
+      parsedReactive = r
+    }
+
+    return ExerciseScrimUiMapper.ManualInputValidation(parsedAnchor, parsedReactive, error = null, isAddEnabled = parsedAnchor != null && parsedReactive != null)
+  }
+
+  fun mapQuickAddPill(
+    pill: QuickAddPill,
+    profile: MeasurementProfile,
+    inputUnit: InputUnit,
+    unitSystem: UnitSystem,
+  ): ScrimQuickAddPillUi {
+    val visible = when (pill.type) {
+      QuickAddPillType.LAST_SET, QuickAddPillType.WARMUP_RAMP -> pill.enabled
+      else -> true
+    }
+    val preview = if (pill.previewSets.isEmpty()) {
+      "—"
+    } else {
+      val first = pill.previewSets.first()
+      val a = first.predictedAnchor?.let {
+        UnitFormatters.formatAnchorValue(it, profile, inputUnit, unitSystem)
+      } ?: "—"
+      val reactiveDim = profile.reactiveDimension
+      val unitShort = ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)
+      val r = when {
+        first.isReactiveInfinity -> "∞"
+        first.predictedReactive != null && reactiveDim == ReactiveDimension.DURATION ->
+          UnitFormatters.formatDurationMmSs(first.predictedReactive!!)
+        first.predictedReactive != null -> "${first.predictedReactive}$unitShort"
+        else -> "—"
+      }
+      if (pill.previewSets.size > 1) "${pill.previewSets.size}× ($a × $r)" else "$a × $r"
+    }
+    return ScrimQuickAddPillUi(pill.type, pill.label, preview, pill.enabled, visible)
+  }
+
+  fun mapScatterPoints(
+    sets: List<ActiveDraftSetItem>,
+    profile: MeasurementProfile,
+    unitSystem: UnitSystem,
+  ): List<ScrimScatterPointUi> =
+    sets.mapIndexedNotNull { idx, item ->
+      val r = if (item.isCompleted) item.actualReactive else item.plannedReactive
+      val a = if (item.isCompleted) item.actualAnchor else item.plannedAnchor
+      if (r == null || a == null) {
+        null
+      } else {
+        ScrimScatterPointUi(
+          setNumber = idx + 1,
+          reactive = r,
+          anchorLabel = UnitFormatters.formatAnchorValue(a, profile, item.stationSnapshot.inputUnit, unitSystem),
+          isCompleted = item.isCompleted,
+          rawAnchorValue = a,
+        )
+      }
+    }
+}

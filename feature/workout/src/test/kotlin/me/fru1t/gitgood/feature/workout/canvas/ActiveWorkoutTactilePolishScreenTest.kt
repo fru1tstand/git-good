@@ -49,11 +49,7 @@ class ActiveWorkoutTactilePolishScreenTest {
     canonicalName = "Bench Press",
     restSecondsEffective = 120,
     stationSnapshot = StationSnapshot(),
-    measurementProfile = MeasurementProfile(
-      AnchorDimension.LOAD,
-      AnchorUnitClass.MASS_KG,
-      ReactiveDimension.REPS,
-    ),
+    measurementProfile = MeasurementProfile.P01,
     sets = emptyList(),
   )
 

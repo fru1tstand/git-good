@@ -186,6 +186,12 @@ class SmartSwapViewModel @Inject constructor(
         equipmentFilter = stateSnapshot.equipmentFilter,
         showHidden = stateSnapshot.showHidden,
       )
+      val hiddenCount = if (!stateSnapshot.showHidden) {
+        val allRes = applySwapUseCase.getRankedCandidates(draftSetId, filters.copy(showHidden = true))
+        (allRes as? AppResult.Ok)?.value?.count { it.isHidden } ?: 0
+      } else {
+        0
+      }
 
       when (val result = applySwapUseCase.getRankedCandidates(draftSetId, filters)) {
         is AppResult.Ok -> {
@@ -194,19 +200,28 @@ class SmartSwapViewModel @Inject constructor(
             catalogById = catalogById,
             unitSystem = prefs.unitSystem,
           )
+          val (sameFamily, muscleSections) = SmartSwapUiMapper.groupCandidates(mapped)
           val loadState = if (mapped.isEmpty()) {
             UiLoadState.Empty(
               message = "No matching swap candidates found. Clear filters or show hidden exercises.",
               actionLabel = if (stateSnapshot.hasActiveFilters) "Clear Filters" else "Show Hidden",
             )
           } else {
-            UiLoadState.Success(SmartSwapCandidatesContent(candidates = mapped))
+            UiLoadState.Success(
+              SmartSwapCandidatesContent(
+                candidates = mapped,
+                sameFamilyCandidates = sameFamily,
+                muscleSections = muscleSections,
+                hiddenMatchCount = hiddenCount,
+              ),
+            )
           }
           _uiState.update {
             it.copy(
               sourceExerciseName = draftContext.sourceExerciseName,
               remainingUncompletedSetsCount = draftContext.remainingUncompletedSetsCount,
               inheritsSupersetGroup = draftContext.inheritsSupersetGroup,
+              hiddenMatchCount = hiddenCount,
               loadState = loadState,
             )
           }
@@ -218,6 +233,7 @@ class SmartSwapViewModel @Inject constructor(
               sourceExerciseName = draftContext.sourceExerciseName,
               remainingUncompletedSetsCount = draftContext.remainingUncompletedSetsCount,
               inheritsSupersetGroup = draftContext.inheritsSupersetGroup,
+              hiddenMatchCount = hiddenCount,
               loadState = UiLoadState.Error(
                 message = SmartSwapUiMapper.formatError(result.error),
                 retryLabel = "Retry",

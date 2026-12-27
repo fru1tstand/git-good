@@ -1,8 +1,11 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import kotlinx.serialization.json.Json
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 
 /** Pure immutable list/item mutation helpers for [TemplateBuilderViewModel]. */
@@ -12,21 +15,75 @@ internal object TemplateBuilderItemMutator {
     Json.decodeFromString(SelectedMuscleSlotResult.serializer(), rawJson)
   }.getOrNull()
 
-  fun newExerciseItem(localId: String, exerciseId: String): EditableTemplateItem =
-    EditableTemplateItem(
+  fun newExerciseItem(
+    localId: String,
+    exerciseId: String,
+    exerciseWithVersion: ExerciseWithActiveVersion? = null,
+  ): EditableTemplateItem {
+    val profile = exerciseWithVersion?.activeVersion?.measurementProfile
+    val reactive = profile?.reactiveDimension ?: ReactiveDimension.REPS
+    val isSteadyCardio = profile?.isSteadyStateCardio == true
+    val (sets, minText, maxText) = defaultGoalsFor(reactive, isSteadyCardio)
+    return EditableTemplateItem(
       localId = localId,
       itemType = TemplateItemType.EXACT_EXERCISE,
       exerciseId = exerciseId,
+      targetSetCount = sets,
+      reactiveGoalMinText = minText,
+      reactiveGoalMaxText = maxText,
     )
+  }
 
-  fun newMuscleSlotItem(localId: String, slot: SelectedMuscleSlotResult): EditableTemplateItem =
-    EditableTemplateItem(
+  fun newFamilySlotItem(
+    localId: String,
+    familyId: String,
+    family: ExerciseFamily? = null,
+  ): EditableTemplateItem {
+    val reactive = family?.reactiveDimension ?: ReactiveDimension.REPS
+    val isSteadyCardio = family?.primaryMuscle == MajorMuscleGroup.CARDIO && reactive == ReactiveDimension.DURATION
+    val (sets, minText, maxText) = defaultGoalsFor(reactive, isSteadyCardio)
+    return EditableTemplateItem(
+      localId = localId,
+      itemType = TemplateItemType.FAMILY_SLOT,
+      slotFamilyId = familyId,
+      targetSetCount = sets,
+      reactiveGoalMinText = minText,
+      reactiveGoalMaxText = maxText,
+    )
+  }
+
+  fun newMuscleSlotItem(localId: String, slot: SelectedMuscleSlotResult): EditableTemplateItem {
+    val isCardio = slot.majorMuscle == MajorMuscleGroup.CARDIO
+    val (sets, minText, maxText) = if (isCardio) {
+      Triple(1, "12:00", "12:00")
+    } else {
+      Triple(3, "8", "12")
+    }
+    return EditableTemplateItem(
       localId = localId,
       itemType = TemplateItemType.MUSCLE_SLOT,
       slotMajorMuscle = slot.majorMuscle,
       slotSubRegion = slot.subRegion,
       slotMovementVerb = slot.movementVerb,
+      targetSetCount = sets,
+      reactiveGoalMinText = minText,
+      reactiveGoalMaxText = maxText,
     )
+  }
+
+  private fun defaultGoalsFor(
+    reactive: ReactiveDimension,
+    isSteadyCardio: Boolean,
+  ): Triple<Int, String, String> = when (reactive) {
+    ReactiveDimension.REPS -> Triple(3, "8", "12")
+    ReactiveDimension.DURATION -> if (isSteadyCardio) {
+      Triple(1, "12:00", "12:00")
+    } else {
+      Triple(3, "00:45", "01:00")
+    }
+    ReactiveDimension.DISTANCE -> Triple(3, "40", "40")
+    ReactiveDimension.CYCLES -> Triple(3, "3", "3")
+  }
 
   fun updateSlotMuscle(
     item: EditableTemplateItem,

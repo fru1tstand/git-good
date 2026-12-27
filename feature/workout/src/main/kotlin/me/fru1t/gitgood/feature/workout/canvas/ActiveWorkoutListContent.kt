@@ -141,6 +141,7 @@ fun ActiveWorkoutSetList(
 
       unifiedCompletedBlockItems(
         content = content,
+        unitSystem = state.unitSystem,
         burstingPrSetIdsState = burstingPrSetIdsState,
         onEvent = onEvent,
         itemAnimModifier = { workoutAnimateItem() },
@@ -192,6 +193,7 @@ fun ActiveWorkoutSetList(
                   rowIndex = idx,
                   supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
                   isCurrentSet = set.setId == content.nextUncompletedSetId,
+                  unitSystem = state.unitSystem,
                   isSwipeDeleteEnabled = isUserScrollEnabled,
                   isDeleteRevealed = revealedDeleteSetId == set.setId,
                   onDeleteRevealChanged = { open ->

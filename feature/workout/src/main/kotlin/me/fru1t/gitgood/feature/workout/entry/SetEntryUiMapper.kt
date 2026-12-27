@@ -1,14 +1,20 @@
 package me.fru1t.gitgood.feature.workout.entry
 
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.ui.PaceUnit
+import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.is500mErgDefault
 
 /** Pure mapping and validation helpers for View 7 (Metric Editor, Attributes Popover, Note Modal). */
 object SetEntryUiMapper {
@@ -18,8 +24,11 @@ object SetEntryUiMapper {
     exercise: ActiveDraftExerciseItem,
     isCustomAchievedCompletion: Boolean,
     initialField: MetricTargetField,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    equipmentType: EquipmentType? = null,
   ): SetEntryOverlayState.MetricEditor {
     val profile = exercise.measurementProfile
+    val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem, equipmentType)
     val anchorSource = if (set.isCompleted) {
       set.actualAnchor ?: set.plannedAnchor
     } else {
@@ -43,7 +52,12 @@ object SetEntryUiMapper {
     val setNumber = (exercise.sets.indexOfFirst { it.setId == set.setId }.takeIf { it >= 0 } ?: set.sequenceIndex) + 1
 
     val pinnedStrings = profile.pinnedTrackedDimensions.associateWith { dim ->
-      set.pinnedValues[dim]?.let(NumpadValidator::formatNumber).orEmpty()
+      val v = set.pinnedValues[dim]
+      when {
+        v == null -> ""
+        dim == MetricDimension.DURATION -> NumpadValidator.durationInputFromSeconds(v.roundToInt())
+        else -> NumpadValidator.formatNumber(v)
+      }
     }
 
     val resolvedInitialField = when {
@@ -51,6 +65,10 @@ object SetEntryUiMapper {
       set.isUnilateralSplit -> MetricTargetField.LEFT_REACTIVE
       else -> MetricTargetField.REACTIVE
     }
+
+    val bwFraction = exercise.bodyweightFraction
+    val largeStep = (set.largeIncrementStep ?: set.stationSnapshot.largeIncrementStep)
+      ?.takeIf { it > 0.0 && it != (set.stationSnapshot.incrementStep.takeIf { s -> s > 0.0 } ?: 1.0) }
 
     return SetEntryOverlayState.MetricEditor(
       setId = set.setId,
@@ -60,27 +78,63 @@ object SetEntryUiMapper {
       isCompleted = set.isCompleted,
       isWarmup = set.attributes.warmup,
       isDropSet = set.attributes.dropSet,
-      isBodyweightRelative = exercise.isBodyweightRelative,
-      allowNegativeAnchor = exercise.isBodyweightRelative &&
-        profile.anchorDimension == AnchorDimension.LOAD,
+      isBodyweightRelative = bwFraction > 0.0,
+      bodyweightFraction = bwFraction,
+      loadMode = exercise.defaultLoadMode,
+      supportsLrSplit = exercise.defaultLoadMode.supportsLrSplit || set.isUnilateralSplit,
+      allowNegativeAnchor = bwFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT,
       anchorDimension = profile.anchorDimension,
-      anchorUnitLabel = anchorUnitLabel(profile.anchorDimension, set.stationSnapshot.inputUnit),
+      anchorUnitLabel = anchorUnitLabel(
+        dimension = profile.anchorDimension,
+        inputUnit = set.stationSnapshot.inputUnit,
+        unitSystem = unitSystem,
+        is500mErg = equipmentType?.is500mErgDefault() == true,
+      ),
       incrementStep = set.stationSnapshot.incrementStep.takeIf { it > 0.0 } ?: 1.0,
+      largeIncrementStep = largeStep,
+      defaultPaceUnit = paceUnit,
       reactiveDimension = profile.reactiveDimension,
       reactiveUnitLabel = reactiveUnitLabel(profile.reactiveDimension),
+      isSteadyStateCardio = profile.isSteadyStateCardio,
+      showTargetZoneSelector = profile.isSteadyStateCardio || profile.isCycleConditioning,
+      targetZone = set.targetZone ?: exercise.targetZone,
       isUnilateralSplit = set.isUnilateralSplit,
       plannedAnchor = set.plannedAnchor,
       plannedReactive = set.plannedReactive,
       plannedReactiveLeft = set.plannedReactiveLeft ?: set.plannedReactive,
       plannedReactiveRight = set.plannedReactiveRight ?: set.plannedReactive,
       initialField = resolvedInitialField,
-      initialAnchorText = anchorSource?.let(NumpadValidator::formatNumber).orEmpty(),
-      initialReactiveText = reactiveSource?.toString().orEmpty(),
-      initialReactiveLeftText = leftSource?.toString().orEmpty(),
-      initialReactiveRightText = rightSource?.toString().orEmpty(),
+      initialAnchorText = formatAnchorInputText(anchorSource, profile.anchorDimension, paceUnit),
+      initialReactiveText = formatReactiveInputText(reactiveSource, profile.reactiveDimension),
+      initialReactiveLeftText = formatReactiveInputText(leftSource, profile.reactiveDimension),
+      initialReactiveRightText = formatReactiveInputText(rightSource, profile.reactiveDimension),
       pinnedDimensions = profile.pinnedTrackedDimensions,
       initialPinnedValues = pinnedStrings,
     )
+  }
+
+  private fun formatAnchorInputText(
+    anchorSource: Double?,
+    dimension: AnchorDimension,
+    paceUnit: PaceUnit,
+  ): String {
+    if (anchorSource == null) return ""
+    return when (dimension) {
+      AnchorDimension.SPEED -> NumpadValidator.paceInputFromSpeedMps(anchorSource, paceUnit)
+      AnchorDimension.DURATION -> NumpadValidator.durationInputFromSeconds(anchorSource.roundToInt())
+      else -> NumpadValidator.formatNumber(anchorSource)
+    }
+  }
+
+  private fun formatReactiveInputText(
+    reactiveSource: Int?,
+    dimension: ReactiveDimension,
+  ): String {
+    if (reactiveSource == null) return ""
+    return when (dimension) {
+      ReactiveDimension.DURATION -> NumpadValidator.durationInputFromSeconds(reactiveSource)
+      else -> reactiveSource.toString()
+    }
   }
 
   fun buildAttributesPopover(
@@ -142,39 +196,40 @@ object SetEntryUiMapper {
     ),
   )
 
-  fun anchorUnitLabel(dimension: AnchorDimension, inputUnit: InputUnit): String = when (dimension) {
-    AnchorDimension.LOAD -> when (inputUnit) {
-      InputUnit.LB -> "lb"
-      InputUnit.KG -> "kg"
-      InputUnit.PSI -> "psi"
-      InputUnit.LEVEL -> "Level"
-    }
-    AnchorDimension.DURATION -> "s"
-    AnchorDimension.DISTANCE -> "m"
-    AnchorDimension.SPEED -> "m/s"
-    AnchorDimension.INCLINE -> "%"
-    AnchorDimension.LEVEL -> "Level"
-    AnchorDimension.RESISTANCE_PSI -> "psi"
-    AnchorDimension.TEMPO -> "s"
-    AnchorDimension.REPS -> "reps"
-  }
+  fun anchorUnitLabel(
+    dimension: AnchorDimension,
+    inputUnit: InputUnit,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    is500mErg: Boolean = false,
+  ): String = UnitFormatters.anchorUnitLabel(
+    dimension = dimension,
+    inputUnit = inputUnit,
+    unitSystem = unitSystem,
+    is500mErg = is500mErg,
+  )
 
   fun reactiveUnitLabel(dimension: ReactiveDimension): String = when (dimension) {
     ReactiveDimension.REPS -> "reps"
-    ReactiveDimension.DURATION -> "s"
+    ReactiveDimension.DURATION -> "mm:ss"
     ReactiveDimension.DISTANCE -> "m"
     ReactiveDimension.CYCLES -> "cycles"
   }
 
   fun pinnedDimensionLabel(dimension: MetricDimension): String = when (dimension) {
-    MetricDimension.LOAD_KG -> "Load (kg)"
+    MetricDimension.WEIGHT -> "Weight (kg)"
+    MetricDimension.PRESSURE -> "Pressure (psi)"
+    MetricDimension.INTENSITY -> "Intensity"
     MetricDimension.REPS -> "Reps"
-    MetricDimension.DURATION_S -> "Duration (s)"
-    MetricDimension.DISTANCE_M -> "Distance (m)"
-    MetricDimension.INCLINE_PCT -> "Incline (%)"
-    MetricDimension.SPEED_MPS -> "Speed (m/s)"
-    MetricDimension.LEVEL -> "Level"
-    MetricDimension.TEMPO_S -> "Tempo (s)"
-    MetricDimension.PRESSURE_PSI -> "Pressure (psi)"
+    MetricDimension.DURATION -> "Duration (mm:ss)"
+    MetricDimension.DISTANCE -> "Distance (m)"
+    MetricDimension.SPEED -> "Speed (m/s)"
+    MetricDimension.INCLINE -> "Incline (%)"
+    MetricDimension.TEMPO -> "Tempo (s)"
+    MetricDimension.CYCLES -> "Cycles"
+  }
+
+  fun formatBodyweightFractionBadge(fraction: Double): String {
+    val pct = (fraction * 100.0).roundToInt()
+    return "$pct% BW"
   }
 }

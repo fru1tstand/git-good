@@ -46,7 +46,7 @@ class ActiveWorkoutHoldDragScreenTest {
     val p1 = ActiveDraftSetItem("set_p1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
     val p2 = ActiveDraftSetItem("set_p2", "dex_1", "ex_1", "Bench", "v1", 1, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
     val p3 = ActiveDraftSetItem("set_s2_1", "dex_2", "ex_2", "Row", "v2", 0, false, plannedAnchor = 80.0, plannedReactive = 10, stationSnapshot = station)
-    val profile = MeasurementProfile(AnchorDimension.LOAD, AnchorUnitClass.MASS_KG, ReactiveDimension.REPS)
+    val profile = MeasurementProfile.P01
     val ex1 = ActiveDraftExerciseItem("dex_1", "ex_1", "v1", "Bench", restSecondsEffective = 120, stationSnapshot = station, measurementProfile = profile, sets = listOf(p1, p2))
     val ex2 = ActiveDraftExerciseItem("dex_2", "ex_2", "v2", "Row", restSecondsEffective = 90, stationSnapshot = station, measurementProfile = profile, sets = listOf(p3))
     val draft = ActiveDraftState(
@@ -70,7 +70,7 @@ class ActiveWorkoutHoldDragScreenTest {
   private fun intermixedSectionAndSlotState(): ActiveWorkoutUiState {
     val station = StationSnapshot()
     val p1 = ActiveDraftSetItem("set_p1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
-    val profile = MeasurementProfile(AnchorDimension.LOAD, AnchorUnitClass.MASS_KG, ReactiveDimension.REPS)
+    val profile = MeasurementProfile.P01
     val ex1 = ActiveDraftExerciseItem("dex_1", "ex_1", "v1", "Bench", restSecondsEffective = 120, stationSnapshot = station, measurementProfile = profile, sets = listOf(p1))
     val draft = ActiveDraftState(
       draftId = "draft_mixed",

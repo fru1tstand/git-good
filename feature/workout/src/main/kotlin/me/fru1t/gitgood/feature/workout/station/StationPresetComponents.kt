@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -63,7 +62,7 @@ internal fun StationSavedPresetsSection(
               contentColor = colors.inkPrimary,
             ),
             modifier = Modifier.testTag("station_standard_default_button"),
-          ) { Text("Standard (1:1, Total)", style = typography.monoLabelSm) }
+          ) { Text("Standard (1:1, Single)", style = typography.monoLabelSm) }
         }
       }
     } else {
@@ -120,29 +119,24 @@ internal fun StationConfigFormSection(
     modifier = Modifier.fillMaxWidth().testTag("station_config_form"),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Text("LOAD MODE", style = typography.monoMicro, color = colors.inkSecondary)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      LoadMode.entries.forEach { mode ->
-        val selected = content.loadMode == mode
-        val label = when (mode) {
-          LoadMode.TOTAL -> "Total (1x)"
-          LoadMode.PER_HAND -> "Per-Hand (2x)"
-          LoadMode.UNILATERAL -> "Unilateral (1x)"
-        }
+    Text("IMPLEMENTS (HARDWARE RIGGING)", style = typography.monoMicro, color = colors.inkSecondary)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      listOf(1 to "1× Single / Bar", 2 to "2× Pair / Dual").forEach { (count, label) ->
+        val selected = content.implementCount == count
         if (selected) {
           Button(
-            onClick = { onEvent(StationPresetUiEvent.LoadModeSelected(mode)) },
+            onClick = { onEvent(StationPresetUiEvent.ImplementCountSelected(count)) },
             shape = RoundedCornerShape(GitGoodRadii.sm),
             colors = ButtonDefaults.buttonColors(containerColor = colors.xp, contentColor = colors.inkInverse),
-            modifier = Modifier.testTag("station_load_mode_${mode.name}"),
+            modifier = Modifier.weight(1f).testTag("station_implement_count_$count"),
           ) { Text("$label ✓", style = typography.monoLabelSm) }
         } else {
           OutlinedButton(
-            onClick = { onEvent(StationPresetUiEvent.LoadModeSelected(mode)) },
+            onClick = { onEvent(StationPresetUiEvent.ImplementCountSelected(count)) },
             shape = RoundedCornerShape(GitGoodRadii.sm),
             border = BorderStroke(1.dp, colors.borderStrong),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
-            modifier = Modifier.testTag("station_load_mode_${mode.name}"),
+            modifier = Modifier.weight(1f).testTag("station_implement_count_$count"),
           ) { Text(label, style = typography.monoLabelSm) }
         }
       }
@@ -190,14 +184,25 @@ internal fun StationConfigFormSection(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.weight(1f).testTag("station_base_weight_input"),
       )
+    }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedTextField(
         value = content.incrementStepInput,
         onValueChange = { onEvent(StationPresetUiEvent.IncrementStepChanged(it)) },
-        label = { Text("Step (${content.inputUnit.name})") },
+        label = { Text("Fine Step (${content.inputUnit.name})") },
         singleLine = true,
         isError = content.incrementStepError != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.weight(1f).testTag("station_increment_step_input"),
+      )
+      OutlinedTextField(
+        value = content.largeIncrementStepInput,
+        onValueChange = { onEvent(StationPresetUiEvent.LargeIncrementStepChanged(it)) },
+        label = { Text("Large Step (opt)") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.weight(1f).testTag("station_large_step_input"),
       )
     }
 
@@ -209,6 +214,36 @@ internal fun StationConfigFormSection(
     }
     content.incrementStepError?.let {
       Text(it, style = typography.labelSm, color = colors.destructive, modifier = Modifier.testTag("station_increment_step_error"))
+    }
+
+    Text("PER-UNIT STEP DEFAULTS", style = typography.monoMicro, color = colors.inkSecondary)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      listOf(InputUnit.LB, InputUnit.KG, InputUnit.PSI).forEach { unit ->
+        val unitSteps = content.stepsByUnit[unit] ?: UnitStepInputs()
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(unit.name, style = typography.monoLabelSm, color = colors.inkSecondary, modifier = Modifier.weight(0.4f))
+          OutlinedTextField(
+            value = unitSteps.fineInput,
+            onValueChange = { onEvent(StationPresetUiEvent.UnitStepsChanged(unit, it, unitSteps.largeInput)) },
+            label = { Text("Fine") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f).testTag("station_steps_${unit.name}_fine"),
+          )
+          OutlinedTextField(
+            value = unitSteps.largeInput,
+            onValueChange = { onEvent(StationPresetUiEvent.UnitStepsChanged(unit, unitSteps.fineInput, it)) },
+            label = { Text("Large") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f).testTag("station_steps_${unit.name}_large"),
+          )
+        }
+      }
     }
 
     Row(

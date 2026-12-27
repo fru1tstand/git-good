@@ -103,7 +103,7 @@ internal fun MergeExerciseModal(
             )
             Column {
               Text(text = candidate.canonicalName)
-              Text(text = "${candidate.familyName} · ${candidate.equipmentType}")
+              Text(text = "${candidate.familyName} · ${candidate.equipmentLabel}")
             }
           }
         }

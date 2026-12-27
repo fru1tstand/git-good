@@ -3,12 +3,23 @@ package me.fru1t.gitgood.feature.workout.entry
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.CardioZone
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.ui.PaceUnit
 
 /** Metric field focus hint passed when opening View 7 Metric Editor. */
 enum class MetricTargetField {
+  ANCHOR,
+  REACTIVE,
+  LEFT_REACTIVE,
+  RIGHT_REACTIVE,
+}
+
+/** Which field is currently open in the optional `SweatyThumbNumpad` sub-sheet inside View 7. */
+enum class ActiveNumpadTarget {
   ANCHOR,
   REACTIVE,
   LEFT_REACTIVE,
@@ -39,12 +50,20 @@ sealed interface SetEntryOverlayState {
     val isWarmup: Boolean = false,
     val isDropSet: Boolean = false,
     val isBodyweightRelative: Boolean,
+    val bodyweightFraction: Double = if (isBodyweightRelative) 1.0 else 0.0,
+    val loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    val supportsLrSplit: Boolean = loadMode.supportsLrSplit,
     val allowNegativeAnchor: Boolean,
     val anchorDimension: AnchorDimension,
     val anchorUnitLabel: String,
     val incrementStep: Double,
+    val largeIncrementStep: Double? = null,
+    val defaultPaceUnit: PaceUnit = PaceUnit.MIN_PER_MILE,
     val reactiveDimension: ReactiveDimension,
     val reactiveUnitLabel: String,
+    val isSteadyStateCardio: Boolean = false,
+    val showTargetZoneSelector: Boolean = false,
+    val targetZone: CardioZone? = null,
     val isUnilateralSplit: Boolean,
     val plannedAnchor: Double? = null,
     val plannedReactive: Int? = null,
@@ -88,6 +107,8 @@ sealed interface SetEntryUiEvent {
     val leftReactive: Int?,
     val rightReactive: Int?,
     val pinnedValues: Map<MetricDimension, Double>?,
+    val targetZone: CardioZone? = null,
+    val clearTargetZone: Boolean = false,
   ) : SetEntryUiEvent
 
   data class SavePlannedTarget(
@@ -99,6 +120,13 @@ sealed interface SetEntryUiEvent {
     val pinAnchor: Boolean,
     val pinReactive: Boolean,
     val pinnedValues: Map<MetricDimension, Double>? = null,
+  ) : SetEntryUiEvent
+
+  data class ToggleLrSplit(val setId: String) : SetEntryUiEvent
+
+  data class UpdateTargetZone(
+    val setId: String,
+    val targetZone: CardioZone?,
   ) : SetEntryUiEvent
 
   data class ToggleAttribute(

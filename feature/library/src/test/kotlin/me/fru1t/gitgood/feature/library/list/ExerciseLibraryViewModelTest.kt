@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
@@ -34,11 +35,21 @@ import org.junit.Test
 class ExerciseLibraryViewModelTest {
 
   private fun createSampleStore(): FakeExerciseStore {
-    val fam1 = SyntheticFixtures.exerciseFamily(id = "fam_1", name = "Pressing", reactiveDimension = ReactiveDimension.REPS)
-    val fam2 = SyntheticFixtures.exerciseFamily(id = "fam_2", name = "Timed Holds", reactiveDimension = ReactiveDimension.DURATION)
+    val fam1 = SyntheticFixtures.exerciseFamily(
+      id = "fam_1",
+      name = "Bench Press",
+      primaryMuscle = MajorMuscleGroup.CHEST,
+      reactiveDimension = ReactiveDimension.REPS,
+    )
+    val fam2 = SyntheticFixtures.exerciseFamily(
+      id = "fam_2",
+      name = "Plank",
+      primaryMuscle = MajorMuscleGroup.CORE,
+      reactiveDimension = ReactiveDimension.DURATION,
+    )
     val (ex1, v1) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_bench",
-      canonicalName = "Synthetic Barbell Bench",
+      canonicalName = "Barbell Bench Press",
       familyId = "fam_1",
       movementVerb = MovementVerb.PRESS,
       equipmentType = EquipmentType.BARBELL,
@@ -46,18 +57,19 @@ class ExerciseLibraryViewModelTest {
     )
     val (ex2, v2) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_hidden_fly",
-      canonicalName = "Synthetic Hidden Cable Fly",
+      canonicalName = "Plate-Loaded Bench Press",
       familyId = "fam_1",
-      movementVerb = MovementVerb.FLY,
-      equipmentType = EquipmentType.CABLE,
+      movementVerb = MovementVerb.PRESS,
+      equipmentType = EquipmentType.PLATE_LOADED_MACHINE,
       isHidden = true,
     )
     val (ex3, v3) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_plank",
-      canonicalName = "Synthetic Plank Hold",
+      canonicalName = "Plank Hold",
       familyId = "fam_2",
       movementVerb = MovementVerb.CONDITIONING,
       equipmentType = EquipmentType.BODYWEIGHT,
+      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CORE to 1.0)),
       isHidden = false,
     )
     return FakeExerciseStore(
@@ -84,7 +96,7 @@ class ExerciseLibraryViewModelTest {
   )
 
   @Test
-  fun twoPathDiscovery_debouncesSearchAndCountsHiddenMatches() = runTest {
+  fun twoPathDiscovery_buildsMuscleFamilyHierarchyWithVariantChipsAndHiddenCounts() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val store = createSampleStore()
     val vm = createVm(store, dispatcher = dispatcher)
@@ -92,8 +104,16 @@ class ExerciseLibraryViewModelTest {
 
     val initialRows = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(2, initialRows.size)
+    assertEquals(1, vm.uiState.value.hiddenMatchCount)
+    assertEquals(1, vm.uiState.value.totalHiddenCount)
 
-    vm.onEvent(ExerciseLibraryUiEvent.SearchQueryChanged("Hidden Cable"))
+    val chestGroup = vm.uiState.value.muscleGroups.first { it.muscle == MajorMuscleGroup.CHEST }
+    assertEquals(1, chestGroup.hiddenVariantCount)
+    val benchFamily = chestGroup.families.single()
+    assertEquals("Barbell", benchFamily.variants.single().variantChipLabel)
+    assertEquals(1, benchFamily.hiddenVariantCount)
+
+    vm.onEvent(ExerciseLibraryUiEvent.SearchQueryChanged("Plate-Loaded"))
     advanceTimeBy(50L)
     assertEquals(2, (vm.uiState.value.loadState as UiLoadState.Success).data.size)
 
@@ -106,6 +126,25 @@ class ExerciseLibraryViewModelTest {
     advanceUntilIdle()
     val revealed = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(listOf("ex_hidden_fly"), revealed.map { it.id })
+    assertEquals("Plate-Loaded", revealed.single().variantChipLabel)
+    assertEquals("Plate-Loaded Machine", revealed.single().equipmentLabel)
+  }
+
+  @Test
+  fun expandCollapseMuscleAndFamily_updatesExpandedStateSets() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createSampleStore()
+    val vm = createVm(store, dispatcher = dispatcher)
+    advanceUntilIdle()
+
+    assertTrue(vm.uiState.value.expandedMuscles.isEmpty())
+    vm.onEvent(ExerciseLibraryUiEvent.ToggleMuscleExpanded(MajorMuscleGroup.CHEST))
+    assertTrue(MajorMuscleGroup.CHEST in vm.uiState.value.expandedMuscles)
+    vm.onEvent(ExerciseLibraryUiEvent.ToggleFamilyExpanded("fam_1"))
+    assertTrue("fam_1" in vm.uiState.value.expandedFamilyIds)
+
+    vm.onEvent(ExerciseLibraryUiEvent.ToggleMuscleExpanded(MajorMuscleGroup.CHEST))
+    assertFalse(MajorMuscleGroup.CHEST in vm.uiState.value.expandedMuscles)
   }
 
   @Test
@@ -116,8 +155,8 @@ class ExerciseLibraryViewModelTest {
       suggestionsFlow.value = listOf(
         ConsolidationSuggestion(
           exerciseId = "ex_hidden_fly",
-          currentName = "Synthetic Hidden Cable Fly",
-          suggestedCanonicalName = "Cable Chest Fly",
+          currentName = "Plate-Loaded Bench Press",
+          suggestedCanonicalName = "Plate-Loaded Chest Press",
           familyId = "fam_1",
           reason = "Matches family canonical naming",
         ),
@@ -140,7 +179,7 @@ class ExerciseLibraryViewModelTest {
       useCase.recordedConsolidations.contains(
         ConsolidationAction.BatchRenameFamily(
           familyId = "fam_1",
-          renamesByExerciseId = mapOf("ex_hidden_fly" to "Cable Chest Fly"),
+          renamesByExerciseId = mapOf("ex_hidden_fly" to "Plate-Loaded Chest Press"),
         ),
       ),
     )
@@ -157,9 +196,9 @@ class ExerciseLibraryViewModelTest {
     vm.onEvent(ExerciseLibraryUiEvent.OpenMergeModal("ex_bench"))
     useCase.nextMergePreview = MergePreview(
       sourceExerciseId = "ex_bench",
-      sourceName = "Synthetic Barbell Bench",
+      sourceName = "Barbell Bench Press",
       targetExerciseId = "ex_plank",
-      targetName = "Synthetic Plank Hold",
+      targetName = "Plank Hold",
       historicalSetCount = 12,
       affectedTemplateCount = 1,
       reactiveCompatible = false,
@@ -176,9 +215,9 @@ class ExerciseLibraryViewModelTest {
 
     useCase.nextMergePreview = MergePreview(
       sourceExerciseId = "ex_bench",
-      sourceName = "Synthetic Barbell Bench",
+      sourceName = "Barbell Bench Press",
       targetExerciseId = "ex_hidden_fly",
-      targetName = "Synthetic Hidden Cable Fly",
+      targetName = "Plate-Loaded Bench Press",
       historicalSetCount = 12,
       affectedTemplateCount = 0,
       reactiveCompatible = true,
@@ -222,7 +261,6 @@ class ExerciseLibraryViewModelTest {
     advanceUntilIdle()
     assertEquals(listOf("ex_plank" to "ex_bench"), useCase.recordedDeletes)
 
-    // Backend commit guardrail fallback if list count was stale
     vm.onEvent(ExerciseLibraryUiEvent.ShowHiddenToggled)
     advanceUntilIdle()
     useCase.nextUnitResult = AppResult.Err(AppError.InvariantBlocked("EXERCISE_HAS_COMMITS", "Has commits"))

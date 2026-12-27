@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Tracks newly-completed PR set IDs on [content] for transient PR burst animation. */
@@ -44,6 +45,7 @@ internal fun rememberBurstingPrSetIds(content: ActiveWorkoutSuccessContent): Mut
 /** Emits the Unified Completed Block header, completed rows, and Quick RIR prompts into [LazyColumn]. */
 internal fun LazyListScope.unifiedCompletedBlockItems(
   content: ActiveWorkoutSuccessContent,
+  unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   burstingPrSetIdsState: MutableState<Set<String>>,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   itemAnimModifier: LazyItemScope.() -> Modifier,
@@ -63,6 +65,7 @@ internal fun LazyListScope.unifiedCompletedBlockItems(
     CompletedWorkoutSetRow(
       row = row,
       onEvent = onEvent,
+      unitSystem = unitSystem,
       isPrBursting = isBursting,
       onPrBurstFinished = {
         burstingPrSetIdsState.value = burstingPrSetIdsState.value - row.set.setId

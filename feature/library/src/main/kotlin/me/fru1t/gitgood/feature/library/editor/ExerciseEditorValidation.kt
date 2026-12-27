@@ -1,34 +1,34 @@
 package me.fru1t.gitgood.feature.library.editor
 
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseEditDraft
-import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
-import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.MuscleSubRegion
-import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.ui.components.displayName
 
-/** Pure form mapping, validation, version-impact, and local duplicate helpers for View 29. */
+/** Pure form mapping, validation, and version-impact helpers for View 29. */
 internal object ExerciseEditorValidation {
 
+  private const val MIN_SYSTEMIC_COST = 0.5
+  private const val MAX_SYSTEMIC_COST = 2.0
+
   fun defaultUnitClassFor(anchor: AnchorDimension): AnchorUnitClass = when (anchor) {
-    AnchorDimension.LOAD -> AnchorUnitClass.MASS_KG
+    AnchorDimension.WEIGHT -> AnchorUnitClass.MASS_KG
+    AnchorDimension.PRESSURE -> AnchorUnitClass.PRESSURE_PSI
+    AnchorDimension.INTENSITY -> AnchorUnitClass.INTENSITY_DIAL
     AnchorDimension.REPS -> AnchorUnitClass.REPS_COUNT
     AnchorDimension.DURATION -> AnchorUnitClass.DURATION_S
     AnchorDimension.DISTANCE -> AnchorUnitClass.DISTANCE_M
     AnchorDimension.SPEED -> AnchorUnitClass.SPEED_MPS
     AnchorDimension.INCLINE -> AnchorUnitClass.INCLINE_PCT
-    AnchorDimension.LEVEL -> AnchorUnitClass.MACHINE_LEVEL
-    AnchorDimension.RESISTANCE_PSI -> AnchorUnitClass.PRESSURE_PSI
     AnchorDimension.TEMPO -> AnchorUnitClass.DURATION_S
   }
 
@@ -37,10 +37,26 @@ internal object ExerciseEditorValidation {
     group: MajorMuscleGroup,
   ): Map<MuscleSubRegion, String> {
     val effective = if (shares.isEmpty()) MuscleSubRegion.defaultSharesForGroup(group) else shares
-    return effective.mapValues { (_, v) ->
-      val pct = (v * 100.0).roundToInt()
-      pct.toString()
+    return effective.mapValues { (_, v) -> (v * 100.0).roundToInt().toString() }
+  }
+
+  fun parseSubRegionPercentages(
+    subMap: Map<MuscleSubRegion, String>,
+    groupLabel: String,
+  ): Pair<Map<MuscleSubRegion, Double>?, String?> {
+    val parsed = LinkedHashMap<MuscleSubRegion, Double>()
+    for ((sub, raw) in subMap) {
+      val pct = raw.trim().toDoubleOrNull()
+      if (pct == null || !pct.isFinite() || pct < 0.0) {
+        return null to "Enter valid non-negative percentages for $groupLabel."
+      }
+      parsed[sub] = pct
     }
+    val sumPct = parsed.values.sum()
+    if (abs(sumPct - 100.0) > 0.5) {
+      return null to "Sub-region shares for $groupLabel sum to ${sumPct.roundToInt()}% (must be 100%)."
+    }
+    return parsed.mapValues { (_, pct) -> pct / 100.0 } to null
   }
 
   fun buildSubRegionShares(
@@ -48,72 +64,84 @@ internal object ExerciseEditorValidation {
   ): Pair<Map<MajorMuscleGroup, Map<MuscleSubRegion, Double>>, Map<MajorMuscleGroup, String>> {
     val sharesByGroup = LinkedHashMap<MajorMuscleGroup, Map<MuscleSubRegion, Double>>()
     val errors = LinkedHashMap<MajorMuscleGroup, String>()
+    val selectedFamily = content.families.firstOrNull { it.id == content.familyId }
 
     for (muscle in content.muscleWeights.keys) {
+      val isPrimary = abs((content.muscleWeights[muscle] ?: 0.0) - 1.0) <= 1e-6
+      if (isPrimary && !content.isCustomSubRegionsEnabled && selectedFamily?.primaryMuscle == muscle) {
+        sharesByGroup[muscle] = selectedFamily.defaultSubRegionShares
+        continue
+      }
       val subMap = content.subRegionPercentages[muscle]
       if (subMap.isNullOrEmpty()) {
-        sharesByGroup[muscle] = MuscleSubRegion.defaultSharesForGroup(muscle)
-        continue
-      }
-      val parsed = LinkedHashMap<MuscleSubRegion, Double>()
-      var invalidEntry = false
-      for ((sub, raw) in subMap) {
-        val pct = raw.trim().toDoubleOrNull()
-        if (pct == null || !pct.isFinite() || pct < 0.0) {
-          invalidEntry = true
-          break
+        sharesByGroup[muscle] = if (selectedFamily?.primaryMuscle == muscle) {
+          selectedFamily.defaultSubRegionShares
+        } else {
+          MuscleSubRegion.defaultSharesForGroup(muscle)
         }
-        parsed[sub] = pct
-      }
-      if (invalidEntry) {
-        errors[muscle] = "Enter valid non-negative percentages for ${muscle.name}."
         continue
       }
-      val sumPct = parsed.values.sum()
-      if (abs(sumPct - 100.0) > 0.5) {
-        errors[muscle] = "Sub-region shares for ${muscle.name} sum to ${sumPct.roundToInt()}% (must be 100%)."
-      } else {
-        sharesByGroup[muscle] = parsed.mapValues { (_, pct) -> pct / 100.0 }
+      val (shares, err) = parseSubRegionPercentages(subMap, muscle.name)
+      if (err != null) {
+        errors[muscle] = err
+      } else if (shares != null) {
+        sharesByGroup[muscle] = shares
       }
     }
     return sharesByGroup to errors
   }
 
-  fun validate(content: ExerciseEditorContent): Pair<ExerciseEditDraft?, EditorValidationErrors> {
-    val nameErr = if (content.canonicalName.trim().isEmpty()) "Exercise name is required." else null
-
-    val hasPrimary = content.muscleWeights.values.any { abs(it - 1.0) <= 1e-6 }
-    val validSecondary = content.muscleWeights.values.all { w ->
-      abs(w - 1.0) <= 1e-6 || (w >= 0.25 - 1e-6 && w <= 0.50 + 1e-6)
+  fun resolveProfile(content: ExerciseEditorContent): MeasurementProfile {
+    val matched = MeasurementProfile.STANDARD_PROFILES.firstOrNull { std ->
+      std.anchorDimension == content.anchorDimension &&
+        std.anchorUnitClass == content.anchorUnitClass &&
+        std.reactiveDimension == content.reactiveDimension &&
+        std.pinnedTrackedDimensions.toSet() == content.pinnedTrackedDimensions
     }
-    val musclesErr = when {
-      content.muscleWeights.isEmpty() || !hasPrimary ->
-        "Select at least one Primary Muscle (1.0)."
-      !validSecondary -> "Secondary muscle weights must be between 0.25 and 0.50."
-      else -> null
-    }
-
-    val (subShares, subErrors) = buildSubRegionShares(content)
-    val profile = MeasurementProfile(
+    return matched ?: MeasurementProfile(
+      id = content.selectedProfileId.ifBlank { "CUSTOM" },
+      name = "${content.anchorDimension} × ${content.reactiveDimension}",
       anchorDimension = content.anchorDimension,
       anchorUnitClass = content.anchorUnitClass,
       reactiveDimension = content.reactiveDimension,
       pinnedTrackedDimensions = content.pinnedTrackedDimensions.toList(),
     )
-    val profileErr = if (hasDuplicateAnchorReactive(profile)) {
+  }
+
+  fun validate(content: ExerciseEditorContent): Pair<ExerciseEditDraft?, EditorValidationErrors> {
+    val nameErr = if (content.canonicalName.trim().isEmpty()) "Exercise name is required." else null
+
+    val primaries = content.muscleWeights.filterValues { abs(it - 1.0) <= 1e-6 }.keys
+    val allTiersValid = content.muscleWeights.values.all { MuscleCreditTier.fromWeight(it) != null }
+    val family = content.families.firstOrNull { it.id == content.familyId }
+
+    val musclesErr = when {
+      content.muscleWeights.isEmpty() || primaries.size != 1 ->
+        "Select strictly one Primary muscle (1.0x)."
+      !allTiersValid ->
+        "Muscle credits must be Primary (1.0x), Synergist (0.5x), or Stabilizer (0.25x)."
+      family != null && primaries.single() != family.primaryMuscle ->
+        "Primary muscle (${primaries.single().displayName}) must match family's primary muscle (${family.primaryMuscle.displayName})."
+      else -> null
+    }
+
+    val (subShares, subErrors) = buildSubRegionShares(content)
+    val profile = resolveProfile(content)
+    val profileErr = if (profile.anchorDimension.toMetricDimension() == profile.reactiveDimension.toMetricDimension()) {
       "Anchor and Reactive dimensions cannot be identical."
     } else null
 
     val systemic = content.systemicCostInput.trim().toDoubleOrNull()
-    val systemicErr = if (systemic == null || !systemic.isFinite() || systemic <= 0.0) {
-      "Systemic cost factor must be > 0."
+    val systemicErr = if (systemic == null || !systemic.isFinite() ||
+      systemic < MIN_SYSTEMIC_COST || systemic > MAX_SYSTEMIC_COST
+    ) {
+      "Systemic cost factor must be between $MIN_SYSTEMIC_COST and $MAX_SYSTEMIC_COST."
     } else null
 
     val restErr = if (content.defaultRestSeconds != null && content.defaultRestSeconds < 0) {
       "Rest seconds must be >= 0."
     } else null
 
-    val family = content.families.firstOrNull { it.id == content.familyId }
     val familyErr = when {
       family == null -> "Select or create an Exercise Family."
       family.reactiveDimension != content.reactiveDimension ->
@@ -137,17 +165,20 @@ internal object ExerciseEditorValidation {
       .filter { it.isNotEmpty() }
       .distinctBy { it.lowercase() }
 
+    val bwFrac = BODYWEIGHT_FRACTION_TIERS.minByOrNull { abs(it - content.bodyweightFraction) } ?: 0.0
     val draft = ExerciseEditDraft(
       exerciseId = content.exerciseId,
       canonicalName = content.canonicalName.trim(),
       synonyms = synonyms,
       movementVerb = content.movementVerb,
       equipmentType = content.equipmentType,
+      defaultLoadMode = content.defaultLoadMode,
+      bodyweightFraction = bwFrac,
+      fixtures = content.fixtures.sortedBy { it.ordinal },
       isHidden = content.isHidden,
       setupNotes = content.setupNotes.trim().takeIf { it.isNotEmpty() },
       defaultRestSeconds = content.defaultRestSeconds,
       defaultStationPresetId = content.defaultStationPresetId,
-      isBodyweightRelative = content.isBodyweightRelative,
       familyId = family!!.id,
       majorSubregionRatios = MajorSubregionRatios(
         majorWeights = content.muscleWeights,
@@ -171,26 +202,31 @@ internal object ExerciseEditorValidation {
       majorWeights = content.muscleWeights,
       subRegionShares = subShares,
     )
-    val currentProfile = MeasurementProfile(
-      anchorDimension = content.anchorDimension,
-      anchorUnitClass = content.anchorUnitClass,
-      reactiveDimension = content.reactiveDimension,
-      pinnedTrackedDimensions = content.pinnedTrackedDimensions.toList(),
-    )
+    val currentProfile = resolveProfile(content)
     val currentSystemic = content.systemicCostInput.trim().toDoubleOrNull()
+    val origEx = content.originalExercise
 
     val ratiosChanged = orig.majorSubregionRatios != currentRatios
     val profileChanged = orig.measurementProfile != currentProfile
     val familyChanged = content.familyId != null && orig.familyId != content.familyId
     val systemicChanged = currentSystemic != null && abs(orig.systemicCostFactor - currentSystemic) > 1e-6
+    val loadModeChanged = origEx != null && origEx.defaultLoadMode != content.defaultLoadMode
+    val bwChanged = origEx != null && abs(origEx.bodyweightFraction - content.bodyweightFraction) > 1e-6
 
-    if (!ratiosChanged && !profileChanged && !familyChanged && !systemicChanged) return null
+    if (!ratiosChanged && !profileChanged && !familyChanged && !systemicChanged && !loadModeChanged && !bwChanged) {
+      return null
+    }
 
     val nextNum = (versions.maxOfOrNull { it.versionNum } ?: orig.versionNum) + 1
-    val resets = orig.measurementProfile.anchorUnitClass != content.anchorUnitClass || familyChanged
+    val limbDivisorChanged = origEx != null &&
+      abs(origEx.defaultLoadMode.activeLimbDivisor - content.defaultLoadMode.activeLimbDivisor) > 1e-6
+    val resets = orig.measurementProfile.anchorUnitClass != content.anchorUnitClass ||
+      familyChanged ||
+      limbDivisorChanged ||
+      bwChanged
     val midNote = if (content.isMidWorkout) " (applies to future/unlogged sets only)" else ""
     val calibNote = if (resets) {
-      "Calibration will reset (Anchor unit class or Family changed)."
+      "Calibration will reset (Anchor unit class, Family, Load Mode, or Bodyweight fraction changed)."
     } else {
       "Calibration carries over from v${orig.versionNum}."
     }
@@ -201,71 +237,5 @@ internal object ExerciseEditorValidation {
       isMidWorkout = content.isMidWorkout,
       summaryText = "Creates Exercise Version v$nextNum$midNote. $calibNote",
     )
-  }
-
-  fun mapVersionRow(
-    version: ExerciseVersion,
-    commitsCount: Int,
-    families: List<ExerciseFamily>,
-  ): VersionHistoryRowUi {
-    val famName = families.firstOrNull { it.id == version.familyId }?.name ?: version.familyId
-    val muscles = version.majorSubregionRatios.majorWeights.entries
-      .sortedByDescending { it.value }
-      .joinToString(", ") { "${it.key.name} (${String.format(Locale.US, "%.2f", it.value)})" }
-    return VersionHistoryRowUi(
-      id = version.id,
-      versionNum = version.versionNum,
-      commitsCount = commitsCount,
-      familyName = famName,
-      profileSummary = "${version.measurementProfile.anchorDimension} × ${version.measurementProfile.reactiveDimension}",
-      systemicCostFactor = version.systemicCostFactor,
-      musclesSummary = muscles,
-      createdAtUtc = version.createdAtUtc,
-    )
-  }
-
-  fun findCaseInsensitiveLocalDuplicates(
-    canonicalName: String,
-    freeformDescription: String,
-    excludingExerciseId: String?,
-    allExercises: List<ExerciseWithActiveVersion>,
-  ): List<ExerciseListItem> {
-    val queries = listOfNotNull(
-      canonicalName.trim().takeIf { it.length >= 2 }?.lowercase(),
-      freeformDescription.trim().takeIf { it.length >= 2 }?.lowercase(),
-    )
-    if (queries.isEmpty()) return emptyList()
-
-    return allExercises.mapNotNull { entry ->
-      if (entry.exercise.uuid == excludingExerciseId) return@mapNotNull null
-      val nameLower = entry.exercise.canonicalName.lowercase()
-      val synLowers = entry.exercise.synonyms.map { it.lowercase() }
-      val matched = queries.any { q ->
-        nameLower == q || nameLower.contains(q) || q.contains(nameLower) ||
-          synLowers.any { it == q || it.contains(q) || q.contains(it) }
-      }
-      if (!matched) null else ExerciseListItem(
-        exercise = entry.exercise,
-        activeVersion = entry.activeVersion,
-        familyName = entry.family.name,
-      )
-    }
-  }
-
-  fun formatGeminiError(error: AppError): String = when (error) {
-    AppError.Offline -> "Offline — Gemini AI unavailable. Manual entry remains ready."
-    AppError.AuthUnconfigured -> "Gemini API key not configured in Settings. Manual entry remains ready."
-    AppError.AuthInvalid -> "Gemini API key rejected. Check Settings or enter fields manually."
-    AppError.RateLimited -> "Gemini rate limit reached. Retry shortly or enter manually."
-    AppError.Timeout20s -> "Gemini request timed out after 20s. Retry or enter manually."
-    is AppError.SchemaInvalid -> "Gemini response failed validation (${error.details}). Enter manually or retry."
-    else -> "Gemini AI unavailable. Manual entry remains ready."
-  }
-
-  private fun hasDuplicateAnchorReactive(profile: MeasurementProfile): Boolean = when (profile.anchorDimension) {
-    AnchorDimension.REPS -> profile.reactiveDimension == ReactiveDimension.REPS
-    AnchorDimension.DURATION -> profile.reactiveDimension == ReactiveDimension.DURATION
-    AnchorDimension.DISTANCE -> profile.reactiveDimension == ReactiveDimension.DISTANCE
-    else -> false
   }
 }

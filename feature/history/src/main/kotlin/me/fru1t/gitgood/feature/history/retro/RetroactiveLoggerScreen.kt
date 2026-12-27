@@ -188,6 +188,7 @@ private fun RetroactiveLoggerBody(
           exercise = exercise,
           exerciseIndex = idx,
           totalExercises = content.exercises.size,
+          unitSystem = content.unitSystem,
           onEvent = onEvent,
         )
       }

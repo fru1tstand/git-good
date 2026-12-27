@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.library.ExerciseEditDraft
@@ -44,7 +45,7 @@ internal class ExerciseEditorActionsHandler(
     duplicateScanJob?.cancel()
     duplicateScanJob = scope.launch(dispatchers.io) {
       val all = exerciseStore.getAllExercises()
-      val matches = ExerciseEditorValidation.findCaseInsensitiveLocalDuplicates(
+      val matches = ExerciseEditorSupport.findCaseInsensitiveLocalDuplicates(
         canonicalName = canonicalName,
         freeformDescription = freeformDescription,
         excludingExerciseId = excludingId,
@@ -62,7 +63,7 @@ internal class ExerciseEditorActionsHandler(
     updateContent { it.copy(isGeminiLoading = true, geminiError = null, geminiRationale = null) }
     geminiJob = scope.launch(dispatchers.io) {
       val all = exerciseStore.getAllExercises()
-      val localMatches = ExerciseEditorValidation.findCaseInsensitiveLocalDuplicates(
+      val localMatches = ExerciseEditorSupport.findCaseInsensitiveLocalDuplicates(
         canonicalName = current.canonicalName,
         freeformDescription = current.freeformDescription,
         excludingExerciseId = current.exerciseId,
@@ -88,7 +89,7 @@ internal class ExerciseEditorActionsHandler(
             state.copy(
               isGeminiLoading = false,
               localDuplicates = localMatches,
-              geminiError = ExerciseEditorValidation.formatGeminiError(res.error),
+              geminiError = ExerciseEditorSupport.formatGeminiError(res.error),
             )
           }
         }
@@ -118,16 +119,30 @@ internal class ExerciseEditorActionsHandler(
       updateContent { it.copy(newFamilyError = "Family name cannot be blank.") }
       return
     }
+    val (shares, shareErr) = ExerciseEditorValidation.parseSubRegionPercentages(
+      current.newFamilySubRegionPercentages,
+      current.newFamilyPrimaryMuscle.name,
+    )
+    if (shareErr != null || shares == null) {
+      updateContent { it.copy(newFamilyError = shareErr ?: "Invalid sub-region shares.") }
+      return
+    }
     scope.launch(dispatchers.io) {
-      val created = exerciseStore.createFamily(name, current.newFamilyReactive)
+      val created = exerciseStore.createFamily(
+        name = name,
+        primaryMuscle = current.newFamilyPrimaryMuscle,
+        reactiveDimension = current.newFamilyReactive,
+        defaultSubRegionShares = shares,
+      )
       updateContent { state ->
-        state.copy(
-          familyId = created.id,
-          reactiveDimension = created.reactiveDimension,
+        val selectedState = ExerciseEditorStateBuilder.selectFamily(
+          state.copy(families = (state.families + created).distinctBy { it.id }),
+          created.id,
+        )
+        selectedState.copy(
           isCreateFamilyDialogVisible = false,
           newFamilyNameInput = "",
           newFamilyError = null,
-          validationErrors = state.validationErrors.copy(familyError = null),
         )
       }
     }
@@ -156,7 +171,7 @@ internal class ExerciseEditorActionsHandler(
           updateContent {
             it.copy(
               isSaving = false,
-              saveError = ExerciseEditorValidation.formatGeminiErrorOrGeneric(res.error),
+              saveError = formatSaveError(res.error),
             )
           }
         }
@@ -172,23 +187,20 @@ internal class ExerciseEditorActionsHandler(
       synonyms = c.synonymsInput.split(",").map { it.trim() }.filter { it.isNotEmpty() },
       movementVerb = c.movementVerb,
       equipmentType = c.equipmentType,
+      defaultLoadMode = c.defaultLoadMode,
+      bodyweightFraction = c.bodyweightFraction,
+      fixtures = c.fixtures.sortedBy { it.ordinal },
       isHidden = c.isHidden,
       setupNotes = c.setupNotes.trim().takeIf { it.isNotEmpty() },
       defaultRestSeconds = c.defaultRestSeconds,
       defaultStationPresetId = c.defaultStationPresetId,
-      isBodyweightRelative = c.isBodyweightRelative,
       familyId = c.familyId ?: c.families.firstOrNull()?.id.orEmpty(),
       majorSubregionRatios = MajorSubregionRatios(
         majorWeights = c.muscleWeights,
         subRegionShares = subShares,
       ),
-      measurementProfile = MeasurementProfile(
-        anchorDimension = c.anchorDimension,
-        anchorUnitClass = c.anchorUnitClass,
-        reactiveDimension = c.reactiveDimension,
-        pinnedTrackedDimensions = c.pinnedTrackedDimensions.toList(),
-      ),
-      systemicCostFactor = c.systemicCostInput.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 1.0,
+      measurementProfile = ExerciseEditorValidation.resolveProfile(c),
+      systemicCostFactor = c.systemicCostInput.toDoubleOrNull()?.takeIf { it in 0.5..2.0 } ?: 1.0,
     )
   }
 
@@ -202,33 +214,41 @@ internal class ExerciseEditorActionsHandler(
         group,
       )
     }
+    val matchedStd = MeasurementProfile.STANDARD_PROFILES.firstOrNull { std ->
+      std.anchorDimension == draft.measurementProfile.anchorDimension &&
+        std.anchorUnitClass == draft.measurementProfile.anchorUnitClass &&
+        std.reactiveDimension == draft.measurementProfile.reactiveDimension &&
+        std.pinnedTrackedDimensions == draft.measurementProfile.pinnedTrackedDimensions
+    }
     return state.copy(
       canonicalName = draft.canonicalName,
       synonymsInput = draft.synonyms.joinToString(", "),
       movementVerb = draft.movementVerb,
       equipmentType = draft.equipmentType,
+      defaultLoadMode = draft.defaultLoadMode,
+      bodyweightFraction = draft.bodyweightFraction,
+      fixtures = draft.fixtures.toSet(),
       setupNotes = draft.setupNotes.orEmpty(),
       defaultRestSeconds = draft.defaultRestSeconds,
-      isBodyweightRelative = draft.isBodyweightRelative,
       familyId = draft.familyId.takeIf { it.isNotBlank() } ?: state.familyId,
       muscleWeights = draft.majorSubregionRatios.majorWeights,
       subRegionPercentages = pctMap,
+      selectedProfileId = matchedStd?.id ?: draft.measurementProfile.id,
       anchorDimension = draft.measurementProfile.anchorDimension,
       anchorUnitClass = draft.measurementProfile.anchorUnitClass,
       reactiveDimension = draft.measurementProfile.reactiveDimension,
       pinnedTrackedDimensions = draft.measurementProfile.pinnedTrackedDimensions.toSet(),
+      isCustomProfileExpanded = matchedStd == null,
       systemicCostInput = draft.systemicCostFactor.toString(),
       validationErrors = EditorValidationErrors(),
     )
   }
-}
 
-private fun ExerciseEditorValidation.formatGeminiErrorOrGeneric(
-  error: me.fru1t.gitgood.core.contracts.common.AppError,
-): String = when (error) {
-  is me.fru1t.gitgood.core.contracts.common.AppError.ValidationError -> error.reason
-  is me.fru1t.gitgood.core.contracts.common.AppError.InvariantBlocked -> error.reason
-  is me.fru1t.gitgood.core.contracts.common.AppError.Conflict -> error.details
-  is me.fru1t.gitgood.core.contracts.common.AppError.NotFound -> "${error.entity} (${error.id}) not found."
-  else -> formatGeminiError(error)
+  private fun formatSaveError(error: AppError): String = when (error) {
+    is AppError.ValidationError -> error.reason
+    is AppError.InvariantBlocked -> error.reason
+    is AppError.Conflict -> error.details
+    is AppError.NotFound -> "${error.entity} (${error.id}) not found."
+    else -> ExerciseEditorSupport.formatGeminiError(error)
+  }
 }

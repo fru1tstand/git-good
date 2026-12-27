@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 
@@ -42,6 +44,14 @@ internal fun ExerciseMappingRowCard(
     if (showConsolidation) {
       add(OverflowMenuAction(id = "accept_consolidation", label = "Accept Consolidation"))
       add(OverflowMenuAction(id = "dismiss_consolidation", label = "Dismiss Consolidation"))
+    }
+    if (row.disambiguationKind == ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW && !isSkipped) {
+      add(
+        OverflowMenuAction(
+          id = "toggle_invert_sign",
+          label = if (row.invertWeightSign) "Disable Sign Inversion" else "Invert Counterweight Sign",
+        ),
+      )
     }
   }
 
@@ -77,6 +87,7 @@ internal fun ExerciseMappingRowCard(
               "reset_auto" -> onEvent(FitNotesImportWizardUiEvent.ResetToAutoMatch(row.importedName))
               "accept_consolidation" -> onEvent(FitNotesImportWizardUiEvent.AcceptConsolidation(row.importedName))
               "dismiss_consolidation" -> onEvent(FitNotesImportWizardUiEvent.DismissConsolidation(row.importedName))
+              "toggle_invert_sign" -> onEvent(FitNotesImportWizardUiEvent.ToggleInvertWeightSign(row.importedName))
             }
           },
           tagPrefix = "fitnotes_mapping_$rowIndex",
@@ -97,6 +108,16 @@ internal fun ExerciseMappingRowCard(
       }
       if (metadataHints.isNotEmpty()) {
         Text(text = metadataHints.joinToString(" · "), modifier = Modifier.testTag("${rowTag}_metadata"))
+      }
+
+      if (row.disambiguationKind != null && !isSkipped) {
+        Step2DisambiguationCard(
+          row = row,
+          rowTag = rowTag,
+          onToggleInvertSign = {
+            onEvent(FitNotesImportWizardUiEvent.ToggleInvertWeightSign(row.importedName))
+          },
+        )
       }
 
       if (showConsolidation) {
@@ -140,6 +161,47 @@ internal fun ExerciseMappingRowCard(
           onClick = { onEvent(FitNotesImportWizardUiEvent.ToggleSkipExercise(row.importedName)) },
           modifier = Modifier.testTag("${rowTag}_skip_button"),
         ) { Text(text = if (isSkipped) "Unskip" else "Skip Exercise") }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Step2DisambiguationCard(
+  row: ExerciseMappingRowUi,
+  rowTag: String,
+  onToggleInvertSign: () -> Unit,
+) {
+  OutlinedCard(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("${rowTag}_disambiguation_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(8.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      when (row.disambiguationKind) {
+        ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW -> {
+          Text(text = "Assisted bodyweight counterweight detected.")
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Checkbox(
+              checked = row.invertWeightSign,
+              onCheckedChange = { onToggleInvertSign() },
+              modifier = Modifier.testTag("${rowTag}_invert_sign_toggle"),
+            )
+            Text(text = "Invert counterweight sign (+60 lb → -60 lb offset)")
+          }
+        }
+        ImportDisambiguationKind.PNEUMATIC_PSI_UNIT ->
+          Text(text = "Pneumatic station: imported resistance values map to PSI.")
+        ImportDisambiguationKind.PER_SIDE_VS_TOTAL_WEIGHT ->
+          Text(text = "Per-side implement: verify whether FitNotes logged single-hand weight.")
+        null -> Unit
       }
     }
   }

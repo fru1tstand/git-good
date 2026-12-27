@@ -143,10 +143,21 @@ fun SubRegionOverlayContentView(
                 horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Text(text = row.label)
-                Text(text = "Delta ${row.deltaPercentLabel}")
+                if (row.isBonusOnly) {
+                  Text(
+                    text = "Bonus (0%)",
+                    modifier = Modifier.testTag("subregion_bonus_badge_${row.subRegion.name}"),
+                  )
+                } else {
+                  Text(text = "Delta ${row.deltaPercentLabel}")
+                }
               }
               Text(
-                text = "Actual ${row.actualPercentLabel} / Target ${row.targetPercentLabel}",
+                text = if (row.isBonusOnly) {
+                  "Bonus work: ${row.actualPercentLabel} (0% target · non-penalized)"
+                } else {
+                  "Actual ${row.actualPercentLabel} / Target ${row.targetPercentLabel}"
+                },
               )
               LinearProgressIndicator(
                 progress = { row.actualFraction },

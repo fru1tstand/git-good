@@ -33,7 +33,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.UiLoadState
 
-/** ViewModel for View 28: Exercise Library (catalog discovery, bulk visibility, consolidation, merge, delete). */
+/** ViewModel for View 28: Exercise Library (`Muscle -> ExerciseFamily -> Variant` discovery, bulk visibility, merge, delete). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ExerciseLibraryViewModel @Inject constructor(
@@ -81,6 +81,8 @@ class ExerciseLibraryViewModel @Inject constructor(
       is ExerciseLibraryUiEvent.VerbFilterToggled -> toggleVerb(event.verb)
       is ExerciseLibraryUiEvent.EquipmentFilterToggled -> toggleEquipment(event.equipment)
       is ExerciseLibraryUiEvent.FamilyFilterToggled -> toggleFamily(event.familyId)
+      is ExerciseLibraryUiEvent.ToggleMuscleExpanded -> toggleMuscleExpanded(event.muscle)
+      is ExerciseLibraryUiEvent.ToggleFamilyExpanded -> toggleFamilyExpanded(event.familyId)
       ExerciseLibraryUiEvent.ShowHiddenToggled -> toggleShowHidden()
       ExerciseLibraryUiEvent.ClearFiltersClicked -> clearFilters()
 
@@ -144,8 +146,8 @@ class ExerciseLibraryViewModel @Inject constructor(
         val visibleFlow = exerciseStore.observeCatalog(filter)
         val allMatchFlow = if (filter.showHidden) flowOf(emptyList())
         else exerciseStore.observeCatalog(filter.copy(showHidden = true))
-        combine(visibleFlow, allMatchFlow) { visible, allMatches ->
-          ExerciseLibraryUiMapper.buildCatalogLoadState(visible, allMatches, filter)
+        combine(visibleFlow, allMatchFlow, exerciseStore.observeFamilies()) { visible, allMatches, families ->
+          ExerciseLibraryUiMapper.buildCatalogResult(visible, allMatches, families, filter)
         }
       }
       combine(
@@ -154,9 +156,11 @@ class ExerciseLibraryViewModel @Inject constructor(
         exerciseStore.observeFamilies(),
         exerciseStore.observeStationPresets(),
         manageExerciseUseCase.observeConsolidationSuggestions(),
-      ) { (hiddenCount, loadState), allCatalog, families, presets, suggestions ->
-        latestAllRows = allCatalog.map(ExerciseLibraryUiMapper::mapRow)
-        LibrarySnapshot(hiddenCount, loadState, families, presets.size, suggestions)
+      ) { buildResult, allCatalog, families, presets, suggestions ->
+        val familiesById = families.associateBy { it.id }
+        latestAllRows = allCatalog.map { ExerciseLibraryUiMapper.mapRow(it, familiesById[it.activeVersion.familyId]) }
+        val totalHidden = allCatalog.count { it.exercise.isHidden }
+        LibrarySnapshot(buildResult, totalHidden, families, presets.size, suggestions)
       }
         .catch { err ->
           _uiState.update {
@@ -171,8 +175,10 @@ class ExerciseLibraryViewModel @Inject constructor(
         .collect { snap ->
           _uiState.update {
             it.copy(
-              hiddenMatchCount = snap.hiddenCount,
-              loadState = snap.loadState,
+              hiddenMatchCount = snap.buildResult.hiddenCount,
+              totalHiddenCount = snap.totalHidden,
+              loadState = snap.buildResult.loadState,
+              muscleGroups = snap.buildResult.muscleGroups,
               families = snap.families,
               stationPresetsCount = snap.stationPresetsCount,
               consolidationSuggestions = snap.suggestions,
@@ -229,6 +235,20 @@ class ExerciseLibraryViewModel @Inject constructor(
     activeFilterFlow.update { it.copy(familyId = next) }
   }
 
+  private fun toggleMuscleExpanded(muscle: MajorMuscleGroup) {
+    _uiState.update { state ->
+      val next = if (muscle in state.expandedMuscles) state.expandedMuscles - muscle else state.expandedMuscles + muscle
+      state.copy(expandedMuscles = next)
+    }
+  }
+
+  private fun toggleFamilyExpanded(familyId: String) {
+    _uiState.update { state ->
+      val next = if (familyId in state.expandedFamilyIds) state.expandedFamilyIds - familyId else state.expandedFamilyIds + familyId
+      state.copy(expandedFamilyIds = next)
+    }
+  }
+
   private fun toggleShowHidden() {
     val next = !_uiState.value.showHidden
     _uiState.update { it.copy(showHidden = next) }
@@ -267,8 +287,8 @@ class ExerciseLibraryViewModel @Inject constructor(
   }
 
   private data class LibrarySnapshot(
-    val hiddenCount: Int,
-    val loadState: UiLoadState<List<ExerciseLibraryRowUi>>,
+    val buildResult: ExerciseLibraryUiMapper.CatalogBuildResult,
+    val totalHidden: Int,
     val families: List<ExerciseFamily>,
     val stationPresetsCount: Int,
     val suggestions: List<ConsolidationSuggestion>,

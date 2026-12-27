@@ -11,6 +11,8 @@ import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 
@@ -28,7 +30,8 @@ internal class StationPresetActionsHandler(
 
   data class DraftStationContext(
     val snapshot: StationSnapshot,
-    val isBodyweightRelative: Boolean,
+    val loadMode: LoadMode,
+    val bodyweightFraction: Double,
     val previewRawAnchor: Double?,
   )
 
@@ -42,7 +45,8 @@ internal class StationPresetActionsHandler(
       ?: exAgg.sets.lastOrNull()?.plannedAnchor
     return DraftStationContext(
       snapshot = exAgg.exercise.stationSnapshot,
-      isBodyweightRelative = detail?.exercise?.isBodyweightRelative ?: false,
+      loadMode = detail?.exercise?.defaultLoadMode ?: exAgg.exercise.stationSnapshot.loadMode,
+      bodyweightFraction = detail?.exercise?.bodyweightFraction ?: exAgg.exercise.stationSnapshot.bodyweightFraction,
       previewRawAnchor = sampleAnchor,
     )
   }
@@ -63,7 +67,10 @@ internal class StationPresetActionsHandler(
   fun savePreset() {
     val current = currentContent() ?: return
     val validation = StationPresetUiMapper.validateStationForm(
-      current.pulleyRatioInput, current.baseWeightInput, current.incrementStepInput,
+      current.pulleyRatioInput,
+      current.baseWeightInput,
+      current.incrementStepInput,
+      current.largeIncrementStepInput,
     )
     val name = current.presetNameInput.trim()
     val nameErr = if (name.isEmpty()) "Enter a preset name" else null
@@ -78,14 +85,19 @@ internal class StationPresetActionsHandler(
       }
       return
     }
+    val stepsByUnit = StationPresetUiMapper.parseStepsByUnit(
+      stepsByUnit = current.stepsByUnit,
+      activeUnit = current.inputUnit,
+      activeFine = validation.incrementStep!!,
+      activeLarge = validation.largeIncrementStep,
+    )
     val preset = StationPreset(
       id = current.editingPresetId ?: "station_${UUID.randomUUID()}",
       name = name,
       pulleyRatio = validation.pulleyRatio!!,
-      loadMode = current.loadMode,
-      baseWeight = validation.baseWeight!!,
-      incrementStep = validation.incrementStep!!,
-      inputUnit = current.inputUnit,
+      implementCount = current.implementCount.coerceIn(1, 2),
+      baseWeightSi = SiConversions.inputToSi(validation.baseWeight!!, current.inputUnit),
+      stepsByUnit = stepsByUnit,
     )
     updateContent { it.copy(isSaving = true, presetNameError = null, submitError = null) }
     scope.launch(dispatchers.io) {
@@ -104,7 +116,10 @@ internal class StationPresetActionsHandler(
       return
     }
     val validation = StationPresetUiMapper.validateStationForm(
-      current.pulleyRatioInput, current.baseWeightInput, current.incrementStepInput,
+      current.pulleyRatioInput,
+      current.baseWeightInput,
+      current.incrementStepInput,
+      current.largeIncrementStepInput,
     )
     if (!validation.isValid) {
       updateContent {
@@ -120,9 +135,12 @@ internal class StationPresetActionsHandler(
       presetId = current.selectedPresetId,
       presetName = current.presetNameInput,
       pulleyRatio = validation.pulleyRatio!!,
-      loadMode = current.loadMode,
+      implementCount = current.implementCount,
+      loadMode = current.exerciseLoadMode,
+      bodyweightFraction = current.exerciseBodyweightFraction,
       baseWeight = validation.baseWeight!!,
       incrementStep = validation.incrementStep!!,
+      largeIncrementStep = validation.largeIncrementStep,
       inputUnit = current.inputUnit,
     )
     val snapshotJson = Json.encodeToString(StationSnapshot.serializer(), snapshot)
