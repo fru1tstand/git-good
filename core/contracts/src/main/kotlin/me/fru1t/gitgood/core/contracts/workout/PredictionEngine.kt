@@ -4,6 +4,7 @@ import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -36,9 +37,11 @@ interface PredictionEngine {
   fun evaluateLiveAdjustment(
     completedWorkingSet: DraftSet,
     remainingPlannedSets: List<DraftSet>,
+    exercise: Exercise,
     activeVersion: ExerciseVersion,
     exerciseCalibration: ExerciseCalibration? = null,
     effortSlider: Int = 5,
+    bwEffKg: Double? = null,
   ): Map<String, LiveAdjustmentChip>
 
   fun computeGhostOverload(
@@ -82,9 +85,12 @@ interface PredictionEngine {
     activeInjuredExercises: Set<String>,
     candidateHistories: Map<String, List<CommitSet>> = emptyMap(),
     candidateCalibrations: Map<String, ExerciseCalibration> = emptyMap(),
+    muscleScales: List<ExerciseMuscleScale> = emptyList(),
     muscleStrengthIndices: List<MuscleStrengthIndex> = emptyList(),
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
     effortSlider: Int = 5,
     deloadActive: Boolean = false,
+    bwEffKg: Double? = null,
   ): List<SwapCandidate>
 
   fun generateLocalWorkoutPlan(
@@ -99,5 +105,6 @@ interface PredictionEngine {
     historiesByExercise: Map<String, List<CommitSet>> = emptyMap(),
     calibrationsByExercise: Map<String, ExerciseCalibration> = emptyMap(),
     muscleStrengthIndices: List<MuscleStrengthIndex> = emptyList(),
+    bwEffKg: Double? = null,
   ): WorkoutPlanProposal
 }

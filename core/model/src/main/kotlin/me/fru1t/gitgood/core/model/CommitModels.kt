@@ -167,6 +167,9 @@ data class CommitSet(
   val actualReactiveRight: Int? = null,
   val stationSnapshot: StationSnapshot,
   val effectiveLoadSi: Double,
+  val perSideEffectiveLoadSi: Double =
+    effectiveLoadSi / stationSnapshot.loadMode.activeLimbDivisor,
+  val targetZone: CardioZone? = null,
   val attributes: SetAttributes = SetAttributes(),
   val note: String? = null,
   val completedAtUtc: Long,

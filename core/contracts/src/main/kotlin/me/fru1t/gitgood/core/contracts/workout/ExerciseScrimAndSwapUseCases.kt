@@ -4,7 +4,9 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
@@ -94,7 +96,9 @@ data class ExerciseScrimContext(
   val draftRestSeconds: Int,
   val activeVersion: ExerciseVersion,
   val stationSnapshot: StationSnapshot,
-  val isBodyweightRelative: Boolean = false,
+  val defaultLoadMode: LoadMode = stationSnapshot.loadMode,
+  val bodyweightFraction: Double = stationSnapshot.bodyweightFraction,
+  val targetZone: CardioZone? = null,
   val bwEffKg: Double? = null,
   val isCutShort: Boolean = false,
   val todaySets: List<ActiveDraftSetItem>,
@@ -109,7 +113,9 @@ data class ExerciseScrimContext(
   val volumeTrend: List<TrendPoint>,
   val calibrationCard: ScrimCalibrationCard,
   val versionHistory: List<ScrimVersionSummary>,
-)
+) {
+  val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
+}
 
 /** Observes View 8 scrim context and computes debounced ghost overload previews. */
 interface ObserveExerciseScrimUseCase {

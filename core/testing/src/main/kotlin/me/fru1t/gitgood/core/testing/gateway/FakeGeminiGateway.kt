@@ -126,7 +126,7 @@ class FakeGeminiGateway(
         ),
       ),
       measurementProfile = MeasurementProfile(
-        anchorDimension = AnchorDimension.LOAD,
+        anchorDimension = AnchorDimension.WEIGHT,
         anchorUnitClass = AnchorUnitClass.MASS_KG,
         reactiveDimension = ReactiveDimension.REPS,
       ),

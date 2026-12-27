@@ -35,7 +35,7 @@ class HistoryContractsSerializationTest {
     val station = StationSnapshot(
       presetId = "st-barbell",
       presetName = "Olympic Barbell",
-      loadMode = LoadMode.TOTAL,
+      loadMode = LoadMode.COMBINED_BILATERAL,
       inputUnit = InputUnit.KG,
     )
     val aggregate = CommitAggregate(
@@ -138,7 +138,7 @@ class HistoryContractsSerializationTest {
                       exerciseVersionId = "ev-1",
                       rawAnchor = 50.0,
                       rawReactive = 8,
-                      pinnedValues = mapOf(MetricDimension.TEMPO_S to 3.0),
+                      pinnedValues = mapOf(MetricDimension.TEMPO to 3.0),
                       stationSnapshot = station,
                       attributes = SetAttributes(failure = true),
                     ),
@@ -196,7 +196,8 @@ class HistoryContractsSerializationTest {
     val plan = ImportPlan(
       bundle = bundle,
       exerciseMappings = mapOf(
-        "Synthetic Cardio Run" to ImportExerciseMapping.MapToExisting("ex-run"),
+        "Synthetic Cardio Run" to ImportExerciseMapping.MapToExisting("ex-run", invertWeightSign = false),
+        "Synthetic Assisted Pull-Up" to ImportExerciseMapping.MapToExisting("ex-pullup", invertWeightSign = true),
         "Skipped Move" to ImportExerciseMapping.Skip,
       ),
       warmupRowKeys = setOf("row-1"),

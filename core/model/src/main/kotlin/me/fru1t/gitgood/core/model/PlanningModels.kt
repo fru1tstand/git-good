@@ -38,11 +38,12 @@ data class BranchTemplateLink(
   val sortOrder: Int,
 )
 
-/** Whether a [TemplateItem] pins an exact exercise or an auto-filled muscle slot. */
+/** Whether a [TemplateItem] pins an exact exercise, an auto-filled muscle slot, or a family slot. */
 @Serializable
 enum class TemplateItemType {
   EXACT_EXERCISE,
   MUSCLE_SLOT,
+  FAMILY_SLOT,
 }
 
 /** Ordered entry inside a [WorkoutTemplate]. */
@@ -53,6 +54,7 @@ data class TemplateItem(
   val sortOrder: Int,
   val itemType: TemplateItemType,
   val exerciseId: String? = null,
+  val slotFamilyId: String? = null,
   val slotMajorMuscleId: MajorMuscleGroup? = null,
   val slotSubRegionId: MuscleSubRegion? = null,
   val slotMovementVerb: MovementVerb? = null,
@@ -64,6 +66,7 @@ data class TemplateItem(
   val warmupFlags: List<Boolean> = emptyList(),
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
+  val targetZone: CardioZone? = null,
 )
 
 /** Lifecycle status of a [BranchCycle]. */

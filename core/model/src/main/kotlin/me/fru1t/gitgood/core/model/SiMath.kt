@@ -5,12 +5,17 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.serialization.Serializable
 
+/** Canonical bodyweight fraction tiers permitted on an [Exercise]. */
+val BODYWEIGHT_FRACTION_TIERS: List<Double> = listOf(0.0, 0.3, 0.65, 1.0)
+
 /** Canonical SI conversion factors and PR epsilon comparison helpers. */
 object SiConversions {
   const val KG_PER_LB: Double = 0.45359237
   const val METERS_PER_MILE: Double = 1609.344
   const val METERS_PER_KM: Double = 1000.0
   const val METERS_PER_FOOT: Double = 0.3048
+  const val METERS_PER_500M: Double = 500.0
+  const val SECONDS_PER_HOUR: Double = 3600.0
   const val PR_EPSILON_KG: Double = 0.25
 
   fun lbToKg(lb: Double): Double = lb * KG_PER_LB
@@ -29,12 +34,12 @@ object SiConversions {
 
   fun inputToSi(value: Double, unit: InputUnit): Double = when (unit) {
     InputUnit.LB -> lbToKg(value)
-    InputUnit.KG, InputUnit.PSI, InputUnit.LEVEL -> value
+    InputUnit.KG, InputUnit.PSI, InputUnit.INTENSITY -> value
   }
 
   fun siToInput(siValue: Double, unit: InputUnit): Double = when (unit) {
     InputUnit.LB -> kgToLb(siValue)
-    InputUnit.KG, InputUnit.PSI, InputUnit.LEVEL -> siValue
+    InputUnit.KG, InputUnit.PSI, InputUnit.INTENSITY -> siValue
   }
 
   fun milesToMeters(miles: Double): Double = miles * METERS_PER_MILE
@@ -59,6 +64,36 @@ object SiConversions {
     DistanceUnit.KM -> metersToKm(meters)
   }
 
+  fun speedMpsToMph(speedMps: Double): Double =
+    speedMps * SECONDS_PER_HOUR / METERS_PER_MILE
+
+  fun mphToSpeedMps(mph: Double): Double =
+    mph * METERS_PER_MILE / SECONDS_PER_HOUR
+
+  fun speedMpsToKmh(speedMps: Double): Double =
+    speedMps * SECONDS_PER_HOUR / METERS_PER_KM
+
+  fun kmhToSpeedMps(kmh: Double): Double =
+    kmh * METERS_PER_KM / SECONDS_PER_HOUR
+
+  fun speedMpsToPaceSecPerMile(speedMps: Double): Double =
+    if (speedMps > 0.0) METERS_PER_MILE / speedMps else 0.0
+
+  fun paceSecPerMileToSpeedMps(secPerMile: Double): Double =
+    if (secPerMile > 0.0) METERS_PER_MILE / secPerMile else 0.0
+
+  fun speedMpsToPaceSecPerKm(speedMps: Double): Double =
+    if (speedMps > 0.0) METERS_PER_KM / speedMps else 0.0
+
+  fun paceSecPerKmToSpeedMps(secPerKm: Double): Double =
+    if (secPerKm > 0.0) METERS_PER_KM / secPerKm else 0.0
+
+  fun speedMpsToPaceSecPer500m(speedMps: Double): Double =
+    if (speedMps > 0.0) METERS_PER_500M / speedMps else 0.0
+
+  fun paceSecPer500mToSpeedMps(secPer500m: Double): Double =
+    if (secPer500m > 0.0) METERS_PER_500M / secPer500m else 0.0
+
   fun isStrictlyBetter(
     candidateSi: Double,
     currentBestSi: Double,
@@ -78,23 +113,55 @@ object SiConversions {
   ): Boolean = abs(aSi - bSi) <= epsilonSi
 }
 
-/** Canonical Effective Load calculation (`v1 PRD.md` §2.3 & `DATA_MODEL.md` §3). */
+/** Dual effective-load output separating combined tonnage from per-side calibration/MSI load. */
+@Serializable
+data class EffectiveLoadResult(
+  val totalEffectiveLoadSi: Double,
+  val perSideEffectiveLoadSi: Double,
+)
+
+/** Canonical Dual Effective Load calculation (`Catalog SSoT` §1.2). */
 object EffectiveLoad {
-  fun compute(
+  fun computeDual(
     rawInputSi: Double,
     pulleyRatio: Double,
+    implementCount: Int,
     baseWeightSi: Double,
     loadMode: LoadMode,
-    isBodyweightRelative: Boolean,
+    bodyweightFraction: Double,
+    bwEffKg: Double?,
+  ): EffectiveLoadResult {
+    val total = computeTotal(
+      rawInputSi = rawInputSi,
+      pulleyRatio = pulleyRatio,
+      implementCount = implementCount,
+      baseWeightSi = baseWeightSi,
+      bodyweightFraction = bodyweightFraction,
+      bwEffKg = bwEffKg,
+    )
+    return EffectiveLoadResult(
+      totalEffectiveLoadSi = total,
+      perSideEffectiveLoadSi = computePerSide(total, loadMode),
+    )
+  }
+
+  fun computeTotal(
+    rawInputSi: Double,
+    pulleyRatio: Double,
+    implementCount: Int,
+    baseWeightSi: Double,
+    bodyweightFraction: Double,
     bwEffKg: Double?,
   ): Double {
-    val modeMultiplier = when (loadMode) {
-      LoadMode.PER_HAND -> 2.0
-      LoadMode.TOTAL, LoadMode.UNILATERAL -> 1.0
-    }
-    val bwComponent = if (isBodyweightRelative) (bwEffKg ?: 0.0) else 0.0
-    return max(0.0, (rawInputSi * pulleyRatio + baseWeightSi) * modeMultiplier + bwComponent)
+    val bwComponent = (bwEffKg ?: 0.0) * bodyweightFraction
+    val externalLoad = rawInputSi * pulleyRatio * implementCount + baseWeightSi
+    return max(0.0, externalLoad + bwComponent)
   }
+
+  fun computePerSide(
+    totalEffectiveLoadSi: Double,
+    loadMode: LoadMode,
+  ): Double = max(0.0, totalEffectiveLoadSi) / loadMode.activeLimbDivisor
 }
 
 /** How [BodyweightEffResult.bwEffKg] was derived. */

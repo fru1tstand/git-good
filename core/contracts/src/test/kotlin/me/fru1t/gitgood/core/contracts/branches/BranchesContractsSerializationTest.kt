@@ -138,7 +138,7 @@ class BranchesContractsSerializationTest {
         ),
       ),
       measurementProfile = MeasurementProfile(
-        anchorDimension = AnchorDimension.LOAD,
+        anchorDimension = AnchorDimension.WEIGHT,
         anchorUnitClass = AnchorUnitClass.MASS_KG,
         reactiveDimension = ReactiveDimension.REPS,
       ),
@@ -178,6 +178,13 @@ class BranchesContractsSerializationTest {
             TemplateItemDraft(
               itemType = TemplateItemType.EXACT_EXERCISE,
               exerciseId = "ex-1",
+              targetSetCount = 3,
+              reactiveGoalMin = 8,
+              reactiveGoalMax = 12,
+            ),
+            TemplateItemDraft(
+              itemType = TemplateItemType.FAMILY_SLOT,
+              slotFamilyId = "fam_horizontal_chest_press",
               targetSetCount = 3,
               reactiveGoalMin = 8,
               reactiveGoalMax = 12,

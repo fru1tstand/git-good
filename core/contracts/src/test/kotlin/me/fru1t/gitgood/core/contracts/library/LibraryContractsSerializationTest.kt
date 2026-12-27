@@ -46,10 +46,10 @@ class LibraryContractsSerializationTest {
       exerciseId = "ex-1",
       versionNum = 1,
       majorSubregionRatios = MajorSubregionRatios(
-        majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.BICEPS to 0.35),
+        majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.BICEPS to 0.5),
       ),
       measurementProfile = MeasurementProfile(
-        anchorDimension = AnchorDimension.LOAD,
+        anchorDimension = AnchorDimension.WEIGHT,
         anchorUnitClass = AnchorUnitClass.MASS_KG,
         reactiveDimension = ReactiveDimension.REPS,
       ),
@@ -57,7 +57,7 @@ class LibraryContractsSerializationTest {
       systemicCostFactor = 1.1,
       createdAtUtc = 1_700_000_000_000L,
     )
-    val family = ExerciseFamily("fam-row", "Horizontal Row", ReactiveDimension.REPS)
+    val family = ExerciseFamily("fam-row", "Horizontal Row", MajorMuscleGroup.BACK, ReactiveDimension.REPS)
 
     val listItem = ExerciseListItem(
       exercise = exercise,

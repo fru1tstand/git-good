@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
 
@@ -69,7 +70,10 @@ interface ExerciseStore {
 
   suspend fun createFamily(
     name: String,
+    primaryMuscle: MajorMuscleGroup,
     reactiveDimension: ReactiveDimension,
+    defaultSubRegionShares: Map<MuscleSubRegion, Double> =
+      MuscleSubRegion.defaultSharesForGroup(primaryMuscle),
   ): ExerciseFamily
 
   suspend fun upsertExerciseAndVersion(

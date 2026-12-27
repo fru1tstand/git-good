@@ -15,12 +15,12 @@ enum class MajorMuscleGroup(
   val defaultNonagonShare: Double,
   val isLargeGroup: Boolean,
 ) {
-  LEGS(defaultNonagonShare = 0.18, isLargeGroup = true),
-  BACK(defaultNonagonShare = 0.16, isLargeGroup = true),
-  CHEST(defaultNonagonShare = 0.13, isLargeGroup = true),
-  SHOULDERS(defaultNonagonShare = 0.12, isLargeGroup = true),
+  LEGS(defaultNonagonShare = 0.22, isLargeGroup = true),
+  BACK(defaultNonagonShare = 0.15, isLargeGroup = true),
+  CHEST(defaultNonagonShare = 0.12, isLargeGroup = true),
+  SHOULDERS(defaultNonagonShare = 0.11, isLargeGroup = true),
   CARDIO(defaultNonagonShare = 0.12, isLargeGroup = true),
-  CORE(defaultNonagonShare = 0.08, isLargeGroup = false),
+  CORE(defaultNonagonShare = 0.07, isLargeGroup = false),
   TRICEPS(defaultNonagonShare = 0.08, isLargeGroup = false),
   BICEPS(defaultNonagonShare = 0.08, isLargeGroup = false),
   FOREARMS(defaultNonagonShare = 0.05, isLargeGroup = false);
@@ -28,6 +28,39 @@ enum class MajorMuscleGroup(
   companion object {
     fun defaultNonagonTargetShares(): Map<MajorMuscleGroup, Double> =
       entries.associateWith { it.defaultNonagonShare }
+  }
+}
+
+/** Discrete three-tier muscle credit taxonomy (`Primary - 1.0x`, `Synergist - 0.5x`, `Stabilizer - 0.25x`). */
+@Serializable
+enum class MuscleCreditTier(
+  val displayName: String,
+  val weight: Double,
+) {
+  PRIMARY(displayName = "Primary", weight = 1.0),
+  SYNERGIST(displayName = "Synergist", weight = 0.5),
+  STABILIZER(displayName = "Stabilizer", weight = 0.25);
+
+  companion object {
+    fun fromWeight(
+      weight: Double,
+      epsilon: Double = MajorSubregionRatios.DEFAULT_EPSILON,
+    ): MuscleCreditTier? = entries.firstOrNull { abs(it.weight - weight) <= epsilon }
+  }
+}
+
+/** Explicit aerobic heart-rate zone target for steady-state cardio sets and templates. */
+@Serializable
+enum class CardioZone(
+  val subRegion: MuscleSubRegion,
+) {
+  ZONE_2(MuscleSubRegion.ZONE_2),
+  ZONE_3_4(MuscleSubRegion.ZONE_3_4),
+  ZONE_5(MuscleSubRegion.ZONE_5);
+
+  companion object {
+    fun fromSubRegion(subRegion: MuscleSubRegion): CardioZone? =
+      entries.firstOrNull { it.subRegion == subRegion }
   }
 }
 
@@ -102,7 +135,7 @@ enum class MuscleSubRegion(
 }
 
 /**
- * Exercise credit weights per [MajorMuscleGroup] (`1.0` primary, `0.25..0.50` secondary)
+ * Exercise credit weights per [MajorMuscleGroup] (`1.0` single primary, `0.5` synergist, `0.25` stabilizer)
  * and per-group sub-region shares summing to `1.0`.
  */
 @Serializable
@@ -113,6 +146,9 @@ data class MajorSubregionRatios(
   fun primaryMuscles(epsilon: Double = DEFAULT_EPSILON): Set<MajorMuscleGroup> =
     majorWeights.filterValues { abs(it - PRIMARY_WEIGHT) <= epsilon }.keys
 
+  fun primaryMuscleOrNull(epsilon: Double = DEFAULT_EPSILON): MajorMuscleGroup? =
+    primaryMuscles(epsilon).singleOrNull()
+
   fun secondaryMuscles(epsilon: Double = DEFAULT_EPSILON): Set<MajorMuscleGroup> =
     majorWeights.filterValues { it < PRIMARY_WEIGHT - epsilon }.keys
 
@@ -122,11 +158,10 @@ data class MajorSubregionRatios(
 
   fun isValid(epsilon: Double = DEFAULT_EPSILON): Boolean {
     if (majorWeights.isEmpty()) return false
-    val hasPrimary = majorWeights.values.any { abs(it - PRIMARY_WEIGHT) <= epsilon }
-    if (!hasPrimary) return false
+    val primaryCount = majorWeights.values.count { abs(it - PRIMARY_WEIGHT) <= epsilon }
+    if (primaryCount != 1) return false
     val validWeights = majorWeights.values.all { w ->
-      abs(w - PRIMARY_WEIGHT) <= epsilon ||
-        (w >= MIN_SECONDARY_WEIGHT - epsilon && w <= MAX_SECONDARY_WEIGHT + epsilon)
+      MuscleCreditTier.fromWeight(w, epsilon) != null
     }
     if (!validWeights) return false
 

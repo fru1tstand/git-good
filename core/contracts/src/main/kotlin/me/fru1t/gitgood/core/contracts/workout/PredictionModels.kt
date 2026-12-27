@@ -4,7 +4,9 @@ import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Predicted set targets produced by [PredictionEngine] (Tiers 0–2). */
@@ -83,6 +85,10 @@ data class SwapFilters(
 data class SwapCandidate(
   val exerciseId: String,
   val canonicalName: String,
+  val familyId: String = "",
+  val familyName: String = "",
+  val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
   val overlapScorePct: Double,
   val sameFamily: Boolean,
   val sameSubRegion: Boolean,

@@ -14,41 +14,46 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.WorkoutTemplate
 
 internal fun buildStationPreset(
   id: String,
   name: String,
   pulleyRatio: Double,
-  loadMode: LoadMode,
-  baseWeight: Double,
-  incrementStep: Double,
-  inputUnit: InputUnit,
+  implementCount: Int,
+  baseWeightSi: Double,
+  stepsByUnit: Map<InputUnit, UnitIncrementSteps>,
 ): StationPreset = StationPreset(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  loadMode = loadMode,
-  baseWeight = baseWeight,
-  incrementStep = incrementStep,
-  inputUnit = inputUnit,
+  implementCount = implementCount,
+  baseWeightSi = baseWeightSi,
+  stepsByUnit = stepsByUnit,
 )
 
 internal fun buildStationSnapshot(
   presetId: String?,
   presetName: String?,
   pulleyRatio: Double,
+  implementCount: Int,
   loadMode: LoadMode,
+  bodyweightFraction: Double,
   baseWeightSi: Double,
   incrementStep: Double,
+  largeIncrementStep: Double?,
   inputUnit: InputUnit,
 ): StationSnapshot = StationSnapshot(
   presetId = presetId,
   presetName = presetName,
   pulleyRatio = pulleyRatio,
+  implementCount = implementCount,
   loadMode = loadMode,
+  bodyweightFraction = bodyweightFraction,
   baseWeightSi = baseWeightSi,
   incrementStep = incrementStep,
+  largeIncrementStep = largeIncrementStep,
   inputUnit = inputUnit,
 )
 

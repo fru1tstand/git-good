@@ -37,6 +37,7 @@ data class FitNotesWorkoutRow(
   val localDate: LocalDate,
   val exerciseName: String,
   val category: String? = null,
+  val exerciseTypeId: Int? = null,
   val rawWeight: Double? = null,
   val weightUnit: WeightUnit? = null,
   val reps: Int? = null,
@@ -80,6 +81,7 @@ data class FitNotesSupersetGroup(
 data class FitNotesExerciseMetadata(
   val name: String,
   val category: String? = null,
+  val exerciseTypeId: Int? = null,
   val notes: String? = null,
   val defaultRestSeconds: Int? = null,
   val weightIncrement: Double? = null,

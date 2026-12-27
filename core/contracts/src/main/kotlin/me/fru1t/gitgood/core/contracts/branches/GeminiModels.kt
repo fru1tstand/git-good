@@ -2,8 +2,11 @@ package me.fru1t.gitgood.core.contracts.branches
 
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.FocusPriority
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -40,12 +43,14 @@ data class ExerciseAssistDto(
   val synonyms: List<String> = emptyList(),
   val movementVerb: MovementVerb,
   val equipmentType: EquipmentType,
+  val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val bodyweightFraction: Double = 0.0,
+  val fixtures: List<FixtureTag> = emptyList(),
   val majorSubregionRatios: MajorSubregionRatios,
   val measurementProfile: MeasurementProfile,
   val systemicCostFactor: Double,
   val setupNotes: String? = null,
-  val defaultRestSeconds: Int? = null,
-  val isBodyweightRelative: Boolean = false,
+  val defaultRestSeconds: Int? = 90,
   val rationale: String? = null,
 )
 
@@ -129,6 +134,7 @@ data class BranchTemplateItemDto(
   val itemType: TemplateItemType,
   val exerciseId: String? = null,
   val proposedNewExercise: ExerciseAssistDto? = null,
+  val slotFamilyId: String? = null,
   val slotMajorMuscleId: MajorMuscleGroup? = null,
   val slotSubRegionId: MuscleSubRegion? = null,
   val slotMovementVerb: MovementVerb? = null,
@@ -139,6 +145,7 @@ data class BranchTemplateItemDto(
   val warmupSetCount: Int = 0,
   val restSecondsOverride: Int? = null,
   val supersetGroupIndex: Int? = null,
+  val targetZone: CardioZone? = null,
 )
 
 /** Single template definition inside a Gemini-generated [BranchProposalDto]. */

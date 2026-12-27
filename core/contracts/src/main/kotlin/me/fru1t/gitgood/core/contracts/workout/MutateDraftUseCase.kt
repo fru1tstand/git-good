@@ -3,6 +3,7 @@ package me.fru1t.gitgood.core.contracts.workout
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.UndoToken
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MetricDimension
@@ -54,6 +55,8 @@ data class MetricPatch(
   val actualReactiveLeft: Int? = null,
   val actualReactiveRight: Int? = null,
   val pinnedValues: Map<MetricDimension, Double>? = null,
+  val targetZone: CardioZone? = null,
+  val clearTargetZone: Boolean = false,
   val markCompletedIfUncompleted: Boolean = false,
 )
 

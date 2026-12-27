@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SoftConsolidationDismissal
 import me.fru1t.gitgood.core.model.StationPreset
@@ -142,12 +143,16 @@ class FakeExerciseStore(
 
   override suspend fun createFamily(
     name: String,
+    primaryMuscle: MajorMuscleGroup,
     reactiveDimension: ReactiveDimension,
+    defaultSubRegionShares: Map<MuscleSubRegion, Double>,
   ): ExerciseFamily {
     val family = ExerciseFamily(
       id = "family_${familyCounter++}",
       name = name,
+      primaryMuscle = primaryMuscle,
       reactiveDimension = reactiveDimension,
+      defaultSubRegionShares = defaultSubRegionShares,
     )
     familiesFlow.value = familiesFlow.value + (family.id to family)
     return family

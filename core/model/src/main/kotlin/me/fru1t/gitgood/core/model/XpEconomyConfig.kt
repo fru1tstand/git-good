@@ -155,6 +155,15 @@ data class XpEconomyConfig(
   val subRegionL1ImprovementMinDelta: Double = 0.02,
   val subRegionWatermarkResetDays: Int = 7,
   val subRegionWatermarkUpwardDriftThreshold: Double = 0.05,
+
+  // §3.1 Cardio Aerobic Stimulus & Cost Bounds
+  val cardioZone2MinutesPerSetEq: Double = 3.0,
+  val cardioZone34MinutesPerSetEq: Double = 2.4,
+  val cardioZone5MinutesPerSetEq: Double = 2.0,
+  val cardioSoftCapStartMinutes: Double = 60.0,
+  val cardioSoftCapLogScaleMinutes: Double = 20.0,
+  val minSystemicCostFactor: Double = 0.5,
+  val maxSystemicCostFactor: Double = 2.0,
 ) {
   /** Exact continuous-decay daily EWMA alpha: `1 - exp(-1 / tauDays)`. */
   fun ewmaAlpha(tauDays: Double): Double = 1.0 - exp(-1.0 / tauDays)

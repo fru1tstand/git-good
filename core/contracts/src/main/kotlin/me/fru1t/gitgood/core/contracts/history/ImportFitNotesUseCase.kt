@@ -16,6 +16,14 @@ enum class MatchConfidence {
   UNMATCHED,
 }
 
+/** Interactive unit/sign disambiguation prompt for Step 2 of `View 24`. */
+@Serializable
+enum class ImportDisambiguationKind {
+  COUNTERWEIGHT_ASSISTED_BW,
+  PNEUMATIC_PSI_UNIT,
+  PER_SIDE_VS_TOTAL_WEIGHT,
+}
+
 /** Per-exercise auto-match and consolidation suggestion surfaced in Step 2 of `View 24`. */
 @Serializable
 data class ExerciseMatchCandidate(
@@ -28,6 +36,9 @@ data class ExerciseMatchCandidate(
   val importedSetupNotes: String? = null,
   val importedDefaultRestSeconds: Int? = null,
   val importedWeightIncrement: Double? = null,
+  val importedExerciseTypeId: Int? = null,
+  val disambiguationKind: ImportDisambiguationKind? = null,
+  val suggestedInvertWeightSign: Boolean = false,
   val occurrenceCount: Int = 0,
 )
 
@@ -72,6 +83,7 @@ sealed interface ImportExerciseMapping {
   @Serializable
   data class MapToExisting(
     val targetExerciseId: String,
+    val invertWeightSign: Boolean = false,
   ) : ImportExerciseMapping
 
   @Serializable

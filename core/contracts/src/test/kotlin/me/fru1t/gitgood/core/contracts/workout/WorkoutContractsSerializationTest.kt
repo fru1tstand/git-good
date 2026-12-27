@@ -66,7 +66,7 @@ class WorkoutContractsSerializationTest {
         anchor = 60.0,
         reactive = 8,
         count = 2,
-        pinnedValues = mapOf(MetricDimension.INCLINE_PCT to 15.0),
+        pinnedValues = mapOf(MetricDimension.INCLINE to 15.0),
         attributes = SetAttributes(failure = true),
       ),
       AddSetsRequest.CopyFromHistory(commitSets = emptyList()),

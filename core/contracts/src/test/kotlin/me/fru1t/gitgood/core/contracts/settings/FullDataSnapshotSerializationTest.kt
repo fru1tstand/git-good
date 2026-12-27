@@ -47,7 +47,7 @@ class FullDataSnapshotSerializationTest {
       schemaVersion = DataFilePortabilityGateway.CURRENT_SCHEMA_VERSION,
       exportedAtUtc = 1_700_000_000_000L,
       appVersion = "1.0.0",
-      exerciseFamilies = listOf(ExerciseFamily("fam-1", "Press", ReactiveDimension.REPS)),
+      exerciseFamilies = listOf(ExerciseFamily("fam-1", "Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)),
       exercises = listOf(
         Exercise(
           uuid = "ex-1",
@@ -65,7 +65,7 @@ class FullDataSnapshotSerializationTest {
           versionNum = 1,
           majorSubregionRatios = MajorSubregionRatios(mapOf(MajorMuscleGroup.CHEST to 1.0)),
           measurementProfile = MeasurementProfile(
-            anchorDimension = AnchorDimension.LOAD,
+            anchorDimension = AnchorDimension.WEIGHT,
             anchorUnitClass = AnchorUnitClass.MASS_KG,
             reactiveDimension = ReactiveDimension.REPS,
           ),

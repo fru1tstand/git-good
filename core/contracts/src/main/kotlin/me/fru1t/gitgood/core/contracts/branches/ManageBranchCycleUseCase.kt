@@ -2,6 +2,7 @@ package me.fru1t.gitgood.core.contracts.branches
 
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
@@ -14,6 +15,7 @@ data class TemplateItemDraft(
   val id: String? = null,
   val itemType: TemplateItemType,
   val exerciseId: String? = null,
+  val slotFamilyId: String? = null,
   val slotMajorMuscleId: MajorMuscleGroup? = null,
   val slotSubRegionId: MuscleSubRegion? = null,
   val slotMovementVerb: MovementVerb? = null,
@@ -25,6 +27,7 @@ data class TemplateItemDraft(
   val warmupFlags: List<Boolean> = emptyList(),
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
+  val targetZone: CardioZone? = null,
 )
 
 /** Editable template form payload (`View 14`). */

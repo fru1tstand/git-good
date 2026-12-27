@@ -4,8 +4,10 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -38,6 +40,9 @@ data class ActiveDraftSetItem(
   val pinnedValues: Map<MetricDimension, Double> = emptyMap(),
   val stationSnapshot: StationSnapshot,
   val effectiveLoadPreviewSi: Double = 0.0,
+  val perSideEffectiveLoadPreviewSi: Double? = null,
+  val targetZone: CardioZone? = null,
+  val largeIncrementStep: Double? = stationSnapshot.largeIncrementStep,
   val attributes: SetAttributes = SetAttributes(),
   val autoFailureTriggered: Boolean = false,
   val wasSwapped: Boolean = false,
@@ -64,13 +69,18 @@ data class ActiveDraftExerciseItem(
   val restSecondsOverride: Int? = null,
   val stationSnapshot: StationSnapshot,
   val measurementProfile: MeasurementProfile,
-  val isBodyweightRelative: Boolean = false,
+  val defaultLoadMode: LoadMode = stationSnapshot.loadMode,
+  val bodyweightFraction: Double = stationSnapshot.bodyweightFraction,
+  val targetZone: CardioZone? = null,
+  val largeIncrementStep: Double? = stationSnapshot.largeIncrementStep,
   val isCutShort: Boolean = false,
   val rirFeedback: RirFeedback? = null,
   val autoFilledFromMuscleSlotId: String? = null,
   val hasActiveInjury: Boolean = false,
   val sets: List<ActiveDraftSetItem>,
-)
+) {
+  val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
+}
 
 /** View-ready section (standalone exercise or merged superset group) on `View 5`. */
 @Serializable

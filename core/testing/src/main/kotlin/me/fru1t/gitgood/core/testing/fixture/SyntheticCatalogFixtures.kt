@@ -6,6 +6,8 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -18,11 +20,15 @@ import me.fru1t.gitgood.core.model.TemplateItemType
 internal fun buildExerciseFamily(
   id: String,
   name: String,
+  primaryMuscle: MajorMuscleGroup,
   reactiveDimension: ReactiveDimension,
+  defaultSubRegionShares: Map<MuscleSubRegion, Double>,
 ): ExerciseFamily = ExerciseFamily(
   id = id,
   name = name,
+  primaryMuscle = primaryMuscle,
   reactiveDimension = reactiveDimension,
+  defaultSubRegionShares = defaultSubRegionShares,
 )
 
 internal fun defaultPressRatios(): MajorSubregionRatios = MajorSubregionRatios(
@@ -41,7 +47,9 @@ internal fun defaultPressRatios(): MajorSubregionRatios = MajorSubregionRatios(
 )
 
 internal fun defaultLoadRepsProfile(): MeasurementProfile = MeasurementProfile(
-  anchorDimension = AnchorDimension.LOAD,
+  id = "P01",
+  name = "Weight × Reps",
+  anchorDimension = AnchorDimension.WEIGHT,
   anchorUnitClass = AnchorUnitClass.MASS_KG,
   reactiveDimension = ReactiveDimension.REPS,
 )
@@ -52,8 +60,10 @@ internal fun buildExerciseWithVersion(
   synonyms: List<String>,
   movementVerb: MovementVerb,
   equipmentType: EquipmentType,
+  defaultLoadMode: LoadMode,
+  bodyweightFraction: Double,
+  fixtures: List<FixtureTag>,
   isHidden: Boolean,
-  isBodyweightRelative: Boolean,
   familyId: String,
   versionId: String,
   versionNum: Int,
@@ -69,9 +79,11 @@ internal fun buildExerciseWithVersion(
     activeVersionId = versionId,
     movementVerb = movementVerb,
     equipmentType = equipmentType,
+    defaultLoadMode = defaultLoadMode,
+    bodyweightFraction = bodyweightFraction,
+    fixtures = fixtures,
     isHidden = isHidden,
     defaultRestSeconds = 120,
-    isBodyweightRelative = isBodyweightRelative,
     createdAtUtc = createdAtUtc,
   )
   val version = ExerciseVersion(

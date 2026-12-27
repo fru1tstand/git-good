@@ -1,0 +1,750 @@
+{
+  "schemaVersion": 1,
+  "workouts": [
+    {
+      "id": "wkt_3d_fb_a",
+      "name": "Full Body A (Squat, Bench & Row)",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_squat",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 2,
+          "restSecondsOverride": 135,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_bench_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_cable_row",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_leg_curl",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 75,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_lateral_raise",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_ez_bar_bicep_curl",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_rowing_machine_timed",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 720,
+          "reactiveGoalMax": 720,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_2"
+        }
+      ]
+    },
+    {
+      "id": "wkt_3d_fb_b",
+      "name": "Full Body B (RDL, Overhead & Pull-Up)",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_romanian_deadlift",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 2,
+          "restSecondsOverride": 150,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_shoulder_press",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_pull_up",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 120,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_incline_dumbbell_bench_press",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_machine_calf_raise",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_face_pull",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_hanging_leg_raise",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_treadmill",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 720,
+          "reactiveGoalMax": 720,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_2"
+        }
+      ]
+    },
+    {
+      "id": "wkt_3d_fb_c",
+      "name": "Full Body C (Leg Press, Hypertrophy & Engine)",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_machine_leg_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_hip_thrust",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_bench_press",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 90,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_row_1_hand",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_crossover_fly",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_hammer_curl",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_overhead_cable_tricep_extension",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS3",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_twist",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS3",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_air_bike",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 660,
+          "reactiveGoalMax": 660,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_3_4"
+        }
+      ]
+    },
+    {
+      "id": "wkt_5d_upper_str",
+      "name": "Day 1 — Upper Strength",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_bench_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 5,
+          "reactiveGoalMax": 7,
+          "warmupSetCount": 2,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_bent_over_barbell_row",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 2,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_incline_dumbbell_bench_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_pull_up",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 120,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_shoulder_press",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_ez_bar_bicep_curl",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_ez_bar_skull_crusher",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        }
+      ]
+    },
+    {
+      "id": "wkt_5d_lower_str",
+      "name": "Day 2 — Lower Strength (Hinge & Unilateral)",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_conventional_deadlift",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 5,
+          "reactiveGoalMax": 5,
+          "warmupSetCount": 3,
+          "restSecondsOverride": 180,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_machine_leg_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_bulgarian_split_squat",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_leg_curl",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 75,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_machine_calf_raise",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_hanging_leg_raise",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_stationary_bike",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 660,
+          "reactiveGoalMax": 660,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_2"
+        }
+      ]
+    },
+    {
+      "id": "wkt_5d_push",
+      "name": "Day 3 — Push & Engine",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_bench_press",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_chest_dip",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_dumbbell_shoulder_press",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_crossover_fly",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_lateral_raise",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_overhead_cable_tricep_extension",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_plank",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 45,
+          "reactiveGoalMax": 60,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS2",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_treadmill",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 900,
+          "reactiveGoalMax": 900,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_2"
+        }
+      ]
+    },
+    {
+      "id": "wkt_5d_pull",
+      "name": "Day 4 — Pull, Grip & Engine",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_wide_grip_lat_pulldown",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 120,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_cable_row",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_row_1_hand",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_face_pull",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_shrug",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_incline_dumbbell_curl",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 10,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_dumbbell_farmer_s_carry",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 40,
+          "reactiveGoalMax": 40,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 75,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_rowing_machine_timed",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 900,
+          "reactiveGoalMax": 900,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_2"
+        }
+      ]
+    },
+    {
+      "id": "wkt_5d_legs_cond",
+      "name": "Day 5 — Legs (Squat), Core & Engine",
+      "items": [
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_squat",
+          "targetSetCount": 4,
+          "reactiveGoalMin": 6,
+          "reactiveGoalMax": 8,
+          "warmupSetCount": 2,
+          "restSecondsOverride": 135,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_romanian_deadlift",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 10,
+          "warmupSetCount": 1,
+          "restSecondsOverride": 150,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_barbell_hip_thrust",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 8,
+          "reactiveGoalMax": 12,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 90,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_machine_leg_extension",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 75,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_seated_dumbbell_calf_raise",
+          "targetSetCount": 3,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": "SS1",
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_cable_twist",
+          "targetSetCount": 2,
+          "reactiveGoalMin": 12,
+          "reactiveGoalMax": 15,
+          "warmupSetCount": 0,
+          "restSecondsOverride": 60,
+          "supersetGroupId": null,
+          "targetZone": null
+        },
+        {
+          "itemType": "EXACT_EXERCISE",
+          "exerciseSlug": "ex_air_bike",
+          "targetSetCount": 1,
+          "reactiveGoalMin": 780,
+          "reactiveGoalMax": 780,
+          "warmupSetCount": 0,
+          "restSecondsOverride": null,
+          "supersetGroupId": null,
+          "targetZone": "ZONE_3_4"
+        }
+      ]
+    }
+  ],
+  "rotations": [
+    {
+      "id": "rot_3day_maintenance",
+      "name": "3-Day Maintenance",
+      "perMuscleFocusOverrides": {},
+      "workoutIds": [
+        "wkt_3d_fb_a",
+        "wkt_3d_fb_b",
+        "wkt_3d_fb_c"
+      ],
+      "enabledByDefault": true
+    },
+    {
+      "id": "rot_5day_weekday_strength",
+      "name": "Weekday Strength Training",
+      "perMuscleFocusOverrides": {},
+      "workoutIds": [
+        "wkt_5d_upper_str",
+        "wkt_5d_lower_str",
+        "wkt_5d_push",
+        "wkt_5d_pull",
+        "wkt_5d_legs_cond"
+      ],
+      "enabledByDefault": true
+    }
+  ]
+}

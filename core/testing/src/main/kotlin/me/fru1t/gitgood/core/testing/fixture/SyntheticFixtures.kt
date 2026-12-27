@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LedgerEntry
 import me.fru1t.gitgood.core.model.LedgerSourceType
@@ -24,6 +25,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RecoveryWindow
@@ -32,6 +34,7 @@ import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.model.XpBucket
 
@@ -47,8 +50,13 @@ object SyntheticFixtures {
   fun exerciseFamily(
     id: String = "fam_press_1",
     name: String = "Synthetic Horizontal Press",
+    primaryMuscle: MajorMuscleGroup = MajorMuscleGroup.CHEST,
     reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
-  ): ExerciseFamily = buildExerciseFamily(id, name, reactiveDimension)
+    defaultSubRegionShares: Map<MuscleSubRegion, Double> =
+      MuscleSubRegion.defaultSharesForGroup(primaryMuscle),
+  ): ExerciseFamily = buildExerciseFamily(
+    id, name, primaryMuscle, reactiveDimension, defaultSubRegionShares,
+  )
 
   fun exerciseWithVersion(
     id: String = "ex_press_1",
@@ -56,8 +64,10 @@ object SyntheticFixtures {
     synonyms: List<String> = listOf("Synthetic Flat Press"),
     movementVerb: MovementVerb = MovementVerb.PRESS,
     equipmentType: EquipmentType = EquipmentType.BARBELL,
+    defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction: Double = 0.0,
+    fixtures: List<FixtureTag> = emptyList(),
     isHidden: Boolean = false,
-    isBodyweightRelative: Boolean = false,
     familyId: String = "fam_press_1",
     versionId: String = "${id}_v1",
     versionNum: Int = 1,
@@ -66,32 +76,52 @@ object SyntheticFixtures {
     systemicCostFactor: Double = 1.0,
     createdAtUtc: Long = DEFAULT_UTC_MILLIS,
   ): Pair<Exercise, ExerciseVersion> = buildExerciseWithVersion(
-    id, canonicalName, synonyms, movementVerb, equipmentType, isHidden, isBodyweightRelative,
-    familyId, versionId, versionNum, ratios, profile, systemicCostFactor, createdAtUtc,
+    id = id,
+    canonicalName = canonicalName,
+    synonyms = synonyms,
+    movementVerb = movementVerb,
+    equipmentType = equipmentType,
+    defaultLoadMode = defaultLoadMode,
+    bodyweightFraction = bodyweightFraction,
+    fixtures = fixtures,
+    isHidden = isHidden,
+    familyId = familyId,
+    versionId = versionId,
+    versionNum = versionNum,
+    ratios = ratios,
+    profile = profile,
+    systemicCostFactor = systemicCostFactor,
+    createdAtUtc = createdAtUtc,
   )
 
   fun stationPreset(
     id: String = "station_barbell_1",
     name: String = "Synthetic Standard Barbell",
     pulleyRatio: Double = 1.0,
-    loadMode: LoadMode = LoadMode.TOTAL,
-    baseWeight: Double = 0.0,
-    incrementStep: Double = 5.0,
-    inputUnit: InputUnit = InputUnit.LB,
+    implementCount: Int = 1,
+    baseWeightSi: Double = 0.0,
+    stepsByUnit: Map<InputUnit, UnitIncrementSteps> = mapOf(
+      InputUnit.LB to UnitIncrementSteps(fine = 5.0, large = 50.0),
+      InputUnit.KG to UnitIncrementSteps(fine = 2.5, large = 20.0),
+    ),
   ): StationPreset = buildStationPreset(
-    id, name, pulleyRatio, loadMode, baseWeight, incrementStep, inputUnit,
+    id, name, pulleyRatio, implementCount, baseWeightSi, stepsByUnit,
   )
 
   fun stationSnapshot(
     presetId: String? = "station_barbell_1",
     presetName: String? = "Synthetic Standard Barbell",
     pulleyRatio: Double = 1.0,
-    loadMode: LoadMode = LoadMode.TOTAL,
+    implementCount: Int = 1,
+    loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction: Double = 0.0,
     baseWeightSi: Double = 0.0,
     incrementStep: Double = 2.5,
+    largeIncrementStep: Double? = null,
     inputUnit: InputUnit = InputUnit.LB,
   ): StationSnapshot = buildStationSnapshot(
-    presetId, presetName, pulleyRatio, loadMode, baseWeightSi, incrementStep, inputUnit,
+    presetId, presetName, pulleyRatio, implementCount, loadMode, bodyweightFraction,
+    baseWeightSi, incrementStep, largeIncrementStep, inputUnit,
   )
 
   fun workoutTemplate(

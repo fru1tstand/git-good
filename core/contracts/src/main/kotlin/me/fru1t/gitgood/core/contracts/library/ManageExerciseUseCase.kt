@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
@@ -63,15 +65,17 @@ data class ExerciseEditDraft(
   val synonyms: List<String> = emptyList(),
   val movementVerb: MovementVerb,
   val equipmentType: EquipmentType,
+  val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val bodyweightFraction: Double = 0.0,
+  val fixtures: List<FixtureTag> = emptyList(),
   val isHidden: Boolean = false,
   val setupNotes: String? = null,
-  val defaultRestSeconds: Int? = null,
+  val defaultRestSeconds: Int? = 90,
   val defaultStationPresetId: String? = null,
-  val isBodyweightRelative: Boolean = false,
   val familyId: String,
   val majorSubregionRatios: MajorSubregionRatios,
-  val measurementProfile: MeasurementProfile,
-  val systemicCostFactor: Double,
+  val measurementProfile: MeasurementProfile = MeasurementProfile.P01,
+  val systemicCostFactor: Double = 1.0,
 )
 
 /** Persistence outcome of [ManageExerciseUseCase.saveExercise] (`View 29`). */
