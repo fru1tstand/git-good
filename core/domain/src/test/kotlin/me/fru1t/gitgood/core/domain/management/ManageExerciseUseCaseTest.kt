@@ -166,11 +166,7 @@ class ManageExerciseUseCaseTest {
       canonicalName = "Synthetic Keiser Chest Press",
       familyId = famPress.id,
       equipmentType = EquipmentType.CABLE,
-      profile = MeasurementProfile(
-        anchorDimension = AnchorDimension.RESISTANCE_PSI,
-        anchorUnitClass = AnchorUnitClass.PRESSURE_PSI,
-        reactiveDimension = ReactiveDimension.REPS,
-      ),
+      profile = MeasurementProfile.P04,
     )
     h.exerciseStore.upsertExerciseAndVersion(keiserPress, keiserV1)
     h.logRetroWorkoutUseCase.save(

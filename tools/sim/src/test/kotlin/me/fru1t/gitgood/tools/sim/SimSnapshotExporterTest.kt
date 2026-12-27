@@ -127,7 +127,7 @@ class SimSnapshotExporterTest {
     assertEquals(2, queue.exercises.size)
     assertEquals(3, queue.sets.size)
 
-    val squatSets = queue.sets.filter { it.exerciseName == "Barbell Back Squat" }
+    val squatSets = queue.sets.filter { it.exerciseName == "Squat" }
     assertEquals(2, squatSets.size)
     assertEquals(100.0, squatSets[0].weightKg!!, 0.01)
     assertEquals(5, squatSets[0].reps)
@@ -135,5 +135,16 @@ class SimSnapshotExporterTest {
     val cardioSet = queue.sets.first { it.exerciseName == "Synthetic Jog" }
     assertEquals(3218.688, cardioSet.distanceMeters!!, 1.0)
     assertEquals(900, cardioSet.durationSeconds)
+  }
+
+  @Test
+  fun loadSeedRecords_loadsRealDefaultCatalogJson() {
+    val loaded = SimCatalogLoader.loadSeedRecords()
+    assertEquals(16, loaded.stationPresets.size)
+    assertEquals(58, loaded.families.size)
+    assertEquals(259, loaded.exercises.size)
+    assertEquals(259, loaded.versions.size)
+    assertTrue(loaded.exercises.any { it.canonicalName == "Squat" })
+    assertTrue(loaded.exercises.all { it.activeVersionId.isNotBlank() })
   }
 }

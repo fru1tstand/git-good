@@ -211,7 +211,7 @@ internal class WorkoutUseCaseTestHarness(
         familyId = "fam_row_1",
         movementVerb = MovementVerb.PULLDOWN,
         equipmentType = EquipmentType.BODYWEIGHT,
-        isBodyweightRelative = true,
+        bodyweightFraction = 1.0,
         ratios = MajorSubregionRatios(mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.BICEPS to 0.5)),
       ),
     )

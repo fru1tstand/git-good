@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.StationPreset
@@ -30,6 +31,7 @@ import me.fru1t.gitgood.engine.prediction.PredictionMath
 internal data class DraftPlanningContext(
   val catalogById: Map<String, ExerciseWithActiveVersion>,
   val catalogInputs: List<CatalogExerciseInput>,
+  val familiesById: Map<String, ExerciseFamily> = emptyMap(),
   val presetsById: Map<String, StationPreset>,
   val unitSystem: UnitSystem,
   val deloadActive: Boolean,
@@ -81,6 +83,30 @@ class StartDraftTemplateBuilder @Inject constructor(
               DraftMuscleSlot(
                 id = item.id,
                 majorMuscleId = major,
+                targetWorkingSets = item.targetSetCount.coerceAtLeast(1),
+                sortOrder = nextCanvasOrder++,
+              ),
+            )
+          }
+          picked
+        }
+        TemplateItemType.FAMILY_SLOT -> {
+          val famId = item.slotFamilyId.orEmpty()
+          val picked = LocalWorkoutPlanner.resolveFamilySlot(
+            slotFamilyId = famId,
+            catalog = ctx.catalogInputs,
+            injuredMuscles = ctx.injuries.injuredMuscles,
+            injuredExercises = ctx.injuries.injuredExercises,
+            alreadySelectedExerciseIds = selectedExerciseIds,
+          )?.let { ctx.catalogById[it.exercise.uuid] }
+          if (picked == null) {
+            val fallbackMuscle = ctx.familiesById[famId]?.primaryMuscle
+              ?: item.slotMajorMuscleId
+              ?: MajorMuscleGroup.CHEST
+            unresolvedSlots.add(
+              DraftMuscleSlot(
+                id = item.id,
+                majorMuscleId = fallbackMuscle,
                 targetWorkingSets = item.targetSetCount.coerceAtLeast(1),
                 sortOrder = nextCanvasOrder++,
               ),
@@ -147,10 +173,17 @@ class StartDraftTemplateBuilder @Inject constructor(
             customSectionTitle = item.customSectionTitle,
             restSecondsOverride = item.restSecondsOverride,
             stationSnapshot = station,
-            autoFilledFromMuscleSlotId = if (item.itemType == TemplateItemType.MUSCLE_SLOT) item.id else null,
+            targetZone = item.targetZone,
+            autoFilledFromMuscleSlotId = if (
+              item.itemType == TemplateItemType.MUSCLE_SLOT || item.itemType == TemplateItemType.FAMILY_SLOT
+            ) {
+              item.id
+            } else {
+              null
+            },
           ),
           sets = DraftSectionBuilderSupport.buildPlannedSets(
-            exId, resolved.activeVersion.id, station, workingSetCount, warmupCount, target,
+            exId, resolved.activeVersion.id, station, workingSetCount, warmupCount, target, item.targetZone,
           ),
         ),
       )

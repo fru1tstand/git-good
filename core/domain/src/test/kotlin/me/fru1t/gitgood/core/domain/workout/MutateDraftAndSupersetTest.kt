@@ -113,7 +113,7 @@ class MutateDraftAndSupersetTest {
       presetId = "custom_1",
       presetName = "Cable Half",
       pulleyRatio = 0.5,
-      loadMode = LoadMode.PER_HAND,
+      loadMode = LoadMode.COMBINED_BILATERAL,
       incrementStep = 2.5,
       inputUnit = InputUnit.KG,
     )

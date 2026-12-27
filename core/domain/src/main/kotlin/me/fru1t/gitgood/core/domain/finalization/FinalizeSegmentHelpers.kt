@@ -72,6 +72,7 @@ internal object FinalizeSegmentHelpers {
           warmupFlags = warmupFlags,
           restSecondsOverride = ex.restSecondsUsed,
           supersetGroupId = supersetId,
+          targetZone = exAgg.sets.firstOrNull { it.targetZone != null }?.targetZone ?: oldItem?.targetZone,
         )
       }
     }

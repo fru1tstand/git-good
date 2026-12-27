@@ -30,6 +30,7 @@ class CatalogAssetSeedTest {
     seedLoader = CatalogSeedLoader(
       db = db,
       catalogDao = db.catalogDao(),
+      planningDao = db.planningDao(),
       clockProvider = FakeClockProvider(),
       dispatcherProvider = FakeDispatcherProvider(),
     )
@@ -41,24 +42,44 @@ class CatalogAssetSeedTest {
   }
 
   @Test
-  fun catalogSeedLoaderLoadsBundled235CuratedExercisesIdempotently() = runBlocking {
+  fun catalogSeedLoaderLoadsBundledCatalogAndStarterPlansOnceIdempotently() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
     val firstResult = seedLoader.seedFromAssetsIfPresent(context)
     assertTrue(firstResult.loaded)
-    assertEquals(235, firstResult.exercisesInserted)
+    assertEquals(16, firstResult.stationPresetsInserted)
+    assertEquals(58, firstResult.familiesInserted)
+    assertEquals(259, firstResult.exercisesInserted)
+    assertEquals(8, firstResult.starterWorkoutsInserted)
+    assertEquals(2, firstResult.starterRotationsInserted)
 
     val catalogDao = db.catalogDao()
-    assertEquals(235, catalogDao.getAllExercises().size)
-    assertEquals(235, catalogDao.getAllVersions().size)
-    assertTrue(catalogDao.getAllFamilies().isNotEmpty())
-    assertTrue(catalogDao.getAllStationPresets().isNotEmpty())
+    val planningDao = db.planningDao()
+    assertEquals(259, catalogDao.getAllExercises().size)
+    assertEquals(259, catalogDao.getAllVersions().size)
+    assertEquals(58, catalogDao.getAllFamilies().size)
+    assertEquals(16, catalogDao.getAllStationPresets().size)
+    assertEquals(8, planningDao.countTemplates())
+    assertEquals(2, planningDao.countBranches())
+
+    // Preserve a user edit and delete one starter template + one branch; re-seeding must not overwrite or re-seed.
+    val bench = catalogDao.getAllExercises().first { it.catalogSlug == "ex_barbell_bench_press" }
+    catalogDao.upsertExercise(
+      bench.copy(canonicalName = "My Bench", isUserEdited = true),
+    )
+    planningDao.deleteTemplateById("wkt_3d_fb_a")
+    planningDao.deleteBranchById("rot_3day_maintenance")
 
     val secondResult = seedLoader.seedFromAssetsIfPresent(context)
     assertTrue(secondResult.loaded)
     assertEquals(0, secondResult.exercisesInserted)
     assertEquals(0, secondResult.familiesInserted)
     assertEquals(0, secondResult.stationPresetsInserted)
-    assertEquals(235, catalogDao.getAllExercises().size)
+    assertEquals(0, secondResult.starterWorkoutsInserted)
+    assertEquals(0, secondResult.starterRotationsInserted)
+    assertEquals(259, catalogDao.getAllExercises().size)
+    assertEquals(7, planningDao.countTemplates())
+    assertEquals(1, planningDao.countBranches())
+    assertEquals("My Bench", catalogDao.getExerciseById(bench.uuid)!!.canonicalName)
   }
 }

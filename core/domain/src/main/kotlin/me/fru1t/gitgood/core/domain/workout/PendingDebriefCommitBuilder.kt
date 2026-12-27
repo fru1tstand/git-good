@@ -121,7 +121,7 @@ class PendingDebriefCommitBuilder @Inject constructor(
         val commitExId = "cex_${UUID.randomUUID()}"
         val exInfo = catalogByExerciseId[exAgg.exercise.exerciseId]
         val unitClass = exInfo?.activeVersion?.measurementProfile?.anchorUnitClass ?: AnchorUnitClass.MASS_KG
-        val isBwRel = exInfo?.exercise?.isBodyweightRelative ?: false
+        val bwFrac = exInfo?.exercise?.bodyweightFraction ?: exAgg.exercise.stationSnapshot.bodyweightFraction
         val restUsed = exAgg.exercise.restSecondsOverride
           ?: exInfo?.exercise?.defaultRestSeconds
           ?: defaultRestSeconds
@@ -129,11 +129,11 @@ class PendingDebriefCommitBuilder @Inject constructor(
         val commitSets = completedSets.mapIndexed { idx, dSet ->
           val rawAnchor = dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0
           val rawReactive = dSet.actualReactive ?: dSet.plannedReactive ?: 0
-          val effectiveSi = WorkoutAnalyticsHelpers.resolveEffectiveLoadSi(
+          val dual = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
             rawAnchor = rawAnchor,
             station = dSet.stationSnapshot,
             anchorUnitClass = unitClass,
-            isBodyweightRelative = isBwRel,
+            bodyweightFraction = bwFrac,
             bwEffKg = bwEffKg,
           )
           CommitSet(
@@ -149,7 +149,9 @@ class PendingDebriefCommitBuilder @Inject constructor(
             actualReactiveLeft = dSet.actualReactiveLeft,
             actualReactiveRight = dSet.actualReactiveRight,
             stationSnapshot = dSet.stationSnapshot,
-            effectiveLoadSi = effectiveSi,
+            effectiveLoadSi = dual.totalEffectiveLoadSi,
+            perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
+            targetZone = dSet.targetZone ?: exAgg.exercise.targetZone,
             attributes = dSet.attributes,
             note = dSet.note,
             completedAtUtc = dSet.completedAtUtc ?: fallbackCompletedAtUtc,

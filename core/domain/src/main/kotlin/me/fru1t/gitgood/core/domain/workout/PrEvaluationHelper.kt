@@ -82,7 +82,7 @@ internal object PrEvaluationHelper {
     sets: List<DraftSet>,
     isCutShort: Boolean,
     anchorUnitClass: AnchorUnitClass,
-    isBodyweightRelative: Boolean,
+    bodyweightFraction: Double,
     bwEffKg: Double?,
   ): List<PrBaselineRecord> {
     if (isCutShort) return emptyList()
@@ -96,7 +96,11 @@ internal object PrEvaluationHelper {
       if (r <= 0) return@mapNotNull null
       val rawAnchor = set.actualAnchor ?: set.plannedAnchor ?: 0.0
       val si = WorkoutAnalyticsHelpers.resolveEffectiveLoadSi(
-        rawAnchor, set.stationSnapshot, anchorUnitClass, isBodyweightRelative, bwEffKg,
+        rawAnchor = rawAnchor,
+        station = set.stationSnapshot,
+        anchorUnitClass = anchorUnitClass,
+        bodyweightFraction = bodyweightFraction,
+        bwEffKg = bwEffKg,
       )
       PrBaselineRecord(effectiveAnchorSi = si, reactiveCount = r)
     }

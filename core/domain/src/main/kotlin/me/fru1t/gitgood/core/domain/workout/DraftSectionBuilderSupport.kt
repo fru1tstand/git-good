@@ -6,6 +6,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.LoadMode
@@ -64,6 +65,7 @@ internal object DraftSectionBuilderSupport {
     workingCount: Int,
     warmupCount: Int,
     target: PredictedSetTarget,
+    targetZone: CardioZone? = null,
   ): List<DraftSet> {
     val result = ArrayList<DraftSet>(workingCount + warmupCount)
     val workingAnchor = target.predictedAnchor
@@ -76,7 +78,7 @@ internal object DraftSectionBuilderSupport {
       workingAnchor
     }
 
-    val isUnilateral = station.loadMode == LoadMode.UNILATERAL
+    val isUnilateral = station.loadMode == LoadMode.INDEPENDENT_PER_SIDE
     repeat(warmupCount) { idx ->
       result.add(
         DraftSet(
@@ -87,7 +89,10 @@ internal object DraftSectionBuilderSupport {
           plannedAnchor = warmupAnchor,
           plannedReactive = XpEconomyConfig.Default.warmupQuickAddReps,
           isUnilateralSplit = isUnilateral,
+          plannedReactiveLeft = if (isUnilateral) XpEconomyConfig.Default.warmupQuickAddReps else null,
+          plannedReactiveRight = if (isUnilateral) XpEconomyConfig.Default.warmupQuickAddReps else null,
           stationSnapshot = station,
+          targetZone = targetZone,
           attributes = SetAttributes(warmup = true),
           predictionTier = target.predictionTier,
         ),
@@ -103,7 +108,10 @@ internal object DraftSectionBuilderSupport {
           plannedAnchor = workingAnchor,
           plannedReactive = target.predictedReactive,
           isUnilateralSplit = isUnilateral,
+          plannedReactiveLeft = if (isUnilateral) target.predictedReactive else null,
+          plannedReactiveRight = if (isUnilateral) target.predictedReactive else null,
           stationSnapshot = station,
+          targetZone = targetZone,
           attributes = SetAttributes(),
           predictionTier = target.predictionTier,
         ),

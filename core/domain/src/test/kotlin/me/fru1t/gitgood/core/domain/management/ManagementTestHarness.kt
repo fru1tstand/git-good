@@ -241,9 +241,9 @@ internal class ManagementTestHarness(
   )
 
   suspend fun seedDefaultCatalog() {
-    val famPress = exerciseStore.createFamily("Synthetic Press Family", ReactiveDimension.REPS)
-    val famSquat = exerciseStore.createFamily("Synthetic Squat Family", ReactiveDimension.REPS)
-    val famHold = exerciseStore.createFamily("Synthetic Plank Family", ReactiveDimension.DURATION)
+    val famPress = exerciseStore.createFamily("Synthetic Press Family", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val famSquat = exerciseStore.createFamily("Synthetic Squat Family", MajorMuscleGroup.LEGS, ReactiveDimension.REPS)
+    val famHold = exerciseStore.createFamily("Synthetic Plank Family", MajorMuscleGroup.CORE, ReactiveDimension.DURATION)
 
     val (bench, benchV1) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_press_1",
@@ -269,11 +269,7 @@ internal class ManagementTestHarness(
       movementVerb = MovementVerb.CONDITIONING,
       equipmentType = EquipmentType.BODYWEIGHT,
       ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CORE to 1.0)),
-      profile = MeasurementProfile(
-        anchorDimension = AnchorDimension.DURATION,
-        anchorUnitClass = AnchorUnitClass.DURATION_S,
-        reactiveDimension = ReactiveDimension.DURATION,
-      ),
+      profile = MeasurementProfile.P02,
     )
     exerciseStore.upsertExerciseAndVersion(bench, benchV1)
     exerciseStore.upsertExerciseAndVersion(squat, squatV1)

@@ -14,10 +14,10 @@ import me.fru1t.gitgood.core.model.BodyweightEff
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.EffectiveLoad
+import me.fru1t.gitgood.core.model.EffectiveLoadResult
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
@@ -75,60 +75,91 @@ internal object WorkoutAnalyticsHelpers {
     presetsById: Map<String, StationPreset>,
     unitSystem: UnitSystem,
   ): StationSnapshot {
+    val preferredUnit = when (activeVersion.measurementProfile.anchorUnitClass) {
+      AnchorUnitClass.MASS_KG -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+      AnchorUnitClass.PRESSURE_PSI -> InputUnit.PSI
+      AnchorUnitClass.INTENSITY_DIAL -> InputUnit.INTENSITY
+      else -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+    }
     val preset = exercise.defaultStationPresetId?.let { presetsById[it] }
     if (preset != null) {
+      val resolvedUnit = if (preferredUnit in preset.stepsByUnit) {
+        preferredUnit
+      } else {
+        preset.stepsByUnit.keys.firstOrNull() ?: preferredUnit
+      }
+      val steps = preset.stepsFor(resolvedUnit)
       return StationSnapshot(
         presetId = preset.id,
         presetName = preset.name,
         pulleyRatio = preset.pulleyRatio,
-        loadMode = preset.loadMode,
-        baseWeightSi = SiConversions.inputToSi(preset.baseWeight, preset.inputUnit),
-        incrementStep = preset.incrementStep,
-        inputUnit = preset.inputUnit,
+        implementCount = preset.implementCount,
+        loadMode = exercise.defaultLoadMode,
+        bodyweightFraction = exercise.bodyweightFraction,
+        baseWeightSi = preset.baseWeightSi,
+        incrementStep = steps.fine,
+        largeIncrementStep = steps.large,
+        inputUnit = resolvedUnit,
       )
     }
-    val unit = when (activeVersion.measurementProfile.anchorUnitClass) {
-      AnchorUnitClass.MASS_KG -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-      AnchorUnitClass.PRESSURE_PSI -> InputUnit.PSI
-      AnchorUnitClass.MACHINE_LEVEL -> InputUnit.LEVEL
-      else -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    }
-    val defaultStep = when (unit) {
+    val defaultStep = when (preferredUnit) {
       InputUnit.LB -> 5.0
       InputUnit.KG -> 2.5
       InputUnit.PSI -> 5.0
-      InputUnit.LEVEL -> 1.0
+      InputUnit.INTENSITY -> 1.0
     }
     return StationSnapshot(
       pulleyRatio = 1.0,
-      loadMode = LoadMode.TOTAL,
+      implementCount = 1,
+      loadMode = exercise.defaultLoadMode,
+      bodyweightFraction = exercise.bodyweightFraction,
       baseWeightSi = 0.0,
       incrementStep = defaultStep,
-      inputUnit = unit,
+      largeIncrementStep = null,
+      inputUnit = preferredUnit,
     )
+  }
+
+  fun resolveDualEffectiveLoadSi(
+    rawAnchor: Double,
+    station: StationSnapshot,
+    anchorUnitClass: AnchorUnitClass,
+    bodyweightFraction: Double = station.bodyweightFraction,
+    bwEffKg: Double?,
+  ): EffectiveLoadResult {
+    val rawSi = SiConversions.inputToSi(rawAnchor, station.inputUnit)
+    return if (anchorUnitClass == AnchorUnitClass.MASS_KG) {
+      EffectiveLoad.computeDual(
+        rawInputSi = rawSi,
+        pulleyRatio = station.pulleyRatio,
+        implementCount = station.implementCount,
+        baseWeightSi = station.baseWeightSi,
+        loadMode = station.loadMode,
+        bodyweightFraction = bodyweightFraction,
+        bwEffKg = bwEffKg,
+      )
+    } else {
+      val nonNeg = rawSi.coerceAtLeast(0.0)
+      EffectiveLoadResult(
+        totalEffectiveLoadSi = nonNeg,
+        perSideEffectiveLoadSi = nonNeg,
+      )
+    }
   }
 
   fun resolveEffectiveLoadSi(
     rawAnchor: Double,
     station: StationSnapshot,
     anchorUnitClass: AnchorUnitClass,
-    isBodyweightRelative: Boolean,
+    bodyweightFraction: Double = station.bodyweightFraction,
     bwEffKg: Double?,
-  ): Double {
-    val rawSi = SiConversions.inputToSi(rawAnchor, station.inputUnit)
-    return if (anchorUnitClass == AnchorUnitClass.MASS_KG) {
-      EffectiveLoad.compute(
-        rawInputSi = rawSi,
-        pulleyRatio = station.pulleyRatio,
-        baseWeightSi = station.baseWeightSi,
-        loadMode = station.loadMode,
-        isBodyweightRelative = isBodyweightRelative,
-        bwEffKg = bwEffKg,
-      )
-    } else {
-      rawSi.coerceAtLeast(0.0)
-    }
-  }
+  ): Double = resolveDualEffectiveLoadSi(
+    rawAnchor = rawAnchor,
+    station = station,
+    anchorUnitClass = anchorUnitClass,
+    bodyweightFraction = bodyweightFraction,
+    bwEffKg = bwEffKg,
+  ).totalEffectiveLoadSi
 
   fun extractHistorySets(
     commits: List<CommitAggregate>,
@@ -171,11 +202,11 @@ internal object WorkoutAnalyticsHelpers {
           if (rawReactive <= 0) continue
 
           val unitClass = exInfo.activeVersion.measurementProfile.anchorUnitClass
-          val effectiveSi = resolveEffectiveLoadSi(
+          val dual = resolveDualEffectiveLoadSi(
             rawAnchor = rawAnchor,
             station = set.stationSnapshot,
             anchorUnitClass = unitClass,
-            isBodyweightRelative = exInfo.exercise.isBodyweightRelative,
+            bodyweightFraction = exInfo.exercise.bodyweightFraction,
             bwEffKg = null,
           )
           val asCommitSet = CommitSet(
@@ -191,7 +222,9 @@ internal object WorkoutAnalyticsHelpers {
             actualReactiveLeft = set.actualReactiveLeft,
             actualReactiveRight = set.actualReactiveRight,
             stationSnapshot = set.stationSnapshot,
-            effectiveLoadSi = effectiveSi,
+            effectiveLoadSi = dual.totalEffectiveLoadSi,
+            perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
+            targetZone = set.targetZone ?: exAgg.exercise.targetZone,
             attributes = set.attributes,
             completedAtUtc = set.completedAtUtc ?: 0L,
           )

@@ -62,6 +62,12 @@ interface PlanningDao {
   @Query("SELECT * FROM template_items WHERE template_id IN (:templateIds) ORDER BY template_id ASC, sort_order ASC")
   suspend fun getItemsForTemplates(templateIds: List<String>): List<TemplateItemEntity>
 
+  @Query("SELECT COUNT(*) FROM workout_templates")
+  suspend fun countTemplates(): Int
+
+  @Query("SELECT COUNT(*) FROM branches")
+  suspend fun countBranches(): Int
+
   @Query("SELECT COUNT(*) FROM branch_cycles WHERE branch_id = :branchId AND status = 'CLOSED'")
   suspend fun getCompletedCycleCountForBranch(branchId: String): Int
 

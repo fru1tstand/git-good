@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.domain.workout
 
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import me.fru1t.gitgood.core.contracts.character.BodyweightStore
 import me.fru1t.gitgood.core.contracts.common.AppError
@@ -23,6 +24,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.SwapCandidate
 import me.fru1t.gitgood.core.contracts.workout.SwapFilters
 import me.fru1t.gitgood.core.contracts.workout.SwapScope
+import me.fru1t.gitgood.core.model.LoadMode
 
 /**
  * Ranks Smart Swap replacement candidates via [PredictionEngine.scoreSwapCandidates] and applies
@@ -73,6 +75,8 @@ class ApplySwapUseCaseImpl @Inject constructor(
     val candidateCalibs = calib.exerciseCalibrations
       .filter { it.pinnedTupleKey == "" }
       .associateBy { it.exerciseId }
+    val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
+    val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, today)
 
     val scored = predictionEngine.scoreSwapCandidates(
       sourceExercise = sourceInfo.exercise,
@@ -82,9 +86,12 @@ class ApplySwapUseCaseImpl @Inject constructor(
       activeInjuredExercises = injuries.injuredExercises,
       candidateHistories = candidateHistories,
       candidateCalibrations = candidateCalibs,
+      muscleScales = calib.muscleScales,
       muscleStrengthIndices = calib.muscleStrengthIndices,
+      familiesById = familiesById,
       effortSlider = draftAgg.draft.effortSlider,
       deloadActive = deloadActive,
+      bwEffKg = bwEffKg,
     )
 
     val queryTrimmed = filters.query.trim().lowercase()
@@ -175,6 +182,8 @@ class ApplySwapUseCaseImpl @Inject constructor(
       bwEffKg = bwEffKg,
     )
 
+    val targetIsUnilateral = replacement.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE
+    val keepCardioZone = replacement.activeVersion.measurementProfile.isSteadyStateCardio
     val nowUtc = clockProvider.nowUtcMillis()
     val updatedDraft: DraftAggregate = when (scope) {
       SwapScope.THIS_SET_ONLY -> {
@@ -186,6 +195,12 @@ class ApplySwapUseCaseImpl @Inject constructor(
             pinnedValues = emptyMap(),
             plannedAnchor = predicted.predictedAnchor,
             plannedReactive = predicted.predictedReactive,
+            isUnilateralSplit = targetIsUnilateral,
+            plannedReactiveLeft = if (targetIsUnilateral) predicted.predictedReactive else null,
+            plannedReactiveRight = if (targetIsUnilateral) predicted.predictedReactive else null,
+            actualReactiveLeft = if (targetIsUnilateral) set.actualReactiveLeft else null,
+            actualReactiveRight = if (targetIsUnilateral) set.actualReactiveRight else null,
+            targetZone = if (keepCardioZone) set.targetZone else null,
             stationSnapshot = replacementStation,
             wasSwapped = true,
             predictionTier = predicted.predictionTier,

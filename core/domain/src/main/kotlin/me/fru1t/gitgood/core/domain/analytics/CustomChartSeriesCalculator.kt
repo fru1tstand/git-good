@@ -126,7 +126,7 @@ internal object CustomChartSeriesCalculator {
           ?: exercisesById[exAgg.exercise.exerciseId]?.activeVersion ?: return@mapNotNull null
         if ((v.majorSubregionRatios.majorWeights[muscle] ?: 0.0) <= 0.0) return@mapNotNull null
         exAgg.sets.filter {
-          it.attributes.isWorkingSet && it.rawReactive in 1..PredictionMath.MAX_REACTIVE && it.effectiveLoadSi > 0.0
+          it.attributes.isWorkingSet && it.rawReactive in 1..PredictionMath.MAX_REACTIVE && it.perSideEffectiveLoadSi > 0.0
         }.maxOfOrNull { set ->
           val ke = calib.exerciseCalibrations
             .firstOrNull { it.exerciseId == exAgg.exercise.exerciseId && it.pinnedTupleKey == set.pinnedTupleKey }
@@ -138,7 +138,7 @@ internal object CustomChartSeriesCalculator {
           } else {
             1.0
           }
-          val a1 = set.effectiveLoadSi * set.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke))
+          val a1 = set.perSideEffectiveLoadSi * set.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke))
           if (sem > 0.0) a1 / sem else a1
         }
       }.maxOrNull() ?: return@mapNotNull null
@@ -162,13 +162,13 @@ internal object CustomChartSeriesCalculator {
         it.attributes.isWorkingSet &&
           (tupleFilter == null || it.pinnedTupleKey == tupleFilter) &&
           it.rawReactive in 1..PredictionMath.MAX_REACTIVE &&
-          it.effectiveLoadSi > 0.0
+          it.perSideEffectiveLoadSi > 0.0
       }
       .maxOfOrNull { set ->
         val ke = calib.exerciseCalibrations
           .firstOrNull { it.exerciseId == exerciseId && it.pinnedTupleKey == set.pinnedTupleKey }
           ?.ke ?: PredictionMath.DEFAULT_DECAY_KE
-        set.effectiveLoadSi * set.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke))
+        set.perSideEffectiveLoadSi * set.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke))
       } ?: return@mapNotNull null
     ChartDataPoint(agg.commit.localDate, best)
   }

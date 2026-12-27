@@ -95,6 +95,67 @@ class FitNotesJvmSqliteReaderTest {
   }
 
   @Test
+  fun read_queriesAndAppliesAllExerciseTypeIds() {
+    val dbFile = tempFolder.newFile("typed.fitnotes")
+    java.sql.DriverManager.getConnection("jdbc:sqlite:${dbFile.toPath().toAbsolutePath().normalize()}").use { conn ->
+      conn.createStatement().use { st ->
+        st.executeUpdate("CREATE TABLE Category (_id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+        st.executeUpdate("INSERT INTO Category VALUES (1, 'Chest'), (2, 'Cardio'), (3, 'Core'), (4, 'Legs')")
+        st.executeUpdate(
+          "CREATE TABLE exercise (_id INTEGER PRIMARY KEY, name TEXT NOT NULL, category_id INTEGER NOT NULL, " +
+            "exercise_type_id INTEGER, weight_unit_id INTEGER NOT NULL DEFAULT 0)",
+        )
+        st.executeUpdate("INSERT INTO exercise VALUES (1, 'Typed Bench', 1, 0, 0)")
+        st.executeUpdate("INSERT INTO exercise VALUES (2, 'Typed Run', 2, 1, 0)")
+        st.executeUpdate("INSERT INTO exercise VALUES (3, 'Typed Plank', 3, 3, 0)")
+        st.executeUpdate("INSERT INTO exercise VALUES (4, 'Typed Toe Raise', 4, 5, 0)")
+        st.executeUpdate("INSERT INTO exercise VALUES (5, 'Typed Ankle Lunge', 4, 7, 0)")
+        st.executeUpdate("INSERT INTO exercise VALUES (6, 'Typed Rock Climber', 3, 9, 0)")
+
+        st.executeUpdate(
+          "CREATE TABLE training_log (_id INTEGER PRIMARY KEY, exercise_id INTEGER NOT NULL, date TEXT NOT NULL, " +
+            "metric_weight REAL NOT NULL, reps INTEGER NOT NULL, unit INTEGER NOT NULL DEFAULT 0, " +
+            "distance REAL NOT NULL DEFAULT 0, duration_seconds INTEGER NOT NULL DEFAULT 0)",
+        )
+        st.executeUpdate("INSERT INTO training_log VALUES (1, 1, '2026-03-01', 80.0, 5, 0, 0, 0)")
+        st.executeUpdate("INSERT INTO training_log VALUES (2, 2, '2026-03-01', 0.0, 0, 2, 5.0, 1500)")
+        st.executeUpdate("INSERT INTO training_log VALUES (3, 3, '2026-03-01', 0.0, 0, 0, 0, 60)")
+        st.executeUpdate("INSERT INTO training_log VALUES (4, 4, '2026-03-01', 0.0, 12, 0, 0, 30)")
+        st.executeUpdate("INSERT INTO training_log VALUES (5, 5, '2026-03-01', 0.0, 15, 0, 0, 0)")
+        st.executeUpdate("INSERT INTO training_log VALUES (6, 6, '2026-03-01', 0.0, 0, 0, 0, 45)")
+      }
+    }
+
+    val result = reader.read(dbFile)
+    assertTrue("Expected Ok but got $result", result is AppResult.Ok)
+    val bundle = (result as AppResult.Ok).value
+
+    assertEquals(listOf(0, 1, 3, 5, 7, 9), bundle.exerciseMetadata.map { it.exerciseTypeId })
+    assertEquals(listOf(0, 1, 3, 5, 7, 9), bundle.workoutRows.map { it.exerciseTypeId })
+
+    val type3 = bundle.workoutRows[2]
+    assertEquals(0.0, type3.rawWeight!!, 1e-6)
+    assertEquals(WeightUnit.KG, type3.weightUnit)
+    assertNull(type3.reps)
+    assertEquals(60, type3.durationSeconds)
+
+    val type5 = bundle.workoutRows[3]
+    assertNull(type5.rawWeight)
+    assertEquals(12, type5.reps)
+    assertEquals(30, type5.durationSeconds)
+
+    val type7 = bundle.workoutRows[4]
+    assertNull(type7.rawWeight)
+    assertEquals(15, type7.reps)
+    assertNull(type7.durationSeconds)
+
+    val type9 = bundle.workoutRows[5]
+    assertNull(type9.rawWeight)
+    assertNull(type9.reps)
+    assertEquals(45, type9.durationSeconds)
+  }
+
+  @Test
   fun read_rejectsCorruptAndIncompleteFiles() {
     val badFile = tempFolder.newFile("corrupt.fitnotes")
     badFile.writeText("not a sqlite database")

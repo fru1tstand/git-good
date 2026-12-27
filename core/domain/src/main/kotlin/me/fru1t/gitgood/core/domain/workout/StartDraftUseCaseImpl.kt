@@ -3,6 +3,7 @@ package me.fru1t.gitgood.core.domain.workout
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
@@ -177,6 +178,7 @@ class StartDraftUseCaseImpl @Inject constructor(
 
   private suspend fun loadPlanningContext(today: LocalDate): DraftPlanningContext {
     val allExercises = exerciseStore.getAllExercises()
+    val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
     val presetsById = WorkoutAnalyticsHelpers.loadPresetsById(exerciseStore)
     val prefs = preferencesStore.getPreferences()
     val windows = recoveryStore.getWindowsOverlapping(today, today)
@@ -184,6 +186,7 @@ class StartDraftUseCaseImpl @Inject constructor(
     return DraftPlanningContext(
       catalogById = allExercises.associateBy { it.exercise.uuid },
       catalogInputs = allExercises.map { CatalogExerciseInput(it.exercise, it.activeVersion) },
+      familiesById = familiesById,
       presetsById = presetsById,
       unitSystem = prefs.unitSystem,
       deloadActive = WorkoutAnalyticsHelpers.isDeloadActive(windows, today),

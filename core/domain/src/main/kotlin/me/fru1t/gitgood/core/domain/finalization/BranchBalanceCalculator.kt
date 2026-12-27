@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.core.domain.finalization
 
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
@@ -9,11 +8,14 @@ import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
 import me.fru1t.gitgood.core.contracts.branches.SubRegionBalancePreviewItem
 import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Pure deterministic balance, duration, and targeted-muscle helper shared across Branch/Template
@@ -22,8 +24,6 @@ import me.fru1t.gitgood.core.model.TemplateItemType
 internal object BranchBalanceCalculator {
 
   private const val MAX_NONAGON_SCORE = 2.0
-  private const val SECONDS_PER_SET = 45
-  private const val TRANSITION_SECONDS_PER_EX = 120
 
   fun computeBalancePreview(
     templates: List<TemplateDraft>,
@@ -31,6 +31,8 @@ internal object BranchBalanceCalculator {
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     baseNonagonShares: Map<MajorMuscleGroup, Double>,
     targetSubRegionShares: Map<MuscleSubRegion, Double>,
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
+    config: XpEconomyConfig = XpEconomyConfig.Default,
   ): BalancePreview {
     val muscleLoad = MajorMuscleGroup.entries.associateWith { 0.0 }.toMutableMap()
     val subRegionLoad = MajorMuscleGroup.entries.associateWith { group ->
@@ -39,30 +41,42 @@ internal object BranchBalanceCalculator {
 
     for (template in templates) {
       for (item in template.items) {
-        val sets = item.targetSetCount.coerceAtLeast(1).toDouble()
-        if (item.itemType == TemplateItemType.EXACT_EXERCISE && item.exerciseId != null) {
-          val version = exercisesById[item.exerciseId]?.activeVersion ?: continue
-          for ((muscle, credit) in version.majorSubregionRatios.majorWeights) {
-            val amount = sets * credit
-            muscleLoad[muscle] = muscleLoad.getValue(muscle) + amount
-            val shares = version.majorSubregionRatios.effectiveSubRegionShares(muscle)
-            val subMap = subRegionLoad.getValue(muscle)
-            for ((sub, share) in shares) {
-              subMap[sub] = subMap.getValue(sub) + amount * share
-            }
+        when (item.itemType) {
+          TemplateItemType.EXACT_EXERCISE -> {
+            val version = item.exerciseId?.let { exercisesById[it]?.activeVersion } ?: continue
+            BranchBalanceAerobicHelper.accumulateExactExercise(
+              item = item,
+              version = version,
+              muscleLoad = muscleLoad,
+              subRegionLoad = subRegionLoad,
+              config = config,
+            )
           }
-        } else if (item.itemType == TemplateItemType.MUSCLE_SLOT && item.slotMajorMuscleId != null) {
-          val muscle = item.slotMajorMuscleId!!
-          muscleLoad[muscle] = muscleLoad.getValue(muscle) + sets
-          val subMap = subRegionLoad.getValue(muscle)
-          val slotSub = item.slotSubRegionId
-          if (slotSub != null && slotSub.parentGroup == muscle) {
-            subMap[slotSub] = subMap.getValue(slotSub) + sets
-          } else {
-            val shares = MuscleSubRegion.defaultSharesForGroup(muscle)
-            for ((sub, share) in shares) {
-              subMap[sub] = subMap.getValue(sub) + sets * share
-            }
+          TemplateItemType.MUSCLE_SLOT -> {
+            val muscle = item.slotMajorMuscleId ?: continue
+            BranchBalanceAerobicHelper.accumulateSlot(
+              item = item,
+              muscle = muscle,
+              shares = MuscleSubRegion.defaultSharesForGroup(muscle),
+              isDurationCardioSlot = false,
+              muscleLoad = muscleLoad,
+              subRegionLoad = subRegionLoad,
+              config = config,
+            )
+          }
+          TemplateItemType.FAMILY_SLOT -> {
+            val family = item.slotFamilyId?.let { familiesById[it] }
+            val muscle = family?.primaryMuscle ?: item.slotMajorMuscleId ?: continue
+            val shares = family?.defaultSubRegionShares ?: MuscleSubRegion.defaultSharesForGroup(muscle)
+            BranchBalanceAerobicHelper.accumulateSlot(
+              item = item,
+              muscle = muscle,
+              shares = shares,
+              isDurationCardioSlot = family?.reactiveDimension == ReactiveDimension.DURATION,
+              muscleLoad = muscleLoad,
+              subRegionLoad = subRegionLoad,
+              config = config,
+            )
           }
         }
       }
@@ -73,10 +87,21 @@ internal object BranchBalanceCalculator {
     val projectedShares = MajorMuscleGroup.entries.associateWith { muscle ->
       if (totalProjected > 0.0) muscleLoad.getValue(muscle) / totalProjected else 0.0
     }
+    val unclamped = MajorMuscleGroup.entries.associateWith { muscle ->
+      val target = targetShares.getValue(muscle)
+      if (target > 0.0) projectedShares.getValue(muscle) / target else 0.0
+    }
+    val sortedUnclamped = unclamped.values.sorted()
+    val medianAll = BranchBalanceAerobicHelper.medianOf(sortedUnclamped)
+    val anchor = if (medianAll > 0.0) {
+      medianAll
+    } else {
+      BranchBalanceAerobicHelper.medianOf(sortedUnclamped.filter { it > 0.0 })
+    }
     val nonagonScores = MajorMuscleGroup.entries.associateWith { muscle ->
       val target = targetShares.getValue(muscle)
-      if (totalProjected > 0.0 && target > 0.0) {
-        min(projectedShares.getValue(muscle) / target, MAX_NONAGON_SCORE)
+      if (anchor > 0.0 && target > 0.0) {
+        min(unclamped.getValue(muscle) / anchor, MAX_NONAGON_SCORE)
       } else {
         0.0
       }
@@ -84,10 +109,20 @@ internal object BranchBalanceCalculator {
 
     val subRegionPreviews = MajorMuscleGroup.entries.associateWith { group ->
       val groupMap = subRegionLoad.getValue(group)
-      val groupTotal = groupMap.values.sum()
-      MuscleSubRegion.forGroup(group).map { sub ->
-        val target = targetSubRegionShares[sub] ?: sub.defaultShare
-        val actual = if (groupTotal > 0.0) groupMap.getValue(sub) / groupTotal else 0.0
+      val subRegions = MuscleSubRegion.forGroup(group)
+      val targetBySub = subRegions.associateWith { targetSubRegionShares[it] ?: it.defaultShare }
+      val targetedTotal = subRegions
+        .filter { targetBySub.getValue(it) > 0.0 }
+        .sumOf { groupMap.getValue(it) }
+      val allSubTotal = groupMap.values.sum()
+      subRegions.map { sub ->
+        val target = targetBySub.getValue(sub)
+        val load = groupMap.getValue(sub)
+        val actual = if (target > 0.0) {
+          if (targetedTotal > 0.0) load / targetedTotal else 0.0
+        } else {
+          if (allSubTotal > 0.0) load / allSubTotal else 0.0
+        }
         SubRegionBalancePreviewItem(
           subRegion = sub,
           projectedShare = actual,
@@ -116,6 +151,7 @@ internal object BranchBalanceCalculator {
   fun deriveTargetedMuscles(
     items: List<TemplateItem>,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
   ): List<MajorMuscleGroup> {
     val result = LinkedHashSet<MajorMuscleGroup>()
     for (item in items) {
@@ -127,6 +163,11 @@ internal object BranchBalanceCalculator {
         TemplateItemType.MUSCLE_SLOT -> {
           item.slotMajorMuscleId?.let { result.add(it) }
         }
+        TemplateItemType.FAMILY_SLOT -> {
+          val muscle = item.slotFamilyId?.let { familiesById[it]?.primaryMuscle }
+            ?: item.slotMajorMuscleId
+          muscle?.let { result.add(it) }
+        }
       }
     }
     return result.toList()
@@ -136,17 +177,13 @@ internal object BranchBalanceCalculator {
     items: List<TemplateItem>,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     defaultRestSeconds: Int,
-  ): Int {
-    if (items.isEmpty()) return 0
-    val totalSeconds = items.sumOf { item ->
-      val exerciseRest = item.exerciseId?.let { exercisesById[it]?.exercise?.defaultRestSeconds }
-      val restSec = item.restSecondsOverride ?: exerciseRest ?: defaultRestSeconds
-      val totalSets = max(0, item.targetSetCount) + max(0, item.warmupSetCount)
-      val restIntervals = max(0, item.targetSetCount - 1)
-      totalSets * SECONDS_PER_SET + restIntervals * max(0, restSec) + TRANSITION_SECONDS_PER_EX
-    }
-    return max(1, (totalSeconds / 60.0).roundToInt())
-  }
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
+  ): Int = BranchBalanceAerobicHelper.estimateTemplateDurationMinutes(
+    items = items,
+    exercisesById = exercisesById,
+    familiesById = familiesById,
+    defaultRestSeconds = defaultRestSeconds,
+  )
 
   private fun normalizeTargetShares(
     baseShares: Map<MajorMuscleGroup, Double>,

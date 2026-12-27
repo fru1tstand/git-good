@@ -48,6 +48,11 @@ class MutateDraftSetActions @Inject constructor(
     val oldSet = loc.set
     val nextPinnedValues = patch.pinnedValues ?: oldSet.pinnedValues
     val nextTupleKey = if (patch.pinnedValues != null) PinnedTupleKey.format(nextPinnedValues) else oldSet.pinnedTupleKey
+    val nextTargetZone = when {
+      patch.clearTargetZone -> null
+      patch.targetZone != null -> patch.targetZone
+      else -> oldSet.targetZone
+    }
     var nextSet = oldSet.copy(
       plannedAnchor = patch.plannedAnchor ?: oldSet.plannedAnchor,
       plannedReactive = patch.plannedReactive ?: oldSet.plannedReactive,
@@ -57,6 +62,7 @@ class MutateDraftSetActions @Inject constructor(
       actualReactiveRight = patch.actualReactiveRight ?: oldSet.actualReactiveRight,
       pinnedValues = nextPinnedValues,
       pinnedTupleKey = nextTupleKey,
+      targetZone = nextTargetZone,
     )
 
     val completingNow = patch.markCompletedIfUncompleted && !oldSet.isCompleted
@@ -107,7 +113,14 @@ class MutateDraftSetActions @Inject constructor(
       val remaining = updatedEx?.sets?.filter { !it.isCompleted }.orEmpty()
       val calib = calibrationStore.getExerciseCalibration(exDetail.exercise.uuid, nextSet.pinnedTupleKey)
       liveAdjustmentCache.putChips(
-        predictionEngine.evaluateLiveAdjustment(nextSet, remaining, exDetail.activeVersion, calib, updated.draft.effortSlider),
+        predictionEngine.evaluateLiveAdjustment(
+          completedWorkingSet = nextSet,
+          remainingPlannedSets = remaining,
+          exercise = exDetail.exercise,
+          activeVersion = exDetail.activeVersion,
+          exerciseCalibration = calib,
+          effortSlider = updated.draft.effortSlider,
+        ),
       )
     }
     return AppResult.Ok(Unit)

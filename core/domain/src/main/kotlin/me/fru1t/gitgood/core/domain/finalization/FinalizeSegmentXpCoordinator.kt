@@ -110,6 +110,7 @@ internal object FinalizeSegmentXpCoordinator {
         completedCyclesCount = completedCyclesCount,
         totalBodyweightLogs = bwTotalCount,
         nowUtcMillis = nowUtc,
+        versionsById = versionsById,
       ),
       config = config,
     )

@@ -68,11 +68,11 @@ internal object RetroWorkoutHelpers {
         val exId = "${sectionId}_ex_$exIdx"
         val catalog = exercisesById.getValue(exDraft.exerciseId)
         val builtSets = exDraft.sets.mapIndexed { setIdx, setDraft ->
-          val effLoad = HistoryMutationHelpers.computeEffectiveLoadSi(
+          val dualLoad = HistoryMutationHelpers.computeDualEffectiveLoadSi(
             rawAnchor = setDraft.rawAnchor,
             stationSnapshot = setDraft.stationSnapshot,
             version = catalog.activeVersion,
-            isBodyweightRelative = catalog.exercise.isBodyweightRelative,
+            bodyweightFraction = catalog.exercise.bodyweightFraction,
             bwEffKg = bwEffKg,
           )
           CommitSet(
@@ -88,7 +88,8 @@ internal object RetroWorkoutHelpers {
             actualReactiveLeft = setDraft.actualReactiveLeft,
             actualReactiveRight = setDraft.actualReactiveRight,
             stationSnapshot = setDraft.stationSnapshot,
-            effectiveLoadSi = effLoad,
+            effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
+            perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
             attributes = setDraft.attributes,
             note = setDraft.note,
             completedAtUtc = completedAtUtc,

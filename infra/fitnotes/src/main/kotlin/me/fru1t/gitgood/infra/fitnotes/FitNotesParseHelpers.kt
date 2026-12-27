@@ -8,8 +8,18 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import me.fru1t.gitgood.core.model.DistanceUnit
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.WeightUnit
+
+internal data class ResolvedTrainingLogMetrics(
+  val rawWeight: Double?,
+  val weightUnit: WeightUnit?,
+  val reps: Int?,
+  val distance: Double?,
+  val distanceUnit: DistanceUnit?,
+  val durationSeconds: Int?,
+)
 
 internal object FitNotesParseHelpers {
   private val SHORT_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm[:ss]")
@@ -105,6 +115,99 @@ internal object FitNotesParseHelpers {
       lower.contains("lb") || lower.contains("pound") -> WeightUnit.LB
       lower.contains("kg") || lower.contains("kilogram") -> WeightUnit.KG
       else -> null
+    }
+  }
+
+  fun mapSqliteDistance(rawDistance: Double, unitCode: Int): Pair<Double, DistanceUnit> =
+    when (unitCode) {
+      1 -> (rawDistance / SiConversions.METERS_PER_KM) to DistanceUnit.KM
+      2, 0 -> rawDistance to DistanceUnit.KM
+      3 -> (SiConversions.milesToMeters(rawDistance) / SiConversions.METERS_PER_KM) to DistanceUnit.KM
+      4 -> (SiConversions.feetToMeters(rawDistance) / SiConversions.METERS_PER_KM) to DistanceUnit.KM
+      else -> rawDistance to DistanceUnit.KM
+    }
+
+  /**
+   * Resolves FitNotes `training_log` metrics using `exercise.exercise_type_id` when present
+   * (`0`=Weight&Reps, `1`=Distance&Time, `3`=Weight&Time, `5`=Reps&Time, `7`=Reps, `9`=Time).
+   */
+  fun resolveTrainingLogMetrics(
+    exerciseTypeId: Int?,
+    metricWeight: Double,
+    rawReps: Int,
+    unitCode: Int,
+    rawDistance: Double,
+    rawDuration: Int,
+  ): ResolvedTrainingLogMetrics {
+    val hasDistance = rawDistance > 0.0
+    val hasDuration = rawDuration > 0
+    val (resolvedDistance, resolvedDistanceUnit) = if (hasDistance) {
+      mapSqliteDistance(rawDistance, unitCode)
+    } else {
+      null to null
+    }
+    val resolvedDuration = rawDuration.takeIf { it > 0 }
+
+    return when (exerciseTypeId) {
+      0 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight,
+        weightUnit = WeightUnit.KG,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      1 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      3 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight,
+        weightUnit = WeightUnit.KG,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      5 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      7 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      9 -> ResolvedTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      else -> {
+        val hasWeightOrReps = metricWeight > 0.0 || rawReps > 0 || (!hasDistance && !hasDuration)
+        ResolvedTrainingLogMetrics(
+          rawWeight = if (hasWeightOrReps) metricWeight else null,
+          weightUnit = if (hasWeightOrReps) WeightUnit.KG else null,
+          reps = if (rawReps > 0 || (!hasDistance && !hasDuration)) rawReps else null,
+          distance = resolvedDistance,
+          distanceUnit = resolvedDistanceUnit,
+          durationSeconds = resolvedDuration,
+        )
+      }
     }
   }
 }

@@ -108,11 +108,14 @@ internal object ManageExerciseMutationSupport {
         activeVersionId = verId,
         movementVerb = draft.movementVerb,
         equipmentType = draft.equipmentType,
+        defaultLoadMode = draft.defaultLoadMode,
+        bodyweightFraction = draft.bodyweightFraction,
+        fixtures = draft.fixtures,
         isHidden = draft.isHidden,
+        isUserEdited = true,
         setupNotes = draft.setupNotes,
         defaultRestSeconds = draft.defaultRestSeconds,
         defaultStationPresetId = draft.defaultStationPresetId,
-        isBodyweightRelative = draft.isBodyweightRelative,
         createdAtUtc = nowUtc,
       )
       val version = ExerciseVersion(
@@ -152,7 +155,14 @@ internal object ManageExerciseMutationSupport {
     val profileChanged = active.measurementProfile != draft.measurementProfile
     val familyChanged = active.familyId != draft.familyId
     val systemicChanged = abs(active.systemicCostFactor - draft.systemicCostFactor) > 1e-6
-    val structuralChanged = ratiosChanged || profileChanged || familyChanged || systemicChanged
+    val loadModeChanged = detail.exercise.defaultLoadMode != draft.defaultLoadMode
+    val bwFractionChanged = abs(detail.exercise.bodyweightFraction - draft.bodyweightFraction) > 1e-6
+    val structuralChanged = ratiosChanged ||
+      profileChanged ||
+      familyChanged ||
+      systemicChanged ||
+      loadModeChanged ||
+      bwFractionChanged
 
     if (!hasCommits || !structuralChanged) {
       val updatedVersion = if (!hasCommits && structuralChanged) {
@@ -170,11 +180,14 @@ internal object ManageExerciseMutationSupport {
         synonyms = draft.synonyms,
         movementVerb = draft.movementVerb,
         equipmentType = draft.equipmentType,
+        defaultLoadMode = draft.defaultLoadMode,
+        bodyweightFraction = draft.bodyweightFraction,
+        fixtures = draft.fixtures,
         isHidden = draft.isHidden,
+        isUserEdited = true,
         setupNotes = draft.setupNotes,
         defaultRestSeconds = draft.defaultRestSeconds,
         defaultStationPresetId = draft.defaultStationPresetId,
-        isBodyweightRelative = draft.isBodyweightRelative,
       )
       exerciseStore.upsertExerciseAndVersion(updatedExercise, updatedVersion)
       return AppResult.Ok(
@@ -207,17 +220,25 @@ internal object ManageExerciseMutationSupport {
       activeVersionId = newVerId,
       movementVerb = draft.movementVerb,
       equipmentType = draft.equipmentType,
+      defaultLoadMode = draft.defaultLoadMode,
+      bodyweightFraction = draft.bodyweightFraction,
+      fixtures = draft.fixtures,
       isHidden = draft.isHidden,
+      isUserEdited = true,
       setupNotes = draft.setupNotes,
       defaultRestSeconds = draft.defaultRestSeconds,
       defaultStationPresetId = draft.defaultStationPresetId,
-      isBodyweightRelative = draft.isBodyweightRelative,
     )
     exerciseStore.upsertExerciseAndVersion(updatedExercise, newVersion)
 
     val anchorUnitClassChanged =
       active.measurementProfile.anchorUnitClass != draft.measurementProfile.anchorUnitClass
-    val calibrationCarriedOver = !anchorUnitClassChanged && !familyChanged
+    val divisorChanged =
+      abs(detail.exercise.defaultLoadMode.activeLimbDivisor - draft.defaultLoadMode.activeLimbDivisor) > 1e-6
+    val calibrationCarriedOver = !anchorUnitClassChanged &&
+      !familyChanged &&
+      !divisorChanged &&
+      !bwFractionChanged
     if (!calibrationCarriedOver) {
       ManageExerciseReferenceHelper.resetExerciseCalibration(detail.exercise.uuid, calibrationStore, nowUtc)
     }

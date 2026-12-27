@@ -11,13 +11,13 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
@@ -49,8 +49,8 @@ class ExerciseStoreImplTest {
 
   @Test
   fun crudTwoPathFilteringAndBulkHiddenWorkCorrectly() = runBlocking {
-    val pressFamily = store.createFamily("Horizontal Press", ReactiveDimension.REPS)
-    val rowFamily = store.createFamily("Horizontal Row", ReactiveDimension.REPS)
+    val pressFamily = store.createFamily("Horizontal Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val rowFamily = store.createFamily("Horizontal Row", MajorMuscleGroup.BACK, ReactiveDimension.REPS)
     assertEquals(2, store.observeFamilies().first().size)
 
     val bench = syntheticExercise(
@@ -72,7 +72,7 @@ class ExerciseStoreImplTest {
       exerciseId = "ex_bench",
       versionNum = 2,
       familyId = pressFamily.id,
-      muscles = mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 0.35),
+      muscles = mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 0.25),
     )
     val row = syntheticExercise(
       uuid = "ex_row",
@@ -87,7 +87,7 @@ class ExerciseStoreImplTest {
       exerciseId = "ex_row",
       versionNum = 1,
       familyId = rowFamily.id,
-      muscles = mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.BICEPS to 0.4),
+      muscles = mapOf(MajorMuscleGroup.BACK to 1.0, MajorMuscleGroup.BICEPS to 0.5),
     )
 
     store.upsertExerciseAndVersion(bench.copy(activeVersionId = benchV1.id), benchV1)
@@ -143,15 +143,14 @@ class ExerciseStoreImplTest {
 
   @Test
   fun stationPresetDeleteSetsExerciseDefaultPresetIdNull() = runBlocking {
-    val family = store.createFamily("Press", ReactiveDimension.REPS)
+    val family = store.createFamily("Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
     val preset = StationPreset(
       id = "preset_cable",
       name = "Cable Tower",
       pulleyRatio = 0.5,
-      loadMode = LoadMode.TOTAL,
-      baseWeight = 0.0,
-      incrementStep = 5.0,
-      inputUnit = InputUnit.LB,
+      implementCount = 1,
+      baseWeightSi = 0.0,
+      stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(5.0, 20.0)),
     )
     store.upsertStationPreset(preset)
     assertEquals(listOf(preset), store.observeStationPresets().first())
@@ -210,7 +209,7 @@ class ExerciseStoreImplTest {
     versionNum = versionNum,
     majorSubregionRatios = MajorSubregionRatios(majorWeights = muscles),
     measurementProfile = MeasurementProfile(
-      anchorDimension = AnchorDimension.LOAD,
+      anchorDimension = AnchorDimension.WEIGHT,
       anchorUnitClass = AnchorUnitClass.MASS_KG,
       reactiveDimension = ReactiveDimension.REPS,
     ),

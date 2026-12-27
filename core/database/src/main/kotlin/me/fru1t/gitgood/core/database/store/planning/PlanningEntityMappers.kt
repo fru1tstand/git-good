@@ -53,6 +53,7 @@ internal fun TemplateItemEntity.toDomain(): TemplateItem = TemplateItem(
   sortOrder = sortOrder,
   itemType = itemType,
   exerciseId = exerciseId,
+  slotFamilyId = slotFamilyId,
   slotMajorMuscleId = slotMajorMuscleId,
   slotSubRegionId = slotSubRegionId,
   slotMovementVerb = slotMovementVerb,
@@ -64,6 +65,7 @@ internal fun TemplateItemEntity.toDomain(): TemplateItem = TemplateItem(
   warmupFlags = warmupFlags,
   restSecondsOverride = restSecondsOverride,
   supersetGroupId = supersetGroupId,
+  targetZone = targetZone,
 )
 
 internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): TemplateItemEntity =
@@ -73,6 +75,7 @@ internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): Tem
     sortOrder = sortOrder,
     itemType = itemType,
     exerciseId = exerciseId,
+    slotFamilyId = slotFamilyId,
     slotMajorMuscleId = slotMajorMuscleId,
     slotSubRegionId = slotSubRegionId,
     slotMovementVerb = slotMovementVerb,
@@ -84,6 +87,7 @@ internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): Tem
     warmupFlags = warmupFlags,
     restSecondsOverride = restSecondsOverride,
     supersetGroupId = supersetGroupId,
+    targetZone = targetZone,
   )
 
 internal fun BranchCycleEntity.toDomain(): BranchCycle = BranchCycle(

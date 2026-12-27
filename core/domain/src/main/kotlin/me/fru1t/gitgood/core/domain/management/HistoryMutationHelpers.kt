@@ -21,6 +21,7 @@ import me.fru1t.gitgood.core.domain.finalization.FinalizeSegmentHelpers
 import me.fru1t.gitgood.core.domain.finalization.FinalizeSegmentStimulusHelper
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.EffectiveLoad
+import me.fru1t.gitgood.core.model.EffectiveLoadResult
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.FrozenLoads
@@ -46,28 +47,47 @@ internal data class SegmentRecomputeOutcome(
 /** Shared pure-JVM helpers for Amend, Hard-Delete, and Retroactive workout mutations. */
 internal object HistoryMutationHelpers {
 
+  fun computeDualEffectiveLoadSi(
+    rawAnchor: Double,
+    stationSnapshot: StationSnapshot,
+    version: ExerciseVersion?,
+    bodyweightFraction: Double,
+    bwEffKg: Double?,
+  ): EffectiveLoadResult {
+    val unitClass = version?.measurementProfile?.anchorUnitClass ?: AnchorUnitClass.MASS_KG
+    return if (unitClass == AnchorUnitClass.MASS_KG) {
+      val rawInputSi = SiConversions.inputToSi(rawAnchor, stationSnapshot.inputUnit)
+      EffectiveLoad.computeDual(
+        rawInputSi = rawInputSi,
+        pulleyRatio = stationSnapshot.pulleyRatio,
+        implementCount = stationSnapshot.implementCount,
+        baseWeightSi = stationSnapshot.baseWeightSi,
+        loadMode = stationSnapshot.loadMode,
+        bodyweightFraction = bodyweightFraction,
+        bwEffKg = bwEffKg,
+      )
+    } else {
+      val nonNeg = rawAnchor.coerceAtLeast(0.0)
+      EffectiveLoadResult(
+        totalEffectiveLoadSi = nonNeg,
+        perSideEffectiveLoadSi = nonNeg,
+      )
+    }
+  }
+
   fun computeEffectiveLoadSi(
     rawAnchor: Double,
     stationSnapshot: StationSnapshot,
     version: ExerciseVersion?,
-    isBodyweightRelative: Boolean,
+    bodyweightFraction: Double,
     bwEffKg: Double?,
-  ): Double {
-    val unitClass = version?.measurementProfile?.anchorUnitClass ?: AnchorUnitClass.MASS_KG
-    return if (unitClass == AnchorUnitClass.MASS_KG) {
-      val rawInputSi = SiConversions.inputToSi(rawAnchor, stationSnapshot.inputUnit)
-      EffectiveLoad.compute(
-        rawInputSi = rawInputSi,
-        pulleyRatio = stationSnapshot.pulleyRatio,
-        baseWeightSi = stationSnapshot.baseWeightSi,
-        loadMode = stationSnapshot.loadMode,
-        isBodyweightRelative = isBodyweightRelative,
-        bwEffKg = bwEffKg,
-      )
-    } else {
-      rawAnchor.coerceAtLeast(0.0)
-    }
-  }
+  ): Double = computeDualEffectiveLoadSi(
+    rawAnchor = rawAnchor,
+    stationSnapshot = stationSnapshot,
+    version = version,
+    bodyweightFraction = bodyweightFraction,
+    bwEffKg = bwEffKg,
+  ).totalEffectiveLoadSi
 
   suspend fun recomputeSegmentStimulusAndLoads(
     segAgg: CommitSegmentAggregate,

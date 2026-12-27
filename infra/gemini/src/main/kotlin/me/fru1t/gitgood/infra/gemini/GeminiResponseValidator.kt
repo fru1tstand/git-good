@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.infra.gemini
 
+import kotlin.math.abs
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -8,7 +9,9 @@ import me.fru1t.gitgood.core.contracts.branches.ExerciseAssistDto
 import me.fru1t.gitgood.core.contracts.branches.WorkoutPlanDto
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Strict post-response schema validator for Gemini `generateContent` JSON responses.
@@ -62,8 +65,19 @@ internal class GeminiResponseValidator(
     if (!dto.majorSubregionRatios.isValid()) {
       return schemaError("Exercise '${dto.canonicalName}' has invalid majorSubregionRatios.")
     }
-    if (!dto.systemicCostFactor.isFinite() || dto.systemicCostFactor <= 0.0) {
-      return schemaError("Exercise '${dto.canonicalName}' must have positive systemicCostFactor.")
+    if (!dto.bodyweightFraction.isFinite() ||
+      BODYWEIGHT_FRACTION_TIERS.none { abs(dto.bodyweightFraction - it) <= 1e-6 }
+    ) {
+      return schemaError(
+        "Exercise '${dto.canonicalName}' bodyweightFraction must be one of $BODYWEIGHT_FRACTION_TIERS.",
+      )
+    }
+    val minCost = XpEconomyConfig.Default.minSystemicCostFactor
+    val maxCost = XpEconomyConfig.Default.maxSystemicCostFactor
+    if (!dto.systemicCostFactor.isFinite() || dto.systemicCostFactor !in minCost..maxCost) {
+      return schemaError(
+        "Exercise '${dto.canonicalName}' systemicCostFactor must be in $minCost..$maxCost.",
+      )
     }
     val defaultRest = dto.defaultRestSeconds
     if (defaultRest != null && defaultRest <= 0) {
@@ -162,6 +176,11 @@ internal class GeminiResponseValidator(
               return schemaError(
                 "Branch template '${tpl.name}' sub-region ${sub.name} does not belong to ${major.name}.",
               )
+            }
+          }
+          TemplateItemType.FAMILY_SLOT -> {
+            if (item.slotFamilyId.isNullOrBlank()) {
+              return schemaError("Branch template '${tpl.name}' FAMILY_SLOT item missing slotFamilyId.")
             }
           }
           TemplateItemType.EXACT_EXERCISE -> {

@@ -22,7 +22,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.ExerciseFamily
-import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 /**
  * Streams active branch open cycle progress, inactive branches, and standalone templates
@@ -43,31 +43,43 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
         if (activeId == null) flowOf(null) else branchTemplateStore.observeOpenCycle(activeId)
       }
 
-    return combine(
+    val baseFlow = combine(
       branchTemplateStore.observeBranches(),
       branchTemplateStore.observeStandaloneTemplates(),
       preferencesStore.observePreferences(),
       activeCycleFlow,
+    ) { branches, standalone, prefs, openCycle ->
+      HubCoreInputs(branches, standalone, prefs, openCycle)
+    }
+
+    return combine(
+      baseFlow,
       exerciseStore.observeCatalog(CatalogFilter(showHidden = true)),
-    ) { branches, standalone, prefs, openCycle, catalog ->
+      exerciseStore.observeFamilies(),
+    ) { core, catalog, families ->
+      val familiesById = families.associateBy { it.id }
       val exercisesById = catalog.associate { item ->
+        val family = familiesById[item.activeVersion.familyId] ?: ExerciseFamily(
+          id = item.activeVersion.familyId,
+          name = item.familyName,
+          primaryMuscle = item.activeVersion.majorSubregionRatios.primaryMuscleOrNull()
+            ?: item.activeVersion.majorSubregionRatios.majorWeights.keys.firstOrNull()
+            ?: MajorMuscleGroup.CHEST,
+          reactiveDimension = item.activeVersion.measurementProfile.reactiveDimension,
+        )
         item.exercise.uuid to ExerciseWithActiveVersion(
           exercise = item.exercise,
           activeVersion = item.activeVersion,
-          family = ExerciseFamily(
-            id = item.activeVersion.familyId,
-            name = item.familyName,
-            reactiveDimension = ReactiveDimension.REPS,
-          ),
+          family = family,
         )
       }
 
-      val activeBranch = prefs.activeBranchId?.let { id ->
-        branches.firstOrNull { it.branch.id == id }
+      val activeBranch = core.prefs.activeBranchId?.let { id ->
+        core.branches.firstOrNull { it.branch.id == id }
       }
 
-      val activeDetail = if (activeBranch != null && openCycle != null) {
-        val statusByTpl = openCycle.templateStates.associateBy { it.templateId }
+      val activeDetail = if (activeBranch != null && core.openCycle != null) {
+        val statusByTpl = core.openCycle.templateStates.associateBy { it.templateId }
         val templatesWithStatus = activeBranch.templates.map { tplWithItems ->
           val tpl = tplWithItems.template
           val status = statusByTpl[tpl.id]?.status ?: CycleTemplateStatus.PENDING
@@ -78,12 +90,14 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
             targetedMuscleIds = BranchBalanceCalculator.deriveTargetedMuscles(
               items = tplWithItems.items,
               exercisesById = exercisesById,
+              familiesById = familiesById,
             ),
             exerciseCount = tplWithItems.items.size,
             estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
               items = tplWithItems.items,
               exercisesById = exercisesById,
-              defaultRestSeconds = prefs.defaultRestSeconds,
+              defaultRestSeconds = core.prefs.defaultRestSeconds,
+              familiesById = familiesById,
             ),
           )
         }
@@ -93,7 +107,7 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
 
         ActiveBranchHubDetail(
           branch = activeBranch.branch,
-          openCycle = openCycle.cycle,
+          openCycle = core.openCycle.cycle,
           templatesWithStatus = templatesWithStatus,
           nextExpectedTemplateId = nextExpectedId,
         )
@@ -101,7 +115,7 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
         null
       }
 
-      val inactiveBranches = branches
+      val inactiveBranches = core.branches
         .filter { it.branch.id != activeBranch?.branch?.id }
         .map { branch ->
           InactiveBranchSummary(
@@ -112,19 +126,21 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
           )
         }
 
-      val standaloneSummaries = standalone.map { tplWithItems ->
+      val standaloneSummaries = core.standalone.map { tplWithItems ->
         StandaloneTemplateSummary(
           templateId = tplWithItems.template.id,
           name = tplWithItems.template.name,
           targetedMuscleIds = BranchBalanceCalculator.deriveTargetedMuscles(
             items = tplWithItems.items,
             exercisesById = exercisesById,
+            familiesById = familiesById,
           ),
           exerciseCount = tplWithItems.items.size,
           estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
             items = tplWithItems.items,
             exercisesById = exercisesById,
-            defaultRestSeconds = prefs.defaultRestSeconds,
+            defaultRestSeconds = core.prefs.defaultRestSeconds,
+            familiesById = familiesById,
           ),
         )
       }
@@ -136,4 +152,11 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
       )
     }.flowOn(dispatchers.default)
   }
+
+  private data class HubCoreInputs(
+    val branches: List<me.fru1t.gitgood.core.contracts.branches.BranchWithTemplates>,
+    val standalone: List<me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems>,
+    val prefs: me.fru1t.gitgood.core.model.UserPreferences,
+    val openCycle: BranchCycleWithStates?,
+  )
 }

@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.engine.prediction.PredictionMath
@@ -110,7 +111,10 @@ internal object ScrimAnalyticsBuilder {
       if (working.isEmpty()) continue
       val best1Rm = working
         .filter { it.rawReactive <= PredictionMath.MAX_REACTIVE && it.effectiveLoadSi > 0.0 }
-        .maxOfOrNull { it.effectiveLoadSi * it.rawReactive.toDouble().pow(safeKe) }
+        .maxOfOrNull {
+          val perSideSi = it.effectiveLoadSi / it.stationSnapshot.loadMode.activeLimbDivisor
+          perSideSi * it.rawReactive.toDouble().pow(safeKe)
+        }
       if (best1Rm != null) est1Rm.add(TrendPoint(day.localDate, best1Rm))
       val vol = working.sumOf { s ->
         if (unitClass == AnchorUnitClass.MASS_KG) s.effectiveLoadSi * s.rawReactive else s.rawReactive.toDouble()
@@ -128,17 +132,20 @@ internal object ScrimAnalyticsBuilder {
     bwEffKg: Double?,
   ): List<ScrimProjectionPoint> {
     if (estimated1RmSi == null || estimated1RmSi <= 0.0) return emptyList()
-    val unitClass = detail.activeVersion.measurementProfile.anchorUnitClass
+    val profile = detail.activeVersion.measurementProfile
+    if (ReactiveScaling.bypassesRepPowerLaw(profile)) return emptyList()
+    val unitClass = profile.anchorUnitClass
     return (PredictionMath.MIN_REACTIVE..PredictionMath.MAX_REACTIVE).map { r ->
-      val effSi = PredictionMath.anchorAtReactive(estimated1RmSi, ke, r)
+      val rawR = ReactiveScaling.blocksToRaw(r.toDouble(), profile)
+      val effSi = PredictionMath.anchorAtReactive(estimated1RmSi, ke, rawR, profile)
       val stationAnchor = PredictionMath.effectiveSiToStationAnchor(
-        targetEffectiveSi = effSi,
+        targetPerSideEffectiveSi = effSi,
         unitClass = unitClass,
         station = station,
-        isBodyweightRelative = detail.exercise.isBodyweightRelative,
+        bodyweightFraction = detail.exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
       )
-      ScrimProjectionPoint(reactive = r, projectedAnchor = stationAnchor)
+      ScrimProjectionPoint(reactive = rawR, projectedAnchor = stationAnchor)
     }
   }
 
@@ -196,13 +203,14 @@ internal object ScrimAnalyticsBuilder {
     val completedBefore = ArrayList<PrBaselineRecord>()
     return exAgg.sets.sortedBy { it.sequenceIndex }.map { dSet ->
       val anchor = if (dSet.isCompleted) (dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0) else (dSet.plannedAnchor ?: 0.0)
-      val effSi = WorkoutAnalyticsHelpers.resolveEffectiveLoadSi(
+      val dual = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
         rawAnchor = anchor,
         station = dSet.stationSnapshot,
         anchorUnitClass = unitClass,
-        isBodyweightRelative = detail.exercise.isBodyweightRelative,
+        bodyweightFraction = detail.exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
       )
+      val effSi = dual.totalEffectiveLoadSi
       var isPr = false
       if (dSet.isCompleted) {
         isPr = PrEvaluationHelper.evaluatePrFlags(
@@ -246,6 +254,9 @@ internal object ScrimAnalyticsBuilder {
         pinnedValues = dSet.pinnedValues,
         stationSnapshot = dSet.stationSnapshot,
         effectiveLoadPreviewSi = effSi,
+        perSideEffectiveLoadPreviewSi = dual.perSideEffectiveLoadSi,
+        targetZone = dSet.targetZone ?: exAgg.exercise.targetZone,
+        largeIncrementStep = dSet.stationSnapshot.largeIncrementStep,
         attributes = dSet.attributes,
         autoFailureTriggered = dSet.autoFailureTriggered,
         wasSwapped = dSet.wasSwapped,

@@ -64,14 +64,14 @@ internal object AmendCommitPatchHelper {
         val exId = exDraft.existingCommitExerciseId
           ?: "${sectionId}_ex_${exIdx}_${UUID.randomUUID().toString().take(6)}"
         val catalog = exercisesById[exDraft.exerciseId]
-        val isBwRel = catalog?.exercise?.isBodyweightRelative ?: false
         val builtSets = exDraft.sets.mapIndexed { setIdx, setDraft ->
           val version = versionsById[setDraft.exerciseVersionId] ?: catalog?.activeVersion
-          val effectiveLoad = HistoryMutationHelpers.computeEffectiveLoadSi(
+          val bwFrac = catalog?.exercise?.bodyweightFraction ?: setDraft.stationSnapshot.bodyweightFraction
+          val dualLoad = HistoryMutationHelpers.computeDualEffectiveLoadSi(
             rawAnchor = setDraft.rawAnchor,
             stationSnapshot = setDraft.stationSnapshot,
             version = version,
-            isBodyweightRelative = isBwRel,
+            bodyweightFraction = bwFrac,
             bwEffKg = bwEffKg,
           )
           CommitSet(
@@ -88,7 +88,8 @@ internal object AmendCommitPatchHelper {
             actualReactiveLeft = setDraft.actualReactiveLeft,
             actualReactiveRight = setDraft.actualReactiveRight,
             stationSnapshot = setDraft.stationSnapshot,
-            effectiveLoadSi = effectiveLoad,
+            effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
+            perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
             attributes = setDraft.attributes,
             note = setDraft.note,
             completedAtUtc = setDraft.completedAtUtc ?: fallbackUtc,

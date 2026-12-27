@@ -79,6 +79,9 @@ internal object SnapshotHistoryIntegrityValidator {
       if (version.exerciseId != parent.exerciseId) {
         return "CommitSet '${set.id}' version '${set.exerciseVersionId}' mismatches exercise '${parent.exerciseId}'."
       }
+      if (!set.effectiveLoadSi.isFinite() || !set.perSideEffectiveLoadSi.isFinite()) {
+        return "CommitSet '${set.id}' has non-finite effective load values."
+      }
     }
 
     return validateTelemetry(snapshot, commitSetIds, exerciseIds, versionById)

@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.history.FitNotesSupersetGroup
 import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutComment
 import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutTimeSession
+import me.fru1t.gitgood.core.contracts.history.ImportExerciseMapping
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.domain.finalization.FinalizationEvaluators
 import me.fru1t.gitgood.core.domain.finalization.FinalizeSegmentHelpers
@@ -29,6 +30,7 @@ import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -72,6 +74,8 @@ internal object FitNotesReplayHelper {
     calibrationEngine: CalibrationEngine,
     xpLedgerEngine: XpLedgerEngine,
     config: XpEconomyConfig,
+    presetsById: Map<String, StationPreset> = emptyMap(),
+    exerciseMappings: Map<String, ImportExerciseMapping> = emptyMap(),
   ): DayReplayOutcome {
     val startedAtUtc = dayTime?.startedAtUtc
       ?: date.atTime(12, 0).toInstant(zoneOffset).toEpochMilli()
@@ -107,6 +111,9 @@ internal object FitNotesReplayHelper {
       bwEffKg = bwEffKg,
       defaultRestSeconds = prefs.defaultRestSeconds,
       completedAtUtc = finishedAtUtc,
+      presetsById = presetsById,
+      exerciseMappings = exerciseMappings,
+      unitSystem = prefs.unitSystem,
     )
 
     val targetSeason = SeasonId.fromLocalDate(date)

@@ -5,6 +5,7 @@ import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.ChartAxisMode
 import me.fru1t.gitgood.core.model.ChartSeriesSpec
 import me.fru1t.gitgood.core.model.ChartTimeframe
@@ -15,6 +16,7 @@ import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.FocusPriority
 import me.fru1t.gitgood.core.model.FrozenCalibrationDiff
 import me.fru1t.gitgood.core.model.FrozenLoads
@@ -38,6 +40,7 @@ import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.model.XpBucket
@@ -69,6 +72,9 @@ class RoomConverters {
 
   @TypeConverter fun fromEquipmentType(v: EquipmentType?): String? = v?.name
   @TypeConverter fun toEquipmentType(r: String?): EquipmentType? = r?.let(EquipmentType::valueOf)
+
+  @TypeConverter fun fromCardioZone(v: CardioZone?): String? = v?.name
+  @TypeConverter fun toCardioZone(r: String?): CardioZone? = r?.let(CardioZone::valueOf)
 
   @TypeConverter fun fromLoadMode(v: LoadMode?): String? = v?.name
   @TypeConverter fun toLoadMode(r: String?): LoadMode? = r?.let(LoadMode::valueOf)
@@ -186,4 +192,13 @@ class RoomConverters {
 
   @TypeConverter fun fromDraftMuscleSlotList(v: List<DraftMuscleSlot>): String = json.encodeToString(v)
   @TypeConverter fun toDraftMuscleSlotList(r: String): List<DraftMuscleSlot> = json.decodeFromString(r)
+
+  @TypeConverter fun fromFixtureTagList(v: List<FixtureTag>): String = json.encodeToString(v)
+  @TypeConverter fun toFixtureTagList(r: String): List<FixtureTag> = json.decodeFromString(r)
+
+  @TypeConverter fun fromStepsByUnitMap(v: Map<InputUnit, UnitIncrementSteps>): String = json.encodeToString(v)
+  @TypeConverter fun toStepsByUnitMap(r: String): Map<InputUnit, UnitIncrementSteps> = json.decodeFromString(r)
+
+  @TypeConverter fun fromSubRegionSharesMap(v: Map<MuscleSubRegion, Double>): String = json.encodeToString(v)
+  @TypeConverter fun toSubRegionSharesMap(r: String): Map<MuscleSubRegion, Double> = json.decodeFromString(r)
 }

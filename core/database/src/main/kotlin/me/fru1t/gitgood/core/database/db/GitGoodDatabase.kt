@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.database.dao.DraftDao
 import me.fru1t.gitgood.core.database.dao.PlanningDao
 import me.fru1t.gitgood.core.database.dao.ProgressionRecoveryDao
 import me.fru1t.gitgood.core.database.entity.AchievementProgressEntity
+import me.fru1t.gitgood.core.database.entity.AppMetadataEntity
 import me.fru1t.gitgood.core.database.entity.BodyweightRecordEntity
 import me.fru1t.gitgood.core.database.entity.BranchCycleEntity
 import me.fru1t.gitgood.core.database.entity.BranchEntity
@@ -52,6 +53,7 @@ import me.fru1t.gitgood.core.database.entity.WorkoutTemplateEntity
     ExerciseEntity::class,
     ExerciseVersionEntity::class,
     SoftConsolidationDismissalEntity::class,
+    AppMetadataEntity::class,
     // Planning
     BranchEntity::class,
     WorkoutTemplateEntity::class,

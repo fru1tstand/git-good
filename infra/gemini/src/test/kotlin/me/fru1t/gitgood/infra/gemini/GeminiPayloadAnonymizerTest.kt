@@ -176,7 +176,7 @@ class GeminiPayloadAnonymizerTest {
           equipmentType = EquipmentType.BARBELL,
           majorSubregionRatios = MajorSubregionRatios(mapOf(MajorMuscleGroup.BICEPS to 1.0)),
           measurementProfile = MeasurementProfile(
-            anchorDimension = AnchorDimension.LOAD,
+            anchorDimension = AnchorDimension.WEIGHT,
             anchorUnitClass = AnchorUnitClass.MASS_KG,
             reactiveDimension = ReactiveDimension.REPS,
           ),

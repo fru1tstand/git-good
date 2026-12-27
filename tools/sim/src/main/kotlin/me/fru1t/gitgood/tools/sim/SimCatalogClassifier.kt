@@ -2,12 +2,11 @@ package me.fru1t.gitgood.tools.sim
 
 import java.util.Locale
 import me.fru1t.gitgood.core.contracts.history.FitNotesExerciseMetadata
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -33,38 +32,35 @@ internal object SimCatalogClassifier {
     val muscle = inferMajorMuscle(lower, isCardio)
     val verb = inferMovementVerb(lower, isCardio)
     val equipment = inferEquipment(lower, isCardio)
-    val reactiveDim = if (isCardio) ReactiveDimension.DURATION else ReactiveDimension.REPS
-    val profile = if (isCardio) {
-      MeasurementProfile(
-        anchorDimension = AnchorDimension.DISTANCE,
-        anchorUnitClass = AnchorUnitClass.DISTANCE_M,
-        reactiveDimension = ReactiveDimension.DURATION,
-      )
-    } else {
-      MeasurementProfile(
-        anchorDimension = AnchorDimension.LOAD,
-        anchorUnitClass = AnchorUnitClass.MASS_KG,
-        reactiveDimension = ReactiveDimension.REPS,
-      )
-    }
-    val family = seedFamiliesByDim[reactiveDim]?.firstOrNull()
-      ?: familiesById.values.firstOrNull { it.reactiveDimension == reactiveDim }
-      ?: error("No ExerciseFamily found for reactiveDimension=$reactiveDim in curated catalog")
+    val profile = inferMeasurementProfile(meta?.exerciseTypeId, isCardio)
+    val reactiveDim = profile.reactiveDimension
 
-    val subShares = MuscleSubRegion.defaultSharesForGroup(muscle)
+    val family = seedFamiliesByDim[reactiveDim]
+      ?.firstOrNull { it.primaryMuscle == muscle }
+      ?: seedFamiliesByDim[reactiveDim]?.firstOrNull()
+      ?: familiesById.values.firstOrNull { it.reactiveDimension == reactiveDim }
+      ?: error("No ExerciseFamily found for reactiveDimension=$reactiveDim in default catalog")
+
+    // Keep majorWeights primary aligned with family.primaryMuscle so validation invariants hold.
+    val primaryMuscle = family.primaryMuscle
+    val subShares = MuscleSubRegion.defaultSharesForGroup(primaryMuscle)
     val ratios = MajorSubregionRatios(
-      majorWeights = mapOf(muscle to 1.0),
-      subRegionShares = mapOf(muscle to subShares),
+      majorWeights = mapOf(primaryMuscle to 1.0),
+      subRegionShares = mapOf(primaryMuscle to subShares),
     )
+    val loadMode = inferLoadMode(lower, equipment, isCardio)
+    val bodyweightFraction = inferBodyweightFraction(lower, equipment)
+
     val exercise = Exercise(
       uuid = uuid,
       canonicalName = rawName,
       activeVersionId = versionId,
       movementVerb = verb,
       equipmentType = equipment,
+      defaultLoadMode = loadMode,
+      bodyweightFraction = bodyweightFraction,
       setupNotes = meta?.notes,
-      defaultRestSeconds = meta?.defaultRestSeconds,
-      isBodyweightRelative = equipment == EquipmentType.BODYWEIGHT,
+      defaultRestSeconds = meta?.defaultRestSeconds ?: 90,
       createdAtUtc = createdAtUtc,
     )
     val version = ExerciseVersion(
@@ -74,10 +70,42 @@ internal object SimCatalogClassifier {
       majorSubregionRatios = ratios,
       measurementProfile = profile,
       familyId = family.id,
-      systemicCostFactor = if (verb == MovementVerb.COMPOUND || muscle == MajorMuscleGroup.LEGS) 1.2 else 1.0,
+      systemicCostFactor = if (verb == MovementVerb.COMPOUND || primaryMuscle == MajorMuscleGroup.LEGS) 1.2 else 1.0,
       createdAtUtc = createdAtUtc,
     )
     return exercise to version
+  }
+
+  private fun inferMeasurementProfile(exerciseTypeId: Int?, isCardio: Boolean): MeasurementProfile =
+    when (exerciseTypeId) {
+      1 -> MeasurementProfile.P10
+      3, 9 -> MeasurementProfile.P02
+      5 -> MeasurementProfile.P12
+      else -> if (isCardio) MeasurementProfile.P10 else MeasurementProfile.P01
+    }
+
+  private fun inferLoadMode(
+    text: String,
+    equipment: EquipmentType,
+    isCardio: Boolean,
+  ): LoadMode = when {
+    isCardio -> LoadMode.WHOLE_BODY
+    "1-hand" in text || "1-arm" in text || "one arm" in text || "single arm" in text ||
+      "1-leg" in text || "single leg" in text || "split squat" in text || "lunge" in text ->
+      LoadMode.INDEPENDENT_PER_SIDE
+    equipment == EquipmentType.DUMBBELL || equipment == EquipmentType.KETTLEBELL ->
+      LoadMode.SYMMETRIC_PER_SIDE
+    else -> LoadMode.COMBINED_BILATERAL
+  }
+
+  private fun inferBodyweightFraction(text: String, equipment: EquipmentType): Double {
+    if (equipment != EquipmentType.BODYWEIGHT) return 0.0
+    return when {
+      "push up" in text || "pushup" in text || "plank" in text || "extension" in text ||
+        "inverted row" in text || "climber" in text -> 0.65
+      "crunch" in text || "leg raise" in text || "knee raise" in text || "twist" in text -> 0.3
+      else -> 1.0
+    }
   }
 
   private fun inferMajorMuscle(text: String, isCardio: Boolean): MajorMuscleGroup = when {
@@ -107,10 +135,20 @@ internal object SimCatalogClassifier {
   }
 
   private fun inferEquipment(text: String, isCardio: Boolean): EquipmentType = when {
-    isCardio -> EquipmentType.CARDIO_MACHINE
+    isCardio -> when {
+      "bike" in text || "cycle" in text -> EquipmentType.STATIONARY_BIKE
+      "row" in text -> EquipmentType.ROWING_MACHINE
+      "ski" in text -> EquipmentType.SKI_MACHINE
+      "elliptical" in text -> EquipmentType.ELLIPTICAL
+      "stair" in text -> EquipmentType.STAIR_CLIMBER
+      else -> EquipmentType.TREADMILL
+    }
     "dumbbell" in text || " db " in " $text " -> EquipmentType.DUMBBELL
     "cable" in text -> EquipmentType.CABLE
-    "machine" in text -> EquipmentType.MACHINE
+    "plate-loaded" in text || "plate loaded" in text || "hammer strength" in text ->
+      EquipmentType.PLATE_LOADED_MACHINE
+    "pneumatic" in text || "keiser" in text -> EquipmentType.PNEUMATIC_MACHINE
+    "machine" in text -> EquipmentType.PIN_STACK_MACHINE
     "smith" in text -> EquipmentType.SMITH_MACHINE
     "ez" in text -> EquipmentType.EZ_BAR
     "kettlebell" in text || " kb " in " $text " -> EquipmentType.KETTLEBELL

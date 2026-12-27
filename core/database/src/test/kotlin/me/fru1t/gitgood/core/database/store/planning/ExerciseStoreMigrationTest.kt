@@ -72,7 +72,7 @@ class ExerciseStoreMigrationTest {
 
   @Test
   fun migrateExerciseReferencesUpdatesSetsTemplatesDraftsTelemetryAndCalibration() = runBlocking {
-    val family = store.createFamily("Press", ReactiveDimension.REPS)
+    val family = store.createFamily("Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
     val sourceEx = syntheticExercise(uuid = "ex_src", name = "Old Bench")
     val sourceVer = syntheticVersion(id = "ex_src_v1", exerciseId = "ex_src", familyId = family.id)
     val targetEx = syntheticExercise(uuid = "ex_tgt", name = "Barbell Bench Press")
@@ -202,7 +202,7 @@ class ExerciseStoreMigrationTest {
       versionNum = 1,
       majorSubregionRatios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CHEST to 1.0)),
       measurementProfile = MeasurementProfile(
-        anchorDimension = AnchorDimension.LOAD,
+        anchorDimension = AnchorDimension.WEIGHT,
         anchorUnitClass = AnchorUnitClass.MASS_KG,
         reactiveDimension = ReactiveDimension.REPS,
       ),

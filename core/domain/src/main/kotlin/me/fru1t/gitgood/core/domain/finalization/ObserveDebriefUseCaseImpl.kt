@@ -177,7 +177,7 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       workingSetsCount = workingSets.size,
       totalCompletedReps = totalReps,
       isSoleZeroRepCommit = isSoleZeroRep,
-      workoutDiff = DebriefSnapshotBuilders.buildWorkoutDiff(commitAgg, segAgg, commitStore),
+      workoutDiff = DebriefSnapshotBuilders.buildWorkoutDiff(commitAgg, segAgg, commitStore, versionsById),
       muscleLoadPercents = musclePercents,
       systemicRatio = systemicRatio,
       capacityHighMuscles = capacityHighMuscles,

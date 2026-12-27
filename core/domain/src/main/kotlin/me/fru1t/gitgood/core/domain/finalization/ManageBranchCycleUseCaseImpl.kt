@@ -2,6 +2,7 @@ package me.fru1t.gitgood.core.domain.finalization
 
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BranchDraft
 import me.fru1t.gitgood.core.contracts.branches.BranchProposal
@@ -50,7 +51,8 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
 
       if (existing != null) {
         val exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-        val retainedMuscles = BranchBalanceCalculator.deriveTargetedMuscles(items, exercisesById).toSet()
+        val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
+        val retainedMuscles = BranchBalanceCalculator.deriveTargetedMuscles(items, exercisesById, familiesById).toSet()
         val oldBaselines = branchTemplateStore.getTemplateMuscleBaselines(templateId)
         val retained = oldBaselines.filter { it.muscleId in retainedMuscles }
         if (retained.size != oldBaselines.size) {
@@ -271,6 +273,7 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
     focusOverrides: Map<MajorMuscleGroup, FocusPriority>,
   ): BalancePreview {
     val exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
+    val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
     val prefs = preferencesStore.getPreferences()
     return BranchBalanceCalculator.computeBalancePreview(
       templates = templates,
@@ -278,6 +281,7 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
       exercisesById = exercisesById,
       baseNonagonShares = prefs.nonagonTargetSharesMap,
       targetSubRegionShares = prefs.subRegionTargetSharesMap,
+      familiesById = familiesById,
     )
   }
 

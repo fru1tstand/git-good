@@ -260,6 +260,36 @@ class DataFilePortabilityGatewayImplTest {
   }
 
   @Test
+  fun unknownEnumInSnapshotJson_rejectedAsSchemaInvalid() = runTest {
+    val file = tempFolder.newFile("legacy_enum.json")
+    file.writeText(
+      """
+      {
+        "schemaVersion": 1,
+        "exportedAtUtc": 1768478400000,
+        "appVersion": "1.0.0",
+        "templateItems": [
+          {
+            "id": "ti_1",
+            "templateId": "tpl_1",
+            "sortOrder": 0,
+            "itemType": "EXACT_EXERCISE",
+            "targetSetCount": 3,
+            "reactiveGoalMin": 8,
+            "reactiveGoalMax": 12,
+            "targetZone": "ZONE_99"
+          }
+        ]
+      }
+      """.trimIndent(),
+      Charsets.UTF_8,
+    )
+    val result = gateway.readAndMigrateDataFile(Uri.fromFile(file).toString())
+    assertTrue(result is AppResult.Err)
+    assertTrue(result.errorOrNull() is AppError.SchemaInvalid)
+  }
+
+  @Test
   fun missingFileUri_returnsNotFoundError() = runTest {
     val missingFile = File(tempFolder.root, "does_not_exist.json")
     val result = gateway.readAndMigrateDataFile(Uri.fromFile(missingFile).toString())

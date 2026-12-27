@@ -25,11 +25,35 @@ import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
 /** Hero chart, decay curve, sub-region input, per-exercise, and 13w contender helpers for `View 19`. */
 internal object MuscleDeepDiveMetricsHelper {
+
+  fun resolveHeroUnitClass(
+    muscleId: MajorMuscleGroup,
+    calib: CalibrationSnapshot,
+    finalizedCommits: List<CommitAggregate>,
+    versionsById: Map<String, ExerciseVersion>,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+  ): AnchorUnitClass {
+    if (muscleId != MajorMuscleGroup.CARDIO) return AnchorUnitClass.MASS_KG
+    return calib.muscleStrengthIndices.firstOrNull { it.muscleId == muscleId }?.anchorUnitClass
+      ?: finalizedCommits.asSequence()
+        .flatMap { it.segments.asSequence() }
+        .flatMap { it.sections.asSequence() }
+        .flatMap { it.exercises.asSequence() }
+        .mapNotNull {
+          versionsById[it.exercise.exerciseVersionId]
+            ?: exercisesById[it.exercise.exerciseId]?.activeVersion
+        }
+        .firstOrNull { MajorMuscleGroup.CARDIO in it.majorSubregionRatios.primaryMuscles() }
+        ?.measurementProfile?.anchorUnitClass
+      ?: AnchorUnitClass.SPEED_MPS
+  }
 
   fun buildPerExerciseAnalytics(
     detail: ExerciseDetail,
@@ -121,6 +145,8 @@ internal object MuscleDeepDiveMetricsHelper {
     config: XpEconomyConfig,
   ): DecayCurveData {
     if (refExerciseId == null) return DecayCurveData()
+    val profile = exercisesById[refExerciseId]?.activeVersion?.measurementProfile ?: MeasurementProfile.P01
+    val bypassesPowerLaw = ReactiveScaling.bypassesRepPowerLaw(profile)
     val ke = calib.exerciseCalibrations.firstOrNull { it.exerciseId == refExerciseId && it.pinnedTupleKey == "" }?.ke
       ?: PredictionMath.DEFAULT_DECAY_KE
     val scatter = mutableListOf<DecayScatterPoint>()
@@ -134,20 +160,35 @@ internal object MuscleDeepDiveMetricsHelper {
               if (!s.attributes.isWorkingSet || s.rawReactive <= 0) continue
               scatter += DecayScatterPoint(
                 reactive = s.rawReactive,
-                anchorSi = s.effectiveLoadSi,
+                anchorSi = s.perSideEffectiveLoadSi,
                 localDate = agg.commit.localDate,
-                excludedFromCurveFit = s.rawReactive > config.maxEffectiveReps,
+                excludedFromCurveFit = bypassesPowerLaw ||
+                  ReactiveScaling.isReactiveInfinity(s.rawReactive, profile, config.maxEffectiveReps),
               )
             }
           }
         }
       }
     }
-    val estimatedA1 = msiVal ?: scatter.filter { !it.excludedFromCurveFit }
-      .maxOfOrNull { it.anchorSi * it.reactive.toDouble().pow(PredictionMath.safeDecayExponent(ke)) }
+    if (bypassesPowerLaw) {
+      return DecayCurveData(
+        referenceExerciseId = refExerciseId,
+        referenceExerciseName = exercisesById[refExerciseId]?.exercise?.canonicalName,
+        a1e = msiVal,
+        ke = ke,
+        curvePoints = emptyList(),
+        scatterPoints = scatter,
+      )
+    }
+    val estimatedA1 = msiVal ?: scatter.filter { !it.excludedFromCurveFit && it.anchorSi > 0.0 }
+      .maxOfOrNull {
+        val blocks = ReactiveScaling.effectiveReactiveBlocks(it.reactive, profile) ?: 1.0
+        it.anchorSi * blocks.pow(PredictionMath.safeDecayExponent(ke))
+      }
     val curve = if (estimatedA1 != null && estimatedA1 > 0.0) {
       (PredictionMath.MIN_REACTIVE..PredictionMath.MAX_REACTIVE).map { r ->
-        ScrimProjectionPoint(r, PredictionMath.anchorAtReactive(estimatedA1, ke, r))
+        val rawR = ReactiveScaling.blocksToRaw(r.toDouble(), profile)
+        ScrimProjectionPoint(rawR, PredictionMath.anchorAtReactive(estimatedA1, ke, rawR, profile))
       }
     } else {
       emptyList()
@@ -222,8 +263,9 @@ internal object MuscleDeepDiveMetricsHelper {
             if (muscleId !in v.majorSubregionRatios.primaryMuscles()) continue
             val eligible = ex.sets.count {
               it.attributes.isEligibleForTopSetCalibration &&
-                it.effectiveLoadSi > 0.0 &&
-                it.rawReactive in 1..config.maxEffectiveReps
+                (it.perSideEffectiveLoadSi > 0.0 ||
+                  (v.measurementProfile.anchorUnitClass != AnchorUnitClass.MASS_KG && it.rawAnchor > 0.0)) &&
+                !ReactiveScaling.isReactiveInfinity(it.rawReactive, v.measurementProfile, config.maxEffectiveReps)
             }
             if (eligible <= 0) continue
             sessionsByEx.getOrPut(ex.exercise.exerciseId) { LinkedHashSet() }.add(seg.segment.id)

@@ -79,6 +79,9 @@ class PreferencesStoreImplTest {
     assertFalse(prefs.stickFigureMode)
     assertNull(prefs.activeBranchId)
     assertEquals(1.0, prefs.nonagonTargetSharesMap.values.sum(), 1e-6)
+    assertEquals(0.22, prefs.nonagonTargetSharesMap.getValue(MajorMuscleGroup.LEGS), 1e-6)
+    assertEquals(0.12, prefs.nonagonTargetSharesMap.getValue(MajorMuscleGroup.CARDIO), 1e-6)
+    assertEquals(MajorMuscleGroup.defaultNonagonTargetShares(), prefs.nonagonTargetSharesMap)
     MajorMuscleGroup.entries.forEach { group ->
       val groupSum = MuscleSubRegion.forGroup(group).sumOf { prefs.subRegionTargetSharesMap.getValue(it) }
       assertEquals(1.0, groupSum, 1e-6)
@@ -167,7 +170,7 @@ class PreferencesStoreImplTest {
     // Negative share
     val negativeShare = initial.nonagonTargetSharesMap.toMutableMap().apply {
       put(MajorMuscleGroup.FOREARMS, -0.05)
-      put(MajorMuscleGroup.CHEST, 0.23)
+      put(MajorMuscleGroup.CHEST, 0.22)
     }
     assertThrowsIAE {
       store.updatePreferences { it.copy(nonagonTargetSharesMap = negativeShare) }
@@ -176,7 +179,7 @@ class PreferencesStoreImplTest {
     // Missing muscle group
     val missingGroup = initial.nonagonTargetSharesMap.toMutableMap().apply {
       remove(MajorMuscleGroup.FOREARMS)
-      put(MajorMuscleGroup.CHEST, 0.18)
+      put(MajorMuscleGroup.CHEST, 0.17)
     }
     assertThrowsIAE {
       store.updatePreferences { it.copy(nonagonTargetSharesMap = missingGroup) }

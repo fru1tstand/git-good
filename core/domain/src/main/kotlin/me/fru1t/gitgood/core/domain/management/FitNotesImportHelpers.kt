@@ -1,16 +1,21 @@
 package me.fru1t.gitgood.core.domain.management
 
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToLong
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.ExerciseMatchCandidate
 import me.fru1t.gitgood.core.contracts.history.FitNotesExerciseMetadata
 import me.fru1t.gitgood.core.contracts.history.FitNotesParsedBundle
 import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutRow
+import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
+import me.fru1t.gitgood.core.contracts.history.ImportExerciseMapping
 import me.fru1t.gitgood.core.contracts.history.MatchConfidence
 import me.fru1t.gitgood.core.contracts.history.WarmupCandidateRow
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.BodyweightEff
+import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.DistanceUnit
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
@@ -40,6 +45,7 @@ internal data class DedupPreviewResult(
 internal object FitNotesImportHelpers {
 
   private const val WARMUP_TOP_WEIGHT_THRESHOLD = 0.65
+  private const val FALLBACK_BW_KG_FOR_WARMUP = 80.0
 
   fun rowKey(index: Int, row: FitNotesWorkoutRow): String =
     "${row.localDate}_${row.exerciseName.trim()}_$index"
@@ -53,6 +59,9 @@ internal object FitNotesImportHelpers {
     val categoryByName = bundle.workoutRows
       .filter { !it.category.isNullOrBlank() }
       .associate { it.exerciseName.trim() to it.category }
+    val typeIdByName = bundle.workoutRows
+      .filter { it.exerciseTypeId != null }
+      .associate { it.exerciseName.trim() to it.exerciseTypeId }
 
     return countsByName.keys.sorted().map { importedName ->
       val keyLower = importedName.lowercase()
@@ -71,6 +80,15 @@ internal object FitNotesImportHelpers {
         else -> MatchConfidence.UNMATCHED
       }
       val meta: FitNotesExerciseMetadata? = metaByName[keyLower]
+      val typeId = meta?.exerciseTypeId ?: typeIdByName[importedName]
+      val isAssistedName = keyLower.contains("assisted")
+      val disambiguation = when {
+        matched != null && matched.exercise.bodyweightFraction > 0.0 && isAssistedName ->
+          ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW
+        matched != null && matched.activeVersion.measurementProfile.anchorUnitClass == AnchorUnitClass.PRESSURE_PSI ->
+          ImportDisambiguationKind.PNEUMATIC_PSI_UNIT
+        else -> null
+      }
       ExerciseMatchCandidate(
         importedName = importedName,
         importedCategory = meta?.category ?: categoryByName[importedName],
@@ -85,6 +103,9 @@ internal object FitNotesImportHelpers {
         importedSetupNotes = meta?.notes,
         importedDefaultRestSeconds = meta?.defaultRestSeconds,
         importedWeightIncrement = meta?.weightIncrement,
+        importedExerciseTypeId = typeId,
+        disambiguationKind = disambiguation,
+        suggestedInvertWeightSign = disambiguation == ImportDisambiguationKind.COUNTERWEIGHT_ASSISTED_BW,
         occurrenceCount = countsByName[importedName] ?: 0,
       )
     }
@@ -132,8 +153,10 @@ internal object FitNotesImportHelpers {
   fun fingerprintForRow(
     row: FitNotesWorkoutRow,
     targetExerciseId: String,
+    invertWeightSign: Boolean = false,
   ): SetFingerprint {
-    val weightKgTenths = row.rawWeight?.let {
+    val signedWeight = row.rawWeight?.let { if (invertWeightSign) -abs(it) else it }
+    val weightKgTenths = signedWeight?.let {
       (SiConversions.weightToKg(it, row.weightUnit ?: WeightUnit.KG) * 10.0).roundToLong()
     } ?: 0L
     val distM = row.distance?.let {
@@ -161,8 +184,9 @@ internal object FitNotesImportHelpers {
     for ((_, rows) in rowsByDate.toSortedMap()) {
       var dateDupCount = 0
       for (row in rows) {
-        val matchedId = candidatesByName[row.exerciseName.trim()]?.matchedExerciseId ?: continue
-        val fp = fingerprintForRow(row, matchedId)
+        val cand = candidatesByName[row.exerciseName.trim()] ?: continue
+        val matchedId = cand.matchedExerciseId ?: continue
+        val fp = fingerprintForRow(row, matchedId, invertWeightSign = cand.suggestedInvertWeightSign)
         val avail = existingBag[fp] ?: 0
         if (avail > 0) {
           existingBag[fp] = avail - 1
@@ -177,29 +201,53 @@ internal object FitNotesImportHelpers {
     return DedupPreviewResult(duplicateSetsCount = dupSets, duplicateCommitsCount = dupCommits)
   }
 
-  fun inferWarmupCandidates(workoutRows: List<FitNotesWorkoutRow>): List<WarmupCandidateRow> {
+  fun inferWarmupCandidates(
+    workoutRows: List<FitNotesWorkoutRow>,
+    exerciseMappings: Map<String, ImportExerciseMapping> = emptyMap(),
+    exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap(),
+    bwRecords: List<BodyweightRecord> = emptyList(),
+  ): List<WarmupCandidateRow> {
     val indexed = workoutRows.mapIndexed { idx, row -> IndexedFitNotesRow(idx, rowKey(idx, row), row) }
     val grouped = indexed.groupBy { it.row.localDate to it.row.exerciseName.trim().lowercase() }
     val result = mutableListOf<WarmupCandidateRow>()
 
-    for ((_, group) in grouped) {
+    for ((key, group) in grouped) {
       val ordered = group.sortedBy { it.row.orderInWorkout }
-      val topWeightKg = ordered.mapNotNull { item ->
-        item.row.rawWeight?.let { SiConversions.weightToKg(it, item.row.weightUnit ?: WeightUnit.KG) }
-      }.maxOrNull() ?: 0.0
+      val firstRowName = ordered.first().row.exerciseName
+      val invertSign = FitNotesSectionBuilder.resolveInvertWeightSign(firstRowName, exerciseMappings)
+      val targetEx = FitNotesSectionBuilder.resolveTargetExerciseId(firstRowName, exerciseMappings)
+        ?.let { exercisesById[it] }
+      val bwFrac = targetEx?.exercise?.bodyweightFraction ?: if (invertSign) 1.0 else 0.0
+      val bwEffKg = if (invertSign && bwFrac > 0.0) {
+        (BodyweightEff.compute(key.first, bwRecords)?.bwEffKg ?: FALLBACK_BW_KG_FOR_WARMUP) * bwFrac
+      } else {
+        0.0
+      }
+
+      fun effectiveKg(row: FitNotesWorkoutRow): Double? {
+        val rawW = row.rawWeight ?: return null
+        val signedW = if (invertSign) -abs(rawW) else rawW
+        val extKg = SiConversions.weightToKg(signedW, row.weightUnit ?: WeightUnit.KG)
+        return (extKg + bwEffKg).coerceAtLeast(0.0)
+      }
+
+      val topWeightKg = ordered.mapNotNull { effectiveKg(it.row) }.maxOrNull() ?: 0.0
       if (topWeightKg <= 0.0) continue
 
-      val topRaw = ordered.maxOfOrNull { it.row.rawWeight ?: 0.0 } ?: 0.0
+      val topRaw = ordered.maxOfOrNull { item ->
+        val w = item.row.rawWeight ?: 0.0
+        if (invertSign) -abs(w) else w
+      } ?: 0.0
       val thresholdKg = topWeightKg * WARMUP_TOP_WEIGHT_THRESHOLD
       for (item in ordered) {
         val w = item.row.rawWeight ?: break
-        val wKg = SiConversions.weightToKg(w, item.row.weightUnit ?: WeightUnit.KG)
+        val wKg = effectiveKg(item.row) ?: break
         if (wKg < thresholdKg) {
           result += WarmupCandidateRow(
             rowKey = item.rowKey,
             localDate = item.row.localDate,
             importedExerciseName = item.row.exerciseName,
-            rawWeight = w,
+            rawWeight = if (invertSign) -abs(w) else w,
             weightUnit = item.row.weightUnit ?: WeightUnit.KG,
             reps = item.row.reps ?: 0,
             sessionTopWeight = topRaw,

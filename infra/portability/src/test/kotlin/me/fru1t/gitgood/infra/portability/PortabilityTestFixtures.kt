@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.BranchTemplateLink
 import me.fru1t.gitgood.core.model.CachedInsight
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.ChartAxisMode
 import me.fru1t.gitgood.core.model.ChartMetric
 import me.fru1t.gitgood.core.model.ChartScopeType
@@ -19,17 +20,28 @@ import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import me.fru1t.gitgood.core.model.PredictionTelemetry
 import me.fru1t.gitgood.core.model.QuarterlyRewindSnapshot
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RewindHighlights
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SoftConsolidationDismissal
+import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.TemplateMuscleBaseline
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.VibrateIntensity
@@ -42,10 +54,43 @@ internal object PortabilityTestFixtures {
 
   fun richSnapshot(): FullDataSnapshot {
     val family = SyntheticFixtures.exerciseFamily()
+    val cardioFamily = SyntheticFixtures.exerciseFamily(
+      id = "fam_cardio_1",
+      name = "Synthetic Steady Cardio",
+      primaryMuscle = MajorMuscleGroup.CARDIO,
+      reactiveDimension = ReactiveDimension.DURATION,
+    )
     val preset = SyntheticFixtures.stationPreset()
     val (exerciseRaw, version) = SyntheticFixtures.exerciseWithVersion()
-    val exercise = exerciseRaw.copy(defaultStationPresetId = preset.id)
-    val tplUpper = SyntheticFixtures.workoutTemplate(id = "tpl_upper_1", name = "Synthetic Upper A")
+    val exercise = exerciseRaw.copy(
+      defaultStationPresetId = preset.id,
+      fixtures = listOf(FixtureTag.FLAT_BENCH),
+    )
+    val (cardioEx, cardioVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_cardio_1",
+      canonicalName = "Synthetic Treadmill Run",
+      movementVerb = MovementVerb.CONDITIONING,
+      equipmentType = EquipmentType.TREADMILL,
+      defaultLoadMode = LoadMode.WHOLE_BODY,
+      familyId = cardioFamily.id,
+      profile = MeasurementProfile.P06,
+      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CARDIO to 1.0)),
+    )
+    val tplUpper = SyntheticFixtures.workoutTemplate(
+      id = "tpl_upper_1",
+      name = "Synthetic Upper A",
+      items = SyntheticFixtures.workoutTemplate(id = "tpl_upper_1").items + TemplateItem(
+        id = "tpl_upper_1_item_cardio",
+        templateId = "tpl_upper_1",
+        sortOrder = 1,
+        itemType = TemplateItemType.FAMILY_SLOT,
+        slotFamilyId = cardioFamily.id,
+        targetSetCount = 1,
+        reactiveGoalMin = 900,
+        reactiveGoalMax = 900,
+        targetZone = CardioZone.ZONE_2,
+      ),
+    )
     val tplLower = SyntheticFixtures.workoutTemplate(
       id = "tpl_lower_1",
       name = "Synthetic Lower A",
@@ -66,9 +111,9 @@ internal object PortabilityTestFixtures {
       schemaVersion = DataFilePortabilityGateway.CURRENT_SCHEMA_VERSION,
       exportedAtUtc = BASE_UTC,
       appVersion = "1.0.0-test",
-      exerciseFamilies = listOf(family),
-      exercises = listOf(exercise),
-      exerciseVersions = listOf(version),
+      exerciseFamilies = listOf(family, cardioFamily),
+      exercises = listOf(exercise, cardioEx),
+      exerciseVersions = listOf(version, cardioVer),
       softConsolidationDismissals = listOf(
         SoftConsolidationDismissal(
           id = "dismiss_1",
@@ -77,7 +122,9 @@ internal object PortabilityTestFixtures {
           dismissedAtUtc = BASE_UTC,
         ),
       ),
-      stationPresets = listOf(preset),
+      stationPresets = listOf(
+        preset.copy(stepsByUnit = preset.stepsByUnit + (InputUnit.INTENSITY to UnitIncrementSteps(1.0))),
+      ),
       branches = listOf(branchWithTemplates.branch),
       workoutTemplates = listOf(tplUpper.template, tplLower.template),
       branchTemplateLinks = listOf(
@@ -89,13 +136,13 @@ internal object PortabilityTestFixtures {
       cycleTemplateStates = cycleWithStates.templateStates,
       drafts = listOf(draftAgg.draft),
       draftSections = draftAgg.sections.map { it.section },
-      draftExercises = draftAgg.sections.flatMap { sec -> sec.exercises.map { it.exercise } },
-      draftSets = draftAgg.sections.flatMap { sec -> sec.exercises.flatMap { it.sets } },
+      draftExercises = draftAgg.sections.flatMap { s -> s.exercises.map { it.exercise.copy(targetZone = CardioZone.ZONE_2) } },
+      draftSets = draftAgg.sections.flatMap { s -> s.exercises.flatMap { ex -> ex.sets.map { it.copy(targetZone = CardioZone.ZONE_2) } } },
       commits = listOf(commitAgg.commit),
       commitSegments = listOf(firstSegment.segment),
       commitSections = listOf(firstSection.section),
       commitExercises = listOf(firstCommitExercise.exercise),
-      commitSets = firstCommitExercise.sets,
+      commitSets = firstCommitExercise.sets.map { it.copy(targetZone = CardioZone.ZONE_3_4) },
       predictionTelemetry = listOf(
         PredictionTelemetry(
           id = "tele_1",

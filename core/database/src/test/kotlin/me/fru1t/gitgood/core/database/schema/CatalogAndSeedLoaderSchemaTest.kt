@@ -21,26 +21,32 @@ import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.commitExe
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.commitSet
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.section
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.segment
-import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.syntheticProfile
-import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.syntheticRatios
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper.telemetry
 import me.fru1t.gitgood.core.database.seedloader.CatalogSeedLoader
-import me.fru1t.gitgood.core.database.seedloader.SeedCatalogPayload
-import me.fru1t.gitgood.core.database.seedloader.SeedExerciseEntry
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CatalogExerciseDto
+import me.fru1t.gitgood.core.model.CatalogFamilyDto
+import me.fru1t.gitgood.core.model.CatalogStationPresetDto
+import me.fru1t.gitgood.core.model.DefaultCatalogPayload
+import me.fru1t.gitgood.core.model.DefaultStarterPlansPayload
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.EquipmentType
-import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.StarterRotationDto
+import me.fru1t.gitgood.core.model.StarterWorkoutDto
+import me.fru1t.gitgood.core.model.StarterWorkoutItemDto
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
@@ -59,6 +65,7 @@ class CatalogAndSeedLoaderSchemaTest {
   private lateinit var db: GitGoodDatabase
   private lateinit var seedLoader: CatalogSeedLoader
   private lateinit var clock: FakeClockProvider
+  private val json = Json { encodeDefaults = true }
 
   @Before
   fun setup() {
@@ -67,6 +74,7 @@ class CatalogAndSeedLoaderSchemaTest {
     seedLoader = CatalogSeedLoader(
       db = db,
       catalogDao = db.catalogDao(),
+      planningDao = db.planningDao(),
       clockProvider = clock,
       dispatcherProvider = FakeDispatcherProvider(),
     )
@@ -78,55 +86,110 @@ class CatalogAndSeedLoaderSchemaTest {
   }
 
   @Test
-  fun catalogSeedLoaderIsIdempotentAndPreservesUserEdits() = runBlocking {
-    val payload = SeedCatalogPayload(
-      catalogVersion = 1,
+  fun catalogSeedLoaderIsIdempotentRefreshesNonEditedAndPreservesUserEdits() = runBlocking {
+    val basePayload = DefaultCatalogPayload(
+      schemaVersion = 2,
       stationPresets = listOf(
-        StationPreset(id = "preset_cable", name = "Dual Cable", pulleyRatio = 0.5, loadMode = LoadMode.TOTAL),
+        CatalogStationPresetDto(
+          id = "preset_cable",
+          name = "Dual Cable",
+          pulleyRatio = 0.5,
+          implementCount = 1,
+          baseWeightSi = 0.0,
+          stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(2.5, 10.0)),
+        ),
       ),
-      families = listOf(
-        ExerciseFamily(id = "fam_1", name = "Chest Press", reactiveDimension = ReactiveDimension.REPS),
+      measurementProfiles = listOf(MeasurementProfile.P01),
+      exerciseFamilies = listOf(
+        CatalogFamilyDto(
+          id = "fam_1",
+          name = "Chest Press",
+          primaryMuscle = MajorMuscleGroup.CHEST,
+          reactiveDimension = ReactiveDimension.REPS,
+          defaultSubRegionShares = MuscleSubRegion.defaultSharesForGroup(MajorMuscleGroup.CHEST),
+        ),
       ),
       exercises = listOf(
-        SeedExerciseEntry(
-          uuid = "ex_bench",
-          canonicalName = "Barbell Bench Press",
-          synonyms = listOf("Flat Bench"),
-          familyId = "fam_1",
-          movementVerb = MovementVerb.PRESS,
-          equipmentType = EquipmentType.BARBELL,
-          defaultRestSeconds = 180,
-          defaultStationPresetId = "preset_cable",
-          systemicCostFactor = 1.2,
-          measurementProfile = syntheticProfile(),
-          majorSubregionRatios = syntheticRatios(),
+        CatalogExerciseDto(
+          id = "ex_bench_slug", uuid = "ex_bench", canonicalName = "Barbell Bench Press",
+          familyId = "fam_1", measurementProfileId = "P01", equipmentType = EquipmentType.BARBELL,
+          defaultStationPresetId = "preset_cable", defaultLoadMode = LoadMode.COMBINED_BILATERAL,
+          fixtures = listOf(FixtureTag.FLAT_BENCH), movementVerb = MovementVerb.PRESS,
+          muscleCredits = mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 0.5),
+          defaultRestSeconds = 180, systemicCostFactor = 1.2, enabledByDefault = true,
+          aliases = listOf("Flat Bench"),
+        ),
+        CatalogExerciseDto(
+          id = "ex_db_slug", uuid = "ex_db", canonicalName = "Dumbbell Bench Press",
+          familyId = "fam_1", measurementProfileId = "P01", equipmentType = EquipmentType.DUMBBELL,
+          defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE, fixtures = listOf(FixtureTag.FLAT_BENCH),
+          movementVerb = MovementVerb.PRESS, muscleCredits = mapOf(MajorMuscleGroup.CHEST to 1.0),
+          defaultRestSeconds = 120, systemicCostFactor = 1.1, enabledByDefault = true,
         ),
       ),
     )
-    val rawJson = Json.encodeToString(payload)
+    val starterPlans = DefaultStarterPlansPayload(
+      schemaVersion = 1,
+      workouts = listOf(
+        StarterWorkoutDto(
+          id = "wkt_1", name = "Upper A",
+          items = listOf(StarterWorkoutItemDto(exerciseSlug = "ex_bench_slug", targetSetCount = 3, reactiveGoalMin = 6, reactiveGoalMax = 8, warmupSetCount = 1)),
+        ),
+      ),
+      rotations = listOf(StarterRotationDto(id = "rot_1", name = "Starter Rotation", workoutIds = listOf("wkt_1"))),
+    )
 
-    val firstResult = seedLoader.seedFromJson(rawJson)
+    val firstResult = seedLoader.seedFromJson(
+      json.encodeToString(basePayload),
+      json.encodeToString(starterPlans),
+    )
     assertTrue(firstResult.loaded)
     assertEquals(1, firstResult.stationPresetsInserted)
     assertEquals(1, firstResult.familiesInserted)
-    assertEquals(1, firstResult.exercisesInserted)
+    assertEquals(2, firstResult.exercisesInserted)
+    assertEquals(1, firstResult.starterWorkoutsInserted)
+    assertEquals(1, firstResult.starterRotationsInserted)
 
-    // User edits canonical name & setupNotes; second seed run must NOT overwrite them.
+    // User edits ex_bench (isUserEdited = true), leaves ex_db untouched (isUserEdited = false).
     val catalogDao = db.catalogDao()
-    val existing = catalogDao.getExerciseById("ex_bench")!!
-    catalogDao.upsertExercise(existing.copy(canonicalName = "My Custom Bench", setupNotes = "Pin 4"))
+    val existingEdited = catalogDao.getExerciseById("ex_bench")!!
+    catalogDao.upsertExercise(
+      existingEdited.copy(canonicalName = "My Custom Bench", setupNotes = "Pin 4", isUserEdited = true),
+    )
 
-    val secondResult = seedLoader.seedFromJson(rawJson)
+    // Same version re-run is a fast no-op.
+    val secondResult = seedLoader.seedFromJson(
+      json.encodeToString(basePayload),
+      json.encodeToString(starterPlans),
+    )
     assertTrue(secondResult.loaded)
-    assertEquals(0, secondResult.stationPresetsInserted)
-    assertEquals(0, secondResult.familiesInserted)
     assertEquals(0, secondResult.exercisesInserted)
+    assertEquals(0, secondResult.starterWorkoutsInserted)
 
-    val afterSecond = catalogDao.getExerciseById("ex_bench")!!
-    assertEquals("My Custom Bench", afterSecond.canonicalName)
-    assertEquals("Pin 4", afterSecond.setupNotes)
-    assertEquals("ex_bench_v1", afterSecond.activeVersionId)
+    // Version bump to schemaVersion = 3 refreshes non-user-edited ex_db without touching ex_bench or versions FK.
+    val upgradedPayload = basePayload.copy(
+      schemaVersion = 3,
+      exercises = basePayload.exercises.map {
+        when (it.uuid) {
+          "ex_bench" -> it.copy(canonicalName = "Renamed Upstream Bench")
+          "ex_db" -> it.copy(canonicalName = "Flat Dumbbell Press", aliases = listOf("DB Bench"))
+          else -> it
+        }
+      },
+    )
+    val upgradeResult = seedLoader.seedFromJson(json.encodeToString(upgradedPayload))
+    assertTrue(upgradeResult.loaded)
+    assertEquals(0, upgradeResult.exercisesInserted)
+
+    val benchAfter = catalogDao.getExerciseById("ex_bench")!!
+    assertEquals("My Custom Bench", benchAfter.canonicalName)
+    assertEquals("Pin 4", benchAfter.setupNotes)
     assertEquals(1, catalogDao.getVersionsForExercise("ex_bench").size)
+
+    val dbAfter = catalogDao.getExerciseById("ex_db")!!
+    assertEquals("Flat Dumbbell Press", dbAfter.canonicalName)
+    assertEquals(listOf("DB Bench"), dbAfter.synonyms)
+    assertEquals(1, catalogDao.getVersionsForExercise("ex_db").size)
   }
 
   @Test
@@ -140,7 +203,14 @@ class CatalogAndSeedLoaderSchemaTest {
   fun deletingStationPresetSetsExerciseDefaultPresetIdNull() = runBlocking {
     val catalogDao = db.catalogDao()
     catalogDao.upsertStationPreset(
-      StationPresetEntity("p_1", "Cable", 0.5, LoadMode.TOTAL, 0.0, 2.5, InputUnit.LB),
+      StationPresetEntity(
+        id = "p_1",
+        name = "Cable",
+        pulleyRatio = 0.5,
+        implementCount = 1,
+        baseWeightSi = 0.0,
+        stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(2.5)),
+      ),
     )
     catalogDao.upsertExercise(GitGoodDatabaseTestHelper.exercise(uuid = "ex_p", defaultPresetId = "p_1"))
 
@@ -174,22 +244,10 @@ class CatalogAndSeedLoaderSchemaTest {
       WorkoutTemplateEntity("tpl_1", "Push", 1L, 1L),
       listOf(
         TemplateItemEntity(
-          id = "ti_1",
-          templateId = "tpl_1",
-          sortOrder = 0,
-          itemType = TemplateItemType.EXACT_EXERCISE,
-          exerciseId = "ex_src",
-          slotMajorMuscleId = null,
-          slotSubRegionId = null,
-          slotMovementVerb = null,
-          customSectionTitle = null,
-          targetSetCount = 3,
-          reactiveGoalMin = 8,
-          reactiveGoalMax = 12,
-          warmupSetCount = 0,
-          warmupFlags = emptyList(),
-          restSecondsOverride = null,
-          supersetGroupId = null,
+          id = "ti_1", templateId = "tpl_1", sortOrder = 0, itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = "ex_src", slotMajorMuscleId = null, slotSubRegionId = null, slotMovementVerb = null,
+          customSectionTitle = null, targetSetCount = 3, reactiveGoalMin = 8, reactiveGoalMax = 12,
+          warmupSetCount = 0, warmupFlags = emptyList(), restSecondsOverride = null, supersetGroupId = null,
         ),
       ),
     )
@@ -198,10 +256,10 @@ class CatalogAndSeedLoaderSchemaTest {
       draft = DraftEntity("dr_1", DraftState.ACTIVE, OriginType.BLANK, date, null, null, null, 7, 1L, 1L, null, 0L),
       sections = listOf(DraftSectionEntity("ds_1", "dr_1", 0, false)),
       exercises = listOf(
-        DraftExerciseEntity("de_1", "ds_1", "ex_src", "ex_src_v1", 0, null, null, StationSnapshot(), false, null, null),
+        DraftExerciseEntity("de_1", "ds_1", "ex_src", "ex_src_v1", 0, null, null, StationSnapshot(), null, false, null, null),
       ),
       sets = listOf(
-        DraftSetEntity("dset_1", "de_1", 0, "ex_src_v1", "", emptyMap(), 80.0, 8, null, null, false, null, false, null, null, StationSnapshot(), SetAttributes(), false, false, 0, null),
+        DraftSetEntity("dset_1", "de_1", 0, "ex_src_v1", "", emptyMap(), 80.0, 8, null, null, false, null, false, null, null, StationSnapshot(), null, SetAttributes(), false, false, 0, null),
       ),
     )
 
@@ -219,10 +277,10 @@ class CatalogAndSeedLoaderSchemaTest {
       calibrations = listOf(
         ExerciseCalibrationEntity("ex_dst", "", 0.03, 5, 1L),
         ExerciseCalibrationEntity("ex_src", "", 0.04, 2, 1L),
-        ExerciseCalibrationEntity("ex_src", "distance_m=10", 0.05, 1, 1L),
+        ExerciseCalibrationEntity("ex_src", "distance=10", 0.05, 1, 1L),
       ),
       scales = listOf(
-        ExerciseMuscleScaleEntity("ex_src", "distance_m=10", MajorMuscleGroup.CHEST, 1.1, 1L),
+        ExerciseMuscleScaleEntity("ex_src", "distance=10", MajorMuscleGroup.CHEST, 1.1, 1L),
       ),
       indices = listOf(
         MuscleStrengthIndexEntity(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG, "ex_src", 100.0, false, 1L),
@@ -243,7 +301,7 @@ class CatalogAndSeedLoaderSchemaTest {
     assertEquals("ex_dst", commitDao.getTelemetryById("tel_m")!!.exerciseId)
     assertEquals("ex_dst", cacheDao.getMuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG)!!.referenceExerciseId)
     assertEquals(0.03, cacheDao.getExerciseCalibration("ex_dst", "")!!.ke, 1e-9)
-    assertEquals(0.05, cacheDao.getExerciseCalibration("ex_dst", "distance_m=10")!!.ke, 1e-9)
+    assertEquals(0.05, cacheDao.getExerciseCalibration("ex_dst", "distance=10")!!.ke, 1e-9)
     assertNull(cacheDao.getExerciseCalibration("ex_src", ""))
   }
 }

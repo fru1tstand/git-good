@@ -10,8 +10,6 @@ import me.fru1t.gitgood.core.contracts.history.FitNotesExerciseMetadata
 import me.fru1t.gitgood.core.contracts.history.FitNotesParsedBundle
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceFormat
 import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutRow
-import me.fru1t.gitgood.core.model.DistanceUnit
-import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.WeightUnit
 
 internal class FitNotesSqliteParser {
@@ -133,6 +131,7 @@ internal class FitNotesSqliteParser {
       val nameIdx = cursor.getColumnIndex("name")
       if (idIdx < 0 || nameIdx < 0) return null
       val catIdx = cursor.getColumnIndex("category_id")
+      val typeIdx = cursor.getColumnIndex("exercise_type_id")
       val notesIdx = cursor.getColumnIndex("notes")
       val incIdx = cursor.getColumnIndex("weight_increment")
       val restIdx = cursor.getColumnIndex("default_rest_time")
@@ -143,6 +142,7 @@ internal class FitNotesSqliteParser {
         val name = cursor.getStringOrNull(nameIdx)?.trim().orEmpty()
         if (name.isEmpty()) continue
         val categoryId = cursor.getLongOrNull(catIdx)
+        val exerciseTypeId = cursor.getIntOrNull(typeIdx)
         val unitId = cursor.getIntOrNull(unitIdx) ?: 0
         val weightUnit = when (unitId) {
           1 -> WeightUnit.KG
@@ -162,6 +162,7 @@ internal class FitNotesSqliteParser {
           metadata = FitNotesExerciseMetadata(
             name = name,
             category = categoryId?.let { categories[it] },
+            exerciseTypeId = exerciseTypeId,
             notes = notes,
             defaultRestSeconds = restSeconds,
             weightIncrement = increment,
@@ -238,20 +239,14 @@ internal class FitNotesSqliteParser {
         val unitCode = cursor.getIntOrNull(unitIdx) ?: 0
         val rawDistance = cursor.getDoubleOrNull(distanceIdx) ?: 0.0
         val rawDuration = cursor.getIntOrNull(durationIdx) ?: 0
-
-        val hasDistance = rawDistance > 0.0
-        val hasDuration = rawDuration > 0
-        val hasWeightOrReps = metricWeight > 0.0 || rawReps > 0 || (!hasDistance && !hasDuration)
-
-        val resolvedWeight = if (hasWeightOrReps) metricWeight else null
-        val resolvedWeightUnit = if (hasWeightOrReps) WeightUnit.KG else null
-        val resolvedReps = if (rawReps > 0 || (!hasDistance && !hasDuration)) rawReps else null
-
-        val (resolvedDistance, resolvedDistanceUnit) = if (hasDistance) {
-          mapSqliteDistance(rawDistance, unitCode)
-        } else {
-          null to null
-        }
+        val resolved = FitNotesParseHelpers.resolveTrainingLogMetrics(
+          exerciseTypeId = exercise.metadata.exerciseTypeId,
+          metricWeight = metricWeight,
+          rawReps = rawReps,
+          unitCode = unitCode,
+          rawDistance = rawDistance,
+          rawDuration = rawDuration,
+        )
 
         val dateExerciseKey = localDate to exerciseId
         val setComment = setCommentsByLogId[logId]
@@ -273,12 +268,13 @@ internal class FitNotesSqliteParser {
             localDate = localDate,
             exerciseName = exercise.metadata.name,
             category = exercise.metadata.category,
-            rawWeight = resolvedWeight,
-            weightUnit = resolvedWeightUnit,
-            reps = resolvedReps,
-            distance = resolvedDistance,
-            distanceUnit = resolvedDistanceUnit,
-            durationSeconds = rawDuration.takeIf { it > 0 },
+            exerciseTypeId = exercise.metadata.exerciseTypeId,
+            rawWeight = resolved.rawWeight,
+            weightUnit = resolved.weightUnit,
+            reps = resolved.reps,
+            distance = resolved.distance,
+            distanceUnit = resolved.distanceUnit,
+            durationSeconds = resolved.durationSeconds,
             comment = combinedComment,
             workoutGroupId = supersetLookup[dateExerciseKey],
             orderInWorkout = order,
@@ -288,13 +284,4 @@ internal class FitNotesSqliteParser {
     }
     return rows
   }
-
-  private fun mapSqliteDistance(rawDistance: Double, unitCode: Int): Pair<Double, DistanceUnit> =
-    when (unitCode) {
-      1 -> (rawDistance / SiConversions.METERS_PER_KM) to DistanceUnit.KM
-      2, 0 -> rawDistance to DistanceUnit.KM
-      3 -> (SiConversions.milesToMeters(rawDistance) / SiConversions.METERS_PER_KM) to DistanceUnit.KM
-      4 -> (SiConversions.feetToMeters(rawDistance) / SiConversions.METERS_PER_KM) to DistanceUnit.KM
-      else -> rawDistance to DistanceUnit.KM
-    }
 }

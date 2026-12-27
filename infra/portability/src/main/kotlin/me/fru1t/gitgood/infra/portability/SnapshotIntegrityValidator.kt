@@ -31,7 +31,7 @@ internal object SnapshotIntegrityValidator {
     validateExercises(snapshot, presetIds, versionById)?.let { return it }
     val templateIds = collectUniqueIds(snapshot.workoutTemplates.map { it.id })
       ?: return "Duplicate or blank WorkoutTemplate.id."
-    validatePlanning(snapshot, exerciseIds, templateIds)?.let { return it }
+    validatePlanning(snapshot, exerciseIds, templateIds, familyIds)?.let { return it }
     validateDraft(snapshot, exerciseIds, versionById)?.let { return it }
     return SnapshotHistoryIntegrityValidator.validate(snapshot, exerciseIds, versionById, templateIds)
   }
@@ -64,6 +64,9 @@ internal object SnapshotIntegrityValidator {
       if (presetId != null && presetId !in presetIds) {
         return "Exercise '${exercise.uuid}' references missing StationPreset '$presetId'."
       }
+      if (!exercise.bodyweightFraction.isFinite() || exercise.bodyweightFraction < 0.0) {
+        return "Exercise '${exercise.uuid}' has invalid bodyweightFraction ${exercise.bodyweightFraction}."
+      }
       val activeVersion = versionById[exercise.activeVersionId]
         ?: return "Exercise '${exercise.uuid}' references missing activeVersionId '${exercise.activeVersionId}'."
       if (activeVersion.exerciseId != exercise.uuid) {
@@ -86,6 +89,7 @@ internal object SnapshotIntegrityValidator {
     snapshot: FullDataSnapshot,
     exerciseIds: Set<String>,
     templateIds: Set<String>,
+    familyIds: Set<String>,
   ): String? {
     val branchIds = collectUniqueIds(snapshot.branches.map { it.id })
       ?: return "Duplicate or blank Branch.id."
@@ -110,6 +114,19 @@ internal object SnapshotIntegrityValidator {
       }
       if (item.itemType == TemplateItemType.EXACT_EXERCISE && item.exerciseId == null) {
         return "TemplateItem '${item.id}' of type EXACT_EXERCISE is missing exerciseId."
+      }
+      if (item.itemType == TemplateItemType.FAMILY_SLOT) {
+        val famId = item.slotFamilyId
+        if (famId.isNullOrBlank()) {
+          return "TemplateItem '${item.id}' of type FAMILY_SLOT is missing slotFamilyId."
+        }
+        if (famId !in familyIds) {
+          return "TemplateItem '${item.id}' references missing ExerciseFamily '$famId'."
+        }
+      }
+      val slotFamId = item.slotFamilyId
+      if (slotFamId != null && slotFamId !in familyIds) {
+        return "TemplateItem '${item.id}' references missing ExerciseFamily '$slotFamId'."
       }
       val exId = item.exerciseId
       if (exId != null && exId !in exerciseIds) {

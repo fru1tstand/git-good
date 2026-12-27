@@ -8,13 +8,10 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.CatalogExerciseInput
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.engine.prediction.LocalWorkoutPlanner
 import me.fru1t.gitgood.engine.prediction.PredictionMath
@@ -52,11 +49,11 @@ class ActiveDraftMapperHelper @Inject constructor(
           val r = set.actualReactive ?: 0
           if (r <= 0) continue
           val anchor = set.actualAnchor ?: set.plannedAnchor ?: 0.0
-          val si = WorkoutAnalyticsHelpers.resolveEffectiveLoadSi(
+          val dual = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
             rawAnchor = anchor,
             station = set.stationSnapshot,
             anchorUnitClass = info.activeVersion.measurementProfile.anchorUnitClass,
-            isBodyweightRelative = info.exercise.isBodyweightRelative,
+            bodyweightFraction = info.exercise.bodyweightFraction,
             bwEffKg = null,
           )
           val stim = capacityEngine.computeSetStimulus(
@@ -68,7 +65,9 @@ class ActiveDraftMapperHelper @Inject constructor(
               rawAnchor = anchor,
               rawReactive = r,
               stationSnapshot = set.stationSnapshot,
-              effectiveLoadSi = si,
+              effectiveLoadSi = dual.totalEffectiveLoadSi,
+              perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
+              targetZone = set.targetZone ?: ex.exercise.targetZone,
               attributes = set.attributes,
               completedAtUtc = set.completedAtUtc ?: 0L,
             ),
@@ -132,9 +131,5 @@ class ActiveDraftMapperHelper @Inject constructor(
       }
   }
 
-  fun defaultProfile(): MeasurementProfile = MeasurementProfile(
-    anchorDimension = AnchorDimension.LOAD,
-    anchorUnitClass = AnchorUnitClass.MASS_KG,
-    reactiveDimension = ReactiveDimension.REPS,
-  )
+  fun defaultProfile(): MeasurementProfile = MeasurementProfile.P01
 }

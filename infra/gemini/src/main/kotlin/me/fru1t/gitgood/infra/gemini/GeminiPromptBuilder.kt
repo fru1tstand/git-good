@@ -6,13 +6,18 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.FocusPriority
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.TemplateItemType
 
 /** Builds structured-JSON [GeminiGenerateContentRequest] payloads for Gemini `v1beta`. */
 internal object GeminiPromptBuilder {
@@ -22,14 +27,17 @@ internal object GeminiPromptBuilder {
     |Allowed enum literals (EXACT uppercase strings):
     |- MovementVerb: ${MovementVerb.entries.joinToString()}
     |- EquipmentType: ${EquipmentType.entries.joinToString()}
+    |- LoadMode: ${LoadMode.entries.joinToString()}
+    |- FixtureTag: ${FixtureTag.entries.joinToString()}
     |- MajorMuscleGroup: ${MajorMuscleGroup.entries.joinToString()}
     |- MuscleSubRegion: ${MuscleSubRegion.entries.joinToString { "${it.name}(${it.parentGroup.name})" }}
+    |- CardioZone: ${CardioZone.entries.joinToString()}
     |- AnchorDimension: ${AnchorDimension.entries.joinToString()}
     |- AnchorUnitClass: ${AnchorUnitClass.entries.joinToString()}
     |- ReactiveDimension: ${ReactiveDimension.entries.joinToString()}
     |- MetricDimension: ${MetricDimension.entries.joinToString()}
     |- FocusPriority: ${FocusPriority.entries.joinToString()}
-    |- TemplateItemType: EXACT_EXERCISE, MUSCLE_SLOT
+    |- TemplateItemType: ${TemplateItemType.entries.joinToString()}
     |- BranchOutputMode: BRANCH_SKELETON, COMPLETE_BRANCH
     """.trimMargin()
   }
@@ -41,8 +49,11 @@ internal object GeminiPromptBuilder {
     |  "synonyms": string[],
     |  "movementVerb": MovementVerb,
     |  "equipmentType": EquipmentType,
+    |  "defaultLoadMode": LoadMode,
+    |  "bodyweightFraction": number (strictly one of: ${BODYWEIGHT_FRACTION_TIERS.joinToString(" | ")}),
+    |  "fixtures": FixtureTag[],
     |  "majorSubregionRatios": {
-    |    "majorWeights": { MajorMuscleGroup: number (at least one primary=1.0; secondary in 0.25..0.50) },
+    |    "majorWeights": { MajorMuscleGroup: number (strictly 1 primary=1.0; secondary strictly 0.5 synergist or 0.25 stabilizer) },
     |    "subRegionShares": { MajorMuscleGroup: { MuscleSubRegion: number (per-group values sum to 1.0) } }
     |  },
     |  "measurementProfile": {
@@ -51,10 +62,9 @@ internal object GeminiPromptBuilder {
     |    "reactiveDimension": ReactiveDimension,
     |    "pinnedTrackedDimensions": MetricDimension[]
     |  },
-    |  "systemicCostFactor": number (positive, typically 0.5..1.5),
+    |  "systemicCostFactor": number (in 0.5..2.0),
     |  "setupNotes": string | null,
     |  "defaultRestSeconds": int | null (positive if set),
-    |  "isBodyweightRelative": boolean,
     |  "rationale": string
     |}
     """.trimMargin()
@@ -129,7 +139,7 @@ internal object GeminiPromptBuilder {
     val systemPrompt = """
       |You are a multi-day training split architect. Output strictly valid JSON with no markdown fences.
       |You MUST return exactly ${payload.templateCount} templates (strictly between 2 and 7 templates).
-      |If outputMode is BRANCH_SKELETON, prefer MUSCLE_SLOT items with slotMajorMuscleId (and optional slotSubRegionId / slotMovementVerb).
+      |If outputMode is BRANCH_SKELETON, prefer MUSCLE_SLOT (with slotMajorMuscleId and optional slotSubRegionId / slotMovementVerb) or FAMILY_SLOT (with slotFamilyId).
       |If outputMode is COMPLETE_BRANCH, use EXACT_EXERCISE items referencing catalogExercises (or proposedNewExercise only when catalogScope is FULL_CATALOG_AND_WEB).
       |$TAXONOMY_SPEC
       |Return ONLY a single JSON object matching BranchProposalDto:
@@ -143,9 +153,10 @@ internal object GeminiPromptBuilder {
       |      "targetedMuscles": MajorMuscleGroup[] (non-empty),
       |      "items": [
       |        {
-      |          "itemType": "EXACT_EXERCISE" | "MUSCLE_SLOT",
+      |          "itemType": "EXACT_EXERCISE" | "MUSCLE_SLOT" | "FAMILY_SLOT",
       |          "exerciseId": string | null,
       |          "proposedNewExercise": ExerciseAssistDto | null,
+      |          "slotFamilyId": string | null,
       |          "slotMajorMuscleId": MajorMuscleGroup | null,
       |          "slotSubRegionId": MuscleSubRegion | null,
       |          "slotMovementVerb": MovementVerb | null,
@@ -155,7 +166,8 @@ internal object GeminiPromptBuilder {
       |          "reactiveGoalMax": int (>= reactiveGoalMin),
       |          "warmupSetCount": int (>= 0),
       |          "restSecondsOverride": int | null,
-      |          "supersetGroupIndex": int | null
+      |          "supersetGroupIndex": int | null,
+      |          "targetZone": CardioZone | null
       |        }
       |      ],
       |      "rationale": string | null

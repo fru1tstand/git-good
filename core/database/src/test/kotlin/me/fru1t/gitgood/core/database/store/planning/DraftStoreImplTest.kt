@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
@@ -58,7 +59,8 @@ class DraftStoreImplTest {
       presetId = "preset_1",
       presetName = "Cable Stack",
       pulleyRatio = 0.5,
-      loadMode = LoadMode.TOTAL,
+      implementCount = 1,
+      loadMode = LoadMode.COMBINED_BILATERAL,
       baseWeightSi = 0.0,
       incrementStep = 2.5,
       inputUnit = InputUnit.LB,
@@ -96,6 +98,7 @@ class DraftStoreImplTest {
                 exerciseVersionId = "ex_curl_v1",
                 sortOrder = 1,
                 stationSnapshot = supersetStation,
+                targetZone = CardioZone.ZONE_2,
                 rirFeedback = RirFeedback.MODERATE,
                 isSetCountManuallyEdited = true,
               ),
@@ -105,8 +108,8 @@ class DraftStoreImplTest {
                   draftExerciseId = "dex_b",
                   sequenceIndex = 1,
                   exerciseVersionId = "ex_curl_v1",
-                  pinnedTupleKey = "duration_s=30",
-                  pinnedValues = mapOf(MetricDimension.DURATION_S to 30.0),
+                  pinnedTupleKey = "duration=30",
+                  pinnedValues = mapOf(MetricDimension.DURATION to 30.0),
                   plannedAnchor = 15.0,
                   plannedReactive = 12,
                   actualAnchor = 15.0,
@@ -117,6 +120,7 @@ class DraftStoreImplTest {
                   actualReactiveLeft = 10,
                   actualReactiveRight = 10,
                   stationSnapshot = supersetStation,
+                  targetZone = CardioZone.ZONE_3_4,
                   attributes = SetAttributes(dropSet = true),
                   autoFailureTriggered = false,
                   wasSwapped = true,
@@ -195,13 +199,15 @@ class DraftStoreImplTest {
     assertEquals(listOf("sec_single", "sec_ss"), loaded.sections.map { it.section.id })
     assertTrue(loaded.sections[1].section.isSupersetGroup)
     assertEquals(listOf("dex_a", "dex_b"), loaded.sections[1].exercises.map { it.exercise.id })
+    assertEquals(CardioZone.ZONE_2, loaded.sections[1].exercises[1].exercise.targetZone)
     assertTrue(loaded.sections[1].exercises[1].exercise.isSetCountManuallyEdited)
     assertEquals(listOf("set_b1", "set_b2"), loaded.sections[1].exercises[1].sets.map { it.id })
 
     val setB2 = loaded.sections[1].exercises[1].sets[1]
     assertTrue(setB2.isUnilateralSplit)
     assertEquals(10, setB2.actualReactiveLeft)
-    assertEquals(mapOf(MetricDimension.DURATION_S to 30.0), setB2.pinnedValues)
+    assertEquals(CardioZone.ZONE_3_4, setB2.targetZone)
+    assertEquals(mapOf(MetricDimension.DURATION to 30.0), setB2.pinnedValues)
     assertEquals("Slow eccentric", setB2.note)
     assertTrue(setB2.wasSwapped)
     assertEquals(2, setB2.predictionTier)

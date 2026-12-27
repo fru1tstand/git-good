@@ -66,7 +66,7 @@ class ManageExerciseUseCaseImpl @Inject constructor(
             val detail = exerciseStore.getExerciseWithVersions(action.exerciseId)
               ?: return@inTransaction AppResult.Err(AppError.NotFound("Exercise", action.exerciseId))
             exerciseStore.upsertExerciseAndVersion(
-              exercise = detail.exercise.copy(canonicalName = trimmed),
+              exercise = detail.exercise.copy(canonicalName = trimmed, isUserEdited = true),
               version = detail.activeVersion,
             )
             AppResult.Ok(Unit)
@@ -82,7 +82,7 @@ class ManageExerciseUseCaseImpl @Inject constructor(
               val detail = exerciseStore.getExerciseWithVersions(exId)
                 ?: return@inTransaction AppResult.Err(AppError.NotFound("Exercise", exId))
               exerciseStore.upsertExerciseAndVersion(
-                exercise = detail.exercise.copy(canonicalName = newName.trim()),
+                exercise = detail.exercise.copy(canonicalName = newName.trim(), isUserEdited = true),
                 version = detail.activeVersion,
               )
             }

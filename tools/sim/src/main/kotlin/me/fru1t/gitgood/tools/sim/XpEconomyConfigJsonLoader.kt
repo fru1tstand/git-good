@@ -190,6 +190,15 @@ internal object XpEconomyConfigJsonLoader {
     "subRegionWatermarkResetDays" -> cfg.copy(subRegionWatermarkResetDays = v.int)
     "subRegionWatermarkUpwardDriftThreshold" -> cfg.copy(subRegionWatermarkUpwardDriftThreshold = v.double)
 
+    // §3.1 Cardio Aerobic Stimulus & Cost Bounds
+    "cardioZone2MinutesPerSetEq" -> cfg.copy(cardioZone2MinutesPerSetEq = v.double)
+    "cardioZone34MinutesPerSetEq" -> cfg.copy(cardioZone34MinutesPerSetEq = v.double)
+    "cardioZone5MinutesPerSetEq" -> cfg.copy(cardioZone5MinutesPerSetEq = v.double)
+    "cardioSoftCapStartMinutes" -> cfg.copy(cardioSoftCapStartMinutes = v.double)
+    "cardioSoftCapLogScaleMinutes" -> cfg.copy(cardioSoftCapLogScaleMinutes = v.double)
+    "minSystemicCostFactor" -> cfg.copy(minSystemicCostFactor = v.double)
+    "maxSystemicCostFactor" -> cfg.copy(maxSystemicCostFactor = v.double)
+
     else -> error("Unknown XpEconomyConfig key: '$key'")
   }
 }

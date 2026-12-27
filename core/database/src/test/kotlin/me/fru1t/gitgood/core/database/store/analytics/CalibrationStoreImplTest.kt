@@ -65,7 +65,7 @@ class CalibrationStoreImplTest {
     )
     val calPinned = ExerciseCalibration(
       exerciseId = "ex_bench",
-      pinnedTupleKey = "distance_m=4.572|duration_s=60",
+      pinnedTupleKey = "distance=4.572|duration=60",
       ke = 0.041,
       sessionCount = 2,
       updatedAtUtc = 1_100L,
@@ -94,7 +94,7 @@ class CalibrationStoreImplTest {
     )
     val msiLegsLevel = MuscleStrengthIndex(
       muscleId = MajorMuscleGroup.LEGS,
-      anchorUnitClass = AnchorUnitClass.MACHINE_LEVEL,
+      anchorUnitClass = AnchorUnitClass.INTENSITY_DIAL,
       referenceExerciseId = null,
       msi = 8.0,
       isManualOverride = true,
@@ -109,17 +109,17 @@ class CalibrationStoreImplTest {
     store.upsertCalibrationState(initialSnapshot)
 
     assertEquals(calDefault, store.getExerciseCalibration("ex_bench", ""))
-    assertEquals(calPinned, store.getExerciseCalibration("ex_bench", "distance_m=4.572|duration_s=60"))
+    assertEquals(calPinned, store.getExerciseCalibration("ex_bench", "distance=4.572|duration=60"))
     assertNull(store.getExerciseCalibration("ex_squat", ""))
 
     // Scales query returns matching (exerciseId, pinnedTupleKey) sorted by muscleId.
     val scales = store.getMuscleScales("ex_bench", "")
     assertEquals(listOf(scaleChest, scaleTriceps), scales)
-    assertTrue(store.getMuscleScales("ex_bench", "distance_m=4.572|duration_s=60").isEmpty())
+    assertTrue(store.getMuscleScales("ex_bench", "distance=4.572|duration=60").isEmpty())
 
     assertEquals(msiChestMass, store.getMuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG))
-    assertEquals(msiLegsLevel, store.getMuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.MACHINE_LEVEL))
-    assertNull(store.getMuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MACHINE_LEVEL))
+    assertEquals(msiLegsLevel, store.getMuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.INTENSITY_DIAL))
+    assertNull(store.getMuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.INTENSITY_DIAL))
 
     val loadedSnapshot = store.getAllCalibrationState()
     assertEquals(setOf(calDefault, calPinned), loadedSnapshot.exerciseCalibrations.toSet())
@@ -137,8 +137,8 @@ class CalibrationStoreImplTest {
     )
 
     assertEquals(updatedCal, store.getExerciseCalibration("ex_bench", ""))
-    assertEquals(calPinned, store.getExerciseCalibration("ex_bench", "distance_m=4.572|duration_s=60"))
+    assertEquals(calPinned, store.getExerciseCalibration("ex_bench", "distance=4.572|duration=60"))
     assertEquals(updatedMsi, store.getMuscleStrengthIndex(MajorMuscleGroup.CHEST, AnchorUnitClass.MASS_KG))
-    assertEquals(msiLegsLevel, store.getMuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.MACHINE_LEVEL))
+    assertEquals(msiLegsLevel, store.getMuscleStrengthIndex(MajorMuscleGroup.LEGS, AnchorUnitClass.INTENSITY_DIAL))
   }
 }

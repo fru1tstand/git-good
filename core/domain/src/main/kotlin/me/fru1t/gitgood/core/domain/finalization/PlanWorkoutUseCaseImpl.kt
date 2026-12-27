@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.domain.finalization
 
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import me.fru1t.gitgood.core.contracts.branches.AnonymizedCatalogExercise
 import me.fru1t.gitgood.core.contracts.branches.AnonymizedTrainingState
 import me.fru1t.gitgood.core.contracts.branches.BranchPrompt
@@ -130,11 +131,13 @@ class PlanWorkoutUseCaseImpl @Inject constructor(
       is AppResult.Err -> result
       is AppResult.Ok -> {
         val prefs = preferencesStore.getPreferences()
+        val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
         GeminiPlanMapper.mapAndValidateBranchDto(
           dto = result.value,
           exercisesById = allExercises.associateBy { it.exercise.uuid },
           baseNonagonShares = prefs.nonagonTargetSharesMap,
           targetSubRegionShares = prefs.subRegionTargetSharesMap,
+          familiesById = familiesById,
         )
       }
     }

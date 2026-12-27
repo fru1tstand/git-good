@@ -42,7 +42,7 @@ class CompleteSetHelper @Inject constructor(
     val ownerExerciseId = exInfo?.exercise?.uuid ?: draftEx.exerciseId
     val activeVersion = exInfo?.activeVersion
     val unitClass = activeVersion?.measurementProfile?.anchorUnitClass ?: AnchorUnitClass.MASS_KG
-    val isBwRel = exInfo?.exercise?.isBodyweightRelative ?: false
+    val bwFrac = exInfo?.exercise?.bodyweightFraction ?: completedSet.stationSnapshot.bodyweightFraction
     val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, draftAgg.draft.originLocalDate)
     val resolvedAnchor = completedSet.actualAnchor ?: 0.0
     val resolvedReactive = completedSet.actualReactive ?: 0
@@ -51,7 +51,7 @@ class CompleteSetHelper @Inject constructor(
       rawAnchor = resolvedAnchor,
       station = completedSet.stationSnapshot,
       anchorUnitClass = unitClass,
-      isBodyweightRelative = isBwRel,
+      bodyweightFraction = bwFrac,
       bwEffKg = bwEffKg,
     )
 
@@ -68,7 +68,7 @@ class CompleteSetHelper @Inject constructor(
       },
       isCutShort = draftEx.isCutShort,
       anchorUnitClass = unitClass,
-      isBodyweightRelative = isBwRel,
+      bodyweightFraction = bwFrac,
       bwEffKg = bwEffKg,
     )
     val prFlags = PrEvaluationHelper.evaluatePrFlags(

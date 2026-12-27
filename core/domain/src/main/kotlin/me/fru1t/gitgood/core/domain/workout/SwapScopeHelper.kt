@@ -7,6 +7,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftSection
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Applies `REMAINING_SETS` swap mutations while keeping completed sets untouched and preserving superset links. */
@@ -26,6 +27,8 @@ internal object SwapScopeHelper {
     val completedSets = exAgg.sets.filter { it.isCompleted }
     val uncompletedSets = exAgg.sets.filter { !it.isCompleted }
     uncompletedSets.forEach { liveAdjustmentCache.removeChip(it.id) }
+    val targetIsUnilateral = replacement.exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE
+    val keepCardioZone = replacement.activeVersion.measurementProfile.isSteadyStateCardio
 
     if (completedSets.isEmpty()) {
       return DraftTransformHelpers.updateExerciseInDraft(draftAgg, exAgg.exercise.id) { current ->
@@ -34,6 +37,7 @@ internal object SwapScopeHelper {
             exerciseId = replacement.exercise.uuid,
             exerciseVersionId = replacement.activeVersion.id,
             stationSnapshot = replacementStation,
+            targetZone = if (keepCardioZone) current.exercise.targetZone else null,
             autoFilledFromMuscleSlotId = null,
           ),
           sets = current.sets.map { set ->
@@ -43,6 +47,12 @@ internal object SwapScopeHelper {
               pinnedValues = emptyMap(),
               plannedAnchor = predictedAnchor,
               plannedReactive = predictedReactive,
+              isUnilateralSplit = targetIsUnilateral,
+              plannedReactiveLeft = if (targetIsUnilateral) predictedReactive else null,
+              plannedReactiveRight = if (targetIsUnilateral) predictedReactive else null,
+              actualReactiveLeft = if (targetIsUnilateral) set.actualReactiveLeft else null,
+              actualReactiveRight = if (targetIsUnilateral) set.actualReactiveRight else null,
+              targetZone = if (keepCardioZone) set.targetZone else null,
               stationSnapshot = replacementStation,
               wasSwapped = true,
               predictionTier = predictionTier,
@@ -63,6 +73,12 @@ internal object SwapScopeHelper {
         pinnedValues = emptyMap(),
         plannedAnchor = predictedAnchor,
         plannedReactive = predictedReactive,
+        isUnilateralSplit = targetIsUnilateral,
+        plannedReactiveLeft = if (targetIsUnilateral) predictedReactive else null,
+        plannedReactiveRight = if (targetIsUnilateral) predictedReactive else null,
+        actualReactiveLeft = if (targetIsUnilateral) set.actualReactiveLeft else null,
+        actualReactiveRight = if (targetIsUnilateral) set.actualReactiveRight else null,
+        targetZone = if (keepCardioZone) set.targetZone else null,
         stationSnapshot = replacementStation,
         wasSwapped = true,
         predictionTier = predictionTier,
@@ -77,6 +93,7 @@ internal object SwapScopeHelper {
         sortOrder = if (secAgg.section.isSupersetGroup) secAgg.exercises.size else 0,
         restSecondsOverride = exAgg.exercise.restSecondsOverride,
         stationSnapshot = replacementStation,
+        targetZone = if (keepCardioZone) exAgg.exercise.targetZone else null,
       ),
       sets = swappedSets,
     )

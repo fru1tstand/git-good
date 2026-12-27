@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper
 import me.fru1t.gitgood.core.model.Branch
 import me.fru1t.gitgood.core.model.BranchCycle
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.CycleTemplateState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
@@ -62,6 +63,17 @@ class BranchTemplateStoreImplTest {
           reactiveGoalMax = 15,
         ),
         TemplateItem(
+          id = "item_3",
+          templateId = "tpl_a",
+          sortOrder = 2,
+          itemType = TemplateItemType.FAMILY_SLOT,
+          slotFamilyId = "fam_rowing",
+          targetSetCount = 1,
+          reactiveGoalMin = 720,
+          reactiveGoalMax = 720,
+          targetZone = CardioZone.ZONE_2,
+        ),
+        TemplateItem(
           id = "item_1",
           templateId = "tpl_a",
           sortOrder = 0,
@@ -92,7 +104,9 @@ class BranchTemplateStoreImplTest {
 
     // Verify items are returned ordered by sortOrder
     val loadedA = store.getTemplate("tpl_a")!!
-    assertEquals(listOf("item_1", "item_2"), loadedA.items.map { it.id })
+    assertEquals(listOf("item_1", "item_2", "item_3"), loadedA.items.map { it.id })
+    assertEquals("fam_rowing", loadedA.items[2].slotFamilyId)
+    assertEquals(CardioZone.ZONE_2, loadedA.items[2].targetZone)
     assertEquals(listOf(true, true, false, false, false, false), loadedA.items.first().warmupFlags)
     assertEquals("ss_1", loadedA.items.first().supersetGroupId)
 

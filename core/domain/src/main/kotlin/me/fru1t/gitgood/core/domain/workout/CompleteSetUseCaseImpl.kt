@@ -205,12 +205,14 @@ class CompleteSetUseCaseImpl @Inject constructor(
 
     liveAdjustmentCache.removeChip(setId)
     val activeVersion = exInfo?.activeVersion
-    if (completedSet.attributes.isWorkingSet && !completedSet.attributes.finisher && activeVersion != null) {
+    val exerciseModel = exInfo?.exercise
+    if (completedSet.attributes.isWorkingSet && !completedSet.attributes.finisher && activeVersion != null && exerciseModel != null) {
       val updatedExLoc = DraftTransformHelpers.findExerciseLocation(updatedDraft, draftEx.id)
       val remainingPlanned = updatedExLoc?.exerciseAgg?.sets?.filter { !it.isCompleted }.orEmpty()
       val chips = predictionEngine.evaluateLiveAdjustment(
         completedWorkingSet = completedSet,
         remainingPlannedSets = remainingPlanned,
+        exercise = exerciseModel,
         activeVersion = activeVersion,
         exerciseCalibration = sideEffects.exCalibration,
         effortSlider = updatedDraft.draft.effortSlider,

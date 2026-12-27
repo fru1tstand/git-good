@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.FrozenCalibrationDiff
 import me.fru1t.gitgood.core.model.FrozenLoads
@@ -221,6 +222,10 @@ data class CommitSetEntity(
   val stationSnapshot: StationSnapshot,
   @ColumnInfo(name = "effective_load_si")
   val effectiveLoadSi: Double,
+  @ColumnInfo(name = "per_side_effective_load_si")
+  val perSideEffectiveLoadSi: Double,
+  @ColumnInfo(name = "target_zone")
+  val targetZone: CardioZone? = null,
   @ColumnInfo(name = "attributes_json")
   val attributes: SetAttributes,
   @ColumnInfo(name = "note")

@@ -263,10 +263,14 @@ class DraftPinningModeAndSlotsTest {
   @Test
   fun unilateralLoadModeDefaultsIsUnilateralSplitAcrossDraftLifecycle() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
-    val uniPreset = SyntheticFixtures.stationPreset(id = "station_uni_db", name = "Unilateral DB", loadMode = LoadMode.UNILATERAL)
+    val uniPreset = SyntheticFixtures.stationPreset(id = "station_uni_db", name = "Unilateral DB", implementCount = 1)
     harness.exerciseStore.upsertStationPreset(uniPreset)
     val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
-      id = "ex_uni_curl", canonicalName = "Synthetic Unilateral Curl", equipmentType = EquipmentType.DUMBBELL, familyId = "fam_row_1",
+      id = "ex_uni_curl",
+      canonicalName = "Synthetic Unilateral Curl",
+      equipmentType = EquipmentType.DUMBBELL,
+      defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+      familyId = "fam_row_1",
     )
     harness.exerciseStore.upsertExerciseAndVersion(uniEx.copy(defaultStationPresetId = uniPreset.id), uniVer)
     harness.commitStore.upsertCommitAggregate(SyntheticFixtures.commitAggregate(commitId = "c_uni_hist", exerciseId = "ex_uni_curl", setCount = 3))
@@ -276,24 +280,21 @@ class DraftPinningModeAndSlotsTest {
     val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
     assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 3 && it.all { s -> s.isUnilateralSplit } })
 
+    assertTrue(harness.mutateDraftUseCase.setEffortSlider(10) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.setSetCountMode(DraftSetCountMode.AUTO) is AppResult.Ok)
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 4 && it.all { s -> s.isUnilateralSplit } })
+
     assertTrue(harness.mutateDraftUseCase.addPlannedSets(dexId, AddSetsRequest.QuickAdd(QuickAddPillType.WARMUP_SINGLE)) is AppResult.Ok)
     assertTrue(harness.mutateDraftUseCase.addPlannedSets(dexId, AddSetsRequest.Manual(anchor = 25.0, reactive = 10, count = 1)) is AppResult.Ok)
-    assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 5 && it.all { s -> s.isUnilateralSplit } })
+    assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 6 && it.all { s -> s.isUnilateralSplit } })
 
     assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_press_1") is AppResult.Ok)
     val pressEx = harness.draftStore.getActiveDraft()!!.sections[1].exercises.single()
     assertTrue(pressEx.sets.none { it.isUnilateralSplit })
-
-    val uniSnap = SyntheticFixtures.stationSnapshot(presetId = uniPreset.id, loadMode = LoadMode.UNILATERAL)
-    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(pressEx.exercise.id, uniSnap) is AppResult.Ok)
-    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.all { it.isUnilateralSplit })
-
-    assertTrue(harness.mutateDraftUseCase.setEffortSlider(10) is AppResult.Ok)
-    assertTrue(harness.mutateDraftUseCase.setSetCountMode(DraftSetCountMode.AUTO) is AppResult.Ok)
-    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.let { it.size == 4 && it.all { s -> s.isUnilateralSplit } })
-
-    val totalSnap = SyntheticFixtures.stationSnapshot(loadMode = LoadMode.TOTAL)
-    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(pressEx.exercise.id, totalSnap) is AppResult.Ok)
-    assertTrue(harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets.none { it.isUnilateralSplit })
+    val attemptedUniSnap = SyntheticFixtures.stationSnapshot(presetId = uniPreset.id, loadMode = LoadMode.INDEPENDENT_PER_SIDE)
+    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(pressEx.exercise.id, attemptedUniSnap) is AppResult.Ok)
+    val afterStation = harness.draftStore.getActiveDraft()!!.sections[1].exercises.single()
+    assertEquals(LoadMode.COMBINED_BILATERAL, afterStation.exercise.stationSnapshot.loadMode)
+    assertTrue(afterStation.sets.none { it.isUnilateralSplit })
   }
 }

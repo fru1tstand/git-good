@@ -16,61 +16,71 @@ internal fun StationPresetEntity.toDomain(): StationPreset = StationPreset(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  loadMode = loadMode,
-  baseWeight = baseWeight,
-  incrementStep = incrementStep,
-  inputUnit = inputUnit,
+  implementCount = implementCount,
+  baseWeightSi = baseWeightSi,
+  stepsByUnit = stepsByUnit,
 )
 
 internal fun StationPreset.toEntity(): StationPresetEntity = StationPresetEntity(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  loadMode = loadMode,
-  baseWeight = baseWeight,
-  incrementStep = incrementStep,
-  inputUnit = inputUnit,
+  implementCount = implementCount,
+  baseWeightSi = baseWeightSi,
+  stepsByUnit = stepsByUnit,
 )
 
 internal fun ExerciseFamilyEntity.toDomain(): ExerciseFamily = ExerciseFamily(
   id = id,
   name = name,
+  primaryMuscle = primaryMuscle,
   reactiveDimension = reactiveDimension,
+  defaultSubRegionShares = defaultSubRegionShares,
 )
 
 internal fun ExerciseFamily.toEntity(): ExerciseFamilyEntity = ExerciseFamilyEntity(
   id = id,
   name = name,
+  primaryMuscle = primaryMuscle,
   reactiveDimension = reactiveDimension,
+  defaultSubRegionShares = defaultSubRegionShares,
 )
 
 internal fun ExerciseEntity.toDomain(): Exercise = Exercise(
   uuid = uuid,
   canonicalName = canonicalName,
+  catalogSlug = catalogSlug,
   synonyms = synonyms,
   activeVersionId = activeVersionId,
   movementVerb = movementVerb,
   equipmentType = equipmentType,
+  defaultLoadMode = defaultLoadMode,
+  bodyweightFraction = bodyweightFraction,
+  fixtures = fixtures,
   isHidden = isHidden,
+  isUserEdited = isUserEdited,
   setupNotes = setupNotes,
   defaultRestSeconds = defaultRestSeconds,
   defaultStationPresetId = defaultStationPresetId,
-  isBodyweightRelative = isBodyweightRelative,
   createdAtUtc = createdAtUtc,
 )
 
 internal fun Exercise.toEntity(): ExerciseEntity = ExerciseEntity(
   uuid = uuid,
   canonicalName = canonicalName,
+  catalogSlug = catalogSlug,
   synonyms = synonyms,
   activeVersionId = activeVersionId,
   movementVerb = movementVerb,
   equipmentType = equipmentType,
+  defaultLoadMode = defaultLoadMode,
+  bodyweightFraction = bodyweightFraction,
+  fixtures = fixtures,
   isHidden = isHidden,
+  isUserEdited = isUserEdited,
   setupNotes = setupNotes,
   defaultRestSeconds = defaultRestSeconds,
   defaultStationPresetId = defaultStationPresetId,
-  isBodyweightRelative = isBodyweightRelative,
   createdAtUtc = createdAtUtc,
 )
 

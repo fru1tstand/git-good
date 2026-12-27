@@ -9,6 +9,8 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.settings.FullDataSnapshot
 import me.fru1t.gitgood.core.model.LedgerSourceType
+import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,5 +151,33 @@ class SchemaMigratorAndIntegrityTest {
 
     val emptySnapshot = FullDataSnapshot(exportedAtUtc = 1_000L, appVersion = "1.0.0")
     assertTrue(SnapshotIntegrityValidator.validate(emptySnapshot) is AppResult.Ok)
+
+    val missingSlotFamilyId = rich.copy(
+      templateItems = rich.templateItems + TemplateItem(
+        id = "ti_missing_fam",
+        templateId = rich.workoutTemplates.first().id,
+        sortOrder = 9,
+        itemType = TemplateItemType.FAMILY_SLOT,
+        slotFamilyId = null,
+        targetSetCount = 3,
+        reactiveGoalMin = 8,
+        reactiveGoalMax = 12,
+      ),
+    )
+    assertTrue(SnapshotIntegrityValidator.validate(missingSlotFamilyId).errorOrNull() is AppError.SchemaInvalid)
+
+    val danglingSlotFamilyId = rich.copy(
+      templateItems = rich.templateItems + TemplateItem(
+        id = "ti_dangling_fam",
+        templateId = rich.workoutTemplates.first().id,
+        sortOrder = 9,
+        itemType = TemplateItemType.FAMILY_SLOT,
+        slotFamilyId = "missing_family_id",
+        targetSetCount = 3,
+        reactiveGoalMin = 8,
+        reactiveGoalMax = 12,
+      ),
+    )
+    assertTrue(SnapshotIntegrityValidator.validate(danglingSlotFamilyId).errorOrNull() is AppError.SchemaInvalid)
   }
 }

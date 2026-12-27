@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.FocusPriority
@@ -86,6 +87,7 @@ data class BranchTemplateLinkEntity(
   indices = [
     Index(value = ["template_id"]),
     Index(value = ["exercise_id"]),
+    Index(value = ["slot_family_id"]),
     Index(value = ["template_id", "sort_order"]),
   ],
 )
@@ -101,6 +103,8 @@ data class TemplateItemEntity(
   val itemType: TemplateItemType,
   @ColumnInfo(name = "exercise_id")
   val exerciseId: String?,
+  @ColumnInfo(name = "slot_family_id")
+  val slotFamilyId: String? = null,
   @ColumnInfo(name = "slot_major_muscle_id")
   val slotMajorMuscleId: MajorMuscleGroup?,
   @ColumnInfo(name = "slot_sub_region_id")
@@ -123,6 +127,8 @@ data class TemplateItemEntity(
   val restSecondsOverride: Int?,
   @ColumnInfo(name = "superset_group_id")
   val supersetGroupId: String?,
+  @ColumnInfo(name = "target_zone")
+  val targetZone: CardioZone? = null,
 )
 
 @Entity(

@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.workout.PlannedExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.TemplateItemType
@@ -107,6 +108,7 @@ internal object GeminiPlanMapper {
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     baseNonagonShares: Map<MajorMuscleGroup, Double>,
     targetSubRegionShares: Map<MuscleSubRegion, Double>,
+    familiesById: Map<String, ExerciseFamily> = emptyMap(),
   ): AppResult<BranchProposal> {
     if (dto.branchName.isBlank()) {
       return AppResult.Err(AppError.SchemaInvalid("Gemini branch proposal name cannot be blank."))
@@ -129,6 +131,9 @@ internal object GeminiPlanMapper {
         if (item.itemType == TemplateItemType.MUSCLE_SLOT && item.slotMajorMuscleId == null) {
           return AppResult.Err(AppError.SchemaInvalid("MUSCLE_SLOT item missing slotMajorMuscleId."))
         }
+        if (item.itemType == TemplateItemType.FAMILY_SLOT && item.slotFamilyId.isNullOrBlank()) {
+          return AppResult.Err(AppError.SchemaInvalid("FAMILY_SLOT item missing slotFamilyId."))
+        }
         if (item.itemType == TemplateItemType.EXACT_EXERCISE && item.exerciseId.isNullOrBlank() && item.proposedNewExercise == null) {
           return AppResult.Err(AppError.SchemaInvalid("EXACT_EXERCISE item missing exerciseId and proposedNewExercise."))
         }
@@ -136,6 +141,7 @@ internal object GeminiPlanMapper {
         TemplateItemDraft(
           itemType = item.itemType,
           exerciseId = item.exerciseId,
+          slotFamilyId = item.slotFamilyId,
           slotMajorMuscleId = item.slotMajorMuscleId,
           slotSubRegionId = item.slotSubRegionId,
           slotMovementVerb = item.slotMovementVerb,
@@ -146,6 +152,7 @@ internal object GeminiPlanMapper {
           warmupSetCount = item.warmupSetCount,
           restSecondsOverride = item.restSecondsOverride,
           supersetGroupId = item.supersetGroupIndex?.let { "ss_$it" },
+          targetZone = item.targetZone,
         )
       }
       TemplateDraft(name = tplDto.name.trim(), items = itemDrafts)
@@ -157,6 +164,7 @@ internal object GeminiPlanMapper {
       exercisesById = exercisesById,
       baseNonagonShares = baseNonagonShares,
       targetSubRegionShares = targetSubRegionShares,
+      familiesById = familiesById,
     )
 
     return AppResult.Ok(

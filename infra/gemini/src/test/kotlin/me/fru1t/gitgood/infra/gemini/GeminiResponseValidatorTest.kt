@@ -13,7 +13,10 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.FixtureTag
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -159,6 +162,94 @@ class GeminiResponseValidatorTest {
   }
 
   @Test
+  fun validateExerciseAssist_enforces3TierCreditsBodyweightFractionAndSystemicCostBounds() {
+    val valid = FakeGeminiGateway.defaultExerciseAssistDto().copy(
+      defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE,
+      bodyweightFraction = 0.65,
+      fixtures = listOf(FixtureTag.FLAT_BENCH),
+      systemicCostFactor = 1.5,
+    )
+    assertTrue(validator.validateExerciseAssist(valid) is AppResult.Ok)
+
+    val nonTierCredit = valid.copy(
+      majorSubregionRatios = MajorSubregionRatios(
+        mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 0.35),
+      ),
+    )
+    assertTrue((validator.validateExerciseAssist(nonTierCredit) as AppResult.Err).error is AppError.SchemaInvalid)
+
+    val multiPrimary = valid.copy(
+      majorSubregionRatios = MajorSubregionRatios(
+        mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 1.0),
+      ),
+    )
+    assertTrue((validator.validateExerciseAssist(multiPrimary) as AppResult.Err).error is AppError.SchemaInvalid)
+
+    val invalidBwFraction = valid.copy(bodyweightFraction = 0.5)
+    assertTrue((validator.validateExerciseAssist(invalidBwFraction) as AppResult.Err).error is AppError.SchemaInvalid)
+
+    val lowSystemic = valid.copy(systemicCostFactor = 0.4)
+    assertTrue((validator.validateExerciseAssist(lowSystemic) as AppResult.Err).error is AppError.SchemaInvalid)
+
+    val highSystemic = valid.copy(systemicCostFactor = 2.1)
+    assertTrue((validator.validateExerciseAssist(highSystemic) as AppResult.Err).error is AppError.SchemaInvalid)
+  }
+
+  @Test
+  fun validateBranchProposal_validatesFamilySlotAndTargetZone() {
+    val sampleTemplate = FakeGeminiGateway.defaultBranchProposalDto().templates.first()
+    val validFamilySlotProposal = BranchProposalDto(
+      branchName = "Family Slot Split",
+      outputMode = BranchOutputMode.BRANCH_SKELETON,
+      templates = listOf(
+        BranchTemplateDto(
+          name = "Day 1",
+          estimatedDurationMinutes = 45,
+          targetedMuscles = setOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.CARDIO),
+          items = listOf(
+            BranchTemplateItemDto(
+              itemType = TemplateItemType.FAMILY_SLOT,
+              slotFamilyId = "fam_horizontal_chest_press",
+              targetSetCount = 3,
+              reactiveGoalMin = 8,
+              reactiveGoalMax = 12,
+            ),
+            BranchTemplateItemDto(
+              itemType = TemplateItemType.FAMILY_SLOT,
+              slotFamilyId = "fam_steady_run_walk",
+              targetSetCount = 1,
+              reactiveGoalMin = 900,
+              reactiveGoalMax = 900,
+              targetZone = CardioZone.ZONE_2,
+            ),
+          ),
+        ),
+        sampleTemplate,
+      ),
+      rationale = "Synthetic",
+    )
+    assertTrue(validator.validateBranchProposal(validFamilySlotProposal) is AppResult.Ok)
+
+    val missingFamilyId = validFamilySlotProposal.copy(
+      templates = listOf(
+        validFamilySlotProposal.templates.first().copy(
+          items = listOf(
+            BranchTemplateItemDto(
+              itemType = TemplateItemType.FAMILY_SLOT,
+              slotFamilyId = "  ",
+              targetSetCount = 3,
+              reactiveGoalMin = 8,
+              reactiveGoalMax = 12,
+            ),
+          ),
+        ),
+        sampleTemplate,
+      ),
+    )
+    assertTrue((validator.validateBranchProposal(missingFamilyId) as AppResult.Err).error is AppError.SchemaInvalid)
+  }
+
+  @Test
   fun parseWorkoutPlan_acceptsValidEnvelopeAndIgnoresUnknownKeys() {
     val validDto: WorkoutPlanDto = FakeGeminiGateway.defaultWorkoutPlanDto().copy(
       exercises = listOf(
@@ -169,7 +260,7 @@ class GeminiResponseValidatorTest {
             equipmentType = EquipmentType.DUMBBELL,
             majorSubregionRatios = MajorSubregionRatios(mapOf(MajorMuscleGroup.CHEST to 1.0)),
             measurementProfile = MeasurementProfile(
-              anchorDimension = AnchorDimension.LOAD,
+              anchorDimension = AnchorDimension.WEIGHT,
               anchorUnitClass = AnchorUnitClass.MASS_KG,
               reactiveDimension = ReactiveDimension.REPS,
             ),

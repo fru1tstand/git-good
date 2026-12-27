@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.history.FitNotesSource
 import me.fru1t.gitgood.core.contracts.history.FitNotesSourceReader
+import me.fru1t.gitgood.core.contracts.history.ImportExerciseMapping
 import me.fru1t.gitgood.core.contracts.history.ImportFitNotesUseCase
 import me.fru1t.gitgood.core.contracts.history.ImportPlan
 import me.fru1t.gitgood.core.contracts.history.ImportPreview
@@ -34,6 +35,7 @@ import me.fru1t.gitgood.core.contracts.history.ImportSummaryCard
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.domain.analytics.AnalyticsSharedHelpers
+import me.fru1t.gitgood.core.domain.workout.WorkoutAnalyticsHelpers
 import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.SeasonId
@@ -79,7 +81,21 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
     val candidatesByName = candidates.associateBy { it.importedName }
     val existingBag = FitNotesImportHelpers.buildExistingFingerprintBag(existingCommits, exercisesById)
     val dedup = FitNotesImportHelpers.computeDedupPreview(bundle.workoutRows, candidatesByName, existingBag)
-    val warmups = FitNotesImportHelpers.inferWarmupCandidates(bundle.workoutRows)
+    val suggestedMappings = candidates.mapNotNull { cand ->
+      cand.matchedExerciseId?.let { exId ->
+        cand.importedName to ImportExerciseMapping.MapToExisting(exId, cand.suggestedInvertWeightSign)
+      }
+    }.toMap()
+    val existingBw = AnalyticsSharedHelpers.loadAllBodyweightRecords(bodyweightStore)
+    val bundledBw = bundle.bodyweightRows.mapIndexed { idx, bwRow ->
+      FitNotesSectionBuilder.toBodyweightRecord(bwRow, idx, 0, "UTC", 0L)
+    }
+    val warmups = FitNotesImportHelpers.inferWarmupCandidates(
+      workoutRows = bundle.workoutRows,
+      exerciseMappings = suggestedMappings,
+      exercisesById = exercisesById,
+      bwRecords = existingBw + bundledBw,
+    )
 
     val allDates = bundle.workoutRows.map { it.localDate } + bundle.bodyweightRows.map { it.localDate }
     val commentsCount = bundle.workoutRows.count { !it.comment.isNullOrBlank() } +
@@ -119,6 +135,7 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
       val allExercises = exerciseStore.getAllExercises()
       val exercisesById = allExercises.associateBy { it.exercise.uuid }
       val versionsById = allExercises.associate { it.activeVersion.id to it.activeVersion }
+      val presetsById = WorkoutAnalyticsHelpers.loadPresetsById(exerciseStore)
       val prefs = preferencesStore.getPreferences()
 
       send(ImportProgress(stage = ImportStage.DEDUPLICATING))
@@ -144,12 +161,17 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
       )
 
       var skippedDuplicates = 0
+      val mappedHiddenIds = LinkedHashSet<String>()
       val mappedRowsByDate = LinkedHashMap<LocalDate, MutableList<Pair<IndexedFitNotesRow, String>>>()
       for ((idx, row) in plan.bundle.workoutRows.withIndex()) {
         val targetExId = FitNotesSectionBuilder.resolveTargetExerciseId(row.exerciseName, plan.exerciseMappings)
         if (targetExId == null || targetExId !in exercisesById) continue
+        if (exercisesById.getValue(targetExId).exercise.isHidden) {
+          mappedHiddenIds.add(targetExId)
+        }
         if (plan.skipDuplicates) {
-          val fp = FitNotesImportHelpers.fingerprintForRow(row, targetExId)
+          val invertSign = FitNotesSectionBuilder.resolveInvertWeightSign(row.exerciseName, plan.exerciseMappings)
+          val fp = FitNotesImportHelpers.fingerprintForRow(row, targetExId, invertSign)
           val avail = existingBag[fp] ?: 0
           if (avail > 0) {
             existingBag[fp] = avail - 1
@@ -159,6 +181,9 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
         }
         val indexed = IndexedFitNotesRow(idx, FitNotesImportHelpers.rowKey(idx, row), row)
         mappedRowsByDate.getOrPut(row.localDate) { mutableListOf() }.add(indexed to targetExId)
+      }
+      if (mappedHiddenIds.isNotEmpty()) {
+        exerciseStore.bulkSetHidden(mappedHiddenIds, hidden = false)
       }
 
       val orderedDates = mappedRowsByDate.keys.sorted()
@@ -203,6 +228,8 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
           calibrationEngine = calibrationEngine,
           xpLedgerEngine = xpLedgerEngine,
           config = config,
+          presetsById = presetsById,
+          exerciseMappings = plan.exerciseMappings,
         )
         calibState = outcome.updatedCalibration
         importedCommitsCount += 1

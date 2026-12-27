@@ -126,6 +126,7 @@ class FitNotesJvmSqliteReader {
         val idIdx = rs.columnIndexOrNull("_id") ?: return null
         val nameIdx = rs.columnIndexOrNull("name") ?: return null
         val catIdx = rs.columnIndexOrNull("category_id")
+        val typeIdx = rs.columnIndexOrNull("exercise_type_id")
         val notesIdx = rs.columnIndexOrNull("notes")
         val incIdx = rs.columnIndexOrNull("weight_increment")
         val restIdx = rs.columnIndexOrNull("default_rest_time")
@@ -136,6 +137,7 @@ class FitNotesJvmSqliteReader {
           val name = rs.getStringOrNull(nameIdx)?.trim().orEmpty()
           if (name.isEmpty()) continue
           val categoryId = rs.getLongOrNull(catIdx)
+          val exerciseTypeId = rs.getIntOrNull(typeIdx)
           val unitId = rs.getIntOrNull(unitIdx) ?: 0
           val weightUnit = when (unitId) {
             1 -> WeightUnit.KG
@@ -155,6 +157,7 @@ class FitNotesJvmSqliteReader {
             metadata = FitNotesExerciseMetadata(
               name = name,
               category = categoryId?.let { categories[it] },
+              exerciseTypeId = exerciseTypeId,
               notes = notes,
               defaultRestSeconds = restSeconds,
               weightIncrement = increment,
@@ -232,20 +235,14 @@ class FitNotesJvmSqliteReader {
           val unitCode = rs.getIntOrNull(unitIdx) ?: 0
           val rawDistance = rs.getDoubleOrNull(distanceIdx) ?: 0.0
           val rawDuration = rs.getIntOrNull(durationIdx) ?: 0
-
-          val hasDistance = rawDistance > 0.0
-          val hasDuration = rawDuration > 0
-          val hasWeightOrReps = metricWeight > 0.0 || rawReps > 0 || (!hasDistance && !hasDuration)
-
-          val resolvedWeight = if (hasWeightOrReps) metricWeight else null
-          val resolvedWeightUnit = if (hasWeightOrReps) WeightUnit.KG else null
-          val resolvedReps = if (rawReps > 0 || (!hasDistance && !hasDuration)) rawReps else null
-
-          val (resolvedDistance, resolvedDistanceUnit) = if (hasDistance) {
-            FitNotesJvmParseHelpers.mapSqliteDistance(rawDistance, unitCode)
-          } else {
-            null to null
-          }
+          val resolved = FitNotesJvmParseHelpers.resolveTrainingLogMetrics(
+            exerciseTypeId = exercise.metadata.exerciseTypeId,
+            metricWeight = metricWeight,
+            rawReps = rawReps,
+            unitCode = unitCode,
+            rawDistance = rawDistance,
+            rawDuration = rawDuration,
+          )
 
           val dateExerciseKey = localDate to exerciseId
           val setComment = setCommentsByLogId[logId]
@@ -266,12 +263,13 @@ class FitNotesJvmSqliteReader {
             localDate = localDate,
             exerciseName = exercise.metadata.name,
             category = exercise.metadata.category,
-            rawWeight = resolvedWeight,
-            weightUnit = resolvedWeightUnit,
-            reps = resolvedReps,
-            distance = resolvedDistance,
-            distanceUnit = resolvedDistanceUnit,
-            durationSeconds = rawDuration.takeIf { it > 0 },
+            exerciseTypeId = exercise.metadata.exerciseTypeId,
+            rawWeight = resolved.rawWeight,
+            weightUnit = resolved.weightUnit,
+            reps = resolved.reps,
+            distance = resolved.distance,
+            distanceUnit = resolved.distanceUnit,
+            durationSeconds = resolved.durationSeconds,
             comment = combinedComment,
             workoutGroupId = supersetLookup[dateExerciseKey],
             orderInWorkout = order,

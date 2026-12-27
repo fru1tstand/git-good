@@ -205,8 +205,9 @@ internal object FinalizationEvaluators {
     completedCyclesCount: Int,
     totalBodyweightLogs: Int,
     nowUtcMillis: Long,
+    versionsById: Map<String, ExerciseVersion> = emptyMap(),
   ): AchievementEvalContext = ReferenceAndAchievementBuilders.buildAchievementEvalContext(
-    allCommits, currentSeasonId, completedCyclesCount, totalBodyweightLogs, nowUtcMillis,
+    allCommits, currentSeasonId, completedCyclesCount, totalBodyweightLogs, nowUtcMillis, versionsById,
   )
 
   fun effectiveReactiveForPr(set: CommitSet): Int =

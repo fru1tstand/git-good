@@ -75,7 +75,9 @@ internal object MuscleDeepDiveBuilder {
       versionsById, exercisesById, calib, bwRecords,
     )
 
-    val unitClass = AnchorUnitClass.MASS_KG
+    val unitClass = MuscleDeepDiveMetricsHelper.resolveHeroUnitClass(
+      muscleId, calib, finalizedCommits, versionsById, exercisesById,
+    )
     val msiEntry = calib.muscleStrengthIndices.firstOrNull {
       it.muscleId == muscleId && it.anchorUnitClass == unitClass
     }
@@ -231,8 +233,15 @@ internal object MuscleDeepDiveBuilder {
             names[id] = ex.exercise.canonicalNameSnapshot
             isPrim[id] = muscleId in v.majorSubregionRatios.primaryMuscles()
             val ke = calib.exerciseCalibrations.firstOrNull { it.exerciseId == id }?.ke ?: PredictionMath.DEFAULT_DECAY_KE
-            val a1 = ex.sets.filter { it.attributes.isWorkingSet && it.rawReactive in 1..PredictionMath.MAX_REACTIVE && it.effectiveLoadSi > 0.0 }
-              .maxOfOrNull { it.effectiveLoadSi * it.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke)) }
+            val a1 = ex.sets
+              .filter {
+                it.attributes.isWorkingSet &&
+                  it.rawReactive in 1..PredictionMath.MAX_REACTIVE &&
+                  it.perSideEffectiveLoadSi > 0.0
+              }
+              .maxOfOrNull {
+                it.perSideEffectiveLoadSi * it.rawReactive.toDouble().pow(PredictionMath.safeDecayExponent(ke))
+              }
             if (a1 != null && a1 > (bestA1[id] ?: 0.0)) bestA1[id] = a1
           }
         }

@@ -185,8 +185,8 @@ internal class AnalyticsTestHarness(
   )
 
   suspend fun seedCatalog() {
-    val chestFam = exerciseStore.createFamily("Synthetic Press", ReactiveDimension.REPS)
-    val legFam = exerciseStore.createFamily("Synthetic Squat", ReactiveDimension.REPS)
+    val chestFam = exerciseStore.createFamily("Synthetic Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val legFam = exerciseStore.createFamily("Synthetic Squat", MajorMuscleGroup.LEGS, ReactiveDimension.REPS)
 
     val (bench, benchVer) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_press_1",

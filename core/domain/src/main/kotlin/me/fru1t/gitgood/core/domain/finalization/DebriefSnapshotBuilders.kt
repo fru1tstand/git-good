@@ -64,6 +64,7 @@ internal object DebriefSnapshotBuilders {
     commitAgg: CommitAggregate,
     segAgg: CommitSegmentAggregate,
     commitStore: CommitStore,
+    versionsById: Map<String, ExerciseVersion> = emptyMap(),
   ): WorkoutDiffSummary {
     val priorCommits = commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1))
       .filter { it.commit.localDate.isBefore(commitAgg.commit.localDate) }
@@ -107,12 +108,23 @@ internal object DebriefSnapshotBuilders {
 
     val allWorking = segAgg.sections.flatMap { it.exercises }.flatMap { it.sets }
       .filter { it.attributes.isWorkingSet }
+    val cardioDistanceSi = segAgg.sections.flatMap { it.exercises }.sumOf { exAgg ->
+      val v = versionsById[exAgg.exercise.exerciseVersionId]
+        ?: exAgg.sets.firstOrNull()?.let { versionsById[it.exerciseVersionId] }
+      if (v == null) {
+        0.0
+      } else {
+        exAgg.sets.filter { it.attributes.isWorkingSet }.sumOf { set ->
+          ReferenceAndAchievementBuilders.computeSetCardioDistanceSi(set, v)
+        }
+      }
+    }
     return WorkoutDiffSummary(
       exerciseDiffs = exerciseDiffs,
       muscleDiffs = muscleDiffs,
       totalEffectiveTonnageSi = allWorking.sumOf { it.effectiveLoadSi * effectiveReactive(it) },
       totalWorkingSets = allWorking.size,
-      totalCardioDistanceSi = 0.0,
+      totalCardioDistanceSi = cardioDistanceSi,
     )
   }
 

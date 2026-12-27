@@ -108,19 +108,22 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           totalRows += 1
           val setExInfo = byVersionId[dSet.exerciseVersionId] ?: exInfo
           val setUnitClass = setExInfo?.activeVersion?.measurementProfile?.anchorUnitClass ?: unitClass
-          val setIsBwRel = setExInfo?.exercise?.isBodyweightRelative ?: isBwRel
-          val displayAnchor = if (dSet.isCompleted) {
-            dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0
-          } else {
-            dSet.plannedAnchor ?: 0.0
-          }
-          val effLoadPreview = WorkoutAnalyticsHelpers.resolveEffectiveLoadSi(
-            rawAnchor = displayAnchor,
-            station = dSet.stationSnapshot,
-            anchorUnitClass = setUnitClass,
-            isBodyweightRelative = setIsBwRel,
-            bwEffKg = bwEffKg,
-          )
+        val setBwFrac = setExInfo?.exercise?.bodyweightFraction
+          ?: canonicalEx?.bodyweightFraction
+          ?: dSet.stationSnapshot.bodyweightFraction
+        val displayAnchor = if (dSet.isCompleted) {
+          dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0
+        } else {
+          dSet.plannedAnchor ?: 0.0
+        }
+        val dualLoad = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
+          rawAnchor = displayAnchor,
+          station = dSet.stationSnapshot,
+          anchorUnitClass = setUnitClass,
+          bodyweightFraction = setBwFrac,
+          bwEffKg = bwEffKg,
+        )
+        val effLoadPreview = dualLoad.totalEffectiveLoadSi
 
           var isPr = false
           if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
@@ -187,6 +190,9 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
             pinnedValues = dSet.pinnedValues,
             stationSnapshot = dSet.stationSnapshot,
             effectiveLoadPreviewSi = effLoadPreview,
+            perSideEffectiveLoadPreviewSi = dualLoad.perSideEffectiveLoadSi,
+            targetZone = dSet.targetZone ?: exAgg.exercise.targetZone,
+            largeIncrementStep = dSet.stationSnapshot.largeIncrementStep,
             attributes = dSet.attributes,
             autoFailureTriggered = dSet.autoFailureTriggered,
             wasSwapped = dSet.wasSwapped,
@@ -216,7 +222,10 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           restSecondsOverride = exAgg.exercise.restSecondsOverride,
           stationSnapshot = exAgg.exercise.stationSnapshot,
           measurementProfile = activeVer?.measurementProfile ?: mapperHelper.defaultProfile(),
-          isBodyweightRelative = isBwRel,
+          defaultLoadMode = canonicalEx?.defaultLoadMode ?: exAgg.exercise.stationSnapshot.loadMode,
+          bodyweightFraction = canonicalEx?.bodyweightFraction ?: exAgg.exercise.stationSnapshot.bodyweightFraction,
+          targetZone = exAgg.exercise.targetZone,
+          largeIncrementStep = exAgg.exercise.stationSnapshot.largeIncrementStep,
           isCutShort = exAgg.exercise.isCutShort,
           rirFeedback = exAgg.exercise.rirFeedback,
           autoFilledFromMuscleSlotId = exAgg.exercise.autoFilledFromMuscleSlotId,

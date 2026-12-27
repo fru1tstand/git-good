@@ -23,15 +23,12 @@ import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.FrozenLoads
 import me.fru1t.gitgood.core.model.FrozenMuscleLoad
-import me.fru1t.gitgood.core.model.LedgerEntry
-import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrFlags
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
-import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.engine.xp.bucketb.StreakCalculator
 
@@ -91,6 +88,7 @@ internal class SimConfigDiffRunner(
     val seedResult = SimCatalogLoader.mapAndCreateCustomExercises(harness.exerciseStore, loadedSeed, bundle, baseUtc)
     val exercisesById = harness.exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
     val versionsById = exercisesById.values.associate { it.activeVersion.id to it.activeVersion }
+    val presetsById = loadedSeed.stationPresets.associateBy { it.id }
 
     val warmupKeys = SimReplayRunner.inferWarmupRowKeys(bundle.workoutRows)
     val workoutsByDate = bundle.workoutRows.withIndex().groupBy { it.value.localDate }
@@ -123,36 +121,7 @@ internal class SimConfigDiffRunner(
       }
 
       val dayBwRows = bwByDate[date].orEmpty().filter { it.rawValue > 0.0 }
-      if (dayBwRows.isNotEmpty()) {
-        dayBwRows.forEachIndexed { i, bw ->
-          bwRecords += BodyweightRecord(
-            id = "bw_${date}_$i",
-            timestampUtc = bw.timestampUtc ?: dayStartUtc,
-            createdAtUtc = bw.timestampUtc ?: dayStartUtc,
-            utcOffsetMinutes = 0,
-            ianaZoneId = "UTC",
-            localDate = date,
-            rawValue = bw.rawValue,
-            unit = bw.unit,
-          )
-        }
-        harness.ledgerStore.appendEntries(
-          listOf(
-            LedgerEntry(
-              id = "xp_bw_$date",
-              localDate = date,
-              createdAtUtc = dayStartUtc,
-              seasonId = SeasonId.fromLocalDate(date),
-              countsTowardSeasonal = true,
-              sourceType = LedgerSourceType.BODYWEIGHT_CHECKIN,
-              bucket = XpBucket.B,
-              xpDelta = config.bodyweightCheckinXp,
-              muscleId = null,
-              description = "Bodyweight check-in",
-            ),
-          ),
-        )
-      }
+      SimConfigDiffHelpers.recordDayBodyweight(date, dayStartUtc, dayBwRows, bwRecords, harness.ledgerStore, config)
 
       val indexedRows = workoutsByDate[date].orEmpty().sortedBy { it.value.orderInWorkout }
       if (indexedRows.isEmpty()) {
@@ -185,7 +154,16 @@ internal class SimConfigDiffRunner(
       val commitId = "sim_commit_$date"
       val segId = "${commitId}_seg_0"
 
-      val sections = SimConfigDiffHelpers.buildSections(indexedRows, warmupKeys, seedResult, exercisesById, bwEffKg, segId, finishedUtc)
+      val sections = SimConfigDiffHelpers.buildSections(
+        indexedRows = indexedRows,
+        warmupKeys = warmupKeys,
+        seedResult = seedResult,
+        exercisesById = exercisesById,
+        bwEffKg = bwEffKg,
+        segId = segId,
+        finishedUtc = finishedUtc,
+        presetsById = presetsById,
+      )
       val rawSeg = CommitSegmentAggregate(
         segment = CommitSegment(
           id = segId,

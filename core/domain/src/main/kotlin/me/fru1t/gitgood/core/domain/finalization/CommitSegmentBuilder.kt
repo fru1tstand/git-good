@@ -41,6 +41,7 @@ internal object CommitSegmentBuilder {
         val commitSets = completed.mapIndexed { setIdx, draftSet ->
           toRawCommitSet(
             draftSet = draftSet,
+            exerciseTargetZone = draftExAgg.exercise.targetZone,
             commitExerciseId = commitExId,
             sequenceIndex = setIdx,
             catalogEntry = catalogEntry,
@@ -88,6 +89,7 @@ internal object CommitSegmentBuilder {
 
   private fun toRawCommitSet(
     draftSet: DraftSet,
+    exerciseTargetZone: me.fru1t.gitgood.core.model.CardioZone?,
     commitExerciseId: String,
     sequenceIndex: Int,
     catalogEntry: ExerciseWithActiveVersion?,
@@ -98,18 +100,22 @@ internal object CommitSegmentBuilder {
     val rawReactive = resolveRawReactive(draftSet)
     val unitClass = catalogEntry?.activeVersion?.measurementProfile?.anchorUnitClass
       ?: AnchorUnitClass.MASS_KG
-    val effectiveLoadSi = if (unitClass == AnchorUnitClass.MASS_KG) {
+    val bwFrac = catalogEntry?.exercise?.bodyweightFraction ?: draftSet.stationSnapshot.bodyweightFraction
+    val (effectiveLoadSi, perSideEffectiveLoadSi) = if (unitClass == AnchorUnitClass.MASS_KG) {
       val rawInputSi = SiConversions.inputToSi(rawAnchor, draftSet.stationSnapshot.inputUnit)
-      EffectiveLoad.compute(
+      val dual = EffectiveLoad.computeDual(
         rawInputSi = rawInputSi,
         pulleyRatio = draftSet.stationSnapshot.pulleyRatio,
+        implementCount = draftSet.stationSnapshot.implementCount,
         baseWeightSi = draftSet.stationSnapshot.baseWeightSi,
         loadMode = draftSet.stationSnapshot.loadMode,
-        isBodyweightRelative = catalogEntry?.exercise?.isBodyweightRelative ?: false,
+        bodyweightFraction = bwFrac,
         bwEffKg = bwEffKg,
       )
+      dual.totalEffectiveLoadSi to dual.perSideEffectiveLoadSi
     } else {
-      rawAnchor.coerceAtLeast(0.0)
+      val nonNeg = rawAnchor.coerceAtLeast(0.0)
+      nonNeg to nonNeg
     }
 
     return CommitSet(
@@ -126,6 +132,8 @@ internal object CommitSegmentBuilder {
       actualReactiveRight = draftSet.actualReactiveRight,
       stationSnapshot = draftSet.stationSnapshot,
       effectiveLoadSi = effectiveLoadSi,
+      perSideEffectiveLoadSi = perSideEffectiveLoadSi,
+      targetZone = draftSet.targetZone ?: exerciseTargetZone,
       attributes = draftSet.attributes,
       note = draftSet.note,
       completedAtUtc = draftSet.completedAtUtc ?: fallbackCompletedAtUtc,

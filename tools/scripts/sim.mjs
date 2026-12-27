@@ -18,7 +18,7 @@ const repoRoot = path.resolve(scriptDir, '../..');
 const IS_WIN = process.platform === 'win32';
 const simBin = path.join(repoRoot, 'tools', 'sim', 'build', 'install', 'sim', 'bin', IS_WIN ? 'sim.bat' : 'sim');
 const gradleRunner = path.join(scriptDir, 'gradle.mjs');
-const catalogPath = path.join(repoRoot, 'core', 'database', 'src', 'main', 'assets', 'catalog', 'curated_exercises.json');
+const catalogPath = path.join(repoRoot, 'core', 'database', 'src', 'main', 'assets', 'catalog', 'default_catalog.json');
 
 const WATCH_ROOTS = [
   'tools/sim/src',

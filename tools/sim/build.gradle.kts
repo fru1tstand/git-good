@@ -24,7 +24,7 @@ dependencies {
   implementation(libs.javax.inject)
 }
 
-val catalogAssetPath = rootProject.file("core/database/src/main/assets/catalog/curated_exercises.json").absolutePath
+val catalogAssetPath = rootProject.file("core/database/src/main/assets/catalog/default_catalog.json").absolutePath
 
 tasks.named<JavaExec>("run") {
   workingDir = rootProject.projectDir

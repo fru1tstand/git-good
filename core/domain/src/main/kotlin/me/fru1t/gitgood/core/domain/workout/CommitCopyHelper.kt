@@ -142,7 +142,10 @@ class CommitCopyHelper @Inject constructor(
               plannedReactive = cSet.rawReactive,
               isCompleted = false,
               isUnilateralSplit = cSet.isUnilateralSplit,
+              plannedReactiveLeft = if (cSet.isUnilateralSplit) cSet.actualReactiveLeft else null,
+              plannedReactiveRight = if (cSet.isUnilateralSplit) cSet.actualReactiveRight else null,
               stationSnapshot = cSet.stationSnapshot,
+              targetZone = cSet.targetZone,
               attributes = cSet.attributes.copy(failure = false),
               autoFailureTriggered = false,
               wasSwapped = false,
@@ -160,6 +163,7 @@ class CommitCopyHelper @Inject constructor(
               customSectionTitle = commitEx.exercise.customSectionTitle,
               restSecondsOverride = commitEx.exercise.restSecondsUsed,
               stationSnapshot = defaultStation,
+              targetZone = commitEx.sets.firstOrNull { it.targetZone != null }?.targetZone,
             ),
             sets = clonedSets,
           )

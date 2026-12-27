@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.WorkoutTemplate
@@ -40,6 +41,9 @@ internal object BranchTemplatePersistenceHelper {
       }
       if (item.itemType == TemplateItemType.MUSCLE_SLOT && item.slotMajorMuscleId == null) {
         return AppError.ValidationError("slotMajorMuscleId", "MUSCLE_SLOT item requires slotMajorMuscleId.")
+      }
+      if (item.itemType == TemplateItemType.FAMILY_SLOT && item.slotFamilyId.isNullOrBlank()) {
+        return AppError.ValidationError("slotFamilyId", "FAMILY_SLOT item requires slotFamilyId.")
       }
     }
     return null
@@ -72,6 +76,7 @@ internal object BranchTemplatePersistenceHelper {
       sortOrder = idx,
       itemType = item.itemType,
       exerciseId = item.exerciseId,
+      slotFamilyId = item.slotFamilyId,
       slotMajorMuscleId = item.slotMajorMuscleId,
       slotSubRegionId = item.slotSubRegionId,
       slotMovementVerb = item.slotMovementVerb,
@@ -83,6 +88,7 @@ internal object BranchTemplatePersistenceHelper {
       warmupFlags = item.warmupFlags,
       restSecondsOverride = item.restSecondsOverride,
       supersetGroupId = item.supersetGroupId,
+      targetZone = item.targetZone,
     )
   }
 
@@ -105,8 +111,16 @@ internal object BranchTemplatePersistenceHelper {
         continue
       }
       val dim = proposed.measurementProfile.reactiveDimension
-      val family = families.firstOrNull { it.reactiveDimension == dim }
-        ?: exerciseStore.createFamily("${proposed.canonicalName} Family", dim).also { families.add(it) }
+      val primary = proposed.majorSubregionRatios.primaryMuscleOrNull()
+        ?: proposed.majorSubregionRatios.majorWeights.keys.firstOrNull()
+        ?: MajorMuscleGroup.CHEST
+      val family = families.firstOrNull { it.reactiveDimension == dim && it.primaryMuscle == primary }
+        ?: families.firstOrNull { it.reactiveDimension == dim }
+        ?: exerciseStore.createFamily(
+          name = "${proposed.canonicalName} Family",
+          primaryMuscle = primary,
+          reactiveDimension = dim,
+        ).also { families.add(it) }
       val exId = "ex_${nowUtc}_${UUID.randomUUID().toString().take(8)}"
       val verId = "${exId}_v1"
       val exercise = Exercise(
@@ -116,9 +130,11 @@ internal object BranchTemplatePersistenceHelper {
         activeVersionId = verId,
         movementVerb = proposed.movementVerb,
         equipmentType = proposed.equipmentType,
+        defaultLoadMode = proposed.defaultLoadMode,
+        bodyweightFraction = proposed.bodyweightFraction,
+        fixtures = proposed.fixtures,
         setupNotes = proposed.setupNotes,
         defaultRestSeconds = proposed.defaultRestSeconds,
-        isBodyweightRelative = proposed.isBodyweightRelative,
         createdAtUtc = nowUtc,
       )
       val version = ExerciseVersion(

@@ -102,10 +102,15 @@ class DraftTargetPropagationTest {
   @Test
   fun bothFieldsAndUnilateralPropagation_updatesAnchorReactiveAndLeftRight() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
-    harness.startBlankAndAddExercises("ex_press_db")
+    val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_uni_press",
+      canonicalName = "Synthetic One-Arm DB Press",
+      familyId = "fam_press_1",
+      defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+    )
+    harness.exerciseStore.upsertExerciseAndVersion(uniEx, uniVer)
+    harness.startBlankAndAddExercises("ex_uni_press")
     val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
-    val uniStation = SyntheticFixtures.stationSnapshot(loadMode = LoadMode.UNILATERAL)
-    assertTrue(harness.mutateDraftUseCase.applyStationToDraft(dexId, uniStation) is AppResult.Ok)
     harness.mutateDraftUseCase.addPlannedSets(dexId, AddSetsRequest.Manual(anchor = 35.0, reactive = 8, count = 3))
 
     val sets = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets

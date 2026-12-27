@@ -8,8 +8,12 @@ import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MetricDimension
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 
@@ -87,10 +91,12 @@ internal object ReferenceAndAchievementBuilders {
     completedCyclesCount: Int,
     totalBodyweightLogs: Int,
     nowUtcMillis: Long,
+    versionsById: Map<String, ExerciseVersion> = emptyMap(),
   ): AchievementEvalContext {
     var totalCommits = 0
     var totalPrs = 0
     var quarterlyTonnage = 0.0
+    var totalCardioDistance = 0.0
 
     for (commitAgg in allCommits) {
       val finalizedSegs = commitAgg.segments.filter {
@@ -110,12 +116,17 @@ internal object ReferenceAndAchievementBuilders {
       for (seg in finalizedSegs) {
         for (sec in seg.sections) {
           for (ex in sec.exercises) {
+            val v = versionsById[ex.exercise.exerciseVersionId]
             for (set in ex.sets) {
               if (set.attributes.isWorkingSet) {
                 if (set.prFlags.hasAnyPr) totalPrs += 1
                 if (commitAgg.commit.seasonId == currentSeasonId) {
                   quarterlyTonnage += set.effectiveLoadSi.coerceAtLeast(0.0) *
                     set.rawReactive.coerceAtLeast(0)
+                }
+                val setV = versionsById[set.exerciseVersionId] ?: v
+                if (setV != null) {
+                  totalCardioDistance += computeSetCardioDistanceSi(set, setV)
                 }
               }
             }
@@ -129,9 +140,43 @@ internal object ReferenceAndAchievementBuilders {
       totalPrCount = totalPrs,
       completedBranchCycles = completedCyclesCount,
       totalBodyweightLogs = totalBodyweightLogs,
-      totalCardioDistanceMeters = 0.0,
+      totalCardioDistanceMeters = totalCardioDistance,
       quarterlyEffectiveTonnageKg = quarterlyTonnage,
       nowUtcMillis = nowUtcMillis,
     )
+  }
+
+  fun computeSetCardioDistanceSi(
+    set: CommitSet,
+    version: ExerciseVersion,
+  ): Double {
+    val profile = version.measurementProfile
+    val rawReactive = if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
+      (set.actualReactiveLeft!! + set.actualReactiveRight!!) / 2.0
+    } else {
+      set.rawReactive.toDouble()
+    }
+    return when {
+      profile.anchorUnitClass == AnchorUnitClass.DISTANCE_M -> set.rawAnchor.coerceAtLeast(0.0)
+      profile.anchorUnitClass == AnchorUnitClass.SPEED_MPS &&
+        profile.reactiveDimension == ReactiveDimension.DURATION -> {
+        if (set.rawAnchor > 0.0 && rawReactive > 0.0) {
+          set.rawAnchor * rawReactive
+        } else {
+          (set.pinnedValues[MetricDimension.DISTANCE] ?: 0.0).coerceAtLeast(0.0)
+        }
+      }
+      profile.reactiveDimension == ReactiveDimension.DISTANCE -> rawReactive.coerceAtLeast(0.0)
+      MajorMuscleGroup.CARDIO in version.majorSubregionRatios.majorWeights &&
+        MetricDimension.DISTANCE in set.pinnedValues -> {
+        val dist = (set.pinnedValues[MetricDimension.DISTANCE] ?: 0.0).coerceAtLeast(0.0)
+        if (profile.reactiveDimension == ReactiveDimension.CYCLES) {
+          dist * rawReactive.coerceAtLeast(0.0)
+        } else {
+          dist
+        }
+      }
+      else -> 0.0
+    }
   }
 }

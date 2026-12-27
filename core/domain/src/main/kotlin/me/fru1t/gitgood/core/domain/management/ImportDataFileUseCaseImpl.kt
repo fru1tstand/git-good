@@ -131,7 +131,12 @@ class ImportDataFileUseCaseImpl @Inject constructor(
         ?: existingFamilies.firstOrNull {
           it.name.equals(fam.name, ignoreCase = true) && it.reactiveDimension == fam.reactiveDimension
         }
-      val resolved = existing ?: exerciseStore.createFamily(fam.name, fam.reactiveDimension)
+      val resolved = existing ?: exerciseStore.createFamily(
+        name = fam.name,
+        primaryMuscle = fam.primaryMuscle,
+        reactiveDimension = fam.reactiveDimension,
+        defaultSubRegionShares = fam.defaultSubRegionShares,
+      )
       familyIdMap[fam.id] = resolved.id
     }
 

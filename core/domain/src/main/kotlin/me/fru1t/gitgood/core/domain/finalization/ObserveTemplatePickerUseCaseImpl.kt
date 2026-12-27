@@ -34,7 +34,6 @@ import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -77,7 +76,8 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
     return combine(
       coreFlow,
       exerciseStore.observeCatalog(CatalogFilter(showHidden = true)),
-    ) { inputs, catalog ->
+      exerciseStore.observeFamilies(),
+    ) { inputs, catalog, families ->
       val today = clockProvider.currentLocalDate()
       val recovery = FinalizationEvaluators.resolveActiveRecovery(today, inputs.windows)
       val snapshots = derivedCacheStore.getLatestSnapshots()
@@ -88,15 +88,20 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
       val muscleReadinessPct = muscleSummaries.associate { it.muscleId to (it.readinessPct?.roundToInt() ?: 100) }
       val hasAnyCommits = commitStore.getCommitsPage(limit = 1).items.isNotEmpty()
 
+      val familiesById = families.associateBy { it.id }
       val exercisesById = catalog.associate { item ->
+        val family = familiesById[item.activeVersion.familyId] ?: ExerciseFamily(
+          id = item.activeVersion.familyId,
+          name = item.familyName,
+          primaryMuscle = item.activeVersion.majorSubregionRatios.primaryMuscleOrNull()
+            ?: item.activeVersion.majorSubregionRatios.majorWeights.keys.firstOrNull()
+            ?: MajorMuscleGroup.CHEST,
+          reactiveDimension = item.activeVersion.measurementProfile.reactiveDimension,
+        )
         item.exercise.uuid to ExerciseWithActiveVersion(
           exercise = item.exercise,
           activeVersion = item.activeVersion,
-          family = ExerciseFamily(
-            id = item.activeVersion.familyId,
-            name = item.familyName,
-            reactiveDimension = ReactiveDimension.REPS,
-          ),
+          family = family,
         )
       }
 
@@ -112,6 +117,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
           tpl = tpl,
           cycleStatus = statusByTemplateId[tpl.template.id] ?: CycleTemplateStatus.PENDING,
           exercisesById = exercisesById,
+          familiesById = familiesById,
           defaultRestSeconds = inputs.prefs.defaultRestSeconds,
         )
       }.orEmpty()
@@ -126,6 +132,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
           tpl = tpl,
           cycleStatus = null,
           exercisesById = exercisesById,
+          familiesById = familiesById,
           defaultRestSeconds = inputs.prefs.defaultRestSeconds,
         )
       }
@@ -141,6 +148,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
                 tpl = tpl,
                 cycleStatus = null,
                 exercisesById = exercisesById,
+                familiesById = familiesById,
                 defaultRestSeconds = inputs.prefs.defaultRestSeconds,
               )
             },
@@ -198,23 +206,27 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
     tpl: WorkoutTemplateWithItems,
     cycleStatus: CycleTemplateStatus?,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
     defaultRestSeconds: Int,
   ): TemplatePickerItem = TemplatePickerItem(
     templateId = tpl.template.id,
     name = tpl.template.name,
-    targetedMuscleIds = BranchBalanceCalculator.deriveTargetedMuscles(tpl.items, exercisesById),
+    targetedMuscleIds = BranchBalanceCalculator.deriveTargetedMuscles(tpl.items, exercisesById, familiesById),
     exerciseCount = tpl.items.size,
-    hasMuscleSlots = tpl.items.any { it.itemType == TemplateItemType.MUSCLE_SLOT },
+    hasMuscleSlots = tpl.items.any {
+      it.itemType == TemplateItemType.MUSCLE_SLOT || it.itemType == TemplateItemType.FAMILY_SLOT
+    },
     estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
-      tpl.items, exercisesById, defaultRestSeconds,
+      tpl.items, exercisesById, defaultRestSeconds, familiesById,
     ),
     cycleStatus = cycleStatus,
-    muscleSetCounts = deriveMuscleSetCounts(tpl, exercisesById),
+    muscleSetCounts = deriveMuscleSetCounts(tpl, exercisesById, familiesById),
   )
 
   private fun deriveMuscleSetCounts(
     tpl: WorkoutTemplateWithItems,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
   ): Map<MajorMuscleGroup, Int> {
     val counts = LinkedHashMap<MajorMuscleGroup, Int>()
     for (item in tpl.items) {
@@ -223,6 +235,9 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         TemplateItemType.EXACT_EXERCISE ->
           item.exerciseId?.let { exercisesById[it]?.activeVersion?.majorSubregionRatios?.primaryMuscles() }.orEmpty()
         TemplateItemType.MUSCLE_SLOT -> listOfNotNull(item.slotMajorMuscleId)
+        TemplateItemType.FAMILY_SLOT -> listOfNotNull(
+          item.slotFamilyId?.let { familiesById[it]?.primaryMuscle } ?: item.slotMajorMuscleId,
+        )
       }
       for (muscle in muscles) {
         counts[muscle] = (counts[muscle] ?: 0) + sets

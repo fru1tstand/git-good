@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
@@ -109,6 +110,8 @@ data class DraftExerciseEntity(
   val restSecondsOverride: Int?,
   @ColumnInfo(name = "station_snapshot_json")
   val stationSnapshot: StationSnapshot,
+  @ColumnInfo(name = "target_zone")
+  val targetZone: CardioZone? = null,
   @ColumnInfo(name = "is_cut_short")
   val isCutShort: Boolean,
   @ColumnInfo(name = "rir_feedback")
@@ -168,6 +171,8 @@ data class DraftSetEntity(
   val actualReactiveRight: Int?,
   @ColumnInfo(name = "station_snapshot_json")
   val stationSnapshot: StationSnapshot,
+  @ColumnInfo(name = "target_zone")
+  val targetZone: CardioZone? = null,
   @ColumnInfo(name = "attributes_json")
   val attributes: SetAttributes,
   @ColumnInfo(name = "auto_failure_triggered")

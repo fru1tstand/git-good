@@ -193,28 +193,34 @@ class MutateDraftUseCaseImpl @Inject constructor(
     }
     val draftAgg = draftStore.getActiveDraft()
       ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-    if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
-      return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
-    }
-    val isUnilateral = stationSnapshot.loadMode == LoadMode.UNILATERAL
+    val exLoc = DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId)
+      ?: return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
+    val exConfig = targetHelpers.getExerciseLoadConfig(exLoc.exerciseAgg.exercise.exerciseId)
+    val resolvedLoadMode = exConfig?.first ?: exLoc.exerciseAgg.exercise.stationSnapshot.loadMode
+    val resolvedBwFrac = exConfig?.second ?: exLoc.exerciseAgg.exercise.stationSnapshot.bodyweightFraction
+    val preservedStation = stationSnapshot.copy(
+      loadMode = resolvedLoadMode,
+      bodyweightFraction = resolvedBwFrac,
+    )
+    val isUnilateral = preservedStation.loadMode == LoadMode.INDEPENDENT_PER_SIDE
     val updated = DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
       exAgg.copy(
-        exercise = exAgg.exercise.copy(stationSnapshot = stationSnapshot),
+        exercise = exAgg.exercise.copy(stationSnapshot = preservedStation),
         sets = exAgg.sets.map { set ->
           if (set.isCompleted) {
             set
           } else {
             val adaptedAnchor = set.plannedAnchor?.let {
-              targetHelpers.adaptAnchorUnit(it, set.stationSnapshot.inputUnit, stationSnapshot)
+              targetHelpers.adaptAnchorUnit(it, set.stationSnapshot.inputUnit, preservedStation)
             }
             set.copy(
-              stationSnapshot = stationSnapshot,
+              stationSnapshot = preservedStation,
               plannedAnchor = adaptedAnchor,
               isUnilateralSplit = isUnilateral,
               actualReactiveLeft = if (isUnilateral) set.actualReactiveLeft else null,
               actualReactiveRight = if (isUnilateral) set.actualReactiveRight else null,
-              plannedReactiveLeft = if (isUnilateral) set.plannedReactiveLeft else null,
-              plannedReactiveRight = if (isUnilateral) set.plannedReactiveRight else null,
+              plannedReactiveLeft = if (isUnilateral) (set.plannedReactiveLeft ?: set.plannedReactive) else null,
+              plannedReactiveRight = if (isUnilateral) (set.plannedReactiveRight ?: set.plannedReactive) else null,
             )
           }
         },

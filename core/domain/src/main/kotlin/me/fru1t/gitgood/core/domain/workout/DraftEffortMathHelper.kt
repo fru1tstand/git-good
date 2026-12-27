@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -174,6 +175,7 @@ internal object DraftEffortMathHelper {
       val reactive = fallbackTarget.predictedReactive ?: templateSet?.plannedReactive ?: DEFAULT_TARGET_REACTIVE
       val tier = if (fallbackTarget.predictionTier > 0) fallbackTarget.predictionTier else (templateSet?.predictionTier ?: 0)
       val startIndex = (exAgg.sets.maxOfOrNull { it.sequenceIndex } ?: -1) + 1
+      val isUni = exAgg.exercise.stationSnapshot.loadMode == LoadMode.INDEPENDENT_PER_SIDE
       val extra = (0 until diff).map { offset ->
         DraftSet(
           id = "dset_${UUID.randomUUID()}",
@@ -182,8 +184,11 @@ internal object DraftEffortMathHelper {
           exerciseVersionId = exAgg.exercise.exerciseVersionId,
           plannedAnchor = anchor,
           plannedReactive = reactive,
-          isUnilateralSplit = exAgg.exercise.stationSnapshot.loadMode == LoadMode.UNILATERAL,
+          isUnilateralSplit = isUni,
+          plannedReactiveLeft = if (isUni) reactive else null,
+          plannedReactiveRight = if (isUni) reactive else null,
           stationSnapshot = exAgg.exercise.stationSnapshot,
+          targetZone = exAgg.exercise.targetZone,
           attributes = SetAttributes(),
           predictionTier = tier,
         )
@@ -234,16 +239,18 @@ internal object DraftEffortMathHelper {
     val maxR = max(PredictionMath.MAX_REACTIVE, baseR)
     val pinnedAnchor = set.plannedAnchor
 
+    val profile = info.activeVersion.measurementProfile
+    if (ReactiveScaling.bypassesRepPowerLaw(profile)) return baseR
+    val unitClass = profile.anchorUnitClass
     val baseA1 = pred.estimated1RmSi
     if (baseA1 != null && baseA1 > 0.0 && pinnedAnchor != null) {
-      val unitClass = info.activeVersion.measurementProfile.anchorUnitClass
       val pinnedEffSi = PredictionMath.rawAnchorToEffectiveSi(
         rawAnchor = pinnedAnchor,
         unitClass = unitClass,
         station = set.stationSnapshot,
-        isBodyweightRelative = info.exercise.isBodyweightRelative,
+        bodyweightFraction = info.exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
-      )
+      ).perSideEffectiveLoadSi
       if (pinnedEffSi > 0.0) {
         val effortFactor = 1.0 + PredictionMath.effortOverloadFraction(newEffort, config)
         val freshnessFactor = PredictionMath.freshnessMultiplier(
@@ -253,8 +260,10 @@ internal object DraftEffortMathHelper {
         val fatigueFactor = intraFatigue.coerceIn(config.intraSessionFatigueFloor, 1.0)
         val deloadFactor = if (deloadActive) (1.0 - config.deloadAnchorReductionFraction) else 1.0
         val adjustedA1 = baseA1 * effortFactor * freshnessFactor * fatigueFactor * deloadFactor
-        val implied = PredictionMath.impliedReactive(adjustedA1, ke, pinnedEffSi)
-        return if (!implied.isFinite()) maxR else implied.roundToInt().coerceIn(1, maxR)
+        val impliedBlocks = PredictionMath.impliedReactive(adjustedA1, ke, pinnedEffSi)
+        if (!impliedBlocks.isFinite()) return maxR
+        val rawVal = ReactiveScaling.blocksToRaw(impliedBlocks, profile)
+        return PredictionMath.clampRawReactiveForProfile(rawVal, profile)
       }
     }
 

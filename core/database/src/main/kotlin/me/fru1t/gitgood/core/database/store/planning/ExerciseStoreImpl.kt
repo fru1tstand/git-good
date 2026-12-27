@@ -22,6 +22,7 @@ import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
 
@@ -142,12 +143,16 @@ class ExerciseStoreImpl @Inject constructor(
 
   override suspend fun createFamily(
     name: String,
+    primaryMuscle: MajorMuscleGroup,
     reactiveDimension: ReactiveDimension,
+    defaultSubRegionShares: Map<MuscleSubRegion, Double>,
   ): ExerciseFamily = withContext(dispatcherProvider.io) {
     val family = ExerciseFamily(
       id = "fam_${UUID.randomUUID()}",
       name = name,
+      primaryMuscle = primaryMuscle,
       reactiveDimension = reactiveDimension,
+      defaultSubRegionShares = defaultSubRegionShares,
     )
     catalogDao.upsertFamily(family.toEntity())
     family

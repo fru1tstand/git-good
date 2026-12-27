@@ -16,6 +16,15 @@ import me.fru1t.gitgood.core.model.DistanceUnit
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.WeightUnit
 
+internal data class ResolvedJvmTrainingLogMetrics(
+  val rawWeight: Double?,
+  val weightUnit: WeightUnit?,
+  val reps: Int?,
+  val distance: Double?,
+  val distanceUnit: DistanceUnit?,
+  val durationSeconds: Int?,
+)
+
 /** Pure-JVM date, time, unit, and JDBC cursor helpers mirroring `:infra:fitnotes`. */
 internal object FitNotesJvmParseHelpers {
   private val SHORT_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm[:ss]")
@@ -88,6 +97,90 @@ internal object FitNotesJvmParseHelpers {
       lower.contains("lb") || lower.contains("pound") -> WeightUnit.LB
       lower.contains("kg") || lower.contains("kilogram") -> WeightUnit.KG
       else -> null
+    }
+  }
+
+  /**
+   * Resolves FitNotes `training_log` metrics using `exercise.exercise_type_id` when present
+   * (`0`=Weight&Reps, `1`=Distance&Time, `3`=Weight&Time, `5`=Reps&Time, `7`=Reps, `9`=Time).
+   */
+  fun resolveTrainingLogMetrics(
+    exerciseTypeId: Int?,
+    metricWeight: Double,
+    rawReps: Int,
+    unitCode: Int,
+    rawDistance: Double,
+    rawDuration: Int,
+  ): ResolvedJvmTrainingLogMetrics {
+    val hasDistance = rawDistance > 0.0
+    val hasDuration = rawDuration > 0
+    val (resolvedDistance, resolvedDistanceUnit) = if (hasDistance) {
+      mapSqliteDistance(rawDistance, unitCode)
+    } else {
+      null to null
+    }
+    val resolvedDuration = rawDuration.takeIf { it > 0 }
+
+    return when (exerciseTypeId) {
+      0 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight,
+        weightUnit = WeightUnit.KG,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      1 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      3 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight,
+        weightUnit = WeightUnit.KG,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      5 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      7 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps,
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      9 -> ResolvedJvmTrainingLogMetrics(
+        rawWeight = metricWeight.takeIf { it > 0.0 },
+        weightUnit = if (metricWeight > 0.0) WeightUnit.KG else null,
+        reps = rawReps.takeIf { it > 0 },
+        distance = resolvedDistance,
+        distanceUnit = resolvedDistanceUnit,
+        durationSeconds = resolvedDuration,
+      )
+      else -> {
+        val hasWeightOrReps = metricWeight > 0.0 || rawReps > 0 || (!hasDistance && !hasDuration)
+        ResolvedJvmTrainingLogMetrics(
+          rawWeight = if (hasWeightOrReps) metricWeight else null,
+          weightUnit = if (hasWeightOrReps) WeightUnit.KG else null,
+          reps = if (rawReps > 0 || (!hasDistance && !hasDuration)) rawReps else null,
+          distance = resolvedDistance,
+          distanceUnit = resolvedDistanceUnit,
+          durationSeconds = resolvedDuration,
+        )
+      }
     }
   }
 }

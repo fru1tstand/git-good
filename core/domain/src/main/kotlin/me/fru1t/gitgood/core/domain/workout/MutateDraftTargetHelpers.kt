@@ -47,7 +47,7 @@ class MutateDraftTargetHelpers @Inject constructor(
     request: AddSetsRequest,
   ): List<DraftSet> {
     val draftEx = exAgg.exercise
-    val isUnilateral = draftEx.stationSnapshot.loadMode == LoadMode.UNILATERAL
+    val isUnilateral = draftEx.stationSnapshot.loadMode == LoadMode.INDEPENDENT_PER_SIDE
     return when (request) {
       is AddSetsRequest.Manual -> {
         val tupleKey = PinnedTupleKey.format(request.pinnedValues)
@@ -62,7 +62,10 @@ class MutateDraftTargetHelpers @Inject constructor(
             plannedAnchor = request.anchor,
             plannedReactive = request.reactive,
             isUnilateralSplit = isUnilateral,
+            plannedReactiveLeft = if (isUnilateral) request.reactive else null,
+            plannedReactiveRight = if (isUnilateral) request.reactive else null,
             stationSnapshot = draftEx.stationSnapshot,
+            targetZone = draftEx.targetZone,
             attributes = request.attributes,
           )
         }
@@ -143,13 +146,14 @@ class MutateDraftTargetHelpers @Inject constructor(
       DraftEffortMathHelper.applyDeloadToSetCount(baseWorkingSets, ctx.deloadActive)
     }
     val intraFatigue = computeIntraFatigue(draftAgg, exerciseInfo.exercise.uuid, ctx)
+    val (minR, maxR) = PredictionMath.defaultReactiveRange(exerciseInfo.activeVersion.measurementProfile)
     val target = predictBaselineTarget(
       info = exerciseInfo,
       ctx = ctx,
       intraFatigue = intraFatigue,
       effortSlider = draftAgg.draft.effortSlider,
-      minR = 8,
-      maxR = 12,
+      minR = minR,
+      maxR = maxR,
       station = station,
     )
     return DraftSectionBuilderSupport.buildPlannedSets(
@@ -214,6 +218,11 @@ class MutateDraftTargetHelpers @Inject constructor(
       },
     )
   }
+
+  suspend fun getExerciseLoadConfig(exerciseId: String): Pair<LoadMode, Double>? =
+    exerciseStore.getExerciseWithVersions(exerciseId)?.exercise?.let {
+      it.defaultLoadMode to it.bodyweightFraction
+    }
 
   fun adaptAnchorUnit(rawAnchor: Double, sourceUnit: InputUnit, targetStation: StationSnapshot): Double {
     if (sourceUnit == targetStation.inputUnit) return rawAnchor

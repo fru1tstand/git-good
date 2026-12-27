@@ -9,10 +9,8 @@ import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.model.DistanceUnit
 import me.fru1t.gitgood.core.model.InputUnit
-import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.SiConversions
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.model.XpBucket
 
@@ -57,17 +55,16 @@ internal object SimWorkoutDayReplayer {
       val activeAfterAdd = harness.draftStore.getActiveDraft()!!
       val exAgg = activeAfterAdd.sections.first { it.section.id == sectionId }.exercises.single()
 
-      val kgStation = StationSnapshot(
-        presetId = exAgg.exercise.stationSnapshot.presetId,
-        presetName = exAgg.exercise.stationSnapshot.presetName,
-        pulleyRatio = 1.0,
-        loadMode = LoadMode.TOTAL,
-        baseWeightSi = 0.0,
-        incrementStep = 0.5,
-        inputUnit = InputUnit.KG,
-      )
-      harness.mutateDraftUseCase.applyStationToDraft(exAgg.exercise.id, kgStation)
-        .requireOk("applyStationToDraft($exName)")
+      val defaultStation = exAgg.exercise.stationSnapshot
+      val kgStation = if (defaultStation.inputUnit == InputUnit.LB) {
+        defaultStation.copy(inputUnit = InputUnit.KG)
+      } else {
+        defaultStation
+      }
+      if (kgStation != defaultStation) {
+        harness.mutateDraftUseCase.applyStationToDraft(exAgg.exercise.id, kgStation)
+          .requireOk("applyStationToDraft($exName)")
+      }
 
       val draftAfterStation = harness.draftStore.getActiveDraft()!!
       val stagedEx = draftAfterStation.sections.first { it.section.id == sectionId }.exercises.single()

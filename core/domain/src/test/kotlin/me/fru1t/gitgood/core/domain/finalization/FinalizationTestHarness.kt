@@ -177,9 +177,21 @@ internal class FinalizationTestHarness(
   )
 
   suspend fun seedDefaultCatalog() {
-    val chestFam = exerciseStore.createFamily("Synthetic Press", me.fru1t.gitgood.core.model.ReactiveDimension.REPS)
-    val legFam = exerciseStore.createFamily("Synthetic Squat", me.fru1t.gitgood.core.model.ReactiveDimension.REPS)
-    val backFam = exerciseStore.createFamily("Synthetic Row", me.fru1t.gitgood.core.model.ReactiveDimension.REPS)
+    val chestFam = exerciseStore.createFamily(
+      "Synthetic Press",
+      MajorMuscleGroup.CHEST,
+      me.fru1t.gitgood.core.model.ReactiveDimension.REPS,
+    )
+    val legFam = exerciseStore.createFamily(
+      "Synthetic Squat",
+      MajorMuscleGroup.LEGS,
+      me.fru1t.gitgood.core.model.ReactiveDimension.REPS,
+    )
+    val backFam = exerciseStore.createFamily(
+      "Synthetic Row",
+      MajorMuscleGroup.BACK,
+      me.fru1t.gitgood.core.model.ReactiveDimension.REPS,
+    )
 
     val (bench, benchVer) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_press_1",

@@ -21,10 +21,12 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LedgerSourceType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrFlags
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -43,7 +45,7 @@ internal object GitGoodDatabaseTestHelper {
   }
 
   fun syntheticProfile(): MeasurementProfile = MeasurementProfile(
-    anchorDimension = AnchorDimension.LOAD,
+    anchorDimension = AnchorDimension.WEIGHT,
     anchorUnitClass = AnchorUnitClass.MASS_KG,
     reactiveDimension = ReactiveDimension.REPS,
   )
@@ -57,7 +59,9 @@ internal object GitGoodDatabaseTestHelper {
   fun family(id: String = "fam_press"): ExerciseFamilyEntity = ExerciseFamilyEntity(
     id = id,
     name = "Horizontal Press",
+    primaryMuscle = MajorMuscleGroup.CHEST,
     reactiveDimension = ReactiveDimension.REPS,
+    defaultSubRegionShares = MuscleSubRegion.defaultSharesForGroup(MajorMuscleGroup.CHEST),
   )
 
   fun exercise(
@@ -68,15 +72,19 @@ internal object GitGoodDatabaseTestHelper {
   ): ExerciseEntity = ExerciseEntity(
     uuid = uuid,
     canonicalName = name,
+    catalogSlug = null,
     synonyms = listOf("Flat Bench"),
     activeVersionId = "${uuid}_v1",
     movementVerb = MovementVerb.PRESS,
     equipmentType = EquipmentType.BARBELL,
+    defaultLoadMode = LoadMode.COMBINED_BILATERAL,
+    bodyweightFraction = 0.0,
+    fixtures = emptyList(),
     isHidden = false,
+    isUserEdited = false,
     setupNotes = null,
     defaultRestSeconds = 120,
     defaultStationPresetId = defaultPresetId,
-    isBodyweightRelative = false,
     createdAtUtc = createdAtUtc,
   )
 
@@ -184,6 +192,7 @@ internal object GitGoodDatabaseTestHelper {
     actualReactiveRight = null,
     stationSnapshot = StationSnapshot(inputUnit = InputUnit.KG),
     effectiveLoadSi = 100.0,
+    perSideEffectiveLoadSi = 50.0,
     attributes = SetAttributes(),
     note = null,
     completedAtUtc = completedAtUtc,

@@ -188,11 +188,11 @@ private fun printUsage() {
   println(
     """
     Usage:
-      replay          --db <path.fitnotes> --out <dir> [--catalog <curated_exercises.json>]
-      trace           --db <path.fitnotes> --date YYYY-MM-DD [--catalog <curated_exercises.json>]
-      diff            --db <path.fitnotes> --config <override.json> --out <dir> [--catalog <curated_exercises.json>]
-      export-snapshot --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <curated_exercises.json>]
-      export-day      --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <curated_exercises.json>]
+      replay          --db <path.fitnotes> --out <dir> [--catalog <default_catalog.json>]
+      trace           --db <path.fitnotes> --date YYYY-MM-DD [--catalog <default_catalog.json>]
+      diff            --db <path.fitnotes> --config <override.json> --out <dir> [--catalog <default_catalog.json>]
+      export-snapshot --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <default_catalog.json>]
+      export-day      --db <path.fitnotes> --date YYYY-MM-DD --out <dir> [--catalog <default_catalog.json>]
     """.trimIndent(),
   )
 }

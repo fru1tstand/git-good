@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.domain.management
 
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.branches.ExerciseAssistDto
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.library.ConsolidationSuggestion
@@ -7,10 +8,10 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseEditDraft
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
-import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /** Pure helpers for consolidation detection, validation, duplicate scanning, and mid-workout drafts. */
 internal object ManageExerciseHelpers {
@@ -60,6 +61,7 @@ internal object ManageExerciseHelpers {
   fun validateEditDraft(
     draft: ExerciseEditDraft,
     family: ExerciseFamily?,
+    config: XpEconomyConfig = XpEconomyConfig.Default,
   ): AppError? {
     if (draft.canonicalName.isBlank()) {
       return AppError.ValidationError("canonicalName", "Exercise name cannot be blank.")
@@ -67,11 +69,23 @@ internal object ManageExerciseHelpers {
     if (!draft.majorSubregionRatios.isValid()) {
       return AppError.ValidationError(
         "majorSubregionRatios",
-        "Must have at least 1 primary muscle (1.0), valid secondaries (0.25..0.50), and sub-regions summing to 1.0.",
+        "Must have strictly 1 primary muscle (1.0), valid 3-tier credits (1.0, 0.5, 0.25), and sub-regions summing to 1.0.",
       )
     }
-    if (!draft.systemicCostFactor.isFinite() || draft.systemicCostFactor <= 0.0) {
-      return AppError.ValidationError("systemicCostFactor", "Systemic cost factor must be > 0.")
+    if (!draft.systemicCostFactor.isFinite() ||
+      draft.systemicCostFactor < config.minSystemicCostFactor ||
+      draft.systemicCostFactor > config.maxSystemicCostFactor
+    ) {
+      return AppError.ValidationError(
+        "systemicCostFactor",
+        "Systemic cost factor must be in ${config.minSystemicCostFactor}..${config.maxSystemicCostFactor}.",
+      )
+    }
+    if (BODYWEIGHT_FRACTION_TIERS.none { abs(it - draft.bodyweightFraction) <= 1e-6 }) {
+      return AppError.ValidationError(
+        "bodyweightFraction",
+        "Bodyweight fraction must be one of $BODYWEIGHT_FRACTION_TIERS.",
+      )
     }
     if (draft.defaultRestSeconds?.let { it < 0 } == true) {
       return AppError.ValidationError("defaultRestSeconds", "Rest seconds must be >= 0.")
@@ -85,6 +99,13 @@ internal object ManageExerciseHelpers {
     if (family == null) {
       return AppError.NotFound("ExerciseFamily", draft.familyId)
     }
+    val primaryMuscle = draft.majorSubregionRatios.primaryMuscleOrNull()
+    if (primaryMuscle != family.primaryMuscle) {
+      return AppError.ValidationError(
+        "majorSubregionRatios",
+        "Primary muscle ($primaryMuscle) must match family primary muscle (${family.primaryMuscle}).",
+      )
+    }
     if (family.reactiveDimension != draft.measurementProfile.reactiveDimension) {
       return AppError.ValidationError(
         "familyId",
@@ -94,12 +115,8 @@ internal object ManageExerciseHelpers {
     return null
   }
 
-  private fun hasDuplicateAnchorReactive(profile: MeasurementProfile): Boolean = when (profile.anchorDimension) {
-    AnchorDimension.REPS -> profile.reactiveDimension == ReactiveDimension.REPS
-    AnchorDimension.DURATION -> profile.reactiveDimension == ReactiveDimension.DURATION
-    AnchorDimension.DISTANCE -> profile.reactiveDimension == ReactiveDimension.DISTANCE
-    else -> false
-  }
+  private fun hasDuplicateAnchorReactive(profile: MeasurementProfile): Boolean =
+    profile.anchorDimension.toMetricDimension() == profile.reactiveDimension.toMetricDimension()
 
   suspend fun findLocalCaseInsensitiveMatches(
     seedFields: ExerciseEditDraft,
@@ -141,8 +158,14 @@ internal object ManageExerciseHelpers {
     seedFields: ExerciseEditDraft,
     families: List<ExerciseFamily>,
   ): ExerciseEditDraft {
+    val primary = dto.majorSubregionRatios.primaryMuscleOrNull()
     val compatibleFamily = families.firstOrNull {
-      it.id == seedFields.familyId && it.reactiveDimension == dto.measurementProfile.reactiveDimension
+      it.id == seedFields.familyId &&
+        it.reactiveDimension == dto.measurementProfile.reactiveDimension &&
+        (primary == null || it.primaryMuscle == primary)
+    } ?: families.firstOrNull {
+      it.reactiveDimension == dto.measurementProfile.reactiveDimension &&
+        (primary == null || it.primaryMuscle == primary)
     } ?: families.firstOrNull {
       it.reactiveDimension == dto.measurementProfile.reactiveDimension
     } ?: families.firstOrNull()
@@ -153,11 +176,13 @@ internal object ManageExerciseHelpers {
       synonyms = dto.synonyms,
       movementVerb = dto.movementVerb,
       equipmentType = dto.equipmentType,
+      defaultLoadMode = dto.defaultLoadMode,
+      bodyweightFraction = dto.bodyweightFraction,
+      fixtures = dto.fixtures,
       isHidden = seedFields.isHidden,
       setupNotes = dto.setupNotes ?: seedFields.setupNotes,
       defaultRestSeconds = dto.defaultRestSeconds ?: seedFields.defaultRestSeconds,
       defaultStationPresetId = seedFields.defaultStationPresetId,
-      isBodyweightRelative = dto.isBodyweightRelative,
       familyId = compatibleFamily?.id ?: seedFields.familyId,
       majorSubregionRatios = dto.majorSubregionRatios,
       measurementProfile = dto.measurementProfile,

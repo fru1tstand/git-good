@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import me.fru1t.gitgood.core.database.entity.AppMetadataEntity
 import me.fru1t.gitgood.core.database.entity.ExerciseEntity
 import me.fru1t.gitgood.core.database.entity.ExerciseFamilyEntity
 import me.fru1t.gitgood.core.database.entity.ExerciseVersionEntity
@@ -105,11 +106,17 @@ interface CatalogDao {
   @Upsert
   suspend fun upsertFamily(family: ExerciseFamilyEntity)
 
+  @Upsert
+  suspend fun upsertFamilies(families: List<ExerciseFamilyEntity>)
+
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertFamiliesIfAbsent(families: List<ExerciseFamilyEntity>): List<Long>
 
   @Upsert
   suspend fun upsertExercise(exercise: ExerciseEntity)
+
+  @Upsert
+  suspend fun upsertExercises(exercises: List<ExerciseEntity>)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertExercisesIfAbsent(exercises: List<ExerciseEntity>): List<Long>
@@ -269,9 +276,18 @@ interface CatalogDao {
   @Upsert
   suspend fun upsertStationPreset(preset: StationPresetEntity)
 
+  @Upsert
+  suspend fun upsertStationPresets(presets: List<StationPresetEntity>)
+
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertStationPresetsIfAbsent(presets: List<StationPresetEntity>): List<Long>
 
   @Query("DELETE FROM station_presets WHERE id = :presetId")
   suspend fun deleteStationPresetById(presetId: String)
+
+  @Query("SELECT value FROM app_metadata WHERE `key` = :key LIMIT 1")
+  suspend fun getMetadata(key: String): String?
+
+  @Upsert
+  suspend fun upsertMetadata(entry: AppMetadataEntity)
 }
