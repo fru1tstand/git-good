@@ -1,5 +1,5 @@
 /**
- * Deterministic line-by-line Antigravity transcript.jsonl parser (v4).
+ * Deterministic line-by-line Antigravity transcript.jsonl parser (v5).
  * Produces ~1 KB of derived metrics without retaining prompt, thinking, or file bodies.
  */
 
@@ -102,7 +102,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
   const toolFailures = [];
   const timestampsMs = [];
   let startedAt = null, endedAt = null, sawColdStart = false, sawPlanner = false;
-  let pendingToolQueue = [], sawApiError = false;
+  let pendingToolQueue = [], sawApiError = false, sawCompaction = false, sawToolSchemaChange = false;
   let wakeupState = 'none', lastReadBoardHadDone = false;
   let calledSwarmTool = false, calledRetroMcpTool = false;
   let lastStepMs = null, lastPlannerMs = null, firstUserText = '', promptTitle = null;
@@ -151,12 +151,13 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       } else if (sawColdStart && cacheTok === 0 && inTok > 0) {
         const prevMs = lastPlannerMs ?? lastStepMs;
         const gapSec = prevMs != null && stepMs != null ? Math.max(0, Math.round((stepMs - prevMs) / 1000)) : 0;
-        const likelyCause = sawApiError ? 'api_error_retry' : gapSec >= 240 ? 'idle_gap' : 'post_wait_or_burst';
+        const likelyCause = sawApiError ? 'api_error_retry' : sawCompaction ? 'compaction'
+          : sawToolSchemaChange ? 'tool_schema_change' : gapSec >= 240 ? 'idle_gap' : 'post_wait_or_burst';
         s.nonColdSpikes += 1;
         s.nonColdSpikeTokens += inTok;
         cacheSpikes.push({ step_index: stepIndex, created_at: createdAt, model: modelName, input_tokens: inTok, gap_sec: gapSec, likely_cause: likelyCause });
       }
-      sawApiError = false;
+      sawApiError = sawCompaction = sawToolSchemaChange = false;
 
       const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
       const hasRead = toolCalls.some((tc) => tc?.name === 'read_board');
@@ -185,11 +186,13 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           workspacePaths.add(args.Path);
           const sm = args.Path.match(SKILL_PATH_RE);
           if (sm?.[1]) skillsLoaded.add(sm[1]);
-          const rKey = `${normalizeSlashPath(args.Path).toLowerCase()}|${args.StartLine ?? ''}|${args.EndLine ?? ''}`;
+          const rKey = `${normalizeSlashPath(args.Path).toLowerCase()}|${args.StartLine ?? ''}|${args.EndLine ?? ''}|${args.ByteOffset ?? ''}`;
           if (readKeys.has(rKey)) s.duplicateReadCount += 1;
           else readKeys.add(rKey);
         } else if ((name === 'edit_file' || name === 'write_file') && typeof args.Path === 'string') {
           workspacePaths.add(args.Path);
+          const editedPrefix = `${normalizeSlashPath(args.Path).toLowerCase()}|`;
+          for (const k of readKeys) if (k.startsWith(editedPrefix)) readKeys.delete(k);
         } else if (name === 'run_command' && typeof args.CommandLine === 'string') {
           const repoBase = repoRoot ? normalizeSlashPath(repoRoot).split('/').pop() : '';
           if (repoBase && normalizeSlashPath(args.CommandLine).toLowerCase().includes(repoBase.toLowerCase())) {
@@ -240,9 +243,12 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         }
       }
       if (Array.isArray(step.truncated_fields) && step.truncated_fields.length > 0) s.truncatedStepCount += 1;
+    } else if (step.type === 'CHECKPOINT') {
+      sawCompaction = true;
     } else if (step.type === 'SYSTEM_MESSAGE' || step.type === 'USER_INPUT') {
       const content = typeof step.content === 'string' ? step.content : '';
       if (step.type === 'SYSTEM_MESSAGE') {
+        if (/\b(?:un)?installed the plugin\b/i.test(content)) sawToolSchemaChange = true;
         if (!sawPlanner && stepIndex <= 1) {
           if (!s.parentId && !SENDER_TASK_RE.test(content)) {
             const matchedUuid = content.match(SENDER_UUID_RE)?.[1]?.toLowerCase() || '';

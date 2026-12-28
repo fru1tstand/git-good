@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderRunsTable, updateSelectionPills } from '../ui/views.js';
+import { renderRunDetail } from '../ui/detail-view.js';
 import { filterAndSortRuns, renderTrendChart } from '../ui/charts.js';
 
 function makeRun(overrides = {}) {
@@ -132,4 +133,18 @@ test('filterAndSortRuns and updateSelectionPills handle normal, deep, unselected
   assert.equal(el.pillAllCount.textContent, '3');
   assert.equal(btns[1].active, true);
   assert.equal(el.resetHidden, false);
+});
+
+test('renderRunDetail renders failureCountsByCategory totals and category badges', () => {
+  const html = renderRunDetail({
+    run: makeRun({ failedCommandCount: 26 }),
+    agents: [{ role: 'impl', model: 'hydrogen', cacheHitPct: 90, uncachedInputTokens: 1000, nonColdSpikes: 0, failedCommandCount: 26 }],
+    topFailures: [{ category: 'tool_error', toolName: 'read_file', stepIndex: 3, signature: 'ENOENT' }],
+    failureCountsByCategory: { tool_error: 25, sandbox_denied: 1 },
+    apiErrorSummary: { total: 2, byCode: { 503: 2 }, sampleSignature: 'HTTP 503' },
+  });
+  assert.match(html, /Failures \(26\)/);
+  assert.match(html, /tool_error×25/);
+  assert.match(html, /sandbox_denied×1/);
+  assert.match(html, /API errors: 2 \(503×2\)/);
 });

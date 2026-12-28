@@ -10,12 +10,10 @@ export function classifyTreeWorkflow(members, selfEval = null) {
   const rootRow = rows.find((m) => m.id === (m.root_id || m.id)) || rows[0];
   const hasWorkers = rows.some((m) => m.role === 'worker');
   const seWorkflow = String(selfEval?.workflow || '');
-  const seTags = Array.isArray(selfEval?.tags) ? selfEval.tags : [];
 
   const anyRetro = Boolean(
     rows.some((m) => m.has_retro === 1 || /retro/i.test(m.workflow || '')) ||
-      /retro/i.test(seWorkflow) ||
-      seTags.includes('skill-retro'),
+      /retro/i.test(seWorkflow),
   );
   const anySwarm = Boolean(
     (rows.length > 1 && hasWorkers) ||

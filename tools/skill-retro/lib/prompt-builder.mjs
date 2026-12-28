@@ -131,6 +131,9 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
   }
 
   const summaryLabel = `${runCount} runs (${conversationCount} convs)`;
+  const deepRunIdsHint = runIds.length > 15
+    ? `${runIds.slice(0, 15).join(', ')} ... (+${runIds.length - 15} more; query retro_list_runs({ deepEligibleOnly: true }))`
+    : runIds.join(', ');
   const prompt = [
     `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Deep Longitudinal Skill Retro across ${summaryLabel}.`,
     topPareto ? `Failure Pareto leaders: ${topPareto}.` : '',
@@ -138,7 +141,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     ...buildSwarmHarderInstructions({
       mode: 'deep',
       retroKind: 'deep',
-      runIdsHint: runIds.join(', '),
+      runIdsHint: deepRunIdsHint,
       step1AuditBullets: [
         '2. Call `retro_sync`, `retro_trends`, `retro_compare` (before vs after recent baseline changes), plus `retro_inspect_run` on top 3–5 outlier runs (and check feedback-batch ROI & skill scorecard).',
         '3. For large Deep Retros needing raw slices across >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',

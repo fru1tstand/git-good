@@ -81,7 +81,7 @@ export function createIndexStore(options = {}) {
         const proj = matchWorkspaceToProjects(p.workspacePaths, { repoRoot: paths.repoRoot, projectsIndex });
         const isRepoMatch = proj.isRepoMatch || Boolean(seData || batchMeta) ? 1 : 0;
         const role = seData && p.role === 'solo' ? 'coordinator' : p.role;
-        const hasRetro = Boolean(p.hasRetro || /retro/i.test(seData?.workflow || '') || (Array.isArray(seData?.tags) && seData.tags.includes('skill-retro')));
+        const hasRetro = Boolean(p.hasRetro || /retro/i.test(seData?.workflow || ''));
         const hasSwarm = Boolean(p.hasSwarmHarder || seData);
         const hasFeedback = Boolean(!hasRetro && (p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow))));
         const workflow = hasRetro && hasSwarm ? 'retro+swarm-harder'

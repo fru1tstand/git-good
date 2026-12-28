@@ -50,10 +50,11 @@ Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside te
   ```bash
   node tools/scripts/restart-mcp.mjs
   ```
-- **Permanent Allowlist (`/permissions` -> Global or Project -> Allowlist)** to avoid mid-retro approval hangs:
+- **Permanent Allowlist (`/permissions` -> Global or Project -> Allowlist)** to avoid mid-swarm approval hangs: `command(...)` only covers **sandboxed** runs; retries with `BypassSandbox: true` check **`unsandboxed(...)`** grants (Business/Enterprise plans; personal plans ignore `unsandboxed(...)` and still prompt unless Project-level Terminal Sandbox is disabled for trusted repos):
   ```text
   mcp(skill-retro_skill-retro/*)
-  command(node tools/scripts/restart-mcp.mjs)
-  command(git add)
-  command(git commit)
+  unsandboxed(node tools/scripts/gradle.mjs)
+  unsandboxed(node tools/scripts/restart-mcp.mjs)
+  unsandboxed(git add)
+  unsandboxed(git commit)
   ```

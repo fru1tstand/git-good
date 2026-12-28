@@ -8,7 +8,7 @@ const PS_SANDBOX_BANNER_RE =
   /^Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed\.\r?\n?/gim;
 const CMD_EXIT_HEADER_RE = /^Command exited with code -?\d+\.\s*(?:Command output:\s*)?/i;
 const SANDBOX_RE =
-  /EPERM|EACCES|sandbox|not allowed for HTTP|Access is denied|Permission denied|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])/i;
+  /EPERM|EACCES|not allowed for HTTP|Access is denied|Permission denied|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])|sandbox(?:ed)?\s+(?:denied|blocked|violation|restriction)|(?:inside|outside) the (?:terminal )?sandbox|BypassSandbox:\s*true|permission check failed for unsandboxed/i;
 const TIMEOUT_RE = /timed out|ETIMEDOUT|AbortError/i;
 const BUILD_TEST_RE = /(?:FAILURE:|AssertionError|BUILD FAILED|\bFAILED\b|e: file:|not ok \d+|✖ )/;
 const EDIT_FAIL_RE =

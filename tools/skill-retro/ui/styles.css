@@ -160,7 +160,7 @@ html, body {
 .badge-fail { color: var(--accent-danger); border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.12); }
 .badge-xp { color: var(--accent-xp); border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.12); }
 .badge-feedback { color: #d8b4fe; border-color: rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.16); }
-.badge-retro { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #c084fc; }
+.badge-retro { background: rgba(20, 184, 166, 0.16); border-color: rgba(20, 184, 166, 0.45); color: #2dd4bf; }
 
 .filter-bar, .compare-controls { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .check-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-secondary); cursor: pointer; }

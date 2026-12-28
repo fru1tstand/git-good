@@ -56,6 +56,17 @@ export function inspectRunById(db, paths, runId, opts = {}) {
         )
         .all(...convIds)
     : [];
+  const catRows = convIds.length
+    ? db
+        .prepare(
+          `SELECT category, COUNT(*) AS count FROM tool_failures WHERE conversation_id IN (${ph}) AND category != 'api_error' GROUP BY category`,
+        )
+        .all(...convIds)
+    : [];
+  const failureCountsByCategory = {};
+  for (const row of catRows) {
+    failureCountsByCategory[row.category] = Number(row.count) || 0;
+  }
 
   return {
     run,
@@ -113,6 +124,7 @@ export function inspectRunById(db, paths, runId, opts = {}) {
           )
           .all(...convIds)
       : [],
+    failureCountsByCategory,
     apiErrorSummary: summarizeApiErrors(apiRows),
   };
 }

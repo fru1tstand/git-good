@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { classifyTreeWorkflow } from './eligibility.mjs';
 
 export const SCHEMA_VERSION = 4;
-export const EXTRACTOR_VERSION = 4;
+export const EXTRACTOR_VERSION = 5;
 
 const DDL = `
 PRAGMA journal_mode = WAL;
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
   self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
   transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
-  extractor_version INTEGER NOT NULL DEFAULT 4, indexed_at TEXT NOT NULL,
+  extractor_version INTEGER NOT NULL DEFAULT 5, indexed_at TEXT NOT NULL,
   prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
   has_retro INTEGER NOT NULL DEFAULT 0,
   service_parent_id TEXT, service_root_id TEXT

@@ -123,7 +123,8 @@ its scouts before posting Step 1 `[done]`.
    Ping `@architect` with the user's LGTM and resolved/deferred answers. Ask it
    to update `<planPath>` (`scratch/plan.md`) detailed enough for
    `Hydrogen (High)` to execute without guesswork, grounded strictly in Step 1's
-   scope and audience.
+   scope and audience. Cite exact verified file paths in `<planPath>` (never
+   guessed filenames) so execution workers do not waste turns on ENOENT reads.
    - **Wave segmentation:** Parallelize only where genuinely independent slices
      exist. Permit **parallel `inherit` waves** when file ownership is strictly
      disjoint and all builds/tests run in a serialized final wave (zero
@@ -241,3 +242,4 @@ Keep briefs lean (~5–10 lines), goal-oriented, and pass `<planPath>` verbatim:
   `<planPath>` are self-contained.
 - Enforce `AGENTS.md`, Step 1 scope/audience, and plain-name citations (never
   prefix `@` in prose when referencing another worker).
+- Remind workers that `read_file`/`edit_file`/`write_file` require **absolute paths** (prefix repo-relative paths from `<planPath>` with the workspace root) and to run one `Get-ChildItem` listing rather than guessing unverified file paths.

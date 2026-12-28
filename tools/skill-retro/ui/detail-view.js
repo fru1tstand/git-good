@@ -19,7 +19,7 @@ export function runKindBadge(runKind) {
 
 export function renderRunDetail(detail) {
   if (!detail || !detail.run) return '';
-  const { run, selfEval, batch, annotations, agents = [], cacheSpikes = [], topFailures = [], apiErrorSummary = null } = detail;
+  const { run, selfEval, batch, annotations, agents = [], cacheSpikes = [], topFailures = [], failureCountsByCategory = null, apiErrorSummary = null } = detail;
   const tags = annotations?.tags || run.tags || [];
   const normalAt = annotations?.normalRetroAt || run.normalRetroAt || null;
   const deepAt = annotations?.deepRetroAt || run.deepRetroAt || null;
@@ -37,6 +37,15 @@ export function renderRunDetail(detail) {
   if (dupReads > 0) diagParts.push(`Dup reads: ${dupReads}`);
   if (editFails > 0) diagParts.push(`Edit fails: ${editFails}`);
   if (sandboxDenials > 0) diagParts.push(`Sandbox denials: ${sandboxDenials}`);
+  const catEntries = Object.entries(failureCountsByCategory || {})
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const nonApiFailTotal = catEntries.length
+    ? catEntries.reduce((sum, [, n]) => sum + n, 0)
+    : topFailures.length;
+  const catBadgeStrip = catEntries.length
+    ? `<div class="toolbar-group tiny muted" style="margin-top:4px">${catEntries.map(([cat, count]) => `<span class="badge badge-fail">${escapeHtml(cat)}×${count}</span>`).join('')}</div>`
+    : '';
   const apiTotal = apiErrorSummary?.total || 0;
   const apiCodes = Object.entries(apiErrorSummary?.byCode || {})
     .sort((a, b) => b[1] - a[1])
@@ -133,10 +142,10 @@ export function renderRunDetail(detail) {
         <ul class="detail-list tiny">${cacheSpikes.slice(0, 6).map((s) => `<li class="mono">step #${s.stepIndex} (${escapeHtml(s.likelyCause)}, gap ${formatDuration(s.gapSec)}): ${formatTokens(s.inputTokens)}</li>`).join('')}</ul>
       </div>` : ''}
 
-    ${(topFailures.length || apiTotal > 0) ? `
+    ${(nonApiFailTotal > 0 || apiTotal > 0) ? `
       <div class="detail-section">
-        <div class="card-title">Failures (${topFailures.length})</div>
-        ${apiBadgeStrip}
+        <div class="card-title">Failures (${nonApiFailTotal})</div>
+        ${catBadgeStrip}${apiBadgeStrip}
         ${topFailures.length ? `<ul class="detail-list tiny">${topFailures.slice(0, 6).map((f) => `<li><span class="badge badge-fail">${escapeHtml(f.category)}</span> <span class="mono">${escapeHtml(f.toolName || '')} #${f.stepIndex}: ${escapeHtml(f.signature)}</span></li>`).join('')}</ul>` : ''}
       </div>` : ''}`;
 }
