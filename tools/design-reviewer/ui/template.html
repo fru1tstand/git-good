@@ -7,7 +7,7 @@
   <style>/*__INLINE_CSS__*/</style>
 </head>
 <body>
-  <div id="appShell" class="app-shell" data-compact-tab="phone" data-tm-open="true" data-view-mode="live">
+  <div id="appShell" class="app-shell" data-compact-tab="phone" data-tm-open="true" data-view-mode="live" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">
     <!-- Top Command Bar -->
     <header class="topbar">
       <div class="brand">
@@ -38,6 +38,10 @@
       </div>
 
       <div class="toolbar-group toolbar-actions">
+        <button id="restartPluginBtn" class="btn btn-plugin-restart" type="button" title="Plugin up to date — click to force rebuild &amp; restart">
+          <span class="restart-dot" aria-hidden="true"></span>
+          <span class="btn-label-full">Restart Plugin</span><span class="btn-label-short">Restart</span>
+        </button>
         <button id="deployBtn" class="btn btn-xp" title="Build & installDebug + launch MainActivity">
           ⚡ <span class="btn-label-full">Rebuild &amp; Install</span><span class="btn-label-short">Deploy</span>
         </button>
@@ -131,7 +135,8 @@
             </p>
             <p class="muted">
               Once live: left-click taps, drag swipes, wheel scrolls. <strong>Right-click</strong> any element to
-              capture the Compose hierarchy and anchor a <code>testTag</code> comment.
+              capture the Compose hierarchy and anchor a <code>testTag</code> comment — or <strong>right-click</strong>
+              any Git Good Lab control to queue plugin feedback.
             </p>
             <div class="stage-empty-actions">
               <button id="heroRefreshBtn" class="btn btn-commit btn-lg" type="button">↻ Refresh Devices</button>
@@ -276,11 +281,15 @@
   </div>
 
   <!-- Right-Click Comment Popover -->
+  <div id="pluginSelectedBox" class="plugin-selected-box hidden" aria-hidden="true"></div>
   <div id="popoverBackdrop" class="popover-backdrop hidden"></div>
   <div id="commentPopover" class="popover hidden" role="dialog" aria-label="Anchor design comment">
     <div class="popover-header">
       <div class="popover-target-meta">
-        <div id="popoverDesignId" class="mono accent-xp"></div>
+        <div class="popover-design-row">
+          <span id="popoverScopeBadge" class="scope-pill scope-app">APP</span>
+          <div id="popoverDesignId" class="mono accent-xp"></div>
+        </div>
         <div id="popoverLabel" class="popover-label"></div>
       </div>
       <button id="popoverCloseBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close popover">✕</button>

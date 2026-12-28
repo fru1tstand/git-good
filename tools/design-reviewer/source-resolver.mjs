@@ -22,6 +22,21 @@ const ROUTE_PREFIX = 'gg_route:';
 const UI_SPEC_ALLOWLIST = new Set(['v1 INTERACTION_SPEC.md', 'v1 VISUAL_DESIGN.md']);
 const MIN_DOC_QUERY_SCORE = 6.5;
 const CACHE_TTL_MS = 5000;
+const PLUGIN_UTILITY_CLASSES = new Set([
+  'btn',
+  'btn-sm',
+  'btn-lg',
+  'btn-ghost',
+  'btn-icon',
+  'btn-block',
+  'hidden',
+  'active',
+  'muted',
+  'mono',
+  'tabular',
+  'tiny',
+  'uppercase',
+]);
 
 const ROUTE_TO_PROTOTYPE_COMPONENT = {
   TodayHub: 'TodayHubView',
@@ -286,6 +301,183 @@ function findScopedUiDocRefs(repoRoot, routeInfo) {
   return refs.slice(0, 2);
 }
 
+function getOrCreateUiBucket(map, key, isId) {
+  let entry = map.get(key);
+  if (!entry) {
+    entry = { template: isId ? null : [], css: [], js: [] };
+    map.set(key, entry);
+  }
+  return entry;
+}
+
+function pushUniqueLoc(arr, loc, limit = 20) {
+  if (!arr.includes(loc) && arr.length < limit) arr.push(loc);
+}
+
+function stripCssComments(line, state) {
+  let out = '';
+  let i = 0;
+  while (i < line.length) {
+    if (state.inComment) {
+      const end = line.indexOf('*/', i);
+      if (end === -1) return out;
+      state.inComment = false;
+      i = end + 2;
+    } else {
+      const start = line.indexOf('/*', i);
+      if (start === -1) {
+        out += line.slice(i);
+        break;
+      }
+      out += line.slice(i, start);
+      state.inComment = true;
+      i = start + 2;
+    }
+  }
+  return out;
+}
+
+/**
+ * Scan Git Good Lab UI files (`ui/template.html`, `ui/styles.css`, `ui/*.js`)
+ * to map DOM IDs and CSS classes to exact `file:line` source locations.
+ */
+export function indexPluginUiFiles(repoRoot = DEFAULT_REPO_ROOT) {
+  const byId = new Map();
+  const byClass = new Map();
+  const uiDir = path.join(repoRoot, 'tools', 'design-reviewer', 'ui');
+
+  const templatePath = path.join(uiDir, 'template.html');
+  if (fs.existsSync(templatePath) && fs.statSync(templatePath).isFile()) {
+    const rel = toPosix(path.relative(repoRoot, templatePath));
+    const lines = fs.readFileSync(templatePath, 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const loc = `${rel}:${i + 1}`;
+      for (const m of line.matchAll(/\bid="([^"]+)"/g)) {
+        const id = m[1].trim();
+        if (!id) continue;
+        const bucket = getOrCreateUiBucket(byId, id, true);
+        if (!bucket.template) bucket.template = loc;
+      }
+      for (const m of line.matchAll(/\bclass="([^"]+)"/g)) {
+        for (const cls of m[1].split(/\s+/)) {
+          const clean = cls.trim();
+          if (!clean) continue;
+          pushUniqueLoc(getOrCreateUiBucket(byClass, clean, false).template, loc);
+        }
+      }
+    }
+  }
+
+  const stylesPath = path.join(uiDir, 'styles.css');
+  if (fs.existsSync(stylesPath) && fs.statSync(stylesPath).isFile()) {
+    const rel = toPosix(path.relative(repoRoot, stylesPath));
+    const lines = fs.readFileSync(stylesPath, 'utf8').split(/\r?\n/);
+    const commentState = { inComment: false };
+    const blockStack = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const cleanLine = stripCssComments(lines[i], commentState);
+      const loc = `${rel}:${i + 1}`;
+      let segment = '';
+      for (let j = 0; j < cleanLine.length; j += 1) {
+        const ch = cleanLine[j];
+        if (ch === '{') {
+          const trimmedSeg = segment.trim();
+          const inRule = blockStack[blockStack.length - 1] === 'rule';
+          if (!inRule && trimmedSeg && !trimmedSeg.startsWith('@')) {
+            for (const m of trimmedSeg.matchAll(/#([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+              pushUniqueLoc(getOrCreateUiBucket(byId, m[1], true).css, loc);
+            }
+            for (const m of trimmedSeg.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+              pushUniqueLoc(getOrCreateUiBucket(byClass, m[1], false).css, loc);
+            }
+          }
+          blockStack.push(trimmedSeg.startsWith('@') ? 'at' : 'rule');
+          segment = '';
+        } else if (ch === '}') {
+          blockStack.pop();
+          segment = '';
+        } else {
+          segment += ch;
+        }
+      }
+      const trailing = segment.trim();
+      const inRule = blockStack[blockStack.length - 1] === 'rule';
+      if (!inRule && trailing && !trailing.startsWith('@') && !trailing.includes(';') && !/:\s/.test(trailing)) {
+        for (const m of trailing.matchAll(/#([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byId, m[1], true).css, loc);
+        }
+        for (const m of trailing.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byClass, m[1], false).css, loc);
+        }
+      }
+    }
+  }
+
+  if (fs.existsSync(uiDir) && fs.statSync(uiDir).isDirectory()) {
+    const jsFiles = fs.readdirSync(uiDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith('.js'))
+      .map((e) => path.join(uiDir, e.name))
+      .sort();
+    for (const filePath of jsFiles) {
+      const rel = toPosix(path.relative(repoRoot, filePath));
+      const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const loc = `${rel}:${i + 1}`;
+        for (const m of line.matchAll(/\bel\.([A-Za-z0-9_]+)/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byId, m[1], true).js, loc);
+        }
+        for (const m of line.matchAll(/getElementById\(\s*['"]([^'"]+)['"]/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byId, m[1], true).js, loc);
+        }
+        for (const m of line.matchAll(/['"]#([A-Za-z0-9_-]+)['"]/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byId, m[1], true).js, loc);
+        }
+        for (const m of line.matchAll(/['"]\.([A-Za-z0-9_-]+)['"]/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byClass, m[1], false).js, loc);
+        }
+        for (const m of line.matchAll(/classList\.\w+\(\s*['"]([^'"]+)['"]/g)) {
+          pushUniqueLoc(getOrCreateUiBucket(byClass, m[1], false).js, loc);
+        }
+      }
+    }
+  }
+
+  return { byId, byClass };
+}
+
+function formatPluginResolution(entry, matchedSelector) {
+  if (!entry) {
+    return {
+      templateLocation: null,
+      jsLocations: [],
+      cssLocations: [],
+      matchedSelector: null,
+      relatedFiles: [],
+    };
+  }
+  const templateLocation = Array.isArray(entry.template)
+    ? (entry.template[0] || null)
+    : (entry.template || null);
+  const jsLocations = [...new Set(entry.js || [])].slice(0, 3);
+  const cssLocations = [...new Set(entry.css || [])].slice(0, 3);
+  const relatedFiles = [
+    ...new Set(
+      [templateLocation, ...jsLocations, ...cssLocations]
+        .filter(Boolean)
+        .map((loc) => loc.replace(/:\d+$/, '')),
+    ),
+  ];
+  return {
+    templateLocation,
+    jsLocations,
+    cssLocations,
+    matchedSelector,
+    relatedFiles,
+  };
+}
+
 /**
  * Create a cached, auto-refreshing resolver bound to a repository root.
  */
@@ -293,6 +485,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
   let cacheTimestamp = 0;
   let routeMap = null;
   let prototypeMap = null;
+  let pluginUiIndex = null;
   let routeDocsCache = new Map();
   let tagIndexCache = new Map();
 
@@ -302,6 +495,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
     cacheTimestamp = now;
     routeMap = parseCodebaseMap(repoRoot);
     prototypeMap = parsePrototypeIndex(repoRoot);
+    pluginUiIndex = null;
     routeDocsCache = new Map();
     tagIndexCache = new Map();
   }
@@ -400,10 +594,68 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
     };
   }
 
+  function resolvePluginTarget({ domId, selector = '', classes = [], ancestorTags = [], panel = '' } = {}) {
+    ensureFresh();
+    if (!pluginUiIndex) {
+      pluginUiIndex = indexPluginUiFiles(repoRoot);
+    }
+    const { byId, byClass } = pluginUiIndex;
+    const cleanDomId = typeof domId === 'string' ? domId.trim() : '';
+    if (cleanDomId && byId.has(cleanDomId)) {
+      return formatPluginResolution(byId.get(cleanDomId), `#${cleanDomId}`);
+    }
+
+    const idSources = [
+      String(selector || ''),
+      ...(Array.isArray(ancestorTags) ? ancestorTags.map(String) : []),
+    ];
+    for (const src of idSources) {
+      for (const m of src.matchAll(/#([A-Za-z0-9_-]+)/g)) {
+        const candidateId = m[1];
+        if (byId.has(candidateId)) {
+          return formatPluginResolution(byId.get(candidateId), `#${candidateId}`);
+        }
+      }
+    }
+
+    const findBestClass = (rawList) => {
+      let utilityMatch = null;
+      for (const rawCls of rawList) {
+        const cls = String(rawCls || '').trim();
+        if (!cls || !byClass.has(cls)) continue;
+        if (!PLUGIN_UTILITY_CLASSES.has(cls)) {
+          return formatPluginResolution(byClass.get(cls), `.${cls}`);
+        }
+        if (!utilityMatch) utilityMatch = cls;
+      }
+      return utilityMatch ? formatPluginResolution(byClass.get(utilityMatch), `.${utilityMatch}`) : null;
+    };
+
+    const classList = Array.isArray(classes) ? classes : [];
+    const directClassMatch = findBestClass(classList);
+    if (directClassMatch) return directClassMatch;
+
+    const extractedClasses = [];
+    const classSources = [
+      String(selector || ''),
+      ...(Array.isArray(ancestorTags) ? ancestorTags.map(String) : []),
+    ];
+    for (const src of classSources) {
+      for (const m of src.matchAll(/\.([A-Za-z_-][A-Za-z0-9_-]*)/g)) {
+        extractedClasses.push(m[1]);
+      }
+    }
+    const ancestorClassMatch = findBestClass(extractedClasses);
+    if (ancestorClassMatch) return ancestorClassMatch;
+
+    return formatPluginResolution(null, panel ? String(panel) : null);
+  }
+
   function invalidateCache() {
     cacheTimestamp = 0;
     routeMap = null;
     prototypeMap = null;
+    pluginUiIndex = null;
     routeDocsCache.clear();
     tagIndexCache.clear();
   }
@@ -411,6 +663,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
   return {
     resolveRoute,
     resolveTarget,
+    resolvePluginTarget,
     invalidateCache,
   };
 }

@@ -64,6 +64,8 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'get_dispatch_catalog',
   'prepare_feedback_batch',
   'spawn_swarm_conversation',
+  'get_plugin_status',
+  'restart_plugin',
   'deploy_debug',
   'list_fitnotes_backups',
   'list_fitnotes_dates',
@@ -200,7 +202,7 @@ async function connectInMemoryClient(serverOptions) {
   };
 }
 
-test('MCP tools/list & resources/read expose exact _meta entrypoints, 35 app-only tools, and valid HTML bundle', async () => {
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 39 app-only tools, and valid HTML bundle', async () => {
   const tmpDir = createTempRepo();
   const customHtmlPath = path.join(tmpDir, 'custom-app.html');
   fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
@@ -219,7 +221,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 35 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 42);
+      assert.equal(listedTools.tools.length, 44);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -271,6 +273,12 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 35 app-onl
       assert.match(htmlText, /autoInstallSnapToggle/);
       assert.match(htmlText, /refreshCatalogBtn/);
       assert.match(htmlText, /remove_draft_comments/);
+      assert.match(htmlText, /restartPluginBtn/);
+      assert.match(htmlText, /pluginSelectedBox/);
+      assert.match(htmlText, /data-ui-build="[a-f0-9]{16}"/);
+      assert.match(htmlText, /popoverScopeBadge/);
+      assert.match(htmlText, /restart_plugin/);
+      assert.match(htmlText, /get_plugin_status/);
     } finally {
       await conn.close();
     }
@@ -862,7 +870,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 42);
+    assert.equal(tools.tools.length, 44);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -924,7 +932,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 42);
+    assert.equal(tools.tools.length, 44);
     const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
     assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {
@@ -1124,5 +1132,313 @@ test('durable draft store survives server restart in pluginDataDir without touch
   } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
     fs.rmSync(tmpPluginData, { recursive: true, force: true });
+  }
+});
+
+test('plugin draft comments (snapshotId: null) coexist with app draft comments across restarts and selective removal', async () => {
+  const tmpRepo = createTempRepo();
+  const tmpPluginData = createTempRepo();
+
+  try {
+    const conn1 = await connectInMemoryClient({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPluginData,
+      execRunner: async () => ({ stdout: '', stderr: '' }),
+      sleepFn: async () => {},
+    });
+    try {
+      const savedPlugin = await conn1.client.callTool({
+        name: 'save_draft_comment',
+        arguments: {
+          comment: {
+            uid: 'c_plugin_1',
+            targetScope: 'plugin',
+            snapshotId: null,
+            routeName: 'Plugin · Topbar',
+            designId: 'plugin:#deployBtn',
+            testTag: '#deployBtn',
+            ancestorTags: ['.toolbar-actions', '.topbar'],
+            component: 'button',
+            label: 'Rebuild & Install',
+            textSnippet: 'Rebuild & Install',
+            bounds: { left: 820, top: 10, right: 960, bottom: 38, width: 140, height: 28 },
+            pluginMeta: {
+              selector: '#deployBtn',
+              domId: 'deployBtn',
+              domTag: 'button',
+              classes: ['btn', 'btn-xp'],
+              panel: 'Plugin · Topbar',
+              htmlSnippet: '<button id="deployBtn" class="btn btn-xp">Rebuild & Install</button>',
+              computedStyles: { display: 'inline-flex', padding: '4px 10px' },
+              viewport: { width: 1280, height: 800, layoutMode: 'wide', compactTab: 'phone', viewMode: 'live', tmStripOpen: true },
+            },
+            text: 'Add slightly more left margin before Rebuild & Install.',
+          },
+          snapshot: null,
+          imageDataUrl: null,
+        },
+      });
+      assert.equal(savedPlugin.structuredContent.ok, true);
+      assert.equal(savedPlugin.structuredContent.comment.targetScope, 'plugin');
+      assert.equal(savedPlugin.structuredContent.comment.snapshotId, null);
+      assert.equal(savedPlugin.structuredContent.comment.pluginMeta.domId, 'deployBtn');
+
+      const savedApp = await conn1.client.callTool({
+        name: 'save_draft_comment',
+        arguments: {
+          comment: {
+            uid: 'c_app_1',
+            targetScope: 'app',
+            snapshotId: 'snap_app_1',
+            routeName: 'TodayHub',
+            designId: 'today_start_cta',
+            testTag: 'today_start_cta',
+            label: 'Start Workout',
+            text: 'Increase CTA vertical padding.',
+          },
+          snapshot: {
+            id: 'snap_app_1',
+            activeRoute: 'TodayHub',
+            deviceModel: 'SM F966Q',
+            screenSize: { width: 1080, height: 2520 },
+          },
+          imageDataUrl: TINY_PNG_DATA_URL,
+        },
+      });
+      assert.equal(savedApp.structuredContent.ok, true);
+      assert.equal(savedApp.structuredContent.commentCount, 2);
+      assert.equal(savedApp.structuredContent.snapshotCount, 1);
+    } finally {
+      await conn1.close();
+    }
+
+    const conn2 = await connectInMemoryClient({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPluginData,
+      execRunner: async () => ({ stdout: '', stderr: '' }),
+      sleepFn: async () => {},
+    });
+    try {
+      const state = await conn2.client.callTool({ name: 'get_session_state', arguments: {} });
+      assert.equal(state.structuredContent.draftComments.length, 2);
+      const pluginItem = state.structuredContent.draftComments.find((c) => c.uid === 'c_plugin_1');
+      const appItem = state.structuredContent.draftComments.find((c) => c.uid === 'c_app_1');
+      assert.equal(pluginItem.targetScope, 'plugin');
+      assert.equal(pluginItem.snapshotId, null);
+      assert.equal(pluginItem.pluginMeta.panel, 'Plugin · Topbar');
+      assert.equal(appItem.targetScope, 'app');
+      assert.equal(appItem.snapshotId, 'snap_app_1');
+
+      // Remove plugin comment -> app comment & snapshot remain untouched
+      const rmPlugin = await conn2.client.callTool({
+        name: 'remove_draft_comments',
+        arguments: { uids: ['c_plugin_1'] },
+      });
+      assert.equal(rmPlugin.structuredContent.removedComments, 1);
+      assert.equal(rmPlugin.structuredContent.commentCount, 1);
+      assert.equal(rmPlugin.structuredContent.snapshotCount, 1);
+
+      // Re-add a plugin comment, then remove app comment -> plugin comment stays, app snapshot pruned
+      await conn2.client.callTool({
+        name: 'save_draft_comment',
+        arguments: {
+          comment: {
+            uid: 'c_plugin_2',
+            targetScope: 'plugin',
+            snapshotId: null,
+            routeName: 'Plugin · Topbar',
+            designId: 'plugin:#restartPluginBtn',
+            text: 'Pulse dot when backend changes.',
+          },
+        },
+      });
+      const rmApp = await conn2.client.callTool({
+        name: 'remove_draft_comments',
+        arguments: { uids: ['c_app_1'] },
+      });
+      assert.equal(rmApp.structuredContent.removedComments, 1);
+      assert.deepEqual(rmApp.structuredContent.removedSnapshotIds, ['snap_app_1']);
+      assert.equal(rmApp.structuredContent.commentCount, 1);
+      assert.equal(rmApp.structuredContent.snapshotCount, 0);
+
+      const stateAfter = await conn2.client.callTool({ name: 'get_session_state', arguments: {} });
+      assert.equal(stateAfter.structuredContent.draftComments[0].uid, 'c_plugin_2');
+      assert.equal(stateAfter.structuredContent.draftComments[0].targetScope, 'plugin');
+    } finally {
+      await conn2.close();
+    }
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPluginData, { recursive: true, force: true });
+  }
+});
+
+test('prepare_feedback_batch with scope: plugin resolves ui/* source lines and excludes Gradle/ADB/restart-mcp', async () => {
+  const tmpRepo = createTempRepo();
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(uiDir, 'template.html'),
+    '<div>\n  <button id="deployBtn" class="btn btn-xp">Rebuild & Install</button>\n</div>\n',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(uiDir, 'styles.css'),
+    '.topbar { display: flex; }\n#deployBtn { margin-left: 4px; }\n',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(uiDir, 'main.js'),
+    'el.deployBtn.addEventListener("click", () => {});\n',
+    'utf8',
+  );
+
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    execRunner: async () => ({ stdout: '', stderr: '' }),
+    sleepFn: async () => {},
+  });
+  try {
+    const res = await conn.client.callTool({
+      name: 'prepare_feedback_batch',
+      arguments: {
+        scope: 'plugin',
+        comments: [
+          {
+            uid: 'c_plg_batch_1',
+            targetScope: 'plugin',
+            snapshotId: null,
+            routeName: 'Plugin · Topbar',
+            designId: 'plugin:#deployBtn',
+            testTag: '#deployBtn',
+            ancestorTags: ['.toolbar-actions', '.topbar'],
+            component: 'button',
+            label: 'Rebuild & Install',
+            textSnippet: 'Rebuild & Install',
+            bounds: { left: 820, top: 10, right: 960, bottom: 38, width: 140, height: 28 },
+            pluginMeta: {
+              selector: '#deployBtn',
+              domId: 'deployBtn',
+              domTag: 'button',
+              classes: ['btn', 'btn-xp'],
+              panel: 'Plugin · Topbar',
+              htmlSnippet: '<button id="deployBtn" class="btn btn-xp">Rebuild & Install</button>',
+              computedStyles: { display: 'inline-flex', padding: '4px 10px' },
+              viewport: { width: 1280, height: 800, layoutMode: 'wide', compactTab: 'phone', viewMode: 'live', tmStripOpen: true },
+            },
+            text: 'Give the Rebuild & Install button a crisp hover border.',
+          },
+        ],
+      },
+    });
+    assert.notEqual(res.isError, true);
+    assert.equal(res.structuredContent.scope, 'plugin');
+    assert.equal(res.structuredContent.autoInstallAndSnap, false);
+    assert.match(res.structuredContent.title, /^Git Good Lab Plugin Fix \(1 comment/);
+
+    const prompt = res.structuredContent.prompt;
+    assert.match(prompt, /# Git Good Lab Plugin Fix/);
+    assert.match(prompt, /\*\*DOM Selector:\*\* `#deployBtn`/);
+    assert.match(prompt, /tools\/design-reviewer\/ui\/template\.html:2/);
+    assert.match(prompt, /tools\/design-reviewer\/ui\/styles\.css:2/);
+    assert.match(prompt, /tools\/design-reviewer\/ui\/main\.js:1/);
+    assert.match(prompt, /npm --prefix tools\/design-reviewer run build:ui/);
+    assert.match(prompt, /npm --prefix tools\/design-reviewer test/);
+    assert.match(prompt, /Do \*\*NOT\*\* run Gradle, `:app:installDebug`, or `adb-snap\.mjs`/);
+    assert.match(prompt, /Do \*\*NOT\*\* auto-run `node tools\/scripts\/restart-mcp\.mjs`/);
+    assert.match(prompt, /tools\/design-reviewer\/dist\//);
+
+    const batchJson = JSON.parse(
+      fs.readFileSync(path.join(tmpRepo, res.structuredContent.batchJsonPath), 'utf8'),
+    );
+    assert.equal(batchJson.scope, 'plugin');
+  } finally {
+    await conn.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('get_plugin_status detects UI/backend changes + dist staleness and restart_plugin returns SIDECAR_OFFLINE when sidecar is down', async () => {
+  const { computeUiSnapshot } = await import('./lib/plugin-status.mjs');
+  const tmpRepo = createTempRepo();
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const backendPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'mcp-server.mjs');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(backendPath, '// backend v1\n', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar v1\n', 'utf8');
+
+  const initialUiSnap = computeUiSnapshot(tmpRepo);
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiSnap.hash}">built v1</div>`, 'utf8');
+
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    appHtmlPath: distHtmlPath,
+    execRunner: async () => ({ stdout: '', stderr: '' }),
+    sleepFn: async () => {},
+  });
+  try {
+    const initial = await conn.client.callTool({
+      name: 'get_plugin_status',
+      arguments: { loadedUiFingerprint: initialUiSnap.hash },
+    });
+    assert.notEqual(initial.isError, true);
+    assert.match(initial.structuredContent.serverBootId, /^[a-f0-9]{8}$/);
+    assert.equal(initial.structuredContent.pending, false);
+    assert.equal(initial.structuredContent.uiChanged, false);
+    assert.equal(initial.structuredContent.uiBuildStale, false);
+    assert.equal(initial.structuredContent.backendChanged, false);
+    assert.equal(initial.structuredContent.sidecarChanged, false);
+
+    // Mutate UI file -> uiChanged & uiBuildStale flip true
+    fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v2</div>', 'utf8');
+    const afterUiEdit = await conn.client.callTool({
+      name: 'get_plugin_status',
+      arguments: { loadedUiFingerprint: initialUiSnap.hash },
+    });
+    assert.equal(afterUiEdit.structuredContent.pending, true);
+    assert.equal(afterUiEdit.structuredContent.uiChanged, true);
+    assert.equal(afterUiEdit.structuredContent.uiBuildStale, true);
+    assert.equal(afterUiEdit.structuredContent.backendChanged, false);
+    assert.ok(afterUiEdit.structuredContent.changedFiles.ui.includes('tools/design-reviewer/ui/template.html'));
+
+    // If dist/app.html is rebuilt but loaded iframe still holds old hash, needsViewReload becomes true
+    const rebuiltUiSnap = computeUiSnapshot(tmpRepo);
+    fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${rebuiltUiSnap.hash}">built v2</div>`, 'utf8');
+    const afterRebuild = await conn.client.callTool({
+      name: 'get_plugin_status',
+      arguments: { loadedUiFingerprint: initialUiSnap.hash },
+    });
+    assert.equal(afterRebuild.structuredContent.uiBuildStale, false);
+    assert.equal(afterRebuild.structuredContent.uiChanged, true);
+    assert.equal(afterRebuild.structuredContent.needsViewReload, true);
+
+    // Mutate backend file -> backendChanged flips true
+    fs.writeFileSync(backendPath, '// backend v2\n', 'utf8');
+    const afterBackendEdit = await conn.client.callTool({
+      name: 'get_plugin_status',
+      arguments: { loadedUiFingerprint: rebuiltUiSnap.hash },
+    });
+    assert.equal(afterBackendEdit.structuredContent.pending, true);
+    assert.equal(afterBackendEdit.structuredContent.backendChanged, true);
+    assert.ok(afterBackendEdit.structuredContent.changedFiles.backend.includes('tools/design-reviewer/mcp-server.mjs'));
+
+    // restart_plugin fails cleanly with SIDECAR_OFFLINE when sidecar is not alive
+    const offlineRestart = await conn.client.callTool({
+      name: 'restart_plugin',
+      arguments: {},
+    });
+    assert.equal(offlineRestart.isError, true);
+    assert.equal(offlineRestart.structuredContent.code, 'SIDECAR_OFFLINE');
+  } finally {
+    await conn.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
   }
 });

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   createSourceResolver,
+  indexPluginUiFiles,
   indexTestTagsInDir,
   parseCodebaseMap,
   parsePrototypeIndex,
@@ -59,7 +60,7 @@ test('createSourceResolver resolves exact, dynamic-prefix, and ancestor testTags
     testTag: 'template_builder_item_42',
   });
   assert.equal(dyn.sourceMatchKind, 'prefix');
-  assert.match(dyn.sourceLocation, /TemplateBuilderItemCard\.kt:\d+$/);
+  assert.match(dyn.sourceLocation, /TemplateBuilderCanvasComponents\.kt:\d+$/);
 
   // Ancestor fallback when clicked leaf has no explicit testTag
   const anc = resolver.resolveTarget({
@@ -69,7 +70,7 @@ test('createSourceResolver resolves exact, dynamic-prefix, and ancestor testTags
   });
   assert.equal(anc.sourceMatchKind, 'ancestor');
   assert.equal(anc.matchedTag, 'template_builder_item_99');
-  assert.match(anc.sourceLocation, /TemplateBuilderItemCard\.kt:\d+$/);
+  assert.match(anc.sourceLocation, /TemplateBuilderCanvasComponents\.kt:\d+$/);
 });
 
 test('indexTestTagsInDir & createSourceResolver work on synthetic fixture repo with overlay subpackages', () => {
@@ -138,6 +139,119 @@ test('indexTestTagsInDir & createSourceResolver work on synthetic fixture repo w
     assert.equal(scrimRes.sourceMatchKind, 'prefix');
     assert.match(scrimRes.sourceLocation, /ExerciseScrimScreen\.kt:2$/);
     assert.match(scrimRes.prototypeRef, /ExerciseBottomScrim/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('resolvePluginTarget resolves live tools/design-reviewer/ui/* IDs and classes', () => {
+  const resolver = createSourceResolver();
+
+  const byId = resolver.resolvePluginTarget({
+    domId: 'deployBtn',
+    selector: '#deployBtn',
+    classes: ['btn', 'btn-xp'],
+  });
+  assert.equal(byId.matchedSelector, '#deployBtn');
+  assert.match(byId.templateLocation, /^tools\/design-reviewer\/ui\/template\.html:\d+$/);
+  assert.ok(byId.jsLocations.some((l) => /^tools\/design-reviewer\/ui\/.*\.js:\d+$/.test(l)));
+  assert.ok(byId.relatedFiles.includes('tools/design-reviewer/ui/template.html'));
+
+  const byClass = resolver.resolvePluginTarget({
+    domId: null,
+    selector: 'div.comment-card',
+    classes: ['btn', 'comment-card'],
+  });
+  assert.equal(byClass.matchedSelector, '.comment-card');
+  assert.ok(byClass.cssLocations.some((l) => /^tools\/design-reviewer\/ui\/styles\.css:\d+$/.test(l)));
+
+  const byJumpClass = resolver.resolvePluginTarget({
+    domId: null,
+    selector: 'button.comment-jump',
+    classes: ['comment-jump'],
+  });
+  assert.equal(byJumpClass.matchedSelector, '.comment-jump');
+  assert.ok(byJumpClass.cssLocations.some((l) => /^tools\/design-reviewer\/ui\/styles\.css:\d+$/.test(l)));
+  assert.ok(byJumpClass.jsLocations.some((l) => /^tools\/design-reviewer\/ui\/feedback-drawer\.js:\d+$/.test(l)));
+});
+
+test('indexPluginUiFiles & resolvePluginTarget handle exact #id, ancestor #id fallback, utility-skipping class fallback, and cache invalidation', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-plugin-resolver-'));
+  try {
+    const uiDir = path.join(tmpDir, 'tools', 'design-reviewer', 'ui');
+    fs.mkdirSync(uiDir, { recursive: true });
+
+    const templatePath = path.join(uiDir, 'template.html');
+    fs.writeFileSync(
+      templatePath,
+      [
+        '<header class="topbar">',
+        '  <button id="restartPluginBtn" class="btn btn-plugin-restart">',
+        '    <span class="restart-dot"></span>',
+        '  </button>',
+        '  <div class="btn custom-pill">Status</div>',
+        '</header>',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(uiDir, 'styles.css'),
+      [
+        '/* .ignored-in-comment { color: red; } */',
+        '#restartPluginBtn.pending { color: gold; }',
+        '.custom-pill { padding: 4px; }',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(uiDir, 'plugin-restart.js'),
+      [
+        'const btn = el.restartPluginBtn;',
+        'document.querySelector(".custom-pill")?.classList.toggle("active");',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const idx = indexPluginUiFiles(tmpDir);
+    assert.equal(idx.byId.get('restartPluginBtn')?.template, 'tools/design-reviewer/ui/template.html:2');
+    assert.equal(idx.byClass.has('ignored-in-comment'), false);
+
+    const resolver = createSourceResolver({ repoRoot: tmpDir });
+
+    // Exact domId
+    const exact = resolver.resolvePluginTarget({ domId: 'restartPluginBtn' });
+    assert.equal(exact.matchedSelector, '#restartPluginBtn');
+    assert.equal(exact.templateLocation, 'tools/design-reviewer/ui/template.html:2');
+    assert.deepEqual(exact.cssLocations, ['tools/design-reviewer/ui/styles.css:2']);
+    assert.deepEqual(exact.jsLocations, ['tools/design-reviewer/ui/plugin-restart.js:1']);
+
+    // Ancestor #id fallback when inner <span> has no domId
+    const ancestor = resolver.resolvePluginTarget({
+      domId: null,
+      selector: '#restartPluginBtn > span.restart-dot',
+      classes: [],
+      ancestorTags: ['#restartPluginBtn'],
+    });
+    assert.equal(ancestor.matchedSelector, '#restartPluginBtn');
+    assert.equal(ancestor.templateLocation, 'tools/design-reviewer/ui/template.html:2');
+
+    // Utility-class skipping ('btn' skipped in favor of 'custom-pill')
+    const classMatch = resolver.resolvePluginTarget({
+      domId: null,
+      selector: 'div.btn.custom-pill',
+      classes: ['btn', 'custom-pill'],
+    });
+    assert.equal(classMatch.matchedSelector, '.custom-pill');
+    assert.equal(classMatch.templateLocation, 'tools/design-reviewer/ui/template.html:5');
+    assert.deepEqual(classMatch.cssLocations, ['tools/design-reviewer/ui/styles.css:3']);
+    assert.deepEqual(classMatch.jsLocations, ['tools/design-reviewer/ui/plugin-restart.js:2']);
+
+    // Cache invalidation picks up new DOM IDs
+    fs.appendFileSync(templatePath, '\n<button id="lateBtn">Late</button>\n', 'utf8');
+    resolver.invalidateCache();
+    const late = resolver.resolvePluginTarget({ domId: 'lateBtn' });
+    assert.equal(late.matchedSelector, '#lateBtn');
+    assert.equal(late.templateLocation, 'tools/design-reviewer/ui/template.html:7');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

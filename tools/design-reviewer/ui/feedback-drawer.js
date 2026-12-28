@@ -28,9 +28,36 @@ export function initFeedbackDrawer(ctx) {
     return Boolean(state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable || caps.message);
   }
 
+  function buildScopeJobs() {
+    const appComments = state.comments.filter((c) => (c.targetScope || 'app') !== 'plugin').map((c) => ({ ...c }));
+    const pluginComments = state.comments.filter((c) => c.targetScope === 'plugin').map((c) => ({ ...c }));
+    const jobs = [];
+    if (appComments.length > 0) {
+      jobs.push({
+        scope: 'app',
+        label: 'App',
+        comments: appComments,
+        tags: ['gitgood-lab', 'iterate-feedback', 'swarm-harder'],
+      });
+    }
+    if (pluginComments.length > 0) {
+      jobs.push({
+        scope: 'plugin',
+        label: 'Plugin',
+        comments: pluginComments,
+        tags: ['gitgood-lab', 'plugin-feedback', 'swarm-harder'],
+      });
+    }
+    return jobs;
+  }
+
   function renderDrawer() {
     const count = state.comments.length;
+    const appCount = state.comments.filter((c) => (c.targetScope || 'app') !== 'plugin').length;
+    const pluginCount = state.comments.filter((c) => c.targetScope === 'plugin').length;
+    const scopeCount = (appCount > 0 ? 1 : 0) + (pluginCount > 0 ? 1 : 0);
     const direct = canDirectLaunch();
+
     el.drawerOpenBadge.textContent = String(count);
     el.compactFeedbackBadge.textContent = String(count);
     el.addressCommentsBtn.disabled = count === 0 || state.dispatching;
@@ -38,24 +65,31 @@ export function initFeedbackDrawer(ctx) {
       ? 'Preparing batch…'
       : count > 0
         ? direct
-          ? `Address comments (${count})`
-          : `Address comments (${count}) · Copy prompt`
+          ? scopeCount === 2
+            ? `Address comments (${count} · 2 chats)`
+            : `Address comments (${count})`
+          : scopeCount === 2
+            ? `Address comments (${count} · 2 prompts)`
+            : `Address comments (${count}) · Copy prompt`
         : 'Address comments';
     el.addressCommentsBtn.title = direct
-      ? 'Build self-contained feedback batch and launch a new Swarm Harder conversation'
+      ? scopeCount === 2
+        ? `Build separate App (${appCount}) and Plugin (${pluginCount}) feedback batches and start 2 Swarm Harder conversations`
+        : 'Build self-contained feedback batch and launch a new Swarm Harder conversation'
       : "Sidecar offline and no host message bridge: enables 1-click Global launch once 'Git Good Lab Dispatcher' is enabled under Plugins → Git Good Lab. Meanwhile builds batch, saves to .design-review/batches/, and copies the Swarm prompt to clipboard.";
     if (el.copyPromptBtn) el.copyPromptBtn.disabled = count === 0 || state.dispatching;
     if (el.clearDraftsBtn) el.clearDraftsBtn.disabled = count === 0 || state.dispatching;
 
     if (count === 0) {
       el.commentsList.innerHTML =
-        '<div class="empty-hint">Right-click any Compose element on the live screen to snapshot and queue feedback.</div>';
+        '<div class="empty-hint">Right-click any Compose element on the phone or any Git Good Lab control to queue feedback.</div>';
       return;
     }
 
     el.commentsList.innerHTML = '';
     state.comments.forEach((c, idx) => {
       const num = idx + 1;
+      const isPlugin = c.targetScope === 'plugin';
       const card = document.createElement('div');
       card.className = 'comment-card';
       const boundsLine = c.bounds
@@ -66,6 +100,7 @@ export function initFeedbackDrawer(ctx) {
           <button type="button" class="comment-jump">
             <div class="comment-jump-top">
               <span class="comment-num tabular">${num}</span>
+              <span class="scope-pill ${isPlugin ? 'scope-plugin' : 'scope-app'}">${isPlugin ? 'PLUGIN' : 'APP'}</span>
               <span class="comment-id" title="${escapeHtml(c.designId)}">${escapeHtml(c.designId)}</span>
             </div>
             <div class="comment-sub">${escapeHtml(c.routeName)} · ${escapeHtml(c.label)}</div>
@@ -80,12 +115,33 @@ export function initFeedbackDrawer(ctx) {
       `;
 
       card.querySelector('.comment-jump').addEventListener('click', async () => {
+        if (isPlugin) {
+          ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true, flash: true });
+          return;
+        }
         await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
       });
 
       card.querySelector('.edit-btn').addEventListener('click', async () => {
+        if (isPlugin) {
+          ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true });
+          ctx.openPopover?.([{
+            targetScope: 'plugin',
+            designId: c.designId,
+            testTag: c.testTag,
+            ancestorTags: c.ancestorTags || [],
+            component: c.component,
+            label: c.label,
+            textSnippet: c.textSnippet || '',
+            bounds: c.bounds,
+            routeName: c.routeName,
+            pluginMeta: c.pluginMeta || null,
+          }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
+          return;
+        }
         await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
         ctx.openPopover?.([{
+          targetScope: 'app',
           designId: c.designId,
           testTag: c.testTag,
           ancestorTags: c.ancestorTags || [],
@@ -102,34 +158,43 @@ export function initFeedbackDrawer(ctx) {
     });
   }
 
-  async function buildPreparedBatch() {
-    const commentsBatch = state.comments.map((c) => ({ ...c }));
-    const referencedSnapIds = new Set(commentsBatch.map((c) => c.snapshotId).filter(Boolean));
-    const compactSnapshots = state.snapshots
-      .filter((s) => referencedSnapIds.has(s.id))
-      .map(({ nodes: _omit, _nodesLoaded: _omitLoaded, ...meta }) => meta);
-
+  async function buildPreparedBatchForJob(job) {
+    const isPlugin = job.scope === 'plugin';
+    let compactSnapshots = [];
     const annotatedPngs = {};
-    for (const snapId of referencedSnapIds) {
-      const dataUrl = await ctx.renderAnnotatedPngDataUrl?.(snapId).catch(() => null);
-      if (dataUrl) annotatedPngs[snapId] = dataUrl;
+
+    if (!isPlugin) {
+      const referencedSnapIds = new Set(job.comments.map((c) => c.snapshotId).filter(Boolean));
+      compactSnapshots = state.snapshots
+        .filter((s) => referencedSnapIds.has(s.id))
+        .map(({ nodes: _omit, _nodesLoaded: _omitLoaded, ...meta }) => meta);
+
+      for (const snapId of referencedSnapIds) {
+        const dataUrl = await ctx.renderAnnotatedPngDataUrl?.(snapId).catch(() => null);
+        if (dataUrl) annotatedPngs[snapId] = dataUrl;
+      }
     }
 
     const prepared = await callTool(
       'prepare_feedback_batch',
       {
         snapshots: compactSnapshots,
-        comments: commentsBatch,
+        comments: job.comments,
         annotatedPngs,
-        autoInstallAndSnap: state.dispatch.prefs?.autoInstallAndSnap !== false,
+        autoInstallAndSnap: isPlugin ? false : state.dispatch.prefs?.autoInstallAndSnap !== false,
+        scope: job.scope,
       },
       { silentErrorBanner: true },
     );
 
     const prompt = prepared?.prompt;
-    const title = prepared?.title || `Git Good UI Fix (${commentsBatch.length} comments)`;
-    if (!prompt) throw new Error('Failed to build Swarm feedback prompt');
-    return { commentsBatch, prepared, prompt, title };
+    const title = prepared?.title || (
+      isPlugin
+        ? `Git Good Lab Plugin Fix (${job.comments.length} comments)`
+        : `Git Good UI Fix (${job.comments.length} comments)`
+    );
+    if (!prompt) throw new Error(`Failed to build ${job.label} Swarm feedback prompt`);
+    return { commentsBatch: job.comments, prepared, prompt, title };
   }
 
   el.addressCommentsBtn.addEventListener('click', async () => {
@@ -152,91 +217,154 @@ export function initFeedbackDrawer(ctx) {
       return;
     }
 
-    const dispatchedUids = state.comments.map((c) => c.uid).filter(Boolean);
+    const jobs = buildScopeJobs();
+    if (jobs.length === 0) return;
+
     state.dispatching = true;
     renderDrawer();
 
     try {
-      const { commentsBatch, prepared, prompt, title } = await buildPreparedBatch();
       const caps = app.getHostCapabilities?.() || {};
-      let convId = null;
-      let launched = false;
-      let usedHostFallback = false;
+      const useDirect = Boolean(state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable || caps.message);
 
-      // Precedence: Sidecar / LS bridge FIRST (honors Project & Model dropdowns), ui/message SECOND (aux_pane without sidecar)
-      if (state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable) {
-        const spawned = await callTool(
-          'spawn_swarm_conversation',
-          {
-            title,
-            prompt,
-            model: selectedModelId,
-            projectId: selectedProjectId,
-            batchId: prepared.batchId,
-          },
-          { silentErrorBanner: true },
-        );
-        convId = spawned?.conversationId || null;
-        launched = Boolean(spawned?.ok);
-      } else if (caps.message) {
-        const res = await app.sendMessage({
-          role: 'user',
-          content: [{ type: 'text', text: prompt }],
-          _meta: { 'com.google.antigravity/message': { target: 'new' } },
-        });
-        if (!res?.isError) {
-          convId = res?._meta?.['com.google.antigravity/message']?.conversationId || null;
-          launched = true;
-          usedHostFallback = true;
-        } else {
-          throw new Error(res?.error || 'Host rejected ui/message');
+      if (!useDirect) {
+        const preparedList = [];
+        for (const job of jobs) {
+          const built = await buildPreparedBatchForJob(job);
+          preparedList.push({ job, ...built });
         }
-      } else {
-        const copied = await copyTextToClipboard(prompt);
-        const count = commentsBatch.length;
+        const combinedPrompt = preparedList.length === 1
+          ? preparedList[0].prompt
+          : preparedList
+              .map((p) => `=== CONVERSATION (${p.job.label.toUpperCase()}): ${p.title} ===\n\n${p.prompt}`)
+              .join('\n\n---\n\n');
+        const pathsText = preparedList.map((p) => p.prepared.promptPath).join(' , ');
+        const totalCount = preparedList.reduce((sum, p) => sum + p.commentsBatch.length, 0);
+        const copied = await copyTextToClipboard(combinedPrompt);
         state.dispatching = false;
         renderDrawer();
         if (copied) {
           showBanner(
-            `Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻ for 1-click Global launch. Prompt copied to clipboard meanwhile (${prepared.promptPath}).`,
+            `Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻ for 1-click Global launch. Prompt${preparedList.length > 1 ? 's' : ''} copied to clipboard meanwhile (${pathsText}).`,
             'ok',
           );
-          showToast(`Copied Swarm prompt for ${count} comment${count === 1 ? '' : 's'} — paste into a new chat`, 'ok');
+          showToast(
+            `Copied Swarm prompt${preparedList.length > 1 ? 's' : ''} for ${totalCount} comment${totalCount === 1 ? '' : 's'} — paste into chat`,
+            'ok',
+          );
           return;
         }
         throw new Error(
-          `Global view cannot auto-start a conversation (Sidecar offline and clipboard write failed). Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab, then click ↻. Batch saved to ${prepared.promptPath}.`,
+          `Global view cannot auto-start a conversation (Sidecar offline and clipboard write failed). Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab, then click ↻. Batch saved to ${pathsText}.`,
         );
       }
 
-      if (!launched) {
-        throw new Error('Could not start a new Swarm conversation');
+      const succeeded = [];
+      const failures = [];
+
+      for (const job of jobs) {
+        const jobUids = job.comments.map((c) => c.uid).filter(Boolean);
+        try {
+          const { commentsBatch, prepared, prompt, title } = await buildPreparedBatchForJob(job);
+          let convId = null;
+          let launched = false;
+          let usedHostFallback = false;
+
+          if (state.dispatch.sidecar?.alive || state.spawnCapabilities?.cliAvailable) {
+            const spawned = await callTool(
+              'spawn_swarm_conversation',
+              {
+                title,
+                prompt,
+                model: selectedModelId,
+                projectId: selectedProjectId,
+                batchId: prepared.batchId,
+                tags: job.tags,
+              },
+              { silentErrorBanner: true },
+            );
+            convId = spawned?.conversationId || null;
+            launched = Boolean(spawned?.ok);
+          } else if (caps.message) {
+            const res = await app.sendMessage({
+              role: 'user',
+              content: [{ type: 'text', text: prompt }],
+              _meta: { 'com.google.antigravity/message': { target: 'new' } },
+            });
+            if (!res?.isError) {
+              convId = res?._meta?.['com.google.antigravity/message']?.conversationId || null;
+              launched = true;
+              usedHostFallback = true;
+            } else {
+              throw new Error(res?.error || 'Host rejected ui/message');
+            }
+          }
+
+          if (!launched) {
+            throw new Error(`Could not start ${job.label} Swarm conversation`);
+          }
+
+          const count = commentsBatch.length;
+          await callTool('remove_draft_comments', { uids: jobUids }, { silentErrorBanner: true }).catch(() => {});
+          ctx.removeDispatchedFeedback?.(jobUids);
+          void callTool(
+            'save_dispatch_prefs',
+            {
+              recordDispatch: {
+                conversationId: convId,
+                title,
+                modelId: selectedModelId,
+                projectId: selectedProjectId,
+                batchId: prepared.batchId,
+                commentCount: count,
+                scope: job.scope,
+              },
+            },
+            { silentErrorBanner: true },
+          ).catch(() => {});
+
+          succeeded.push({
+            scope: job.scope,
+            label: job.label,
+            conversationId: convId,
+            commentCount: count,
+            modelId: selectedModelId,
+            usedHostFallback,
+          });
+        } catch (err) {
+          failures.push({
+            scope: job.scope,
+            label: job.label,
+            error: err?.message || String(err),
+          });
+        }
       }
 
-      const count = commentsBatch.length;
       state.dispatching = false;
-      await callTool('remove_draft_comments', { uids: dispatchedUids }, { silentErrorBanner: true }).catch(() => {});
-      ctx.removeDispatchedFeedback?.(dispatchedUids);
-      void callTool(
-        'save_dispatch_prefs',
-        {
-          recordDispatch: {
-            conversationId: convId,
-            title,
-            modelId: selectedModelId,
-            projectId: selectedProjectId,
-            batchId: prepared.batchId,
-            commentCount: count,
-          },
-        },
-        { silentErrorBanner: true },
-      ).catch(() => {});
-      ctx.setLastDispatch?.({ conversationId: convId, commentCount: count, modelId: selectedModelId });
-      const fallbackNote = usedHostFallback ? ' (sidecar off — host defaults used)' : '';
-      showToast(
-        `Started Swarm Harder for ${count} comment${count === 1 ? '' : 's'}${convId ? ` (${convId.slice(0, 8)})` : ''}${fallbackNote}`,
-        'ok',
-      );
+      renderDrawer();
+
+      if (succeeded.length === 1) {
+        ctx.setLastDispatch?.(succeeded[0]);
+      } else if (succeeded.length > 1) {
+        ctx.setLastDispatch?.({ dispatches: succeeded });
+      }
+
+      if (failures.length > 0) {
+        const failText = failures.map((f) => `${f.label}: ${f.error}`).join('; ');
+        const okNote = succeeded.length > 0 ? ` (${succeeded.map((s) => `${s.label} started`).join(', ')})` : '';
+        showBanner(`Address comments failed for ${failText}${okNote}`, 'error');
+      } else if (succeeded.length === 1) {
+        const s = succeeded[0];
+        const fallbackNote = s.usedHostFallback ? ' (sidecar off — host defaults used)' : '';
+        showToast(
+          `Started ${s.label} Swarm Harder for ${s.commentCount} comment${s.commentCount === 1 ? '' : 's'}${s.conversationId ? ` (${s.conversationId.slice(0, 8)})` : ''}${fallbackNote}`,
+          'ok',
+        );
+      } else if (succeeded.length > 1) {
+        const total = succeeded.reduce((sum, s) => sum + s.commentCount, 0);
+        const ids = succeeded.map((s) => `${s.label}: ${s.conversationId ? s.conversationId.slice(0, 8) : 'chat'}`).join(' · ');
+        showToast(`Started 2 Swarm Harder conversations for ${total} comments (${ids})`, 'ok');
+      }
     } catch (err) {
       state.dispatching = false;
       renderDrawer();
@@ -246,18 +374,33 @@ export function initFeedbackDrawer(ctx) {
 
   el.copyPromptBtn?.addEventListener('click', async () => {
     if (state.dispatching || state.comments.length === 0) return;
+    const jobs = buildScopeJobs();
+    if (jobs.length === 0) return;
+
     state.dispatching = true;
     renderDrawer();
     try {
-      const { commentsBatch, prepared, prompt } = await buildPreparedBatch();
-      const copied = await copyTextToClipboard(prompt);
+      const preparedList = [];
+      for (const job of jobs) {
+        const built = await buildPreparedBatchForJob(job);
+        preparedList.push({ job, ...built });
+      }
+      const combinedPrompt = preparedList.length === 1
+        ? preparedList[0].prompt
+        : preparedList
+            .map((p) => `=== CONVERSATION (${p.job.label.toUpperCase()}): ${p.title} ===\n\n${p.prompt}`)
+            .join('\n\n---\n\n');
+      const totalCount = preparedList.reduce((sum, p) => sum + p.commentsBatch.length, 0);
+      const pathsText = preparedList.map((p) => p.prepared.promptPath).join(' , ');
+
+      const copied = await copyTextToClipboard(combinedPrompt);
       if (copied) {
         showToast(
-          `Copied Swarm prompt (${commentsBatch.length} comment${commentsBatch.length === 1 ? '' : 's'}) · saved to ${prepared.promptPath}`,
+          `Copied ${preparedList.length > 1 ? '2 Swarm prompts' : 'Swarm prompt'} (${totalCount} comment${totalCount === 1 ? '' : 's'}) · saved to ${pathsText}`,
           'ok',
         );
       } else {
-        showBanner(`Could not access clipboard. Full prompt saved to ${prepared.promptPath}`, 'error');
+        showBanner(`Could not access clipboard. Full prompt${preparedList.length > 1 ? 's' : ''} saved to ${pathsText}`, 'error');
       }
     } catch (err) {
       showBanner(`Copy prompt failed: ${err.message}`, 'error');

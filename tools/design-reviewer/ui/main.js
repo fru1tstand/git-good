@@ -6,6 +6,8 @@ import { initPopover } from './popover.js';
 import { initTimeMachineBar } from './timemachine-bar.js';
 import { initDispatchControls } from './dispatch-controls.js';
 import { initFeedbackDrawer } from './feedback-drawer.js';
+import { initPluginInspector } from './plugin-inspector.js';
+import { initPluginRestart } from './plugin-restart.js';
 
 const MAX_IN_FLIGHT = 20;
 const MAX_IMAGE_CACHE = 32;
@@ -49,6 +51,17 @@ const state = {
     selectedModelAvailable: true,
     refreshingCatalog: false,
     lastDispatch: null,
+  },
+  pluginStatus: {
+    serverBootId: '',
+    pending: false,
+    uiChanged: false,
+    uiBuildStale: false,
+    backendChanged: false,
+    sidecarChanged: false,
+    needsViewReload: false,
+    changedFiles: { ui: [], backend: [], sidecar: [] },
+    restarting: false,
   },
   draftStorage: null,
   inFlight: 0, connected: false, lastToolResult: null, pendingInitArgs: null,
@@ -303,26 +316,31 @@ async function clearInMemoryFeedback({ persist = false } = {}) {
 function removeDispatchedFeedback(uids) {
   const targetSet = new Set((Array.isArray(uids) ? uids : []).map(String));
   if (targetSet.size === 0) return;
+  const removed = state.comments.filter((c) => targetSet.has(c.uid));
+  if (removed.length === 0) return;
+  const removedHadSnapshot = removed.some((c) => Boolean(c.snapshotId));
   const activeSnapBefore = state.activeSnapshotId;
   state.comments = state.comments.filter((c) => !targetSet.has(c.uid));
-  const remainingSnapIds = new Set(state.comments.map((c) => c.snapshotId).filter(Boolean));
-  const prunedSnapIds = new Set();
-  state.snapshots = state.snapshots.filter((s) => {
-    if (remainingSnapIds.has(s.id)) return true;
-    prunedSnapIds.add(s.id);
-    state.imageCache.delete(s.id);
-    return false;
-  });
-  if (activeSnapBefore && prunedSnapIds.has(activeSnapBefore)) {
-    ctx.closePopover?.({ skipReturnToLive: true });
-    state.selectedBounds = null;
-    state.hoverTarget = null;
-    if (hasOnlineDevice()) {
-      enterLiveMode();
-      return;
+  if (removedHadSnapshot) {
+    const remainingSnapIds = new Set(state.comments.map((c) => c.snapshotId).filter(Boolean));
+    const prunedSnapIds = new Set();
+    state.snapshots = state.snapshots.filter((s) => {
+      if (remainingSnapIds.has(s.id)) return true;
+      prunedSnapIds.add(s.id);
+      state.imageCache.delete(s.id);
+      return false;
+    });
+    if (activeSnapBefore && prunedSnapIds.has(activeSnapBefore)) {
+      ctx.closePopover?.({ skipReturnToLive: true });
+      state.selectedBounds = null;
+      state.hoverTarget = null;
+      if (hasOnlineDevice()) {
+        enterLiveMode();
+        return;
+      }
+      state.activeSnapshotId = state.snapshots[0]?.id || null;
+      if (!state.activeSnapshotId) state.viewMode = 'live';
     }
-    state.activeSnapshotId = state.snapshots[0]?.id || null;
-    if (!state.activeSnapshotId) state.viewMode = 'live';
   }
   ctx.renderAll();
 }
@@ -428,6 +446,7 @@ const ctx = {
   renderAll: () => {
     renderDevices();
     renderToolbarStates();
+    ctx.renderRestartButton?.();
     ctx.renderTimeMachine?.();
     ctx.renderFilmstrip?.();
     ctx.renderStage?.();
@@ -443,14 +462,19 @@ initPopover(ctx);
 initTimeMachineBar(ctx);
 initDispatchControls(ctx);
 initFeedbackDrawer(ctx);
+initPluginInspector(ctx);
+initPluginRestart(ctx);
 
-async function refreshSession() {
-  const session = await callTool('get_session_state', {});
+async function refreshSession(preloadedSession = null) {
+  const session = preloadedSession || await callTool('get_session_state', {
+    loadedUiFingerprint: ctx.getLoadedUiFingerprint?.() || '',
+  });
   state.lastTimeMachine = session.lastTimeMachine || null;
   if (session.liveMirror) state.liveMirrorInfo = session.liveMirror;
   if (session.spawnCapabilities) state.spawnCapabilities = session.spawnCapabilities;
   if (session.dispatchConfig) ctx.applyDispatchCatalog?.(session.dispatchConfig);
   if (session.draftStorage) state.draftStorage = session.draftStorage;
+  if (session.pluginStatus) ctx.applyPluginStatus?.(session.pluginStatus);
 
   // Hydrate durable server-side draft queue (preserving in-memory nodes for already-loaded snapshots)
   if (Array.isArray(session.draftSnapshots)) {
@@ -480,6 +504,8 @@ async function refreshSession() {
     ctx.liveMirror.disconnect({ clearCanvas: true });
   }
 }
+
+ctx.refreshSession = refreshSession;
 
 // Register SDK notification handlers BEFORE app.connect()
 app.ontoolinput = ({ arguments: args }) => {

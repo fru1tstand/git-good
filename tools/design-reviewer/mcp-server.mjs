@@ -4,7 +4,7 @@
  *
  * Exposes `ui://gitgood-lab/app.html`, 5 model-visible tools (`open_beta_lab`,
  * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`,
- * `update_model_catalog`), and 37 app-only tools (`visibility: ["app"]`)
+ * `update_model_catalog`), and 39 app-only tools (`visibility: ["app"]`)
  * backed by shared `./lib/*` services.
  */
 
@@ -30,6 +30,7 @@ import { createAdbService } from './lib/adb-service.mjs';
 import { createFitnotesService } from './lib/fitnotes-service.mjs';
 import { createLiveMirrorServer } from './lib/live-mirror-server.mjs';
 import { createFeedbackBatchService, extractCommandError } from './lib/feedback-batch.mjs';
+import { createPluginStatusService } from './lib/plugin-status.mjs';
 
 export const APP_RESOURCE_URI = 'ui://gitgood-lab/app.html';
 export const APP_MIME_TYPE = 'text/html;profile=mcp-app';
@@ -95,7 +96,7 @@ const defineTool = (name, description, properties, handler, { required = [], met
 const appTool = (name, description, properties, handler, required = []) =>
   defineTool(name, description, properties, handler, { required, meta: APP_ONLY_META });
 
-function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService }) {
+function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService, pluginStatus }) {
   const safeDevices = async () => {
     try {
       return (await adb.listDevices()).devices || [];
@@ -207,25 +208,31 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
     { required: ['models'] },
   ),
   // App-only session, snapshot & device inspection tools (8)
-  appTool('get_session_state', 'Return full session state, persisted draft queue, dispatch catalog, devices, FitNotes backups, routes, scenarios, and live mirror info.', {}, async () => {
-    const draftState = draftStore.getDraftState();
-    const dispatchConfig = await dispatchStore.getDispatchCatalog({ refreshProjects: true });
-    return okResult({
-      ...store.getSessionSummary(),
-      draftSnapshots: draftState.snapshots,
-      draftComments: draftState.comments,
-      draftStorage: { kind: draftState.storageKind, dir: draftState.storageDir, updatedAt: draftState.updatedAt },
-      dispatchConfig,
-      spawnCapabilities: getSpawnCapabilities(),
-      feedbackJsonPath: '.design-review/feedback.json',
-      feedbackMdPath: '.design-review/feedback.md',
-      devices: await safeDevices(),
-      backups: safeBackups(),
-      routes: ALL_ROUTES,
-      scenarios: SCENARIOS,
-      liveMirror: getLiveMirrorPayload(),
-    });
-  }),
+  appTool(
+    'get_session_state',
+    'Return full session state, persisted draft queue, dispatch catalog, plugin status, devices, FitNotes backups, routes, scenarios, and live mirror info.',
+    { loadedUiFingerprint: str('Optional 16-char SHA-256 build fingerprint embedded in the loaded UI.') },
+    async (args) => {
+      const draftState = draftStore.getDraftState();
+      const dispatchConfig = await dispatchStore.getDispatchCatalog({ refreshProjects: true });
+      return okResult({
+        ...store.getSessionSummary(),
+        draftSnapshots: draftState.snapshots,
+        draftComments: draftState.comments,
+        draftStorage: { kind: draftState.storageKind, dir: draftState.storageDir, updatedAt: draftState.updatedAt },
+        dispatchConfig,
+        spawnCapabilities: getSpawnCapabilities(),
+        pluginStatus: pluginStatus.getPluginStatus({ loadedUiFingerprint: args.loadedUiFingerprint }),
+        feedbackJsonPath: '.design-review/feedback.json',
+        feedbackMdPath: '.design-review/feedback.md',
+        devices: await safeDevices(),
+        backups: safeBackups(),
+        routes: ALL_ROUTES,
+        scenarios: SCENARIOS,
+        liveMirror: getLiveMirrorPayload(),
+      });
+    },
+  ),
   appTool('get_live_mirror_info', 'Return loopback WebSocket mirror connection info for live device streaming.', {}, async () =>
     okResult(getLiveMirrorPayload()),
   ),
@@ -356,6 +363,7 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
       comments: { type: 'array', items: { type: 'object' } },
       annotatedPngs: { type: 'object' },
       autoInstallAndSnap: bool('Include :app:installDebug and adb-snap.mjs visual proof instructions (default true).'),
+      scope: { type: 'string', enum: ['app', 'plugin'], description: "Feedback scope ('app' for Android Compose UI, 'plugin' for Git Good Lab UI)." },
     },
     async (args) => okResult(batchService.prepareFeedbackBatch(args)),
     ['comments'],
@@ -369,9 +377,22 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
       model: str('Required model ID from models-cache.json.'),
       projectId: str('Optional Antigravity project UUID.'),
       batchId: str('Optional feedback batch ID.'),
+      tags: { type: 'array', items: { type: 'string' }, description: 'Optional Antigravity conversation tags.' },
     },
     async (args) => okResult(await batchService.spawnSwarmConversation(args)),
     ['prompt', 'model'],
+  ),
+  appTool(
+    'get_plugin_status',
+    'Check whether Git Good Lab UI, backend, or sidecar files have changed since this server booted or since the loaded UI bundle was built.',
+    { loadedUiFingerprint: str('Optional 16-char SHA-256 build fingerprint embedded in the loaded UI.') },
+    async (args) => okResult(pluginStatus.getPluginStatus({ loadedUiFingerprint: args.loadedUiFingerprint })),
+  ),
+  appTool(
+    'restart_plugin',
+    'Rebuild dist/app.html if stale (or forceRebuild is true) and ask the sidecar to hot-restart the gitgood-lab MCP server.',
+    { forceRebuild: bool('Force rebuilding dist/app.html even if the UI fingerprint matches.') },
+    async (args) => okResult(await pluginStatus.restartPlugin({ forceRebuild: Boolean(args.forceRebuild) })),
   ),
   // App-only debug deploy, FitNotes Time-Machine & scenario tools (6)
   appTool('deploy_debug', 'Build and install :app:installDebug on the target device and launch MainActivity.', { device: str(), autoSnap: bool() }, async (args) => okResult(await adb.deployDebug(args))),
@@ -416,6 +437,7 @@ export function createGitGoodLabMcpServer({
   adbService,
   fitnotesService,
   mirrorServer,
+  pluginStatusService,
   appHtmlPath,
   execRunner,
   sleepFn,
@@ -436,8 +458,17 @@ export function createGitGoodLabMcpServer({
   const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner, sleepFn });
   const fitnotes = fitnotesService || createFitnotesService({ repoRoot: paths.repoRoot, sessionStore: store, adbService: adb, execRunner, sleepFn });
   const batchService = createFeedbackBatchService({ repoRoot: paths.repoRoot, execRunner, draftStore, dispatchStore });
+  const resolvedAppHtmlPath = appHtmlPath || process.env.GITGOOD_LAB_APP_HTML || paths.distAppHtml;
+  const pluginStatus =
+    pluginStatusService ||
+    createPluginStatusService({
+      repoRoot: paths.repoRoot,
+      dispatchStore,
+      appHtmlPath: resolvedAppHtmlPath,
+      execRunner,
+    });
 
-  const entries = buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService });
+  const entries = buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService, pluginStatus });
   const toolDefinitions = entries.map((e) => e.definition);
   const toolsByName = new Map(entries.map((e) => [e.definition.name, e]));
 
@@ -475,7 +506,7 @@ export function createGitGoodLabMcpServer({
     if (request.params?.uri !== APP_RESOURCE_URI) {
       throw new McpError(ErrorCode.InvalidParams, `Unknown resource URI: ${request.params?.uri}`);
     }
-    const targetPath = appHtmlPath || process.env.GITGOOD_LAB_APP_HTML || paths.distAppHtml;
+    const targetPath = resolvedAppHtmlPath;
     let html = targetPath && fs.existsSync(targetPath) && fs.statSync(targetPath).isFile() ? fs.readFileSync(targetPath, 'utf8') : '';
     if (!html.trim()) html = buildFallbackAppHtml(targetPath || paths.distAppHtml);
     return { contents: [{ uri: APP_RESOURCE_URI, mimeType: APP_MIME_TYPE, text: html, _meta: getResourceMeta() }] };

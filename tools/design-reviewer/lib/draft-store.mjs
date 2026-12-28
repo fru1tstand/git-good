@@ -28,6 +28,50 @@ export { resolvePluginDataDir } from './paths.mjs';
 
 const DRAFT_SCHEMA = 'gitgood-draft-queue/v1';
 
+const COMPUTED_STYLE_KEYS = [
+  'display',
+  'position',
+  'width',
+  'height',
+  'padding',
+  'gap',
+  'fontSize',
+  'color',
+  'backgroundColor',
+  'borderColor',
+];
+
+function sanitizePluginMeta(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawStyles = raw.computedStyles && typeof raw.computedStyles === 'object' ? raw.computedStyles : {};
+  const computedStyles = {};
+  for (const key of COMPUTED_STYLE_KEYS) {
+    computedStyles[key] = String(rawStyles[key] ?? '').trim().slice(0, 80);
+  }
+  const rawVp = raw.viewport && typeof raw.viewport === 'object' ? raw.viewport : {};
+  const vpW = Number(rawVp.width);
+  const vpH = Number(rawVp.height);
+  return {
+    selector: String(raw.selector ?? '').trim().slice(0, 240),
+    domId: raw.domId != null && String(raw.domId).trim() ? String(raw.domId).trim().slice(0, 120) : null,
+    domTag: String(raw.domTag ?? '').trim().slice(0, 40),
+    classes: Array.isArray(raw.classes)
+      ? raw.classes.map((c) => String(c ?? '').trim().slice(0, 60)).filter(Boolean).slice(0, 8)
+      : [],
+    panel: String(raw.panel ?? '').trim().slice(0, 80),
+    htmlSnippet: String(raw.htmlSnippet ?? '').trim().slice(0, 400),
+    computedStyles,
+    viewport: {
+      width: Number.isFinite(vpW) ? vpW : 0,
+      height: Number.isFinite(vpH) ? vpH : 0,
+      layoutMode: rawVp.layoutMode === 'compact' ? 'compact' : 'wide',
+      compactTab: rawVp.compactTab != null && String(rawVp.compactTab).trim() ? String(rawVp.compactTab).trim().slice(0, 40) : null,
+      viewMode: rawVp.viewMode != null && String(rawVp.viewMode).trim() ? String(rawVp.viewMode).trim().slice(0, 40) : null,
+      tmStripOpen: Boolean(rawVp.tmStripOpen),
+    },
+  };
+}
+
 export function resolveDraftStorageLocation({ repoRoot, pluginDataDir, draftDir } = {}) {
   const paths = getPaths(repoRoot);
   if (typeof draftDir === 'string' && draftDir.trim()) {
@@ -68,11 +112,20 @@ function toCompactDraftSnapshot(snap) {
 }
 
 function normalizeDraftQueue(raw) {
+  const comments = Array.isArray(raw?.comments)
+    ? raw.comments
+        .filter((c) => c && typeof c === 'object')
+        .map((c) => ({
+          ...c,
+          targetScope: c.targetScope === 'plugin' ? 'plugin' : 'app',
+          snapshotId: c.snapshotId ?? null,
+        }))
+    : [];
   return {
     schema: DRAFT_SCHEMA,
     updatedAt: typeof raw?.updatedAt === 'string' ? raw.updatedAt : null,
     snapshots: Array.isArray(raw?.snapshots) ? raw.snapshots : [],
-    comments: Array.isArray(raw?.comments) ? raw.comments : [],
+    comments,
   };
 }
 
@@ -153,11 +206,15 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
     if (!comment || typeof comment !== 'object') {
       throw createCodedError('comment object is required', 'INVALID_ARGUMENT');
     }
-    const snapshotId = assertSafeId(comment.snapshotId || snapshot?.id, 'snapshotId');
+    const targetScope = comment.targetScope === 'plugin' ? 'plugin' : 'app';
+    const rawSnapId = comment.snapshotId || snapshot?.id || null;
+    const snapshotId = targetScope === 'plugin'
+      ? (rawSnapId ? assertSafeId(rawSnapId, 'snapshotId') : null)
+      : assertSafeId(rawSnapId, 'snapshotId');
     const designId = typeof comment.designId === 'string' ? comment.designId.trim() : '';
     const text = String(comment.text ?? '').trim();
     if (!designId || !text) {
-      throw createCodedError('snapshotId, designId, and non-empty text are required', 'INVALID_ARGUMENT');
+      throw createCodedError('designId and non-empty text are required', 'INVALID_ARGUMENT');
     }
 
     const uid =
@@ -168,8 +225,8 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
     const queue = readQueue();
     ensureDirs();
 
-    let savedSnapshot = queue.snapshots.find((s) => s.id === snapshotId) || null;
-    if (snapshot && typeof snapshot === 'object') {
+    let savedSnapshot = snapshotId ? queue.snapshots.find((s) => s.id === snapshotId) || null : null;
+    if (snapshotId && snapshot && typeof snapshot === 'object') {
       const compact = toCompactDraftSnapshot({ ...snapshot, id: snapshotId });
       if (Array.isArray(snapshot.nodes) && snapshot.nodes.length > 0) {
         writeFileAtomic(
@@ -181,22 +238,24 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
       savedSnapshot = compact;
     }
 
-    if (typeof imageDataUrl === 'string' && imageDataUrl) {
+    if (snapshotId && typeof imageDataUrl === 'string' && imageDataUrl) {
       const buf = decodePngDataUrl(imageDataUrl);
       fs.writeFileSync(resolveJailedSnapshotPath(snapshotsDir, `${snapshotId}.png`), buf);
     }
 
     const normalizedComment = {
       uid,
+      targetScope,
       snapshotId,
-      routeName: comment.routeName || savedSnapshot?.activeRoute || 'UnknownScreen',
+      routeName: comment.routeName || savedSnapshot?.activeRoute || (targetScope === 'plugin' ? 'Plugin · Shell' : 'UnknownScreen'),
       designId,
       testTag: comment.testTag || null,
       ancestorTags: Array.isArray(comment.ancestorTags) ? comment.ancestorTags.map(String) : [],
-      component: comment.component || 'View',
+      component: comment.component || (targetScope === 'plugin' ? 'HTMLElement' : 'View'),
       label: comment.label || designId,
       textSnippet: comment.textSnippet || '',
       bounds: comment.bounds || null,
+      ...(targetScope === 'plugin' ? { pluginMeta: sanitizePluginMeta(comment.pluginMeta) } : {}),
       text,
       createdAt: comment.createdAt || new Date().toISOString(),
       ...(comment.updatedAt ? { updatedAt: comment.updatedAt } : {}),

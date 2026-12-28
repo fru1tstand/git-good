@@ -28,6 +28,21 @@ import {
 const execFileAsync = promisify(execFile);
 const IS_WIN = process.platform === 'win32';
 const MAX_WIN_CLI_PROMPT_CHARS = 20_000;
+const DEFAULT_SWARM_TAGS = ['gitgood-lab', 'iterate-feedback', 'swarm-harder'];
+
+function sanitizeConversationTags(tags) {
+  if (!Array.isArray(tags)) return [...DEFAULT_SWARM_TAGS];
+  const cleaned = [];
+  const seen = new Set();
+  for (const raw of tags) {
+    const t = String(raw ?? '').trim().replace(/[\r\n\0]+/g, '').slice(0, 64);
+    if (!t || !/^[a-zA-Z0-9._:-]+$/.test(t) || seen.has(t)) continue;
+    seen.add(t);
+    cleaned.push(t);
+    if (cleaned.length >= 8) break;
+  }
+  return cleaned.length > 0 ? cleaned : [...DEFAULT_SWARM_TAGS];
+}
 
 function tryExtractJsonError(raw) {
   const trimmed = String(raw ?? '').trim();
@@ -113,14 +128,182 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     catch { return {}; }
   }
 
-  function prepareFeedbackBatch({ snapshots = [], comments = [], annotatedPngs = {}, autoInstallAndSnap = true } = {}) {
+  function safeResolvePlugin(target) {
+    try { return sourceResolver.resolvePluginTarget(target) || {}; }
+    catch { return {}; }
+  }
+
+  function preparePluginFeedbackBatch({ comments, batchId, batchDir }) {
+    const panelGroups = new Map();
+    const panelOrder = [];
+    let seq = 0;
+    for (const raw of comments) {
+      const text = String(raw?.text ?? '').trim();
+      if (!text) continue;
+      seq += 1;
+      const panel = String(raw?.pluginMeta?.panel || raw?.routeName || 'Git Good Lab UI').trim() || 'Git Good Lab UI';
+      if (!panelGroups.has(panel)) {
+        panelGroups.set(panel, []);
+        panelOrder.push(panel);
+      }
+      panelGroups.get(panel).push({ ...raw, text });
+    }
+    if (seq === 0) {
+      throw createCodedError('Comments must contain non-empty text', 'INVALID_ARGUMENT');
+    }
+
+    fs.mkdirSync(batchDir, { recursive: true });
+    let idx = 0;
+    const bodyLines = [];
+    for (const panel of panelOrder) {
+      bodyLines.push(`## Panel: \`${panel}\``);
+      bodyLines.push('');
+      for (const c of panelGroups.get(panel)) {
+        idx += 1;
+        const pm = c.pluginMeta && typeof c.pluginMeta === 'object' ? c.pluginMeta : {};
+        const ancestorTags = Array.isArray(c.ancestorTags) ? c.ancestorTags.map(String) : [];
+        const classes = Array.isArray(pm.classes) ? pm.classes.map(String) : [];
+        const resolved = safeResolvePlugin({
+          domId: pm.domId || null,
+          selector: pm.selector || '',
+          classes,
+          ancestorTags,
+          panel,
+        });
+
+        bodyLines.push(`### ${idx}. \`${c.designId || pm.selector || 'Element'}\` — ${c.label || c.component || pm.domTag || 'HTMLElement'}`);
+        bodyLines.push(`- **Feedback:** ${c.text}`);
+        if (pm.selector) bodyLines.push(`- **DOM Selector:** \`${pm.selector}\``);
+        if (pm.domId) bodyLines.push(`- **DOM ID:** \`#${pm.domId}\``);
+        if (pm.domTag) bodyLines.push(`- **Tag:** \`<${pm.domTag}>\``);
+        if (classes.length > 0) bodyLines.push(`- **Classes:** ${classes.map((cls) => `\`${cls}\``).join(', ')}`);
+        if (ancestorTags.length > 0) bodyLines.push(`- **Ancestors:** \`${ancestorTags.join(' → ')}\``);
+        if (c.textSnippet) bodyLines.push(`- **Visible Text:** "${c.textSnippet}"`);
+        if (c.bounds && typeof c.bounds === 'object') {
+          const { left, top, right, bottom, width, height } = c.bounds;
+          bodyLines.push(`- **Bounds:** \`[${left},${top}][${right},${bottom}]\` (\`${width}×${height} px\`)`);
+        }
+        if (pm.viewport && typeof pm.viewport === 'object') {
+          const vp = pm.viewport;
+          const vpParts = [];
+          if (vp.width && vp.height) vpParts.push(`${vp.width}×${vp.height}px`);
+          if (vp.layoutMode) vpParts.push(`layout=${vp.layoutMode}`);
+          if (vp.compactTab) vpParts.push(`tab=${vp.compactTab}`);
+          if (vp.viewMode) vpParts.push(`mode=${vp.viewMode}`);
+          vpParts.push(`tmStrip=${vp.tmStripOpen ? 'open' : 'closed'}`);
+          bodyLines.push(`- **Viewport & UI State:** ${vpParts.join(' · ')}`);
+        }
+        if (pm.computedStyles && typeof pm.computedStyles === 'object') {
+          const styleEntries = Object.entries(pm.computedStyles)
+            .filter(([, v]) => String(v || '').trim() !== '')
+            .map(([k, v]) => `${k}: ${v}`);
+          if (styleEntries.length > 0) {
+            bodyLines.push(`- **Computed Styles:** \`${styleEntries.join('; ')}\``);
+          }
+        }
+        if (pm.htmlSnippet) {
+          const safeSnippet = String(pm.htmlSnippet).replace(/`/g, "'");
+          bodyLines.push(`- **HTML Snippet:** \`${safeSnippet}\``);
+        }
+        if (resolved.templateLocation) {
+          bodyLines.push(`- **Template Source:** \`${resolved.templateLocation}\``);
+        }
+        if (Array.isArray(resolved.jsLocations) && resolved.jsLocations.length > 0) {
+          bodyLines.push(`- **JS Source:** ${resolved.jsLocations.map((l) => `\`${l}\``).join(', ')}`);
+        }
+        if (Array.isArray(resolved.cssLocations) && resolved.cssLocations.length > 0) {
+          bodyLines.push(`- **CSS Source:** ${resolved.cssLocations.map((l) => `\`${l}\``).join(', ')}`);
+        }
+        if (Array.isArray(resolved.relatedFiles) && resolved.relatedFiles.length > 0) {
+          bodyLines.push(`- **Related Files:** ${resolved.relatedFiles.map((f) => `\`${f}\``).join(', ')}`);
+        }
+        bodyLines.push('');
+      }
+    }
+
+    const panelsSummary = panelOrder.slice(0, 2).join(', ');
+    const ackLine = `Ack — starting Swarm Harder on plugin batch ${batchId} (${seq} comment${seq === 1 ? '' : 's'}${panelsSummary ? ` on ${panelsSummary}` : ''}).`;
+    const lines = [
+      'Run the `swarm-harder` skill (`.agents/skills/swarm-harder/SKILL.md`) to address the Git Good Lab plugin UI feedback batch below.',
+      '',
+      `- **Immediate Ack (First Turn):** On your very first turn, emit a 1-line acknowledgement to the user (\`${ackLine}\`) **alongside** your \`read_file(.agents/skills/swarm-harder/SKILL.md)\` call (never end Turn 1 without calling a tool, or the conversation will park idle).`,
+      '',
+      'All plugin UI feedback items, DOM/CSS/layout metadata, and pre-resolved `tools/design-reviewer/ui/*` source pointers are inline below.',
+      'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
+      '',
+      '## Plugin Feedback Loop Rules (Overlay on `swarm-harder`)',
+      '- **Coordinator hygiene & out-of-repo plan:** Follow `swarm-harder` strictly — stay a pure pipeline orchestrator (never read repo files, docs, or run builds yourself; delegate all repo work to workers). Keep `architect`/`reviewer` on `Gemini Neon (High)` and `impl` workers on `Gemini Hydrogen (High)`. Use `swarm-harder` Step 0\'s out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md` path (outside git, automatically isolated per conversation).',
+      '- **Step 1 Smart LGTM Gate:** Have `architect` inspect `tools/design-reviewer/README.md`, the resolved `tools/design-reviewer/ui/{template.html,styles.css,*.js}` source lines, and the inline DOM/CSS metadata below, and classify the batch:',
+      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + UI code/styles. Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
+      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, or requires UX/layout tradeoffs. Relay `architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
+      '- **Step 3 Build & Verify (final `inherit` worker):**',
+      '  - Do **NOT** run Gradle, `:app:installDebug`, or `adb-snap.mjs` (this batch modifies only Git Good Lab plugin UI/tooling, not Android Kotlin code).',
+      '  - Run `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, and `node tools/scripts/audit-hygiene.mjs`.',
+      '  - Do **NOT** auto-run `node tools/scripts/restart-mcp.mjs` — leave MCP server restarting to the user\'s **Restart Plugin** button in Git Good Lab.',
+      '- **Step 4 Code + Test Review (`reviewer`):** Inspect the `git diff`, `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, `audit-hygiene.mjs` output, Step 1 intent, and the coordinator\'s `scratch/plan.md`.',
+      '- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after `reviewer` posts `PASS` / `PASS WITH NITS`, have the waiting `inherit` `impl` worker:',
+      '  1. Stage **only** the exact source/test/doc files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A`, `git add .`, or `.design-review/`).',
+      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, `build/sim-reports/`, `tools/design-reviewer/dist/`, or `tools/design-reviewer/node_modules/` paths.',
+      '  3. Create a conventional git commit on the current branch summarizing the addressed plugin feedback items (e.g. `fix(gitgood-lab): <summary>`) and report the commit SHA.',
+      '',
+      '---',
+      '',
+      `# Git Good Lab Plugin Fix (\`${batchId}\`)`,
+      '',
+      ...bodyLines,
+    ];
+
+    const title = `Git Good Lab Plugin Fix (${seq} comment${seq === 1 ? '' : 's'}${panelsSummary ? ` · ${panelsSummary}` : ''})`;
+    const prompt = lines.join('\n').trim();
+    const promptRelPath = `.design-review/batches/${batchId}/prompt.md`;
+    const batchJsonRelPath = `.design-review/batches/${batchId}/batch.json`;
+    writeFileAtomic(path.join(batchDir, 'prompt.md'), `${prompt}\n`);
+    writeFileAtomic(
+      path.join(batchDir, 'batch.json'),
+      JSON.stringify(
+        {
+          schema: 'gitgood-feedback-batch/v1',
+          scope: 'plugin',
+          batchId,
+          autoInstallAndSnap: false,
+          createdAt: new Date().toISOString(),
+          title,
+          commentCount: seq,
+          annotatedPaths: {},
+          snapshots: [],
+          comments,
+        },
+        null,
+        2,
+      ),
+    );
+    return {
+      batchId,
+      scope: 'plugin',
+      autoInstallAndSnap: false,
+      title,
+      prompt,
+      commentCount: seq,
+      annotatedPaths: {},
+      promptPath: promptRelPath,
+      batchJsonPath: batchJsonRelPath,
+    };
+  }
+
+  function prepareFeedbackBatch({ snapshots = [], comments = [], annotatedPngs = {}, autoInstallAndSnap = true, scope = 'app' } = {}) {
     if (!Array.isArray(comments) || comments.length === 0) {
       throw createCodedError('At least one comment is required to prepare a feedback batch', 'INVALID_ARGUMENT');
     }
 
-    const autoSnap = autoInstallAndSnap !== undefined ? Boolean(autoInstallAndSnap) : true;
+    const resolvedScope = scope === 'plugin' ? 'plugin' : 'app';
     const batchId = `batch_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
     const batchDir = path.join(batchesRootDir, batchId);
+
+    if (resolvedScope === 'plugin') {
+      return preparePluginFeedbackBatch({ comments, batchId, batchDir });
+    }
+
+    const autoSnap = autoInstallAndSnap !== undefined ? Boolean(autoInstallAndSnap) : true;
     const snapList = Array.isArray(snapshots) ? snapshots : [];
     const snapsById = new Map(snapList.filter((s) => s?.id).map((s) => [s.id, s]));
 
@@ -328,6 +511,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       JSON.stringify(
         {
           schema: 'gitgood-feedback-batch/v1',
+          scope: 'app',
           batchId,
           autoInstallAndSnap: autoSnap,
           createdAt: new Date().toISOString(),
@@ -343,6 +527,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     );
     return {
       batchId,
+      scope: 'app',
       autoInstallAndSnap: autoSnap,
       title,
       prompt,
@@ -353,7 +538,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     };
   }
 
-  async function spawnViaConversationService({ title, prompt, model, projectId = '' }) {
+  async function spawnViaConversationService({ title, prompt, model, projectId = '', tags } = {}) {
     const addr = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim();
     const csrf = String(process.env.ANTIGRAVITY_CSRF_TOKEN || '').trim();
     if (!addr || !csrf || typeof doFetch !== 'function') return null;
@@ -361,7 +546,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     const payload = {
       title,
       model,
-      tags: ['gitgood-lab', 'iterate-feedback', 'swarm-harder'],
+      tags: sanitizeConversationTags(tags),
       prompt: [{ text: prompt }],
     };
     const resolvedProjectId = String(projectId || '').trim() || String(process.env.ANTIGRAVITY_PROJECT_ID || '').trim();
@@ -412,7 +597,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     }
   }
 
-  async function spawnSwarmConversation({ title, prompt, model, projectId = '', batchId = '' } = {}) {
+  async function spawnSwarmConversation({ title, prompt, model, projectId = '', batchId = '', tags } = {}) {
     const cleanPrompt = String(prompt ?? '').trim();
     if (!cleanPrompt) throw createCodedError('Non-empty prompt is required', 'INVALID_ARGUMENT');
 
@@ -433,6 +618,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     const cleanTitle = String(title || 'Git Good Lab — UI Feedback Swarm Fix').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 140);
     const cleanProjectId = String(projectId || '').trim();
     const cleanBatchId = String(batchId || '').trim();
+    const cleanTags = sanitizeConversationTags(tags);
 
     if (dispatchStore?.isSidecarAlive?.()) {
       return await dispatchStore.sendSidecarRequest(
@@ -443,6 +629,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           model: rawModel,
           projectId: cleanProjectId,
           batchId: cleanBatchId,
+          tags: cleanTags,
         },
         { timeoutMs: 20_000 },
       );
@@ -456,6 +643,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
         prompt: cleanPrompt,
         model: rawModel,
         projectId: cleanProjectId,
+        tags: cleanTags,
       });
     }
 
@@ -496,6 +684,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           prompt: cleanPrompt,
           model: rawModel,
           projectId: cleanProjectId,
+          tags: cleanTags,
         });
         if (httpRes) return httpRes;
       }

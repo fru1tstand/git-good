@@ -102,12 +102,29 @@ export function initDispatchControls(ctx) {
     }
 
     if (el.lastDispatchPill && el.lastDispatchText) {
-      if (d.lastDispatch) {
-        const shortId = d.lastDispatch.conversationId
-          ? d.lastDispatch.conversationId.slice(0, 8)
-          : 'chat';
-        const cnt = Number(d.lastDispatch.commentCount || 0);
-        el.lastDispatchText.textContent = `✓ Started ${shortId} (${cnt} comment${cnt === 1 ? '' : 's'})`;
+      const dispatches = Array.isArray(d.lastDispatch?.dispatches)
+        ? d.lastDispatch.dispatches
+        : d.lastDispatch
+          ? [d.lastDispatch]
+          : [];
+      if (dispatches.length > 1) {
+        const parts = dispatches.map((item) => {
+          const shortId = item.conversationId ? item.conversationId.slice(0, 8) : 'chat';
+          const lbl = item.label || (item.scope === 'plugin' ? 'Plugin' : 'App');
+          return `${lbl}: ${shortId}`;
+        });
+        el.lastDispatchText.textContent = `✓ Started ${dispatches.length} chats (${parts.join(' · ')})`;
+        el.lastDispatchPill.classList.remove('hidden');
+      } else if (dispatches.length === 1) {
+        const item = dispatches[0];
+        const shortId = item.conversationId ? item.conversationId.slice(0, 8) : 'chat';
+        const cnt = Number(item.commentCount || 0);
+        const scopeLabel = item.scope === 'plugin'
+          ? 'plugin'
+          : item.scope === 'app'
+            ? 'app'
+            : `comment${cnt === 1 ? '' : 's'}`;
+        el.lastDispatchText.textContent = `✓ Started ${shortId} (${cnt} ${scopeLabel})`;
         el.lastDispatchPill.classList.remove('hidden');
       } else {
         el.lastDispatchPill.classList.add('hidden');

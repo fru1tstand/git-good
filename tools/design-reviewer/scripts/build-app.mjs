@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { computeUiSnapshot } from '../lib/plugin-status.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -46,8 +47,13 @@ async function buildApp() {
   if (!template.includes('/*__INLINE_CSS__*/') || !template.includes('/*__INLINE_JS__*/')) {
     throw new Error('ui/template.html must contain /*__INLINE_CSS__*/ and /*__INLINE_JS__*/ placeholders');
   }
+  if (!template.includes('/*__UI_BUILD_FINGERPRINT__*/')) {
+    throw new Error('ui/template.html must contain /*__UI_BUILD_FINGERPRINT__*/ placeholder');
+  }
 
+  const uiFingerprint = computeUiSnapshot(path.resolve(rootDir, '../..')).hash;
   const html = template
+    .replaceAll('/*__UI_BUILD_FINGERPRINT__*/', uiFingerprint)
     .replace('/*__INLINE_CSS__*/', () => safeCss)
     .replace('/*__INLINE_JS__*/', () => safeJs);
 

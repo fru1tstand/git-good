@@ -12,6 +12,7 @@ import { createDraftStore } from './lib/draft-store.mjs';
 import { createDispatchStore, DEFAULT_MODEL_ID } from './lib/dispatch-store.mjs';
 import { createSidecarDispatcher } from './sidecar-dispatcher.mjs';
 import { createGitGoodLabMcpServer } from './mcp-server.mjs';
+import { computeSidecarSnapshot, computeUiSnapshot } from './lib/plugin-status.mjs';
 
 const TINY_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -626,6 +627,199 @@ test('sidecar-dispatcher CLI stays alive (keepAlive=true) instead of exiting imm
   } finally {
     if (!exitedEarly) child.kill();
     await new Promise((r) => child.once('exit', r));
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('sidecar restart_mcp, custom tags, sidecarFingerprint, and MCP restart_plugin round-trip work end-to-end', async () => {
+  const tmpRepo = createTempDir('gg-restart-repo-');
+  const tmpPlugin = createTempDir('gg-restart-plugin-');
+  const secretToken = 'restart-secret-csrf';
+
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// synthetic sidecar\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// synthetic build script\n', 'utf8');
+
+  const initialUiHash = computeUiSnapshot(tmpRepo).hash;
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiHash}">built</div>`, 'utf8');
+  const expectedSidecarHash = computeSidecarSnapshot(tmpRepo).hash;
+
+  const mockLs = await startMockConversationServer(({ method, headers, body }) => {
+    if (method === 'RefreshMcpServers' || method === 'GetMcpServerStates') {
+      assert.equal(headers['x-codeium-csrf-token'], secretToken);
+      if (method === 'RefreshMcpServers') {
+        assert.equal(body.serverName, 'gitgood-lab_gitgood-lab');
+        return { status: 200, body: { ok: true } };
+      }
+      return {
+        status: 200,
+        body: {
+          states: [
+            { spec: { serverName: 'gitgood-lab_gitgood-lab' }, status: 'CONNECTED', tools: [{ name: 'open_beta_lab' }] },
+          ],
+        },
+      };
+    }
+
+    assert.equal(headers['connect-protocol-version'], '1');
+    assert.equal(headers['x-antigravity-csrf-token'], secretToken);
+    if (method === 'ListConversations') {
+      return { status: 200, body: { conversations: [] } };
+    }
+    if (method === 'CreateConversation') {
+      return {
+        status: 200,
+        body: { conversation: { id: 'conv-tags-1', metadata: { model: body.model } } },
+      };
+    }
+    return { status: 404, body: {} };
+  });
+
+  const dispatcher = createSidecarDispatcher({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    disableRepoPointer: true,
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+      ANTIGRAVITY_CSRF_TOKEN: secretToken,
+    },
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+  });
+
+  let shouldFailBuild = false;
+  const buildCalls = [];
+  const execRunner = async (cmd, args = []) => {
+    buildCalls.push({ cmd, args: [...args] });
+    if (args.some((a) => String(a).endsWith('build-app.mjs'))) {
+      if (shouldFailBuild) {
+        const err = new Error('esbuild syntax error');
+        err.stderr = 'Simulated build failure';
+        throw err;
+      }
+      const nextHash = computeUiSnapshot(tmpRepo).hash;
+      fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${nextHash}">rebuilt</div>`, 'utf8');
+      return { stdout: 'Built dist/app.html', stderr: '' };
+    }
+    return { stdout: '', stderr: '' };
+  };
+
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    appHtmlPath: distHtmlPath,
+    execRunner,
+    sleepFn: async () => {},
+  });
+
+  try {
+    dispatcher.start();
+    const store = dispatcher.getDispatchStore();
+
+    // 1. status.json includes sidecarFingerprint
+    const statusJson = store.readSidecarStatus();
+    assert.equal(statusJson.sidecarFingerprint, expectedSidecarHash);
+
+    // 2. create_conversation forwards custom tags (e.g. plugin-feedback)
+    const spawned = await store.sendSidecarRequest('create_conversation', {
+      title: 'Plugin Fix',
+      prompt: 'Fix topbar spacing',
+      model: 'gemini-4-neon-high',
+      tags: ['gitgood-lab', 'plugin-feedback', 'swarm-harder'],
+    });
+    assert.equal(spawned.ok, true);
+    const createReq = mockLs.requests.filter((r) => r.method === 'CreateConversation').pop();
+    assert.deepEqual(createReq.body.tags, ['gitgood-lab', 'plugin-feedback', 'swarm-harder']);
+
+    // 3. Direct IPC restart_mcp returns immediately, deduplicates, and fires RefreshMcpServers + GetMcpServerStates
+    const ipc1 = await store.sendSidecarRequest('restart_mcp', {
+      serverName: 'gitgood-lab_gitgood-lab',
+      delayMs: 250,
+    });
+    assert.equal(ipc1.ok, true);
+    assert.equal(ipc1.scheduled, true);
+    assert.equal(ipc1.alreadyRunning, false);
+    assert.equal(ipc1.serverName, 'gitgood-lab_gitgood-lab');
+
+    const ipc2 = await store.sendSidecarRequest('restart_mcp', {
+      serverName: 'gitgood-lab_gitgood-lab',
+      delayMs: 250,
+    });
+    assert.equal(ipc2.alreadyRunning, true);
+
+    const waitDeadline = Date.now() + 2_000;
+    while (Date.now() < waitDeadline) {
+      if (mockLs.requests.some((r) => r.method === 'GetMcpServerStates')) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(mockLs.requests.some((r) => r.method === 'RefreshMcpServers'));
+    assert.ok(mockLs.requests.some((r) => r.method === 'GetMcpServerStates'));
+
+    // Wait briefly for finally { writeStatus() } after GetMcpServerStates
+    const statusDeadline = Date.now() + 1_000;
+    let restartedStatus = store.readSidecarStatus();
+    while (Date.now() < statusDeadline && !restartedStatus?.lastMcpRestart) {
+      await new Promise((r) => setTimeout(r, 20));
+      restartedStatus = store.readSidecarStatus();
+    }
+    assert.equal(restartedStatus.lastMcpRestart.ok, true);
+    assert.equal(restartedStatus.lastMcpRestart.serverName, 'gitgood-lab_gitgood-lab');
+    assert.equal(restartedStatus.lastMcpRestart.serverState.status, 'CONNECTED');
+
+    // 4. Edit UI so dist/app.html is stale, then verify BUILD_FAILED blocks restart_plugin
+    fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v2</div>', 'utf8');
+    const refreshCountBeforeFail = mockLs.requests.filter((r) => r.method === 'RefreshMcpServers').length;
+    shouldFailBuild = true;
+    const failedRestart = await conn.client.callTool({ name: 'restart_plugin', arguments: {} });
+    assert.equal(failedRestart.isError, true);
+    assert.equal(failedRestart.structuredContent.code, 'BUILD_FAILED');
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(
+      mockLs.requests.filter((r) => r.method === 'RefreshMcpServers').length,
+      refreshCountBeforeFail,
+      'Failed build must NOT trigger RefreshMcpServers',
+    );
+
+    // 5. Full MCP restart_plugin round-trip rebuilds dist/app.html and hits RefreshMcpServers
+    shouldFailBuild = false;
+    const mcpRestart = await conn.client.callTool({ name: 'restart_plugin', arguments: {} });
+    assert.notEqual(mcpRestart.isError, true);
+    assert.equal(mcpRestart.structuredContent.ok, true);
+    assert.equal(mcpRestart.structuredContent.restarting, true);
+    assert.match(mcpRestart.structuredContent.previousBootId, /^[a-f0-9]{8}$/);
+    assert.equal(mcpRestart.structuredContent.rebuiltUi, true);
+    assert.equal(mcpRestart.structuredContent.uiChanged, true);
+    assert.equal(mcpRestart.structuredContent.serverName, 'gitgood-lab_gitgood-lab');
+    assert.ok(buildCalls.some((c) => c.args.some((a) => String(a).endsWith('build-app.mjs'))));
+
+    const refreshDeadline = Date.now() + 2_000;
+    while (Date.now() < refreshDeadline) {
+      if (mockLs.requests.filter((r) => r.method === 'RefreshMcpServers').length > refreshCountBeforeFail) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(
+      mockLs.requests.filter((r) => r.method === 'RefreshMcpServers').length > refreshCountBeforeFail,
+      'MCP restart_plugin should trigger RefreshMcpServers via sidecar',
+    );
+  } finally {
+    dispatcher.stop();
+    await conn.close();
+    await mockLs.close();
     fs.rmSync(tmpRepo, { recursive: true, force: true });
     fs.rmSync(tmpPlugin, { recursive: true, force: true });
   }

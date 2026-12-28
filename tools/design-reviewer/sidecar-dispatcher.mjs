@@ -3,9 +3,9 @@
  * Long-running Antigravity plugin sidecar daemon for Git Good Lab.
  *
  * Keeps ANTIGRAVITY_LS_ADDRESS, ANTIGRAVITY_CSRF_TOKEN, and ANTIGRAVITY_PROJECT_ID
- * strictly in closure memory (never written to disk or logs) and serves 3 atomic
- * file-queue IPC actions (`list_projects`, `create_conversation`, `refresh_models`)
- * under `${PLUGIN_DATA}/dispatch/`.
+ * strictly in closure memory (never written to disk or logs) and serves atomic
+ * file-queue IPC actions (`list_projects`, `create_conversation`, `refresh_models`,
+ * `restart_mcp`) under `${PLUGIN_DATA}/dispatch/`.
  */
 
 import fs from 'node:fs';
@@ -20,8 +20,13 @@ import {
   writeFileAtomic,
 } from './lib/paths.mjs';
 import { createDispatchStore, readRepoPluginDataPointer } from './lib/dispatch-store.mjs';
+import { computeSidecarSnapshot } from './lib/plugin-status.mjs';
 
 const STALE_RESPONSE_AGE_MS = 5 * 60 * 1000;
+const SERVER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const REFRESH_MCP_PATH = '/exa.language_server_pb.LanguageServerService/RefreshMcpServers';
+const GET_MCP_STATES_PATH = '/exa.language_server_pb.LanguageServerService/GetMcpServerStates';
+const DEFAULT_CONVERSATION_TAGS = ['gitgood-lab', 'iterate-feedback', 'swarm-harder'];
 
 function tryParseJsonError(raw) {
   const trimmed = String(raw ?? '').trim();
@@ -70,6 +75,10 @@ export function createSidecarDispatcher({
   let heartbeatTimer = null;
   let pollTimer = null;
   let activeModelRefresh = null;
+  let activeMcpRestart = false;
+  let mcpRestartTimer = null;
+  let lastMcpRestart = null;
+  let bootSidecarFingerprint = computeSidecarSnapshot(paths.repoRoot).hash;
   let cachedProjects = [];
   let cachedProjectsUpdatedAt = null;
   let pointerCheckCounter = 0;
@@ -104,6 +113,8 @@ export function createSidecarDispatcher({
       defaultProjectId: effectiveDefaultProjectId,
       projects: cachedProjects,
       projectsUpdatedAt: cachedProjectsUpdatedAt,
+      sidecarFingerprint: bootSidecarFingerprint,
+      lastMcpRestart,
     };
     writeFileAtomic(dispatchStore.statusFile, JSON.stringify(payload, null, 2));
   }
@@ -190,6 +201,37 @@ export function createSidecarDispatcher({
       if (!resp.ok) {
         const detail = tryParseJsonError(text) || `HTTP ${resp.status}`;
         throw createCodedError(`ConversationService/${method} failed: ${detail}`, 'SPAWN_FAILED');
+      }
+      return text ? JSON.parse(text) : {};
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function callLanguageServer(rpcPath, body, { timeoutMs = 15_000 } = {}) {
+    if (!lsConfigured || !hasCsrfToken || typeof fetchImpl !== 'function') {
+      throw createCodedError(
+        'ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN not configured in sidecar environment',
+        'LS_NOT_CONFIGURED',
+      );
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer.unref?.();
+    try {
+      const resp = await fetchImpl(`http://${lsAddress}${rpcPath}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-codeium-csrf-token': csrfToken,
+        },
+        body: JSON.stringify(body || {}),
+        signal: controller.signal,
+      });
+      const text = await resp.text();
+      if (!resp.ok) {
+        const detail = tryParseJsonError(text) || `HTTP ${resp.status}`;
+        throw createCodedError(`LanguageServerService ${rpcPath} failed: ${detail}`, 'LS_RPC_FAILED');
       }
       return text ? JSON.parse(text) : {};
     } finally {
@@ -311,11 +353,22 @@ export function createSidecarDispatcher({
       .trim()
       .slice(0, 140);
     const projectId = String(payload.projectId || '').trim() || resolveEffectiveDefaultProjectId();
+    const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
+    const cleanTags = [];
+    const seenTags = new Set();
+    for (const raw of rawTags) {
+      const t = String(raw ?? '').trim().replace(/[\r\n\0]+/g, '').slice(0, 64);
+      if (!t || !/^[a-zA-Z0-9._:-]+$/.test(t) || seenTags.has(t)) continue;
+      seenTags.add(t);
+      cleanTags.push(t);
+      if (cleanTags.length >= 8) break;
+    }
+    const tags = cleanTags.length > 0 ? cleanTags : [...DEFAULT_CONVERSATION_TAGS];
 
     const reqBody = {
       title,
       model,
-      tags: ['gitgood-lab', 'iterate-feedback', 'swarm-harder'],
+      tags,
       prompt: [{ text: prompt }],
     };
     if (projectId) reqBody.projectId = projectId;
@@ -411,10 +464,90 @@ export function createSidecarDispatcher({
     };
   }
 
+  function handleRestartMcp(payload = {}) {
+    const serverName = String(payload.serverName || 'gitgood-lab_gitgood-lab').trim();
+    if (!SERVER_NAME_RE.test(serverName)) {
+      throw createCodedError(
+        `Invalid serverName '${serverName}': must match ${SERVER_NAME_RE.source}`,
+        'INVALID_ARGUMENT',
+      );
+    }
+    if (!lsConfigured || !hasCsrfToken || typeof fetchImpl !== 'function') {
+      throw createCodedError(
+        'ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN not configured in sidecar environment',
+        'LS_NOT_CONFIGURED',
+      );
+    }
+    if (activeMcpRestart) {
+      return { ok: true, scheduled: true, alreadyRunning: true, serverName };
+    }
+
+    activeMcpRestart = true;
+    const rawDelay = Number(payload.delayMs ?? 200);
+    const delayMs = Number.isFinite(rawDelay) ? Math.max(0, Math.min(2000, rawDelay)) : 200;
+
+    mcpRestartTimer = setTimeout(async () => {
+      mcpRestartTimer = null;
+      if (stopped) {
+        activeMcpRestart = false;
+        return;
+      }
+      const requestedAt = new Date().toISOString();
+      try {
+        await callLanguageServer(REFRESH_MCP_PATH, { serverName }, { timeoutMs: 15_000 });
+        let serverState = null;
+        try {
+          const statesRes = await callLanguageServer(GET_MCP_STATES_PATH, {}, { timeoutMs: 5_000 });
+          const list = Array.isArray(statesRes?.states)
+            ? statesRes.states
+            : Array.isArray(statesRes?.mcpServerStates)
+              ? statesRes.mcpServerStates
+              : Array.isArray(statesRes?.servers)
+                ? statesRes.servers
+                : [];
+          const found = list.find((item) => (item?.spec?.serverName || item?.serverName || item?.name) === serverName);
+          if (found) {
+            serverState = {
+              status: found.status ?? found.state ?? null,
+              error: found.error || null,
+              toolCount: Array.isArray(found.tools) ? found.tools.length : null,
+            };
+          }
+        } catch { /* best-effort state check */ }
+
+        lastMcpRestart = {
+          serverName,
+          ok: true,
+          requestedAt,
+          completedAt: new Date().toISOString(),
+          error: null,
+          serverState,
+        };
+      } catch (err) {
+        lastMcpRestart = {
+          serverName,
+          ok: false,
+          requestedAt,
+          completedAt: new Date().toISOString(),
+          error: err?.message || String(err),
+          serverState: null,
+        };
+        logInfo(`restart_mcp failed for ${serverName}: ${lastMcpRestart.error}`);
+      } finally {
+        activeMcpRestart = false;
+        if (!stopped) writeStatus();
+      }
+    }, delayMs);
+    if (!keepAlive) mcpRestartTimer.unref?.();
+
+    return { ok: true, scheduled: true, alreadyRunning: false, serverName };
+  }
+
   async function dispatchAction(action, payload) {
     if (action === 'list_projects') return handleListProjects(payload);
     if (action === 'create_conversation') return handleCreateConversation(payload);
     if (action === 'refresh_models') return handleRefreshModels(payload);
+    if (action === 'restart_mcp') return handleRestartMcp(payload);
     throw createCodedError(`Unsupported sidecar action: ${action}`, 'UNSUPPORTED_ACTION');
   }
 
@@ -478,6 +611,7 @@ export function createSidecarDispatcher({
     started = true;
     stopped = false;
     startedAtIso = new Date().toISOString();
+    bootSidecarFingerprint = computeSidecarSnapshot(paths.repoRoot).hash;
     ensureDirs();
     cleanupStaleResponses();
     dispatchStore.readModelsCache();
@@ -519,6 +653,11 @@ export function createSidecarDispatcher({
   function stop() {
     stopped = true;
     clearActiveModelRefresh();
+    if (mcpRestartTimer) {
+      clearTimeout(mcpRestartTimer);
+      mcpRestartTimer = null;
+    }
+    activeMcpRestart = false;
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;

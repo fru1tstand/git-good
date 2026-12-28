@@ -1,9 +1,72 @@
 export function initPopover(ctx) {
   const { state, el, escapeHtml, showToast, showBanner, callTool } = ctx;
+  let pointerDownOnInput = false;
 
   function currentTarget() {
     if (!state.popover) return null;
     return state.popover.candidates[state.popover.activeIndex] || null;
+  }
+
+  function measureTextareaMetrics() {
+    const cs = getComputedStyle(el.popoverInput);
+    const fontSize = parseFloat(cs.fontSize) || 12;
+    const rawLH = parseFloat(cs.lineHeight);
+    const lineHeight = Number.isFinite(rawLH) ? rawLH : fontSize * 1.45;
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    const minHeightPx = Math.ceil(lineHeight * 3 + padY + borderY);
+    const maxAutoHeightPx = Math.ceil(lineHeight * 10 + padY + borderY);
+    return { lineHeight, padY, borderY, minHeightPx, maxAutoHeightPx };
+  }
+
+  function clampPopoverToViewport({ keepPosition = false } = {}) {
+    if (!state.popover || el.commentPopover.classList.contains('hidden')) return;
+
+    const chromeH = Math.max(0, el.commentPopover.offsetHeight - el.popoverInput.offsetHeight);
+    const maxAllowedInputH = Math.max(state.popover.minHeightPx || 60, window.innerHeight - 20 - chromeH);
+    el.popoverInput.style.maxHeight = `${maxAllowedInputH}px`;
+
+    const popW = el.commentPopover.offsetWidth || Math.min(330, window.innerWidth - 20);
+    const popH = el.commentPopover.offsetHeight || 240;
+
+    if (keepPosition && state.popover.positioned) {
+      const curLeft = parseFloat(el.commentPopover.style.left) || 10;
+      const curTop = parseFloat(el.commentPopover.style.top) || 48;
+      const left = Math.max(10, Math.min(window.innerWidth - popW - 10, curLeft));
+      const top = Math.max(10, Math.min(window.innerHeight - popH - 10, curTop));
+      el.commentPopover.style.left = `${left}px`;
+      el.commentPopover.style.top = `${top}px`;
+      return;
+    }
+
+    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, state.popover.clientX + 10));
+    const top = Math.max(48, Math.min(window.innerHeight - popH - 10, state.popover.clientY - 20));
+    el.commentPopover.style.left = `${left}px`;
+    el.commentPopover.style.top = `${top}px`;
+    state.popover.positioned = true;
+  }
+
+  function autoGrowInput() {
+    if (!state.popover || state.popover.manualSized) return;
+    const metrics = state.popover.metrics || measureTextareaMetrics();
+    const needed = Math.ceil(el.popoverInput.scrollHeight + metrics.borderY);
+    const nextH = Math.min(state.popover.maxAutoHeightPx, Math.max(state.popover.highWaterHeightPx, needed));
+    if (nextH > state.popover.highWaterHeightPx) {
+      state.popover.highWaterHeightPx = nextH;
+      state.popover.expectedHeightPx = nextH;
+      el.popoverInput.style.height = `${nextH}px`;
+      clampPopoverToViewport({ keepPosition: true });
+    }
+  }
+
+  function syncPopoverWidthToTextarea(textareaBorderBoxW) {
+    if (!state.popover) return;
+    const desiredPopW = Math.max(
+      280,
+      Math.min(window.innerWidth - 20, Math.round(textareaBorderBoxW + state.popover.popoverChromeW)),
+    );
+    el.commentPopover.style.width = `${desiredPopW}px`;
+    clampPopoverToViewport({ keepPosition: true });
   }
 
   function renderPopover() {
@@ -14,13 +77,27 @@ export function initPopover(ctx) {
     }
 
     const target = currentTarget();
-    state.selectedBounds = target?.bounds || null;
-    ctx.renderOverlays?.();
+    const isPlugin = target?.targetScope === 'plugin';
+    state.popover.targetScope = isPlugin ? 'plugin' : 'app';
+
+    if (isPlugin) {
+      ctx.highlightPluginElement?.(target.pluginMeta?.selector || target.bounds);
+    } else {
+      ctx.clearPluginHighlight?.();
+      state.selectedBounds = target?.bounds || null;
+      ctx.renderOverlays?.();
+    }
+
+    if (el.popoverScopeBadge) {
+      el.popoverScopeBadge.textContent = isPlugin ? 'PLUGIN' : 'APP';
+      el.popoverScopeBadge.className = `scope-pill ${isPlugin ? 'scope-plugin' : 'scope-app'}`;
+    }
+    el.commentPopover.classList.toggle('plugin-scope', isPlugin);
 
     el.popoverDesignId.textContent = target.designId;
     el.popoverLabel.textContent = `${target.routeName} · ${target.label}`;
 
-    // Clickable leaf-to-parent testTag chips
+    // Clickable leaf-to-parent target chips
     el.popoverChips.innerHTML = '';
     const visibleCandidates = state.popover.candidates.slice(0, 8);
     if (visibleCandidates.length > 1) {
@@ -39,9 +116,11 @@ export function initPopover(ctx) {
       });
     }
 
-    // Existing in-memory comments on this designId in this snapshot
-    const existing = state.comments.filter(
-      (c) => c.snapshotId === state.activeSnapshotId && c.designId === target.designId,
+    // Existing in-memory comments scoped strictly to app vs plugin
+    const existing = state.comments.filter((c) =>
+      isPlugin
+        ? c.targetScope === 'plugin' && c.designId === target.designId
+        : c.targetScope !== 'plugin' && c.snapshotId === state.activeSnapshotId && c.designId === target.designId,
     );
     el.popoverExisting.innerHTML = '';
     for (const item of existing) {
@@ -58,6 +137,7 @@ export function initPopover(ctx) {
         state.popover.editingUid = item.uid;
         el.popoverInput.value = item.text;
         el.popoverSaveBtn.textContent = 'Update';
+        autoGrowInput();
         el.popoverInput.focus();
       });
       row.querySelector('.pop-del').addEventListener('click', () => {
@@ -66,7 +146,7 @@ export function initPopover(ctx) {
           state.popover.editingUid = null;
           el.popoverInput.value = '';
         }
-        if (state.viewMode === 'live') {
+        if (!isPlugin && state.viewMode === 'live') {
           closePopover({ skipReturnToLive: true });
           return;
         }
@@ -79,29 +159,68 @@ export function initPopover(ctx) {
     el.popoverBackdrop.classList.remove('hidden');
     el.commentPopover.classList.remove('hidden');
 
-    const popW = Math.min(330, window.innerWidth - 20);
-    const popH = el.commentPopover.offsetHeight || 240;
-    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, state.popover.clientX + 10));
-    const top = Math.max(48, Math.min(window.innerHeight - popH - 10, state.popover.clientY - 20));
-    el.commentPopover.style.left = `${left}px`;
-    el.commentPopover.style.top = `${top}px`;
+    clampPopoverToViewport({ keepPosition: state.popover.positioned });
   }
 
   function openPopover(candidates, clientX, clientY, editingUid = null, initialText = '') {
-    state.popover = { candidates, activeIndex: 0, editingUid, clientX, clientY };
-    el.popoverInput.value = initialText;
+    el.commentPopover.style.width = '';
+    el.popoverInput.style.width = '';
+    el.popoverInput.style.height = '';
+    el.popoverInput.style.maxHeight = '';
+
+    const initialScope = candidates?.[0]?.targetScope === 'plugin' ? 'plugin' : 'app';
+    state.popover = {
+      candidates,
+      activeIndex: 0,
+      editingUid,
+      clientX,
+      clientY,
+      manualSized: false,
+      positioned: false,
+      targetScope: initialScope,
+      metrics: null,
+      popoverChromeW: 24,
+      minHeightPx: 66,
+      maxAutoHeightPx: 190,
+      highWaterHeightPx: 66,
+      expectedWidthPx: 0,
+      expectedHeightPx: 66,
+    };
+
     renderPopover();
+
+    const metrics = measureTextareaMetrics();
+    const popoverChromeW = Math.max(0, el.commentPopover.offsetWidth - el.popoverInput.offsetWidth);
+    state.popover.metrics = metrics;
+    state.popover.popoverChromeW = popoverChromeW;
+    state.popover.minHeightPx = metrics.minHeightPx;
+    state.popover.maxAutoHeightPx = metrics.maxAutoHeightPx;
+    state.popover.highWaterHeightPx = metrics.minHeightPx;
+    state.popover.expectedHeightPx = metrics.minHeightPx;
+
+    el.popoverInput.style.height = `${metrics.minHeightPx}px`;
+    el.popoverInput.value = initialText;
+    autoGrowInput();
+    clampPopoverToViewport({ keepPosition: false });
+    state.popover.expectedWidthPx = el.popoverInput.offsetWidth;
+    state.popover.expectedHeightPx = el.popoverInput.offsetHeight;
+
     setTimeout(() => el.popoverInput.focus(), 10);
   }
 
   function closePopover({ skipReturnToLive = false } = {}) {
+    const prevScope = currentTarget()?.targetScope || state.popover?.targetScope || 'app';
     const shouldDiscardAndResume =
       !skipReturnToLive &&
+      prevScope !== 'plugin' &&
       Boolean(state.ephemeralSnapshot) &&
       state.activeSnapshotId === state.ephemeralSnapshot.id;
 
     state.popover = null;
-    state.selectedBounds = null;
+    ctx.clearPluginHighlight?.();
+    if (prevScope !== 'plugin') {
+      state.selectedBounds = null;
+    }
     el.popoverBackdrop.classList.add('hidden');
     el.commentPopover.classList.add('hidden');
 
@@ -109,16 +228,51 @@ export function initPopover(ctx) {
       ctx.enterLiveMode?.();
       return;
     }
-    ctx.renderOverlays?.();
+    if (prevScope !== 'plugin') {
+      ctx.renderOverlays?.();
+    }
+  }
+
+  el.popoverInput.addEventListener('input', () => autoGrowInput());
+  el.popoverInput.addEventListener('pointerdown', () => {
+    pointerDownOnInput = true;
+  });
+  window.addEventListener('pointerup', () => {
+    pointerDownOnInput = false;
+  });
+  window.addEventListener('pointercancel', () => {
+    pointerDownOnInput = false;
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      if (!state.popover || el.commentPopover.classList.contains('hidden')) return;
+      const obsW = el.popoverInput.offsetWidth;
+      const obsH = el.popoverInput.offsetHeight;
+      if (obsW === 0 || obsH === 0) return;
+
+      const manualDetected =
+        Boolean(el.popoverInput.style.width) ||
+        (pointerDownOnInput && Math.abs(obsH - state.popover.expectedHeightPx) > 2);
+
+      if (!state.popover.manualSized && !manualDetected) return;
+
+      state.popover.manualSized = true;
+      state.popover.expectedWidthPx = obsW;
+      state.popover.expectedHeightPx = obsH;
+      syncPopoverWidthToTextarea(obsW);
+    });
+    ro.observe(el.popoverInput);
   }
 
   el.popoverForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = el.popoverInput.value.trim();
     const target = currentTarget();
-    if (!text || !target || !state.activeSnapshotId) return;
+    const isPlugin = target?.targetScope === 'plugin';
+    if (!text || !target || (!isPlugin && !state.activeSnapshotId)) return;
 
-    const snapId = state.activeSnapshotId;
+    const snapId = isPlugin ? null : state.activeSnapshotId;
     const editingUid = state.popover.editingUid;
     let savedComment = null;
     let snapshotToPersist = null;
@@ -131,6 +285,24 @@ export function initPopover(ctx) {
         existing.updatedAt = new Date().toISOString();
         savedComment = existing;
       }
+    } else if (isPlugin) {
+      savedComment = {
+        uid: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        targetScope: 'plugin',
+        snapshotId: null,
+        routeName: target.routeName,
+        designId: target.designId,
+        testTag: target.testTag || null,
+        ancestorTags: Array.isArray(target.ancestorTags) ? [...target.ancestorTags] : [],
+        component: target.component || 'element',
+        label: target.label || target.designId,
+        textSnippet: target.textSnippet || '',
+        bounds: target.bounds || null,
+        pluginMeta: target.pluginMeta || null,
+        text,
+        createdAt: new Date().toISOString(),
+      };
+      state.comments.push(savedComment);
     } else {
       const isNewSnapshot = Boolean(state.ephemeralSnapshot && state.ephemeralSnapshot.id === snapId);
       if (isNewSnapshot) {
@@ -144,6 +316,7 @@ export function initPopover(ctx) {
       }
       savedComment = {
         uid: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        targetScope: 'app',
         snapshotId: snapId,
         routeName: target.routeName,
         designId: target.designId,
@@ -153,6 +326,7 @@ export function initPopover(ctx) {
         label: target.label || target.designId,
         textSnippet: target.textSnippet || '',
         bounds: target.bounds || null,
+        pluginMeta: null,
         text,
         createdAt: new Date().toISOString(),
       };
@@ -176,7 +350,12 @@ export function initPopover(ctx) {
           },
           { silentErrorBanner: true },
         );
-        showToast('Comment saved · click Back to Live (or Esc) to resume', 'ok');
+        showToast(
+          isPlugin
+            ? 'Plugin comment saved'
+            : 'Comment saved · click Back to Live (or Esc) to resume',
+          'ok',
+        );
       }
     } catch (err) {
       showBanner(`Warning: comment kept in view but failed to persist to disk: ${err.message}`, 'error');
