@@ -61,12 +61,12 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 
 ## 4. Spawn a Swarm Fix Conversation
 
-Inside the **Git Good Lab** drawer (both **Global** and **aux_pane** views), enabling **Git Good Lab Dispatcher** under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`) enables 1-click dispatch with explicit **Project** and **Model** dropdowns (default `gemini-4-neon-high`, no silent model fallback) and optional **Auto-install & snap on phone**.
+Inside the **Git Good Lab** drawer (both **Global** and **aux_pane** views), enabling **Git Good Lab Dispatcher** under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`) enables 1-click dispatch with explicit **Project** and **Model** dropdowns (default `gemini-4-hydrogen-high` for the coordinator while `architect`/`reviewer` stay on `Gemini Neon (High)`, no silent model fallback) and optional **Auto-install & snap on phone**.
 
 When spawning from an agent CLI, **always use the built-in `agentapi` CLI** with an explicit valid `--model` ID to spawn a true root-level interactive conversation (`parentConversationId: ""`, `nestingDepth: 0`, bound to the active workspace):
 
 ```powershell
-agentapi new-conversation --model=gemini-4-neon-high --title="Git Good Lab — UI Feedback Swarm Fix" -- "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for reviewer in Step 4. After reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, or build/sim-reports/) and create a scoped conventional git commit on the current branch."
+agentapi new-conversation --model=gemini-4-hydrogen-high --title="Git Good Lab — UI Feedback Swarm Fix" -- "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use swarm-harder's orthogonal gate (AUTO_PROCEED vs NEEDS_LGTM) and rigor (LIGHTWEIGHT vs STANDARD). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for reviewer in Step 4. After reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, or build/sim-reports/) and create a scoped conventional git commit on the current branch."
 ```
 
 > **Windows Sandbox Note:** `agentapi` connects over loopback to the local Language Server. If loopback is blocked inside the terminal sandbox, rerun only the `agentapi` command with `BypassSandbox: true`.
@@ -81,9 +81,9 @@ Use `product.v1.ConversationService/CreateConversation` via `curl.exe --max-time
 $payload = @{
   projectId = $env:ANTIGRAVITY_PROJECT_ID
   title     = "Git Good Lab — UI Feedback Swarm Fix"
-  model     = "gemini-4-neon-high"
+  model     = "gemini-4-hydrogen-high"
   tags      = @("gitgood-lab", "iterate-feedback", "swarm-harder")
-  prompt    = @(@{ text = "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use the smart LGTM gate (auto-proceed on CLEAR UI tweaks; pause for LGTM if ambiguous/creative/cross-layer). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for reviewer in Step 4. After reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, or build/sim-reports/) and create a scoped conventional git commit on the current branch." })
+  prompt    = @(@{ text = "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use swarm-harder's orthogonal gate (AUTO_PROCEED vs NEEDS_LGTM) and rigor (LIGHTWEIGHT vs STANDARD). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for reviewer in Step 4. After reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, or build/sim-reports/) and create a scoped conventional git commit on the current branch." })
 } | ConvertTo-Json -Depth 4 -Compress
 
 curl.exe --max-time 5 -sS -X POST `

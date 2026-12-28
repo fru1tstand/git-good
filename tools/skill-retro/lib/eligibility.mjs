@@ -15,17 +15,16 @@ export function classifyTreeWorkflow(members, selfEval = null) {
     rows.some((m) => m.has_retro === 1 || /retro/i.test(m.workflow || '')) ||
       /retro/i.test(seWorkflow),
   );
-  const anySwarm = Boolean(
-    (rows.length > 1 && hasWorkers) ||
-      rows.some(
-        (m) =>
-          m.has_swarm_harder === 1 ||
-          m.role === 'coordinator' ||
-          Boolean(m.self_eval_json) ||
-          /swarm/i.test(m.workflow || ''),
-      ) ||
+  const anySwarmHarder = Boolean(
+    rows.some((m) => m.has_swarm_harder === 1 || Boolean(m.self_eval_json) || /swarm-harder/i.test(m.workflow || '')) ||
+      /swarm-harder/i.test(seWorkflow),
+  );
+  const anySwarmTool = Boolean(
+    anySwarmHarder ||
+      rows.some((m) => m.called_swarm_tool === 1 || m.role === 'coordinator' || /plain-swarm/i.test(m.workflow || '')) ||
       /swarm/i.test(seWorkflow),
   );
+  const isSubagentOnly = Boolean(!anySwarmTool && !anyRetro && rows.length > 1 && hasWorkers);
   const anyFeedback = Boolean(
     !anyRetro &&
       (rows.some((m) => m.has_feedback === 1 || Boolean(m.batch_id) || /feedback/i.test(m.workflow || '')) ||
@@ -35,16 +34,48 @@ export function classifyTreeWorkflow(members, selfEval = null) {
 
   let runKind = 'other';
   if (anyRetro) runKind = 'swarm-retro';
-  else if (anySwarm && anyFeedback) runKind = 'swarm-feedback';
-  else if (anySwarm) runKind = 'swarm';
+  else if (anySwarmTool && anyFeedback) runKind = 'swarm-feedback';
+  else if (anySwarmTool) runKind = 'swarm';
 
   let workflow = rootRow?.workflow === 'unknown' ? 'unknown' : 'standard';
-  if (anyRetro && anySwarm) workflow = 'retro+swarm-harder';
+  if (anyRetro && anySwarmHarder) workflow = 'retro+swarm-harder';
+  else if (anyRetro && anySwarmTool) workflow = 'retro+plain-swarm';
   else if (anyRetro) workflow = 'skill-retro';
-  else if (anySwarm && anyFeedback) workflow = 'feedback-batch+swarm-harder';
-  else if (anySwarm) workflow = 'swarm-harder';
+  else if (anySwarmHarder && anyFeedback) workflow = 'feedback-batch+swarm-harder';
+  else if (anySwarmHarder) workflow = 'swarm-harder';
+  else if (anySwarmTool && anyFeedback) workflow = 'feedback+plain-swarm';
+  else if (anySwarmTool) workflow = 'plain-swarm';
+  else if (isSubagentOnly) workflow = 'subagent';
 
-  return { anySwarm, anyFeedback, anyRetro, hasWorkers, runKind, workflow };
+  return {
+    anySwarm: anySwarmTool,
+    anySwarmTool,
+    anySwarmHarder,
+    anyFeedback,
+    anyRetro,
+    isSubagentOnly,
+    hasWorkers,
+    runKind,
+    workflow,
+  };
+}
+
+export function normalizeSelfEval(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const schema = parsed.schema || parsed.schemaVersion;
+  if (schema !== 'swarm-self-eval/v1') return null;
+  const out = { ...parsed, schema: 'swarm-self-eval/v1' };
+  if (!out.coordinatorId && typeof out.conversationId === 'string' && out.conversationId.trim()) {
+    out.coordinatorId = out.conversationId.trim();
+  }
+  if (typeof out.finalVerdict === 'string' && out.finalVerdict.trim()) {
+    out.finalVerdict = out.finalVerdict.trim().toUpperCase().replace(/\s+/g, '_');
+  }
+  if (typeof out.planReviewCatches === 'number') {
+    out.planReviewCatchesCount = out.planReviewCatches;
+    out.planReviewCatches = [];
+  }
+  return out;
 }
 
 export function classifyRunKind({ anySwarm, anyFeedback, anyRetro, workflow } = {}) {

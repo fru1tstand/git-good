@@ -256,3 +256,31 @@ test('indexPluginUiFiles & resolvePluginTarget handle exact #id, ancestor #id fa
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('resolvePluginTarget excludes plugin-inspector.js for non-inspector UI elements and keeps it for inspector targets', () => {
+  const resolver = createSourceResolver();
+
+  const tm = resolver.resolvePluginTarget({
+    domId: 'timeMachineStrip',
+    selector: '#timeMachineStrip',
+    panel: 'Plugin · Time-Machine',
+  });
+  assert.match(tm.templateLocation, /^tools\/design-reviewer\/ui\/template\.html:\d+$/);
+  assert.equal(tm.jsLocations.some((l) => l.includes('plugin-inspector.js')), false);
+  assert.equal(tm.relatedFiles.includes('tools/design-reviewer/ui/plugin-inspector.js'), false);
+
+  const stage = resolver.resolvePluginTarget({
+    domId: 'screenFrame',
+    selector: '#screenFrame',
+    panel: 'Plugin · Stage',
+  });
+  assert.ok(stage.jsLocations.some((l) => l.startsWith('tools/design-reviewer/ui/viewport.js:')));
+  assert.equal(stage.jsLocations.some((l) => l.includes('plugin-inspector.js')), false);
+
+  const inspectorBox = resolver.resolvePluginTarget({
+    domId: 'pluginSelectedBox',
+    selector: '#pluginSelectedBox',
+    panel: 'Plugin Inspector',
+  });
+  assert.ok(inspectorBox.jsLocations.some((l) => l.startsWith('tools/design-reviewer/ui/plugin-inspector.js:')));
+});

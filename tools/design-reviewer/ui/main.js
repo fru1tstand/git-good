@@ -41,7 +41,7 @@ const state = {
     modelsSource: 'seed',
     prefs: {
       selectedProjectId: '',
-      selectedModelId: 'gemini-4-neon-high',
+      selectedModelId: 'gemini-4-hydrogen-high',
       autoInstallAndSnap: true,
       projectAliases: {},
       customProjects: [],

@@ -45,16 +45,22 @@ own context:
 
 Call `swarm(action="models")` at the start to get exact model names for:
 - **Reasoning model:** `Gemini Neon (High)` (or best available Neon High)
-- **Execution model:** `Gemini Hydrogen (High)` (or best available Hydrogen High)
+- **Execution / Orchestration model:** `Gemini Hydrogen (High)` (or best available Hydrogen High)
+
+The **root coordinator runs best on `Gemini Hydrogen (High)`** (pure pipeline
+orchestrator; saves 12%–22% Neon High burn), while **`architect` and `reviewer`
+remain pinned to `Gemini Neon (High)`** and **`impl` workers + read-only scouts
+run on `Gemini Hydrogen (High)`**.
 
 Reuse `waiting` workers (they cost zero tokens while asleep) to preserve warm
 context without sacrificing independent review:
 
 | Role | Model | Workspace | Lifecycle |
 | :--- | :--- | :--- | :--- |
-| `architect` | Neon (High) | `inherit` | Step 1 (Intent & Q&A) → reused in Step 2a/2c. Kept parked `waiting` at Step 5 for follow-ups; on trivial fast-path, also does Step 4 check. |
+| `architect` | Neon (High) | `inherit` | Step 1 (Intent & Q&A) → reused in Step 2a/2c. Kept parked `waiting` at Step 5 for follow-ups; on `LIGHTWEIGHT` fast-path, also does Step 4 check. |
 | `reviewer` | Neon (High) | `inherit` | Spawned fresh in Step 2b (Plan Review) → reused in Step 4 (Final Review). Kept parked `waiting` at Step 5 for follow-up reviews. Independent from `architect`. |
 | `impl` / `impl-1..N` | Hydrogen (High) | `inherit` or `share` | Executes Step 3 waves. Kill `share` workers (after landing) and intermediate wave workers; keep final `inherit` worker parked `waiting` at Step 5. |
+| `scout-*` | Hydrogen (High) | `inherit` | Temporary read-only exploration scouts (`model="Gemini Hydrogen (High)"`); `kill`ed by `architect` before Step 1 `[done]`. |
 
 ## Pipeline
 
@@ -94,45 +100,71 @@ link:
    self-contained with: **Background Context**, **Concrete Options**,
    **Recommended Default**, and **Impact / Tradeoffs** (never collapse unresolved
    questions into shorthand references).
-5. Classification: `TRIVIAL` vs `STANDARD` with a one-line reason. Default to
-   `STANDARD` when there are open questions, doc conflicts, multi-module
-   impact, or meaningful tradeoffs.
+5. Orthogonal Classification (`gate` & `rigor`) with a one-line reason:
+   - **`gate`:** `AUTO_PROCEED` (unambiguous from prompt/spec/code, zero open questions or tradeoffs) vs `NEEDS_LGTM` (any open question, doc conflict, creative direction, or cross-layer tradeoff — default when in doubt).
+   - **`rigor`:** `LIGHTWEIGHT` (`<= 3` single-module copy/padding/style tweaks; skips Step 2b separate `reviewer` and uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 independent `reviewer`).
+   - *(Backward-compatible mapping: `TRIVIAL` = `AUTO_PROCEED` + `LIGHTWEIGHT`; `STANDARD` = `rigor: STANDARD`.)*
+6. **Sibling composables & boundary seams:** Explicitly note any sibling composables sharing a modified UI pattern (e.g., matching row/card/scrim implementations) and any cross-screen `NavRoute`/`SavedStateHandle` result wiring or plugin→device/sidecar IPC seams that require real-stack boundary verification.
 
 For very large Deep Retros or multi-subsystem explorations (>5 raw runs or >3
 disjoint subsystems), `architect` may spawn temporary read-only scouts via
-`swarm(action="add", workspace="inherit")` that write **unbounded full findings**
-to `<scratchDir>/scout-<name>.md` and post a 1-line pointer on the board;
-`architect` reads all scout files in full, synthesizes one `plan.md`, and `kill`s
-its scouts before posting Step 1 `[done]`.
+`swarm(action="add", workspace="inherit", model="Gemini Hydrogen (High)")` (always
+pin scouts explicitly to Hydrogen High so they never inherit `architect`'s Neon
+High) that write **unbounded full findings** to `<scratchDir>/scout-<name>.md`
+and post a 1-line pointer on the board; `architect` reads all scout files in
+full, synthesizes one `plan.md`, and `kill`s its scouts before posting Step 1
+`[done]`.
 
-**Gate:**
-- **`STANDARD`:** Relay the Alignment Brief verbatim to the user (with the
-  clickable `[plan.md](file:///...)` link and complete open questions on every
-  alignment turn). Wait for an explicit **LGTM** with all open questions
+**Gate & Fast-Path:**
+- **`gate: NEEDS_LGTM`:** Relay the Alignment Brief verbatim to the user (with
+  the clickable `[plan.md](file:///...)` link and complete open questions on
+  every alignment turn). Wait for an explicit **LGTM** with all open questions
   resolved or deferred. Forward user feedback or follow-up questions to
   architect via `@architect` (same conversation) until LGTM.
-- **`TRIVIAL` (Fast-Path):** Share the concise summary and `[plan.md](file:///...)`
-  link without blocking for LGTM. Skip Step 2b's separate `reviewer`: have
-  architect write a brief spec in `<planPath>`, run one `Hydrogen (High)`
-  `impl` worker (`inherit`), and have architect verify diff and tests (fixing
-  blockers via `impl`, capped at 2 rounds), then jump to Step 5.
+- **`gate: AUTO_PROCEED`:** Share the concise summary and `[plan.md](file:///...)`
+  link without blocking for LGTM and proceed straight to Step 2 (or Step 3 if
+  `rigor: LIGHTWEIGHT`).
+- **`rigor: LIGHTWEIGHT` Fast-Path:** Skip Step 2b's separate `reviewer`: have
+  architect write a brief spec in `<planPath>`, run one `Hydrogen (High)` `impl`
+  worker (`inherit`), and have architect verify diff and tests (fixing blockers
+  via `impl`, capped at 2 rounds), then jump to Step 5.
+- **`rigor: STANDARD`:** Run full Step 2 (2a → 2b → 2c), Step 3, and Step 4
+  independent `reviewer`.
 
-### 2. Detailed Implementation Plan & Single-Pass Review (`STANDARD`)
+### 2. Detailed Implementation Plan & Single-Pass Review (`rigor: STANDARD`)
 
 1. **Step 2a — Draft Plan (`architect`, reused):**
-   Ping `@architect` with the user's LGTM and resolved/deferred answers. Ask it
-   to update `<planPath>` (`scratch/plan.md`) detailed enough for
-   `Hydrogen (High)` to execute without guesswork, grounded strictly in Step 1's
-   scope and audience. Cite exact verified file paths in `<planPath>` (never
-   guessed filenames) so execution workers do not waste turns on ENOENT reads.
-   - **Wave segmentation:** Parallelize only where genuinely independent slices
-     exist. Permit **parallel `inherit` waves** when file ownership is strictly
-     disjoint and all builds/tests run in a serialized final wave (zero
-     worktree merge overhead); use `workspace: "share"` for cross-cutting or
-     overlapping edits; keep small, tightly coupled, or dirty-tree tasks
-     single-track (`inherit`). If another swarm is concurrently active on the
-     same repository, use `workspace: "share"` or serialize rather than
-     colliding on `inherit`.
+   Ping `@architect` with the user's LGTM (or auto-proceed confirmation) and
+   resolved/deferred answers. Ask it to update `<planPath>` (`scratch/plan.md`)
+   detailed enough for `Hydrogen (High)` to execute without guesswork, grounded
+   strictly in Step 1's scope and audience.
+   - **Absolute `REPO_ROOT` & verified paths:** Include `REPO_ROOT = <absolute workspace path>`
+     at the top of `<planPath>` and write **verified absolute paths** (or
+     `REPO_ROOT`-prefixed paths) in Wave file ownership lists (never guessed
+     filenames) so execution workers do not waste turns on ENOENT reads.
+   - **Wave segmentation & peak-context guardrails:**
+     - Use a **single `impl` worker (`inherit`)** for `<= 15–20` files or
+       single-subsystem plugin/tooling work (no multi-worker + cold-verifier split).
+     - **No micro-workers:** Never spawn a dedicated worker for `<= 3` files or
+       `< 60s` of mechanical edits — fold those into an adjacent owner.
+     - **Reuse the heaviest final-wave `inherit` worker** for verification and
+       Steps 4–5 instead of spawning a cold `verifier`, unless final-wave
+       workers already exceed `~250k` peak context.
+     - **Defer Gradle strictly to the single final verification wave** whenever
+       possible.
+     - **Never wake a `>300k`-context parked worker** for a trivial 1-line
+       compile/import fix — let the active verification worker fix it directly.
+     - Parallelize only where genuinely independent slices exist. Permit
+       **parallel `inherit` waves** when file ownership is strictly disjoint and
+       all builds/tests run in a serialized final wave (zero worktree merge
+       overhead); use `workspace: "share"` for cross-cutting or overlapping
+       edits; keep small, tightly coupled, or dirty-tree tasks single-track
+       (`inherit`). If another swarm is concurrently active on the same
+       repository, use `workspace: "share"` or serialize rather than colliding
+       on `inherit`.
+   - **Boundary verification requirement:** Plans modifying cross-screen
+     `NavRoute`/`SavedStateHandle` result wiring or plugin→ADB/sidecar IPC must
+     include a real-stack integration test (not just isolated VM/mock unit tests).
 2. **Step 2b — Single-Pass Review (`reviewer`, new, Neon High, `inherit`):**
    Spawn `reviewer` with the LGTM'd Step 1 decisions and the exact literal
    `<planPath>`. Ask for **one** concise review checking Step 1 fidelity &
@@ -141,8 +173,10 @@ its scouts before posting Step 1 `[done]`.
    side-effects.
 3. **Step 2c — Integrate & Emit Manifest (`architect`, reused):**
    Forward reviewer's findings to `@architect` (hard cap: **1 review pass**;
-   prefer targeted `edit_file` updates over full-file rewrites). Architect
-   updates `<planPath>` and posts a compact **Wave Execution Manifest**:
+   prefer targeted `edit_file` updates over full-file rewrites). Do NOT re-read
+   unchanged files already loaded in Step 1/2a context; apply reviewer's
+   findings directly to `<planPath>` via `edit_file`. Architect updates
+   `<planPath>` and posts a compact **Wave Execution Manifest**:
    - Exact `<planPath>` and `[plan.md](file:///...)` link.
    - Ordered waves: roster name, `inherit` vs `share`, and short scope/slice
      pointers (`share` workers can read `<planPath>` directly via `read_file`,
@@ -179,10 +213,13 @@ Execute waves strictly in order per the manifest:
 Ping `@reviewer` (reusing its Step 2b conversation) with the Step 3 summary
 (changed files + test results) and **explicitly highlight any Step 3 plan
 deviations** for close audit. Instruct reviewer to use a **diff-first** pass
-(inspect `git diff` and test output first rather than re-reading unchanged files)
-against `<planPath>` and Step 1 intent, include a compact 1–2 line
-`Retro Notes:` item in the verdict post noting Step 2b/Step 4 catches or
-process/tooling friction (or `none`), and post a verdict:
+(start with `git diff --stat` and inspect targeted per-module/per-file
+`git diff -- <path>` hunks instead of a monolithic `git diff`, which truncates
+on >20-file changes and triggers full-file `read_file` fallbacks; when bundled
+assets/files are renamed or deleted, run a `git grep` sweep for stale
+script/config references) against `<planPath>` and Step 1 intent, include a
+compact 1–2 line `Retro Notes:` item in the verdict post noting Step 2b/Step 4
+catches or process/tooling friction (or `none`), and post a verdict:
 
 - **`PASS` / `PASS WITH NITS`:** Proceed to Step 5 (surface nits briefly to the
   user without triggering extra work).
@@ -194,11 +231,16 @@ process/tooling friction (or `none`), and post a verdict:
 
 1. No repo plan file to delete! If repo files were modified, have the final
    `inherit` worker confirm `git status --short` has no stray scratch artifacts.
+   When a scoped VCS commit is requested, chain
+   `git add -- <explicit paths>; if ($LASTEXITCODE -eq 0) { git diff --cached --name-only; git commit -m "..." }`
+   on the unsandboxed retry to cut `.git/index.lock` sandbox denials and
+   approval prompts from 2 to 1.
 2. Write `<appDataDir>\brain\<coordinator-id>\scratch\self-eval.json` directly
-   via `write_file` (on **both** `STANDARD` and `TRIVIAL` runs, alongside Step 0's
-   out-of-repo `swarm/plan.json` — zero repo touches, zero extra worker wakeups),
-   using `swarm-self-eval/v1`. Do NOT count tokens, cache hits, or durations here
-   — `skill-retro` derives those deterministically from `transcript.jsonl`:
+   via `write_file` (on **both** `STANDARD` and `LIGHTWEIGHT`/`TRIVIAL` runs,
+   alongside Step 0's out-of-repo `swarm/plan.json` — zero repo touches, zero
+   extra worker wakeups), using `swarm-self-eval/v1`. Do NOT count tokens,
+   cache hits, or durations here — `skill-retro` derives those deterministically
+   from `transcript.jsonl`:
    ```json
    {
      "schema": "swarm-self-eval/v1",
@@ -208,6 +250,11 @@ process/tooling friction (or `none`), and post a verdict:
      "workflow": "swarm-harder | feedback-batch+swarm-harder | retro+swarm-harder",
      "batchId": "<batch_... or null>",
      "classification": "TRIVIAL | STANDARD | CLEAR | NEEDS_ALIGNMENT",
+     "gate": "AUTO_PROCEED | NEEDS_LGTM",
+     "rigor": "LIGHTWEIGHT | STANDARD",
+     "coordinatorModel": "<model>",
+     "scoutCount": 0,
+     "commentCount": null,
      "lgtmRounds": 1,
      "planReviewCatches": ["<short 1-line catch>"],
      "waveCount": 2,

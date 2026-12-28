@@ -321,3 +321,76 @@ test('buildFeedbackJson enriches stateSnapshot by merging stateContext and debug
     debugOverlay: 'TM 2026-10-14 · 7 left',
   });
 });
+
+test('parseLayoutDump preserves Activity activeRoute over Dialog window and never falls back to package name', () => {
+  const activityPlusDialog = [
+    {
+      package: 'me.fru1t.gitgood',
+      type: 'APPLICATION',
+      layer: 1,
+      bounds: '[0,0][1080,2520]',
+      content: [
+        {
+          class: 'android.view.View',
+          'resource-id': 'gg_route:TodayHub',
+          bounds: '[0,0][1080,2520]',
+          children: [
+            {
+              class: 'android.widget.Button',
+              'resource-id': 'today_start_cta',
+              text: 'START',
+              bounds: '[80,620][1000,720]',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      package: 'me.fru1t.gitgood',
+      type: 'APPLICATION',
+      layer: 2,
+      bounds: '[100,800][980,1500]',
+      content: [
+        {
+          class: 'android.widget.FrameLayout',
+          bounds: '[100,800][980,1500]',
+          children: [
+            {
+              class: 'android.widget.Button',
+              'resource-id': 'dialog_confirm_btn',
+              text: 'CONFIRM',
+              bounds: '[540,1300][920,1420]',
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const parsedMulti = parseLayoutDump(activityPlusDialog);
+  assert.equal(parsedMulti.activeRoute, 'TodayHub');
+  assert.equal(parsedMulti.activePackage, 'me.fru1t.gitgood');
+  const activityBtn = parsedMulti.nodes.find((n) => n.testTag === 'today_start_cta');
+  const dialogBtn = parsedMulti.nodes.find((n) => n.testTag === 'dialog_confirm_btn');
+  assert.equal(activityBtn?.inDialogWindow, false);
+  assert.equal(dialogBtn?.inDialogWindow, true);
+
+  const standaloneDialogOnly = [
+    {
+      package: 'me.fru1t.gitgood',
+      type: 'APPLICATION',
+      layer: 2,
+      bounds: '[100,800][980,1500]',
+      content: [
+        {
+          class: 'android.widget.Button',
+          'resource-id': 'dialog_confirm_btn',
+          text: 'CONFIRM',
+          bounds: '[540,1300][920,1420]',
+        },
+      ],
+    },
+  ];
+  const parsedDialog = parseLayoutDump(standaloneDialogOnly);
+  assert.equal(parsedDialog.activeRoute, 'UnknownScreen');
+  assert.equal(parsedDialog.activePackage, 'me.fru1t.gitgood');
+});

@@ -95,7 +95,7 @@ export function createSidecarHandlers({ lsAddress, csrfToken, resolveDefaultProj
     const prompt = String(payload.prompt ?? '').trim();
     if (!prompt) throw createCodedError('Non-empty prompt is required', 'INVALID_ARGUMENT');
     const title = String(payload.title || 'Skill Retro').replace(/[\r\n\0]+/g, ' ').trim().slice(0, 140);
-    const model = String(payload.model || 'gemini-4-neon-high').trim() || 'gemini-4-neon-high';
+    const model = String(payload.model || 'gemini-4-hydrogen-high').trim() || 'gemini-4-hydrogen-high';
     const tags = Array.isArray(payload.tags) ? payload.tags.map(String).filter(Boolean) : [];
     const resolvedProjectId = String(payload.projectId || '').trim() || resolveDefaultProjectId();
 

@@ -3,7 +3,7 @@
  * skill scorecards, and before/after cohort comparison.
  */
 
-import { computeCostFromModels, loadOrInitPricing } from './pricing.mjs';
+import { computeCostFromModels, loadOrInitPricing, resolveModelRate } from './pricing.mjs';
 
 const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -25,11 +25,22 @@ function bucketLabel(isoDate, bucket) {
   return isoDate.slice(0, 10);
 }
 
+export function isInFlightRun(r, nowMs = Date.now()) {
+  if (!r || r.source !== 'live' || r.hasSelfEval || (r.turns || 0) > 2 || !r.endedAt) return false;
+  const endMs = Date.parse(r.endedAt);
+  if (!Number.isFinite(endMs)) return false;
+  const ageMs = nowMs - endMs;
+  return ageMs >= 0 && ageMs < 10 * 60 * 1000;
+}
+
 function filterEligibleForAnalytics(runs, filters = {}) {
+  const nowMs = filters.nowMs ?? Date.now();
   return (runs || []).filter((r) => {
     if (r.deepOverride === 'exclude' || (r.excluded && r.deepOverride !== 'include')) return false;
+    const explicitlyIncluded = r.deepOverride === 'include' || r.normalOverride === 'include' || Boolean(r.forceInclude);
+    if (isInFlightRun(r, nowMs) && !explicitlyIncluded) return false;
     if (filters.runKind) return r.runKind === filters.runKind;
-    if (r.runKind === 'other' && r.deepOverride !== 'include' && r.normalOverride !== 'include' && !r.forceInclude) return false;
+    if (r.runKind === 'other' && !explicitlyIncluded) return false;
     return true;
   });
 }
@@ -110,7 +121,7 @@ export function createAnalytics(store) {
 
       for (const [mName, val] of Object.entries(r.models || {})) {
         if (typeof val !== 'object' || val === null || Array.isArray(val)) {
-          if (!pricing.models[mName] && mName !== 'unknown') unpricedSet.add(mName);
+          if (!resolveModelRate(mName, pricing.models) && mName !== 'unknown') unpricedSet.add(mName);
           continue;
         }
         if (!modelMap.has(mName)) modelMap.set(mName, { model: mName, turns: 0, uncachedInput: 0, cacheRead: 0, output: 0 });
@@ -223,6 +234,7 @@ export function createAnalytics(store) {
     const batchRuns = runs.filter((r) => r.batchSummary && r.batchSummary.commentCount > 0);
     const batchComments = batchRuns.reduce((s, r) => s + r.batchSummary.commentCount, 0);
     const batchTokens = batchRuns.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
+    const fixRuns = runs.filter((r) => typeof r.fixRounds === 'number');
 
     return {
       runs: n, conversations, cacheHitPct: pct(cacheRead, uncached + cacheRead),
@@ -231,7 +243,7 @@ export function createAnalytics(store) {
       avgSpikes: n ? round2(runs.reduce((s, r) => s + (r.nonColdSpikes || 0), 0) / n) : 0,
       avgFailures: n ? round2(runs.reduce((s, r) => s + (r.failedCommandCount || 0), 0) / n) : 0,
       avgWakeups: n ? round2(runs.reduce((s, r) => s + (r.spuriousWakeupTurns || 0), 0) / n) : 0,
-      avgFixRounds: n ? round2(runs.reduce((s, r) => s + (r.fixRounds || 0), 0) / n) : 0,
+      avgFixRounds: fixRuns.length ? round2(fixRuns.reduce((s, r) => s + r.fixRounds, 0) / fixRuns.length) : 0,
       avgTokensPerComment: batchComments > 0 ? Math.round(batchTokens / batchComments) : 0,
     };
   }

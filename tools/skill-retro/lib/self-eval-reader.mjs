@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BATCH_ID_RE, normalizeComparePath, normalizeSlashPath } from './paths.mjs';
 import { computeCostFromModels, mergeModelMaps } from './pricing.mjs';
-import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, resolveOverridesFromRow, resolveRunTitle } from './eligibility.mjs';
+import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, normalizeSelfEval, resolveOverridesFromRow, resolveRunTitle } from './eligibility.mjs';
 
 export const parseJsonSafe = (raw, fallback) => {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -28,9 +28,9 @@ export function readSelfEval(convBrainDir) {
   try {
     const stat = fs.statSync(evalPath);
     if (!stat.isFile()) return null;
-    const parsed = JSON.parse(fs.readFileSync(evalPath, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || parsed.schema !== 'swarm-self-eval/v1') return null;
-    return { data: parsed, mtimeMs: stat.mtimeMs };
+    const normalized = normalizeSelfEval(JSON.parse(fs.readFileSync(evalPath, 'utf8')));
+    if (!normalized) return null;
+    return { data: normalized, mtimeMs: stat.mtimeMs };
   } catch {
     return null;
   }
@@ -210,30 +210,38 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     { onlySinceLastDeep },
   );
 
+  const activeSec = mergeIntervalsSec(members.map((m) => parseJsonSafe(m.active_intervals_json, [])));
+  const agentActiveSec = members.reduce((s, m) => s + (m.active_sec || 0), 0);
+  const concurrencyRatio = activeSec > 0 ? Math.round((agentActiveSec / activeSec) * 100) / 100 : 1;
+  const costRes = computeCostFromModels(mergedModels, pricing);
+  const selfEvalCommentCount = typeof selfEval?.commentCount === 'number' && selfEval.commentCount > 0 ? selfEval.commentCount : null;
+
   return {
     runId, title: resolveRunTitle({ runId, rootRow, selfEval, batchMeta, imp }),
     workflow: rootRow.workflow || selfEval?.workflow || imp?.workflow || 'standard',
     runKind, source: 'live', metadataSource, isRepoMatch, archived,
     batchId: rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null,
     startedAt: starts[0] || selfEval?.capturedAt || imp?.captured_at || null,
+    endedAt: ends[ends.length - 1] || null,
     agentCount: members.length,
     turns: members.reduce((s, m) => s + m.turns, 0), steps: members.reduce((s, m) => s + m.steps, 0),
     uncachedInputTokens: uncached, cacheReadTokens: cacheRead,
     outputTokens: members.reduce((s, m) => s + m.output_tokens, 0),
     cacheHitPct: roundPct(cacheRead, uncached + cacheRead),
     peakContextTokens: members.reduce((mx, m) => Math.max(mx, m.peak_context_tokens), 0),
-    wallClockSec, activeSec: mergeIntervalsSec(members.map((m) => parseJsonSafe(m.active_intervals_json, []))),
+    wallClockSec, activeSec, agentActiveSec, concurrencyRatio,
     nonColdSpikes: members.reduce((s, m) => s + m.non_cold_spikes, 0),
     failedCommandCount: members.reduce((s, m) => s + m.failed_command_count, 0),
     sandboxDenialCount: members.reduce((s, m) => s + (m.sandbox_denial_count || 0), 0),
     editFailureCount: members.reduce((s, m) => s + (m.edit_failure_count || 0), 0),
+    toolErrorCount: members.reduce((s, m) => s + (m.tool_error_count || 0), 0),
     duplicateReadCount: members.reduce((s, m) => s + (m.duplicate_read_count || 0), 0),
     spuriousWakeupTurns: members.reduce((s, m) => s + m.spurious_wakeup_turns, 0),
     fanInWaitTurns: members.reduce((s, m) => s + (m.fan_in_wait_turns || 0), 0),
     truncatedStepCount: members.reduce((s, m) => s + (m.truncated_step_count || 0), 0),
-    estimatedCost: computeCostFromModels(mergedModels, pricing).estimatedCost,
+    estimatedCost: costRes.estimatedCost, unpricedTokenPct: costRes.unpricedTokenPct,
     verdict: selfEval?.finalVerdict || ann?.outcome || imp?.outcome || null,
-    fixRounds: selfEval?.fixRounds ?? imp?.fix_rounds ?? 0,
+    fixRounds: selfEval?.fixRounds ?? imp?.fix_rounds ?? null,
     hasSelfEval: Boolean(selfEval), reviewed: Boolean(normalRetroAt),
     normalRetroAt, deepRetroAt, normalOverride, deepOverride, excluded, forceInclude, ...elig,
     tags, baselineLabel: ann?.baseline_label || null,
@@ -244,7 +252,9 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
           routeCommentCounts: batchMeta.routeCommentCounts || null,
           autoInstallAndSnap: batchMeta.autoInstallAndSnap,
         }
-      : null,
+      : selfEvalCommentCount
+        ? { commentCount: selfEvalCommentCount, routes: [], routeCommentCounts: null, autoInstallAndSnap: false, source: 'self_eval' }
+        : null,
     models: mergedModels, skillsLoaded, conversationIds: members.map((m) => m.id),
   };
 }
@@ -264,15 +274,17 @@ export function mapImportedRow(imp, ann, { onlySinceLastDeep = false } = {}) {
   return {
     runId: imp.run_id, title: imp.title || `Run ${String(imp.run_id).slice(0, 8)}`,
     workflow: imp.workflow || 'standard', runKind, source: 'imported', metadataSource: 'imported',
-    isRepoMatch: true, archived: false, batchId: null, startedAt: imp.captured_at || null,
+    isRepoMatch: true, archived: false, batchId: null, startedAt: imp.captured_at || null, endedAt: imp.captured_at || null,
     agentCount: imp.agent_count ?? 1, turns: imp.turns ?? 0, steps: imp.steps ?? 0,
     uncachedInputTokens: uncached, cacheReadTokens: cacheRead, outputTokens: imp.output_tokens ?? 0,
     cacheHitPct: imp.cache_hit_pct ?? roundPct(cacheRead, uncached + cacheRead),
     peakContextTokens: imp.peak_context_tokens ?? 0, wallClockSec: imp.wall_clock_sec ?? 0,
-    activeSec: imp.active_sec ?? 0, nonColdSpikes: imp.non_cold_spikes ?? 0,
-    failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, duplicateReadCount: 0,
-    spuriousWakeupTurns: imp.spurious_wakeup_turns ?? 0, fanInWaitTurns: 0, truncatedStepCount: 0, estimatedCost: 0,
-    verdict: ann?.outcome || imp.outcome || null, fixRounds: imp.fix_rounds ?? 0,
+    activeSec: imp.active_sec ?? 0, agentActiveSec: imp.active_sec ?? 0, concurrencyRatio: 1,
+    nonColdSpikes: imp.non_cold_spikes ?? 0,
+    failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, toolErrorCount: 0, duplicateReadCount: 0,
+    spuriousWakeupTurns: imp.spurious_wakeup_turns ?? 0, fanInWaitTurns: 0, truncatedStepCount: 0,
+    estimatedCost: 0, unpricedTokenPct: 0,
+    verdict: ann?.outcome || imp.outcome || null, fixRounds: imp.fix_rounds ?? null,
     hasSelfEval: false, reviewed: Boolean(normalRetroAt), normalRetroAt, deepRetroAt,
     normalOverride, deepOverride, excluded, forceInclude, ...elig,
     tags: ann ? parseJsonSafe(ann.tags_json, []) : parseJsonSafe(imp.tags_json, []),

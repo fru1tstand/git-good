@@ -83,6 +83,7 @@ test('models-cache seeds, enforces monotonic updatedAt, rejects invalid maps, an
     });
     const seeded = store1.readModelsCache();
     assert.equal(seeded.source, 'seed');
+    assert.equal(DEFAULT_MODEL_ID, 'gemini-4-hydrogen-high');
     assert.ok(seeded.models[DEFAULT_MODEL_ID]);
 
     assert.throws(() => store1.saveModelsCache({ models: {} }), /empty/i);

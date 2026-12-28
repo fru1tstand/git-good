@@ -113,6 +113,11 @@ test('sidecar-sync handles paginated ListConversations (no projectId filter, see
     assert.equal(launchResp.conversationId, 'created-conv-99');
     const createCall = calls.find((c) => c.url.endsWith('/CreateConversation'));
     assert.equal(createCall.body.projectId, 'proj-gg'); // skips sidecar:true envProjectId
+    assert.equal(createCall.body.model, 'gemini-4-hydrogen-high');
+
+    await ipc.sendRequest('create_conversation', { title: 'Neon Override', prompt: 'Run skill-retro', model: 'gemini-4-neon-high' }, { timeoutMs: 5000, pollMs: 20 });
+    const createCalls = calls.filter((c) => c.url.endsWith('/CreateConversation'));
+    assert.equal(createCalls[1].body.model, 'gemini-4-neon-high');
 
     const archOk = await ipc.sendRequest('archive_conversations', { conversationIds: ['conv-1', 'conv-2'], archived: true }, { timeoutMs: 5000, pollMs: 20 });
     assert.equal(archOk.ok, true);

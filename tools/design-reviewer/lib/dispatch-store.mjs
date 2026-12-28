@@ -116,7 +116,7 @@ export function readLocalAntigravityProjects({ projectsDir, repoRoot } = {}) {
   return { projects, sidecarProjectIds, repoProjectId };
 }
 
-export const DEFAULT_MODEL_ID = 'gemini-4-neon-high';
+export const DEFAULT_MODEL_ID = 'gemini-4-hydrogen-high';
 export const DEFAULT_MODELS_MAP = {
   'gemini-4-neon-high': 'Gemini Neon (High)',
   'gemini-4-neon-xhigh': 'Gemini Neon (XHigh)',

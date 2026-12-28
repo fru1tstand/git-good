@@ -10,6 +10,7 @@ import {
 } from './schema.mjs';
 import { loadOrInitPricing } from './pricing.mjs';
 import { resolveNextAnnotationOverrides } from './eligibility.mjs';
+import { classifySingleWorkflow } from './failure-classifier.mjs';
 import { parseTranscriptFile } from './transcript-parser.mjs';
 import { buildSingleRunRecord, inspectRunById } from './run-inspector.mjs';
 import {
@@ -18,11 +19,11 @@ import {
 
 const EMPTY_PARSED = {
   role: 'coordinator', parentId: null, batchId: null, workflow: 'swarm-harder',
-  promptTitle: null, hasFeedback: false, hasSwarmHarder: true, hasRetro: false,
+  promptTitle: null, hasFeedback: false, hasSwarmHarder: true, hasRetro: false, calledSwarmTool: true,
   startedAt: null, endedAt: null, wallClockSec: 0, activeSec: 0, longestGapSec: 0,
   activeIntervals: [], turns: 0, steps: 0, uncachedInputTokens: 0, cacheReadTokens: 0,
   outputTokens: 0, peakContextTokens: 0, coldStartTokens: 0, nonColdSpikes: 0, nonColdSpikeTokens: 0,
-  failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, duplicateReadCount: 0,
+  failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, toolErrorCount: 0, duplicateReadCount: 0,
   spuriousWakeupTurns: 0, fanInWaitTurns: 0, truncatedStepCount: 0, models: {}, skillsLoaded: [], workspacePaths: [],
   cacheSpikes: [], toolFailures: [],
 };
@@ -82,20 +83,19 @@ export function createIndexStore(options = {}) {
         const isRepoMatch = proj.isRepoMatch || Boolean(seData || batchMeta) ? 1 : 0;
         const role = seData && p.role === 'solo' ? 'coordinator' : p.role;
         const hasRetro = Boolean(p.hasRetro || /retro/i.test(seData?.workflow || ''));
-        const hasSwarm = Boolean(p.hasSwarmHarder || seData);
+        const hasSwarmHarder = Boolean(p.hasSwarmHarder || seData);
+        const calledSwarmTool = Boolean(p.calledSwarmTool || seData);
         const hasFeedback = Boolean(!hasRetro && (p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow))));
-        const workflow = hasRetro && hasSwarm ? 'retro+swarm-harder'
-          : hasRetro ? 'skill-retro'
-          : hasSwarm && hasFeedback ? 'feedback-batch+swarm-harder'
-          : hasSwarm ? 'swarm-harder'
-          : (seData?.workflow || p.workflow);
+        const workflow = p.steps === 0 && !seData
+          ? 'unknown'
+          : classifySingleWorkflow({ steps: Math.max(1, p.steps || 0), role, calledSwarmTool, hasRetro, hasSwarmHarder, hasFeedback });
         const title = seData?.title || batchMeta?.title || null;
 
         db.exec('BEGIN');
         try {
-          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro }));
+          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, toolErrorCount: p.toolErrorCount ?? 0 }));
           delSpikes.run(ent.name);
-          for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'post_wait_or_burst');
+          for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'replica_cache_miss');
           delFailures.run(ent.name);
           for (const tf of p.toolFailures) insFailure.run(ent.name, tf.step_index, tf.created_at ?? null, tf.tool_name ?? null, tf.category ?? 'command_error', tf.exit_code ?? null, tf.signature ?? 'error');
           db.exec('COMMIT');

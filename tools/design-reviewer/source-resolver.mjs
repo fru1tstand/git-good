@@ -447,7 +447,9 @@ export function indexPluginUiFiles(repoRoot = DEFAULT_REPO_ROOT) {
   return { byId, byClass };
 }
 
-function formatPluginResolution(entry, matchedSelector) {
+const INSPECTOR_TARGET_RE = /inspector|plugin-inspector|pluginSelectedBox/i;
+
+function formatPluginResolution(entry, matchedSelector, { panel = '' } = {}) {
   if (!entry) {
     return {
       templateLocation: null,
@@ -457,10 +459,25 @@ function formatPluginResolution(entry, matchedSelector) {
       relatedFiles: [],
     };
   }
+  const allowInspectorJs =
+    INSPECTOR_TARGET_RE.test(String(panel || '')) ||
+    INSPECTOR_TARGET_RE.test(String(matchedSelector || ''));
   const templateLocation = Array.isArray(entry.template)
     ? (entry.template[0] || null)
     : (entry.template || null);
-  const jsLocations = [...new Set(entry.js || [])].slice(0, 3);
+  const rawJs = [...new Set(entry.js || [])];
+  const filteredJs = allowInspectorJs
+    ? rawJs
+    : rawJs.filter((loc) => !loc.startsWith('tools/design-reviewer/ui/plugin-inspector.js:'));
+  const seenJsFiles = new Set();
+  const jsLocations = [];
+  for (const loc of filteredJs) {
+    const file = loc.replace(/:\d+$/, '');
+    if (seenJsFiles.has(file)) continue;
+    seenJsFiles.add(file);
+    jsLocations.push(loc);
+    if (jsLocations.length >= 3) break;
+  }
   const cssLocations = [...new Set(entry.css || [])].slice(0, 3);
   const relatedFiles = [
     ...new Set(
@@ -602,7 +619,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
     const { byId, byClass } = pluginUiIndex;
     const cleanDomId = typeof domId === 'string' ? domId.trim() : '';
     if (cleanDomId && byId.has(cleanDomId)) {
-      return formatPluginResolution(byId.get(cleanDomId), `#${cleanDomId}`);
+      return formatPluginResolution(byId.get(cleanDomId), `#${cleanDomId}`, { panel });
     }
 
     const idSources = [
@@ -613,7 +630,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
       for (const m of src.matchAll(/#([A-Za-z0-9_-]+)/g)) {
         const candidateId = m[1];
         if (byId.has(candidateId)) {
-          return formatPluginResolution(byId.get(candidateId), `#${candidateId}`);
+          return formatPluginResolution(byId.get(candidateId), `#${candidateId}`, { panel });
         }
       }
     }
@@ -624,11 +641,11 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
         const cls = String(rawCls || '').trim();
         if (!cls || !byClass.has(cls)) continue;
         if (!PLUGIN_UTILITY_CLASSES.has(cls)) {
-          return formatPluginResolution(byClass.get(cls), `.${cls}`);
+          return formatPluginResolution(byClass.get(cls), `.${cls}`, { panel });
         }
         if (!utilityMatch) utilityMatch = cls;
       }
-      return utilityMatch ? formatPluginResolution(byClass.get(utilityMatch), `.${utilityMatch}`) : null;
+      return utilityMatch ? formatPluginResolution(byClass.get(utilityMatch), `.${utilityMatch}`, { panel }) : null;
     };
 
     const classList = Array.isArray(classes) ? classes : [];
@@ -648,7 +665,7 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
     const ancestorClassMatch = findBestClass(extractedClasses);
     if (ancestorClassMatch) return ancestorClassMatch;
 
-    return formatPluginResolution(null, panel ? String(panel) : null);
+    return formatPluginResolution(null, panel ? String(panel) : null, { panel });
   }
 
   function invalidateCache() {

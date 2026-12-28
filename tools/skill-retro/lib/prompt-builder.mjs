@@ -11,17 +11,18 @@ function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runI
   const archiveTarget = runIdsHint || 'reviewed runIds';
   const lines = [
     'Pipeline rules (follow `.agents/skills/swarm-harder/SKILL.md` strictly):',
-    '- Coordinator stays a thin pipeline orchestrator (immediate Turn-1 ack; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
+    '- Coordinator stays a thin pipeline orchestrator (Turn 1: immediate ack before calling any tools; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
     '- Step 1 (`architect` — Telemetry & Slice Verification):',
     '  1. Read `.agents/plugins/skill-retro/skills/skill-retro/SKILL.md`.',
     ...step1AuditBullets.map((b) => `  ${b}`),
     '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via `retro_fetch_slice` (outlier steps ONLY) before proposing a rule/code fix.',
     '  - Synthesize `selfEval` (`planReviewCatches`, `frictionNotes`, `deviationsFromPlan`); for `swarm-retro` ride-along runs, audit both `skill-retro` telemetry accuracy and whether prior retro claims/fixes held up.',
     '  - Run `node tools/scripts/audit-hygiene.mjs` and inspect `git status --short`.',
-    '  - Classify `TRIVIAL` (skip `reviewer`/`impl` if zero repo/skill fixes are needed — just annotate, archive if approved, and report) vs `STANDARD` (pause at Step 1 for user LGTM on proposed fixes + explicit `Archive reviewed runs: Yes (default) / No` opt-out).',
-    '- Steps 2–4 (`STANDARD`): `architect` plan -> `reviewer` audit -> `Hydrogen High` `impl` applies edits, runs `npm --prefix tools/skill-retro run build:ui`, `npm --prefix tools/skill-retro test`, `node tools/scripts/audit-hygiene.mjs`, hot-restarts via `node tools/scripts/restart-mcp.mjs` if `tools/skill-retro/` changed, and verifies live `retro_sync({ force: true })` -> `reviewer` diff-first `PASS` / `PASS WITH NITS`.',
+    '  - Classify `gate` (`AUTO_PROCEED` | `NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT` | `STANDARD`) per `swarm-harder/SKILL.md`: skip `reviewer`/`impl` if zero repo/skill fixes are needed (just annotate, archive if approved, and report), or pause at Step 1 for user LGTM on proposed fixes + explicit `Archive reviewed runs: Yes (default) / No` opt-out. Pin any Deep Retro read-only scouts to `Gemini Hydrogen (High)`.',
+    '- Steps 2–4 (`STANDARD`): `architect` plan -> `reviewer` audit -> `Hydrogen High` `impl` applies edits, runs `npm --prefix tools/skill-retro run build:ui`, `npm --prefix tools/skill-retro test`, `node tools/scripts/audit-hygiene.mjs`, hot-restarts via `node tools/scripts/restart-mcp.mjs` if `tools/skill-retro/` changed -> `reviewer` diff-first `PASS` / `PASS WITH NITS`.',
     '- Step 5 (Scoped Auto-Commit, Annotate, Auto-Archive & Self-Eval):',
-    `  - Final \`inherit\` \`impl\` worker stages ONLY exact retro-modified paths (\`git add -- <explicit paths>\`, zero \`.design-review/\`, \`training_data/\`, or unrelated files), commits with a conventional message, calls \`retro_annotate({ runId, ${markArg}, ... })\` on every reviewed run, and (unless opted out at Step 1 LGTM) calls \`retro_archive_runs({ runIds: [${archiveTarget}], archived: true })\`.`,
+    '  - Final `inherit` `impl` worker performs ONLY the scoped git commit: stage ONLY exact retro-modified paths (`git add -- <explicit paths>`, zero `.design-review/`, `training_data/`, or unrelated files) and commit with a conventional message.',
+    `  - Coordinator calls MCP \`retro_sync({ force: true })\`, \`retro_annotate({ runId, ${markArg}, ... })\` on every reviewed run, and (unless opted out at Step 1 LGTM) \`retro_archive_runs({ runIds: [${archiveTarget}], archived: true })\` (workers do NOT have \`retro_*\` MCP tools bound).`,
     '  - Coordinator writes `scratch/self-eval.json` with `"workflow": "retro+swarm-harder"` and `"tags": ["swarm-harder", "skill-retro"]`.',
   ];
   if (mode === 'compare') {

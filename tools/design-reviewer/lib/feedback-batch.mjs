@@ -231,20 +231,12 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       'All plugin UI feedback items, DOM/CSS/layout metadata, and pre-resolved `tools/design-reviewer/ui/*` source pointers are inline below.',
       'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
       '',
-      '## Plugin Feedback Loop Rules (Overlay on `swarm-harder`)',
-      '- **Coordinator hygiene & out-of-repo plan:** Follow `swarm-harder` strictly — stay a pure pipeline orchestrator (never read repo files, docs, or run builds yourself; delegate all repo work to workers). Keep `architect`/`reviewer` on `Gemini Neon (High)` and `impl` workers on `Gemini Hydrogen (High)`. Use `swarm-harder` Step 0\'s out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md` path (outside git, automatically isolated per conversation).',
-      '- **Step 1 Smart LGTM Gate:** Have `architect` inspect `tools/design-reviewer/README.md`, the resolved `tools/design-reviewer/ui/{template.html,styles.css,*.js}` source lines, and the inline DOM/CSS metadata below, and classify the batch:',
-      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + UI code/styles. Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
-      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, or requires UX/layout tradeoffs. Relay `architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
-      '- **Step 3 Build & Verify (final `inherit` worker):**',
-      '  - Do **NOT** run Gradle, `:app:installDebug`, or `adb-snap.mjs` (this batch modifies only Git Good Lab plugin UI/tooling, not Android Kotlin code).',
-      '  - Run `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, and `node tools/scripts/audit-hygiene.mjs`.',
-      '  - Do **NOT** auto-run `node tools/scripts/restart-mcp.mjs` — leave MCP server restarting to the user\'s **Restart Plugin** button in Git Good Lab.',
-      '- **Step 4 Code + Test Review (`reviewer`):** Inspect the `git diff`, `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, `audit-hygiene.mjs` output, Step 1 intent, and the coordinator\'s `scratch/plan.md`.',
-      '- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after `reviewer` posts `PASS` / `PASS WITH NITS`, have the waiting `inherit` `impl` worker:',
-      '  1. Stage **only** the exact source/test/doc files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A`, `git add .`, or `.design-review/`).',
-      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, `build/sim-reports/`, `tools/design-reviewer/dist/`, or `tools/design-reviewer/node_modules/` paths.',
-      '  3. Create a conventional git commit on the current branch summarizing the addressed plugin feedback items (e.g. `fix(gitgood-lab): <summary>`) and report the commit SHA.',
+      '## Plugin Batch Delta (on top of `swarm-harder`)',
+      '- **Plan & Refs:** Follow `swarm-harder` strictly (out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`). Have `architect` inspect `tools/design-reviewer/README.md` and the resolved `tools/design-reviewer/ui/*` sources.',
+      '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` if unambiguous from comment + UI code/styles vs `NEEDS_LGTM` if UX/layout tradeoffs exist) and `rigor` (`LIGHTWEIGHT` vs `STANDARD`).',
+      '- **Step 3 Build & Verify (final `inherit` worker):** Do **NOT** run Gradle, `:app:installDebug`, or `adb-snap.mjs`. Run `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, and `node tools/scripts/audit-hygiene.mjs`. Do **NOT** auto-run `node tools/scripts/restart-mcp.mjs` (leave restarting to the UI button).',
+      '- **Step 4 Review (`reviewer`):** Inspect `git diff`, build/test/hygiene outputs, Step 1 intent, and `scratch/plan.md`.',
+      '- **Step 5 Scoped Auto-Commit:** After `reviewer` passes, stage only files touched by this run (`git add -- <explicit paths>`, zero `.design-review/`, `training_data/`, `build/sim-reports/`, `tools/design-reviewer/dist/`, or `tools/design-reviewer/node_modules/`), verify `git diff --cached --name-only`, commit (`fix(gitgood-lab): <summary>`), and report the SHA.',
       '',
       '---',
       '',
@@ -326,6 +318,14 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       annotatedPaths[snapId] = `.design-review/batches/${batchId}/${fileName}`;
     }
 
+    const isPackageOrInvalidRoute = (name) => !name || name === 'UnknownScreen' || !VALID_ROUTE_IDS.has(name);
+    const resolveCommentRoute = (snap, raw) => {
+      if (VALID_ROUTE_IDS.has(snap?.activeRoute)) return snap.activeRoute;
+      if (VALID_ROUTE_IDS.has(snap?.stateContext?.route)) return snap.stateContext.route;
+      if (VALID_ROUTE_IDS.has(raw?.routeName)) return raw.routeName;
+      return 'UnknownScreen';
+    };
+
     // Group comments by unique routeName first, then by snapshotId within each route
     const routeGroups = new Map();
     const routeOrder = [];
@@ -336,7 +336,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       nonEmptyCount += 1;
       const snapId = raw.snapshotId || 'unattached';
       const snap = snapsById.get(snapId) || {};
-      const routeName = snap.activeRoute || raw.routeName || 'UnknownScreen';
+      const routeName = resolveCommentRoute(snap, raw);
       if (!routeGroups.has(routeName)) {
         routeGroups.set(routeName, { routeName, snapshotOrder: [], snapshots: new Map() });
         routeOrder.push(routeName);
@@ -354,6 +354,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
     let seq = 0;
     const routesSet = new Set(routeOrder);
+    const emittedVerifyKeys = new Set();
+    const routeVerifyCounts = new Map();
     const bodyLines = [];
     for (const routeName of routeOrder) {
       const rg = routeGroups.get(routeName);
@@ -395,9 +397,13 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
         }
         const sc = snap.stateContext;
         const validRoute = VALID_ROUTE_IDS.has(routeName) ? routeName : null;
-        if (autoSnap && (validRoute || sc?.pinnedClockDate)) {
+        const verifyKey = `${validRoute || ''}|${sc?.pinnedClockDate || ''}`;
+        if (autoSnap && (validRoute || sc?.pinnedClockDate) && !emittedVerifyKeys.has(verifyKey)) {
+          emittedVerifyKeys.add(verifyKey);
           const safeRoute = String(routeName || 'screen').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const verifyName = `after_${batchId}_${safeRoute}_${snapIdx}`;
+          const vIdx = (routeVerifyCounts.get(safeRoute) || 0) + 1;
+          routeVerifyCounts.set(safeRoute, vIdx);
+          const verifyName = `after_${batchId}_${safeRoute}_${vIdx}`;
           const snapArgs = [
             validRoute ? `--route ${validRoute}` : '',
             sc?.pinnedClockDate ? `--clock-date ${sc.pinnedClockDate}` : '',
@@ -420,7 +426,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
         for (const c of items) {
           seq += 1;
-          const cRoute = c.routeName || routeName;
+          const cRoute = !isPackageOrInvalidRoute(c.routeName) ? c.routeName : routeName;
           const ancestorTags = Array.isArray(c.ancestorTags) ? c.ancestorTags.map(String) : [];
           const resolved = safeResolve({
             routeName: cRoute,
@@ -431,7 +437,11 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
           bodyLines.push(`### ${seq}. \`${c.designId || c.testTag || 'Element'}\` — ${c.label || c.component || 'View'}`);
           bodyLines.push(`- **Feedback:** ${c.text}`);
-          bodyLines.push(`- **Route:** \`gg_route:${cRoute}\``);
+          if (VALID_ROUTE_IDS.has(cRoute)) {
+            bodyLines.push(`- **Route:** \`gg_route:${cRoute}\``);
+          } else {
+            bodyLines.push('- **Route:** Unknown (Dialog/Overlay window — resolve via TestTag / Visible Text)');
+          }
           if (c.testTag) bodyLines.push(`- **TestTag:** \`${c.testTag}\``);
           if (ancestorTags.length > 0) bodyLines.push(`- **Ancestors:** \`${ancestorTags.join(' → ')}\``);
           if (c.textSnippet) bodyLines.push(`- **Visible Text:** "${c.textSnippet}"`);
@@ -480,19 +490,13 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       'All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths for this batch are inline below.',
       'Do NOT read `.design-review/feedback.json` and do NOT call `mark_comment_resolved` — this batch is self-contained so concurrent feedback sessions never clash.',
       '',
-      '## Feedback Loop Rules (Overlay on `swarm-harder`)',
-      '- **Coordinator hygiene & out-of-repo plan:** Follow `swarm-harder` strictly — stay a pure pipeline orchestrator (never read repo files, docs, screenshots, or run builds yourself; delegate all repo work to workers). Keep `architect`/`reviewer` on `Gemini Neon (High)` and `impl` workers on `Gemini Hydrogen (High)`. Use `swarm-harder` Step 0\'s out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md` path (outside git, automatically isolated per conversation).',
-      '- **Step 1 Smart LGTM Gate:** Have `architect` inspect the inline comments, annotated screenshot(s), and code/docs (following `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`) and classify the batch:',
-      '  - **`CLEAR` (Auto-proceed):** Every comment is unambiguous from the comment + mock/spec/code (no creative direction guesswork, doc conflicts, or cross-layer tradeoffs). Post the concise Alignment Brief to the user for visibility and proceed straight to Step 2 without waiting for LGTM.',
-      '  - **`NEEDS_ALIGNMENT` (Pause for LGTM):** Any comment is ambiguous, open-ended/creative, conflicts with docs/prototype, or requires domain/UX tradeoffs. Relay `architect`\'s Alignment Brief verbatim to the user and wait for explicit LGTM before Step 2.',
+      '## Batch Delta (on top of `swarm-harder`, `iterate-feedback`, `compose-mvvm-slice`, `verify-module`)',
+      '- **Plan & Refs:** Follow `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`; store the living plan out-of-repo at `swarm-harder` Step 0\'s `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`.',
+      '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` if unambiguous from comment + mock/spec/code vs `NEEDS_LGTM` if ambiguous, doc-conflicting, or cross-layer — pause for LGTM when `NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT` for `<= 3` single-module copy/padding/style tweaks vs `STANDARD`).',
       '- **Step 3 Build & Verify (final `inherit` worker):**',
-      '  - Enforce Obsidian Forge tokens from `:core:ui-common`, `< 300`-line Kotlin files, and `@Preview`s (`344dp`/`390dp`/`674dp`).',
       ...step3VerifyRule,
       step4ReviewRule,
-      '- **Step 5 Cleanup & Scoped Auto-Commit (VCS):** Only after `reviewer` posts `PASS` / `PASS WITH NITS`, have the waiting `inherit` `impl` worker:',
-      '  1. Stage **only** the exact files created/modified by this run (`git add -- <explicit paths>`, NEVER `git add -A`, `git add .`, or `.design-review/`) so any pre-existing unrelated edits stay untouched (use `BypassSandbox: true` on Windows if `.git/index.lock` is blocked).',
-      '  2. Confirm `git diff --cached --name-only` contains ZERO `.design-review/`, `training_data/`, or `build/sim-reports/` paths.',
-      '  3. Create a conventional git commit on the current branch summarizing the addressed feedback items (e.g. `fix(<scope>): <summary>` with bullet points per item) and report the commit SHA.',
+      '- **Step 5 Scoped Auto-Commit:** After `reviewer` passes, stage only files touched by this run (`git add -- <explicit paths>`, never `.design-review/`, `training_data/`, or `build/sim-reports/`), verify `git diff --cached --name-only`, commit (`fix(<scope>): <summary>`), and report the SHA.',
       '',
       '---',
       '',

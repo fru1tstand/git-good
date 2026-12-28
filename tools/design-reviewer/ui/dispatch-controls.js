@@ -73,7 +73,7 @@ export function initDispatchControls(ctx) {
     }
 
     if (el.modelSelect) {
-      const selectedModelId = d.prefs?.selectedModelId || 'gemini-4-neon-high';
+      const selectedModelId = d.prefs?.selectedModelId || 'gemini-4-hydrogen-high';
       const models = d.models || {};
       el.modelSelect.innerHTML = '';
 

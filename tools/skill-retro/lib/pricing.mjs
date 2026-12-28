@@ -24,8 +24,44 @@ export const DEFAULT_PRICING = {
       cacheReadPer1M: 0.125,
       outputPer1M: 10.0,
     },
+    'gemini-4-carbon-high': {
+      uncachedPer1M: 2.5,
+      cacheReadPer1M: 0.25,
+      outputPer1M: 15.0,
+    },
+    'gemini-helium-tiered-xhigh': {
+      uncachedPer1M: 2.5,
+      cacheReadPer1M: 0.25,
+      outputPer1M: 15.0,
+    },
+    'claude-opus-5-5-high': {
+      uncachedPer1M: 15.0,
+      cacheReadPer1M: 1.5,
+      outputPer1M: 75.0,
+    },
   },
 };
+
+const FAMILY_DEFAULTS = [
+  [/^gemini-4-hydrogen-/i, 'gemini-4-hydrogen-high'],
+  [/^gemini-4-neon-/i, 'gemini-4-neon-high'],
+  [/^gemini-4-carbon-/i, 'gemini-4-carbon-high'],
+  [/^gemini-helium-/i, 'gemini-helium-tiered-xhigh'],
+  [/^claude-opus-5-5-/i, 'claude-opus-5-5-high'],
+];
+
+export function resolveModelRate(modelName, rateTable = {}) {
+  if (!modelName || modelName === 'unknown') return null;
+  const exact = rateTable?.[modelName];
+  if (exact && typeof exact === 'object') return exact;
+  for (const [re, fallbackKey] of FAMILY_DEFAULTS) {
+    if (re.test(modelName)) {
+      const candidate = rateTable?.[fallbackKey] || DEFAULT_PRICING.models[fallbackKey];
+      if (candidate && typeof candidate === 'object') return candidate;
+    }
+  }
+  return null;
+}
 
 export function loadOrInitPricing(pricingPath) {
   if (pricingPath && fs.existsSync(pricingPath)) {
@@ -71,31 +107,41 @@ const toFiniteNumber = (val) => {
 export function computeCostFromModels(modelsObj, pricing) {
   const rateTable = pricing?.models || {};
   let total = 0;
+  let totalTokens = 0;
+  let unpricedTokens = 0;
   const unpricedSet = new Set();
 
   if (!modelsObj || typeof modelsObj !== 'object') {
-    return { estimatedCost: 0, unpricedModels: [] };
+    return { estimatedCost: 0, unpricedModels: [], unpricedTokenPct: 0 };
   }
 
   for (const [modelName, bucket] of Object.entries(modelsObj)) {
     if (typeof bucket !== 'object' || bucket === null || Array.isArray(bucket)) {
-      if (!rateTable[modelName] && modelName && modelName !== 'unknown') unpricedSet.add(modelName);
+      if (!resolveModelRate(modelName, rateTable) && modelName && modelName !== 'unknown') unpricedSet.add(modelName);
       continue;
     }
-    const rate = rateTable[modelName];
-    if (!rate || typeof rate !== 'object') {
+    const uIn = toFiniteNumber(bucket.uncachedInput);
+    const cRd = toFiniteNumber(bucket.cacheRead);
+    const out = toFiniteNumber(bucket.output);
+    const bucketTok = uIn + cRd + out;
+    totalTokens += bucketTok;
+
+    const rate = resolveModelRate(modelName, rateTable);
+    if (!rate) {
       if (modelName && modelName !== 'unknown') unpricedSet.add(modelName);
+      unpricedTokens += bucketTok;
       continue;
     }
     total +=
-      (toFiniteNumber(bucket.uncachedInput) / 1_000_000) * toFiniteNumber(rate.uncachedPer1M) +
-      (toFiniteNumber(bucket.cacheRead) / 1_000_000) * toFiniteNumber(rate.cacheReadPer1M) +
-      (toFiniteNumber(bucket.output) / 1_000_000) * toFiniteNumber(rate.outputPer1M);
+      (uIn / 1_000_000) * toFiniteNumber(rate.uncachedPer1M) +
+      (cRd / 1_000_000) * toFiniteNumber(rate.cacheReadPer1M) +
+      (out / 1_000_000) * toFiniteNumber(rate.outputPer1M);
   }
 
   return {
     estimatedCost: Math.round(total * 100) / 100,
     unpricedModels: Array.from(unpricedSet).sort(),
+    unpricedTokenPct: totalTokens > 0 ? Math.round((unpricedTokens / totalTokens) * 1000) / 10 : 0,
   };
 }
 

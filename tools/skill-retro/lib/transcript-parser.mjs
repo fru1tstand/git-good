@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import { normalizeSlashPath, sanitizeSignature } from './paths.mjs';
 import {
   categorizeExitError,
+  classifyCacheSpikeCause,
   classifyGenericStepError,
+  classifySingleWorkflow,
   extractPrimaryErrorLine,
   stripCommandBoilerplate,
   stripStepHeader,
@@ -20,7 +22,7 @@ const SKILL_PATH_RE = /(?:^|[\\/])skills[\\/]([^\\/]+)[\\/]SKILL\.md$/i;
 const WAKEUP_RE = /\[(?:swarm|board)\]\s*(?:new board message|the latest message)/i;
 const SWARM_WRAPPER_RE = /^(?:run|use)\s+the\s+[`'"]?swarm-harder[`'"]?\s+skill\b/i;
 const SWARM_PROMPT_RE = /(?:^|\s)\/swarm-harder\b|swarm-harder\/SKILL\.md|\brun\s+the\s+[`'"]?swarm-harder[`'"]?\s+skill\b/i;
-const FEEDBACK_PROMPT_RE = /\b(?:feedback batch|gitgood-feedback|on-device UI feedback)\b|(?:^|[\s`'"(])\.design-review\/feedback\.(?:json|md)\b/i;
+const FEEDBACK_PROMPT_RE = /\b(?:feedback batch|gitgood-feedback|(?:address|resolve|fix)\b[^.\n]{0,40}\bon-device UI feedback|on-device UI feedback batch)\b|(?:^|[\s`'"(])\.design-review\/feedback\.(?:json|md)\b/i;
 const RETRO_PROMPT_RE = /\b(?:(?:quick|deep(?:\s+longitudinal)?|cohort\s+comparison)\s+(?:skill\s+)?retro|meta-?retro)\b|\brun\s+(?:a\s+|the\s+)?(?:[`'"]?skill-retro[`'"]?|retro\b)/i;
 const RETRO_MCP_TOOL_RE = /(?:^|[/:_])retro_(?:inspect_run|trends|compare|annotate|archive_runs)\b/i;
 const IDLE_GAP_MS = 300_000;
@@ -91,7 +93,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
     role: 'solo', parentId: null, batchId: null, turns: 0, steps: 0,
     uncachedInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, peakContextTokens: 0,
     coldStartTokens: 0, nonColdSpikes: 0, nonColdSpikeTokens: 0,
-    failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0,
+    failedCommandCount: 0, sandboxDenialCount: 0, editFailureCount: 0, toolErrorCount: 0,
     duplicateReadCount: 0, spuriousWakeupTurns: 0, fanInWaitTurns: 0, truncatedStepCount: 0,
   };
   const models = {};
@@ -105,7 +107,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
   let pendingToolQueue = [], sawApiError = false, sawCompaction = false, sawToolSchemaChange = false;
   let wakeupState = 'none', lastReadBoardHadDone = false;
   let calledSwarmTool = false, calledRetroMcpTool = false;
-  let lastStepMs = null, lastPlannerMs = null, firstUserText = '', promptTitle = null;
+  let lastStepMs = null, lastPlannerMs = null, prevModelName = null, firstUserText = '', promptTitle = null;
 
   for (let idx = 0; idx < lines.length; idx += 1) {
     const raw = lines[idx];
@@ -151,12 +153,13 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       } else if (sawColdStart && cacheTok === 0 && inTok > 0) {
         const prevMs = lastPlannerMs ?? lastStepMs;
         const gapSec = prevMs != null && stepMs != null ? Math.max(0, Math.round((stepMs - prevMs) / 1000)) : 0;
-        const likelyCause = sawApiError ? 'api_error_retry' : sawCompaction ? 'compaction'
-          : sawToolSchemaChange ? 'tool_schema_change' : gapSec >= 240 ? 'idle_gap' : 'post_wait_or_burst';
+        const sawModelSwitch = Boolean(prevModelName && modelName !== 'unknown' && prevModelName !== 'unknown' && modelName !== prevModelName);
+        const likelyCause = classifyCacheSpikeCause({ sawApiError, sawCompaction, sawToolSchemaChange, sawModelSwitch, gapSec });
         s.nonColdSpikes += 1;
         s.nonColdSpikeTokens += inTok;
         cacheSpikes.push({ step_index: stepIndex, created_at: createdAt, model: modelName, input_tokens: inTok, gap_sec: gapSec, likely_cause: likelyCause });
       }
+      if (modelName !== 'unknown') prevModelName = modelName;
       sawApiError = sawCompaction = sawToolSchemaChange = false;
 
       const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
@@ -194,6 +197,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           const editedPrefix = `${normalizeSlashPath(args.Path).toLowerCase()}|`;
           for (const k of readKeys) if (k.startsWith(editedPrefix)) readKeys.delete(k);
         } else if (name === 'run_command' && typeof args.CommandLine === 'string') {
+          if (/adb-snap/i.test(args.CommandLine)) for (const k of readKeys) if (/\.(?:png|jpe?g|webp)\|/i.test(k)) readKeys.delete(k);
           const repoBase = repoRoot ? normalizeSlashPath(repoRoot).split('/').pop() : '';
           if (repoBase && normalizeSlashPath(args.CommandLine).toLowerCase().includes(repoBase.toLowerCase())) {
             workspacePaths.add(repoRoot);
@@ -239,6 +243,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         const genericErr = classifyGenericStepError(step, pendingTool, content, sanitizeOpts);
         if (genericErr) {
           if (genericErr.isEditFail) s.editFailureCount += 1;
+          if (genericErr.category === 'tool_error') s.toolErrorCount += 1;
           toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: genericErr.category, exit_code: null, signature: genericErr.signature });
         }
       }
@@ -256,7 +261,10 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           }
           if (!s.batchId) s.batchId = content.match(BATCH_ID_RE)?.[1] ?? null;
         }
-        if (WAKEUP_RE.test(content)) { wakeupState = 'woken'; lastReadBoardHadDone = false; }
+        if (WAKEUP_RE.test(content)) {
+          wakeupState = 'woken'; lastReadBoardHadDone = false;
+          if (s.role === 'worker' || s.parentId !== null) readKeys.clear();
+        }
       } else if (!firstUserText && content.trim()) {
         firstUserText = content;
         promptTitle = extractPromptTitle(content, sanitizeOpts);
@@ -269,19 +277,13 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
 
   const timing = computeIntervals(timestampsMs);
   const skillsArr = Array.from(skillsLoaded).sort();
-  const hasRetro = Boolean(RETRO_PROMPT_RE.test(firstUserText) || calledRetroMcpTool);
-  const hasSwarmHarder = Boolean(s.role === 'coordinator' || calledSwarmTool || SWARM_PROMPT_RE.test(firstUserText));
+  const hasRetro = Boolean(RETRO_PROMPT_RE.test(firstUserText) || calledRetroMcpTool || skillsLoaded.has('retro-conversations'));
+  const hasSwarmHarder = Boolean(SWARM_PROMPT_RE.test(firstUserText) || ((calledSwarmTool || s.role === 'coordinator' || s.role === 'worker') && skillsLoaded.has('swarm-harder')));
   const hasFeedback = Boolean(!hasRetro && (s.batchId || FEEDBACK_PROMPT_RE.test(firstUserText)));
-
-  let workflow = 'standard';
-  if (s.steps === 0) workflow = 'unknown';
-  else if (hasRetro && (hasSwarmHarder || s.role === 'worker')) workflow = 'retro+swarm-harder';
-  else if (hasRetro) workflow = 'skill-retro';
-  else if ((hasSwarmHarder || s.role === 'worker') && hasFeedback) workflow = 'feedback-batch+swarm-harder';
-  else if (hasSwarmHarder || s.role === 'worker') workflow = 'swarm-harder';
+  const workflow = classifySingleWorkflow({ steps: s.steps, role: s.role, calledSwarmTool, hasRetro, hasSwarmHarder, hasFeedback });
 
   return {
-    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback, hasRetro,
+    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback, hasRetro, calledSwarmTool,
     startedAt, endedAt, wallClockSec: timing.wallClockSec, activeSec: timing.activeSec,
     longestGapSec: timing.longestGapSec, activeIntervals: timing.activeIntervals, models,
     skillsLoaded: skillsArr, workspacePaths: Array.from(workspacePaths), cacheSpikes, toolFailures,

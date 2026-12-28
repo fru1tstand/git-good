@@ -144,7 +144,7 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
   let maxBottom = 0;
   let nextId = 1;
 
-  const walkNode = (rawNode, { depth, layer, windowPackage, ancestorTags }) => {
+  const walkNode = (rawNode, { depth, layer, inDialogWindow = false, windowPackage, ancestorTags }) => {
     if (!rawNode || typeof rawNode !== 'object') return;
     const rawResourceId = String(rawNode['resource-id'] ?? rawNode.resourceId ?? '').trim();
     const detectedRoute = extractRouteFromResourceId(rawResourceId);
@@ -170,6 +170,7 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
         id: `n${nextId++}`,
         depth,
         layer,
+        inDialogWindow: Boolean(inDialogWindow),
         windowPackage,
         className,
         rawClass: String(rawNode.class ?? rawNode.className ?? ''),
@@ -187,12 +188,13 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
     const nextAncestors = testTag ? [testTag, ...ancestorTags] : ancestorTags;
     const children = Array.isArray(rawNode.children) ? rawNode.children : [];
     for (const child of children) {
-      walkNode(child, { depth: depth + 1, layer, windowPackage, ancestorTags: nextAncestors });
+      walkNode(child, { depth: depth + 1, layer, inDialogWindow, windowPackage, ancestorTags: nextAncestors });
     }
   };
 
   if (Array.isArray(payload) && payload.length > 0 && Array.isArray(payload[0]?.content)) {
     const selectedWindows = selectRelevantWindows(payload, preferredPackage);
+    const baseLayer = Number(selectedWindows[0]?.layer ?? 0);
     for (const win of selectedWindows) {
       const winBounds = parseBounds(win.bounds);
       if (winBounds) {
@@ -201,20 +203,21 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
       }
       if (win.package) activePackage = win.package;
       const layer = Number(win.layer ?? 0);
+      const inDialogWindow = selectedWindows.length > 1 && layer > baseLayer;
       for (const root of win.content) {
-        walkNode(root, { depth: 0, layer, windowPackage: win.package || '', ancestorTags: [] });
+        walkNode(root, { depth: 0, layer, inDialogWindow, windowPackage: win.package || '', ancestorTags: [] });
       }
     }
   } else if (Array.isArray(payload)) {
     for (const rawNode of payload) {
-      walkNode(rawNode, { depth: 0, layer: 0, windowPackage: '', ancestorTags: [] });
+      walkNode(rawNode, { depth: 0, layer: 0, inDialogWindow: false, windowPackage: '', ancestorTags: [] });
     }
   } else if (payload && typeof payload === 'object') {
-    walkNode(payload, { depth: 0, layer: 0, windowPackage: '', ancestorTags: [] });
+    walkNode(payload, { depth: 0, layer: 0, inDialogWindow: false, windowPackage: '', ancestorTags: [] });
   }
 
   return {
-    activeRoute: activeRoute || activePackage || 'UnknownScreen',
+    activeRoute: activeRoute || 'UnknownScreen',
     activePackage,
     screenSize: { width: maxRight, height: maxBottom },
     debugState: extractDebugStateFromNodes(nodes),

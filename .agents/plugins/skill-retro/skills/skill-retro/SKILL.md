@@ -31,17 +31,18 @@ Never bulk-read raw `transcript.jsonl` files into coordinator context. Query pre
 
 Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside telemetry; check `AGENTS.md <= 120` lines and `tools/scripts/doctor.mjs` if toolchain/plugin errors surfaced.
 
-## 4. `TRIVIAL` vs `STANDARD` Gate & High-ROI Fixes
+## 4. Orthogonal Gate (`gate` & `rigor`) & High-ROI Fixes
 
-- **`TRIVIAL` fast-path:** If all reviewed runs are clean and **zero** repo/skill/script fixes are needed, skip `reviewer`/`impl` spawns — go straight to Step 5 annotation, archiving, and report.
+- Default retro coordinator model is `Gemini Hydrogen (High)` (with `architect` and `reviewer` pinned to `Gemini Neon (High)`). Record `swarm-harder`'s `gate` (`AUTO_PROCEED | NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT | STANDARD`) alongside `TRIVIAL`/`STANDARD`.
+- **`TRIVIAL` / `AUTO_PROCEED` + `LIGHTWEIGHT` fast-path:** If all reviewed runs are clean and **zero** repo/skill/script fixes are needed, skip `reviewer`/`impl` spawns — go straight to Step 5 annotation, archiving, and report.
 - **`STANDARD`:** Present findings + proposed fixes for explicit user **LGTM** (with default `Archive reviewed runs: Yes (opt-out available)`), execute via `Hydrogen (High)` `impl` (`build:ui`, `test`, `audit-hygiene.mjs`, `restart-mcp.mjs`, live `retro_sync({ force: true })`), and verify via `reviewer` Step 4 `PASS`.
 
 ## 5. Step 5 Scoped Auto-Commit, Annotate, Archive & Self-Eval
 
-1. **Scoped Auto-Commit:** Stage **only** the exact repo-relative paths created or modified by this retro (`git add -- <explicit paths>`, never `git add -A` or `.`; zero `.design-review/`, `training_data/`, or unrelated dirty files), verify `git diff --cached --name-only`, and commit with a concise conventional message.
-2. **Persist `retroKind` Annotations:** Call `retro_annotate({ runId, retroKind: "normal" | "deep", markNormalRetro: true | markDeepRetro: true, addTags: [...], baselineLabel, outcome, notes })` on every reviewed run. Per-kind overrides (`normalOverride` / `deepOverride`: `"include" | "exclude" | "auto"`, alongside legacy `excluded: true`) control inclusion independently, and `markNormalRetro: true` / `markDeepRetro: true` auto-clears any manual `"include"` override for that kind.
-3. **Archive Reviewed Runs (`retro_archive_runs`):** Unless the user opted out at Step 1 LGTM, call `retro_archive_runs({ runIds, archived: true })` (sidecar-backed 1-call UpdateConversation + atomic SQLite `archived` sync; fall back to `curl.exe` `UpdateConversation` only if sidecar is offline).
-4. **Coordinator `self-eval.json`:** Record `"workflow": "retro+swarm-harder"` and `"tags": ["swarm-harder", "skill-retro"]`.
+1. **Scoped Auto-Commit (`impl`):** Stage **only** the exact repo-relative paths created or modified by this retro (`git add -- <explicit paths>`, never `git add -A` or `.`; zero `.design-review/`, `training_data/`, or unrelated dirty files), verify `git diff --cached --name-only`, and commit with a concise conventional message.
+2. **Persist `retroKind` Annotations (coordinator-only MCP):** Call `retro_annotate({ runId, retroKind: "normal" | "deep", markNormalRetro: true | markDeepRetro: true, addTags: [...], baselineLabel, outcome, notes })` on every reviewed run. Per-kind overrides (`normalOverride` / `deepOverride`: `"include" | "exclude" | "auto"`, alongside legacy `excluded: true`) control inclusion independently, and `markNormalRetro: true` / `markDeepRetro: true` auto-clears any manual `"include"` override for that kind. *(Note: `retro_*` MCP tools are coordinator-only; workers use `node tools/skill-retro/bin/skill-retro.mjs`.)*
+3. **Archive Reviewed Runs (`retro_archive_runs`, coordinator-only MCP):** Unless the user opted out at Step 1 LGTM, call `retro_archive_runs({ runIds, archived: true })` (sidecar-backed 1-call UpdateConversation + atomic SQLite `archived` sync; fall back to `curl.exe` `UpdateConversation` only if sidecar is offline).
+4. **Coordinator `self-eval.json`:** Record `"workflow": "retro+swarm-harder"` and `"tags": ["swarm-harder", "skill-retro"]`. Write `scratch/self-eval.json` **before** any final `retro_sync` (or rely on the next sync) so `selfEval` is indexed cleanly.
 
 ## 6. MCP App, Hot-Restart & Permanent Allowlist
 

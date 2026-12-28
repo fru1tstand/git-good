@@ -130,9 +130,11 @@ test('structural classification avoids skill-name false positives and classifies
       ],
     }),
   ], { repoRoot });
-  assert.equal(metaSwarm.hasSwarmHarder, true);
+  assert.equal(metaSwarm.hasSwarmHarder, false);
+  assert.equal(metaSwarm.calledSwarmTool, true);
+  assert.equal(metaSwarm.workflow, 'plain-swarm');
   assert.equal(metaSwarm.hasFeedback, false);
-  assert.equal(classifyTreeWorkflow([{ id: 'm1', role: metaSwarm.role, workflow: metaSwarm.workflow, has_swarm_harder: 1 }]).runKind, 'swarm');
+  assert.equal(classifyTreeWorkflow([{ id: 'm1', role: metaSwarm.role, workflow: metaSwarm.workflow, called_swarm_tool: 1 }]).runKind, 'swarm');
 
   // Retro swarm via call_mcp_tool -> swarm-retro
   const retroCall = parseTranscriptLines([
@@ -148,8 +150,8 @@ test('structural classification avoids skill-name false positives and classifies
     }),
   ], { repoRoot });
   assert.equal(retroCall.hasRetro, true);
-  assert.equal(retroCall.workflow, 'retro+swarm-harder');
-  assert.equal(classifyTreeWorkflow([{ id: 'r1', role: retroCall.role, workflow: retroCall.workflow, has_retro: 1, has_swarm_harder: 1 }]).runKind, 'swarm-retro');
+  assert.equal(retroCall.workflow, 'retro+plain-swarm');
+  assert.equal(classifyTreeWorkflow([{ id: 'r1', role: retroCall.role, workflow: retroCall.workflow, has_retro: 1, called_swarm_tool: 1 }]).runKind, 'swarm-retro');
 
   // Plugin build swarm reading skill-retro/SKILL.md and calling retro_sync only -> swarm (NOT swarm-retro)
   const buildSwarm = parseTranscriptLines([

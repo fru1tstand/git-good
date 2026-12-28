@@ -13,6 +13,7 @@ const TIMEOUT_RE = /timed out|ETIMEDOUT|AbortError/i;
 const BUILD_TEST_RE = /(?:FAILURE:|AssertionError|BUILD FAILED|\bFAILED\b|e: file:|not ok \d+|✖ )/;
 const EDIT_FAIL_RE =
   /^(?:Encountered error in (?:tool|step) execution|Error:|Target not found|Failed to (?:edit|write))|\bTarget not found in file\b/i;
+const FS_LOCK_TRANSIENT_RE = /user-mapped section open|ERROR_USER_MAPPED_FILE/i;
 const PRIMARY_ERROR_RE =
   /(?:^fatal:|Error:|Exception\b|SyntaxError:|AssertionError|FAILURE:|BUILD FAILED|\be: file:|✖ |^not ok \d+|CommandNotFoundException|ParameterBindingException|FAIL:|curl:\s*\(\d+\)|Cannot convert |not recognized as the name of a cmdlet|Permission denied|Access is denied|EPERM|EACCES|connectex:)/i;
 
@@ -55,15 +56,44 @@ export function classifyGenericStepError(step, pendingTool, content, sanitizeOpt
   if (step?.status === 'ERROR' || pendingTool === 'edit_file' || pendingTool === 'write_file') {
     const body = stripStepHeader(content);
     const explicitErr = typeof step?.error === 'string' && step.error.trim() ? step.error.trim() : '';
-    if (explicitErr || EDIT_FAIL_RE.test(body)) {
+    if (explicitErr || EDIT_FAIL_RE.test(body) || FS_LOCK_TRANSIENT_RE.test(body)) {
+      const signature = sanitizeSignature(explicitErr || extractPrimaryErrorLine(body) || body, sanitizeOpts);
+      if (FS_LOCK_TRANSIENT_RE.test(explicitErr || body)) {
+        return { category: 'fs_lock_transient', isEditFail: false, signature };
+      }
       const isEditTool =
         pendingTool === 'edit_file' || pendingTool === 'write_file' || /\bTarget not found\b/i.test(body);
       return {
         category: isEditTool ? 'edit_fail' : 'tool_error',
         isEditFail: isEditTool,
-        signature: sanitizeSignature(explicitErr || extractPrimaryErrorLine(body) || body, sanitizeOpts),
+        signature,
       };
     }
   }
   return null;
+}
+
+export function classifyCacheSpikeCause({ sawApiError, sawCompaction, sawToolSchemaChange, sawModelSwitch, gapSec }) {
+  if (sawApiError) return 'api_error_retry';
+  if (sawCompaction) return 'compaction';
+  if (sawToolSchemaChange) return 'tool_schema_change';
+  if (sawModelSwitch) return 'model_switch';
+  if (gapSec >= 240) return 'idle_gap';
+  if (gapSec >= 60) return 'wait_cache_expiry';
+  return 'replica_cache_miss';
+}
+
+export function classifySingleWorkflow({ steps, role, calledSwarmTool, hasRetro, hasSwarmHarder, hasFeedback }) {
+  if (steps === 0) return 'unknown';
+  const isSwarm = Boolean(calledSwarmTool || role === 'coordinator');
+  if (hasRetro && (isSwarm || hasSwarmHarder || role === 'worker')) {
+    return hasSwarmHarder ? 'retro+swarm-harder' : 'retro+plain-swarm';
+  }
+  if (hasRetro) return 'skill-retro';
+  if (hasSwarmHarder && hasFeedback) return 'feedback-batch+swarm-harder';
+  if (hasSwarmHarder) return 'swarm-harder';
+  if (isSwarm && hasFeedback) return 'feedback+plain-swarm';
+  if (isSwarm) return 'plain-swarm';
+  if (role === 'worker') return 'subagent';
+  return 'standard';
 }

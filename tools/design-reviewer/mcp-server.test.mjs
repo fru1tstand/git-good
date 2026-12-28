@@ -374,7 +374,7 @@ test('open_beta_lab with {} succeeds without adb, stays compact (< 30 KB), and o
     assert.equal(res.structuredContent.openCommentCount, 0);
     assert.equal(res.structuredContent.snapshotCount, 0);
     assert.equal(typeof res.structuredContent.sidecarAlive, 'boolean');
-    assert.equal(res.structuredContent.selectedModelId, 'gemini-4-neon-high');
+    assert.equal(res.structuredContent.selectedModelId, 'gemini-4-hydrogen-high');
     assert.equal(res.structuredContent.selectedProjectId, '');
     assert.ok(res.structuredContent.modelCount >= 20);
     assert.deepEqual(res.structuredContent.devices, []);
@@ -629,9 +629,11 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.match(batchPrompt, /scratch\/plan\.md/);
       assert.doesNotMatch(batchPrompt, /\.swarm-harder-plan/);
       assert.doesNotMatch(batchPrompt, /@(architect|reviewer|impl)\b/);
-      assert.match(batchPrompt, /Step 1 Smart LGTM Gate/);
-      assert.match(batchPrompt, /CLEAR/);
-      assert.match(batchPrompt, /NEEDS_ALIGNMENT/);
+      assert.match(batchPrompt, /AUTO_PROCEED/);
+      assert.match(batchPrompt, /NEEDS_LGTM/);
+      assert.match(batchPrompt, /LIGHTWEIGHT/);
+      assert.match(batchPrompt, /STANDARD/);
+      assert.match(batchPrompt, /iterate-feedback\/SKILL\.md/);
       assert.match(batchPrompt, /:app:installDebug/);
       assert.match(batchPrompt, new RegExp(`adb-snap\\.mjs --route TodayHub --clock-date 2026-10-14 --out-dir "<worker brain dir>" --name "after_${batchId}_TodayHub_1"`));
       assert.match(batchPrompt, /Screenshot: <absolute path>/);
@@ -735,9 +737,34 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.equal((multiPrompt.match(/## Screen: `ExerciseLibrary`/g) || []).length, 1);
       assert.equal((multiPrompt.match(/## Screen: `WorkoutHistory`/g) || []).length, 1);
       assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_1"`));
-      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_2"`));
+      assert.doesNotMatch(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_2"`));
       assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_1"`));
-      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_2"`));
+      assert.doesNotMatch(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_2"`));
+      assert.equal((multiPrompt.match(/Verify Launch Command:/g) || []).length, 4);
+
+      // Distinct pinnedClockDate on the same route emits _2; package-name fallback never emits gg_route:me.fru1t.gitgood
+      const distinctDateAndDialog = await batchConn.client.callTool({
+        name: 'prepare_feedback_batch',
+        arguments: {
+          snapshots: [
+            { id: 'snap_d1', activeRoute: 'TodayHub', stateContext: { pinnedClockDate: '2026-10-14' } },
+            { id: 'snap_d2', activeRoute: 'TodayHub', stateContext: { pinnedClockDate: '2026-10-15' } },
+            { id: 'snap_dlg', activeRoute: 'me.fru1t.gitgood' },
+          ],
+          comments: [
+            { uid: 'c_d1', snapshotId: 'snap_d1', routeName: 'TodayHub', designId: 'today_start_cta', text: 'Day 14 CTA' },
+            { uid: 'c_d2', snapshotId: 'snap_d2', routeName: 'TodayHub', designId: 'today_start_cta', text: 'Day 15 CTA' },
+            { uid: 'c_dlg', snapshotId: 'snap_dlg', routeName: 'me.fru1t.gitgood', designId: 'dlg_btn', text: 'Dialog button overlap' },
+          ],
+        },
+      });
+      assert.notEqual(distinctDateAndDialog.isError, true);
+      const ddId = distinctDateAndDialog.structuredContent.batchId;
+      const ddPrompt = distinctDateAndDialog.structuredContent.prompt;
+      assert.match(ddPrompt, new RegExp(`--name "after_${ddId}_TodayHub_1"`));
+      assert.match(ddPrompt, new RegExp(`--name "after_${ddId}_TodayHub_2"`));
+      assert.doesNotMatch(ddPrompt, /gg_route:me\.fru1t\.gitgood/);
+      assert.match(ddPrompt, /Unknown \(Dialog\/Overlay window — resolve via TestTag \/ Visible Text\)/);
       for (const n of [1, 2, 3, 4, 5, 6]) {
         assert.match(multiPrompt, new RegExp(`### ${n}\\.`));
       }

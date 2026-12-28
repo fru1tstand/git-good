@@ -60,8 +60,8 @@ test('v3 -> v4 migration backfills excluded and force_include into normal_overri
   });
 
   try {
-    assert.equal(SCHEMA_VERSION, 4);
-    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '4');
+    assert.equal(SCHEMA_VERSION, 5);
+    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '5');
 
     const getAnn = (id) => ({ ...store.db.prepare('SELECT normal_override, deep_override FROM run_annotations WHERE run_id = ?').get(id) });
     assert.deepEqual(getAnn('r-excl'), { normal_override: 'exclude', deep_override: 'exclude' });
