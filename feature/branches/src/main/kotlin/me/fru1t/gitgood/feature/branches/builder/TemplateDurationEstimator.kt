@@ -5,7 +5,12 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.TemplateItemType
+
+internal data class TemplateTimeEstimate(
+  val totalMinutes: Int,
+  val totalSeconds: Int,
+  val totalRestSeconds: Int,
+)
 
 /** Shared session-duration estimator accounting for timed cardio, cycles, and matched supersets. */
 internal object TemplateDurationEstimator {
@@ -30,16 +35,24 @@ internal object TemplateDurationEstimator {
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     familiesById: Map<String, ExerciseFamily>,
     defaultRestSeconds: Int,
-  ): Int {
+  ): Int = estimateDetailsFromEditable(items, exercisesById, familiesById, defaultRestSeconds).totalMinutes
+
+  fun estimateDetailsFromEditable(
+    items: List<EditableTemplateItem>,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
+    defaultRestSeconds: Int,
+  ): TemplateTimeEstimate {
     val specs = items.map { item ->
       val ex = item.exerciseId?.let { exercisesById[it] }
-      val fam = item.slotFamilyId?.let { familiesById[it] } ?: ex?.family
-      val reactive = when (item.itemType) {
-        TemplateItemType.EXACT_EXERCISE ->
-          ex?.activeVersion?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
-        TemplateItemType.FAMILY_SLOT -> fam?.reactiveDimension ?: ReactiveDimension.REPS
-        TemplateItemType.MUSCLE_SLOT -> ReactiveDimension.REPS
-      }
+      val reactive = TemplateBuilderItemMapper.resolveReactiveDimension(
+        itemType = item.itemType,
+        exerciseId = item.exerciseId,
+        slotFamilyId = item.slotFamilyId,
+        slotMajorMuscle = item.slotMajorMuscle,
+        exercisesById = exercisesById,
+        familiesById = familiesById,
+      )
       val minGoal = parseReactiveGoal(item.reactiveGoalMinText, reactive) ?: 8
       val maxGoal = parseReactiveGoal(item.reactiveGoalMaxText, reactive) ?: minGoal
       val restSec = item.restSecondsOverride ?: ex?.exercise?.defaultRestSeconds ?: defaultRestSeconds
@@ -53,7 +66,7 @@ internal object TemplateDurationEstimator {
         supersetGroupId = item.supersetGroupId,
       )
     }
-    return estimateFromSpecs(specs)
+    return estimateDetailsFromSpecs(specs)
   }
 
   fun estimateFromStored(
@@ -64,13 +77,14 @@ internal object TemplateDurationEstimator {
   ): Int {
     val specs = items.map { item ->
       val ex = item.exerciseId?.let { exercisesById[it] }
-      val fam = item.slotFamilyId?.let { familiesById[it] } ?: ex?.family
-      val reactive = when (item.itemType) {
-        TemplateItemType.EXACT_EXERCISE ->
-          ex?.activeVersion?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
-        TemplateItemType.FAMILY_SLOT -> fam?.reactiveDimension ?: ReactiveDimension.REPS
-        TemplateItemType.MUSCLE_SLOT -> ReactiveDimension.REPS
-      }
+      val reactive = TemplateBuilderItemMapper.resolveReactiveDimension(
+        itemType = item.itemType,
+        exerciseId = item.exerciseId,
+        slotFamilyId = item.slotFamilyId,
+        slotMajorMuscle = item.slotMajorMuscleId,
+        exercisesById = exercisesById,
+        familiesById = familiesById,
+      )
       val restSec = item.restSecondsOverride ?: ex?.exercise?.defaultRestSeconds ?: defaultRestSeconds
       ItemSpec(
         reactiveDimension = reactive,
@@ -82,7 +96,7 @@ internal object TemplateDurationEstimator {
         supersetGroupId = item.supersetGroupId,
       )
     }
-    return estimateFromSpecs(specs)
+    return estimateDetailsFromSpecs(specs).totalMinutes
   }
 
   fun parseReactiveGoal(rawText: String, reactive: ReactiveDimension): Int? {
@@ -95,9 +109,10 @@ internal object TemplateDurationEstimator {
     }
   }
 
-  private fun estimateFromSpecs(specs: List<ItemSpec>): Int {
-    if (specs.isEmpty()) return 0
+  private fun estimateDetailsFromSpecs(specs: List<ItemSpec>): TemplateTimeEstimate {
+    if (specs.isEmpty()) return TemplateTimeEstimate(totalMinutes = 0, totalSeconds = 0, totalRestSeconds = 0)
     var totalSeconds = 0.0
+    var totalRestSeconds = 0
     val supersetBuckets = LinkedHashMap<String, MutableList<ItemSpec>>()
 
     for (spec in specs) {
@@ -105,8 +120,9 @@ internal object TemplateDurationEstimator {
       if (groupId == null) {
         val workSeconds = workingSecondsFor(spec)
         val warmupSeconds = max(0, spec.warmupSetCount) * SECONDS_PER_WARMUP_SET
-        val restIntervals = max(0, spec.targetSetCount - 1)
-        totalSeconds += workSeconds + warmupSeconds + restIntervals * spec.restSeconds + TRANSITION_SECONDS_PER_STATION
+        val restSec = max(0, spec.targetSetCount - 1) * spec.restSeconds
+        totalRestSeconds += restSec
+        totalSeconds += workSeconds + warmupSeconds + restSec + TRANSITION_SECONDS_PER_STATION
       } else {
         supersetBuckets.getOrPut(groupId) { mutableListOf() }.add(spec)
       }
@@ -118,11 +134,17 @@ internal object TemplateDurationEstimator {
       }
       val maxSets = group.maxOfOrNull { max(0, it.targetSetCount) } ?: 0
       val maxRest = group.maxOfOrNull { it.restSeconds } ?: 0
-      val roundRest = max(0, maxSets - 1) * maxRest.toDouble()
+      val roundRest = max(0, maxSets - 1) * maxRest
+      totalRestSeconds += roundRest
       totalSeconds += workAndWarmup + roundRest + TRANSITION_SECONDS_PER_STATION
     }
 
-    return max(1, (totalSeconds / 60.0).roundToInt())
+    val roundedTotal = totalSeconds.roundToInt()
+    return TemplateTimeEstimate(
+      totalMinutes = max(1, (totalSeconds / 60.0).roundToInt()),
+      totalSeconds = roundedTotal,
+      totalRestSeconds = totalRestSeconds,
+    )
   }
 
   private fun workingSecondsFor(spec: ItemSpec): Double {

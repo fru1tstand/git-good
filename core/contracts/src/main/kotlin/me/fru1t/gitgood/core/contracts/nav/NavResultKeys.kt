@@ -16,6 +16,7 @@ object NavResultKeys {
   const val RESULT_SELECTED_STATION_SNAPSHOT = "result_selected_station_snapshot"
   const val RESULT_PICKED_COMMIT_ID = "result_picked_commit_id"
   const val RESULT_BODYWEIGHT_SAVED = "result_bodyweight_saved"
+  const val RESULT_SAVED_TEMPLATE_ID = "result_saved_template_id"
 }
 
 /**

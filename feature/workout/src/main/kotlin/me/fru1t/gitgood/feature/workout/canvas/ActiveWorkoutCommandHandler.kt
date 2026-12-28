@@ -59,29 +59,15 @@ internal class ActiveWorkoutCommandHandler(
   fun reorderCanvasItems(orderedEntries: List<CanvasOrderEntry>) =
     runMutation { mutateDraftUseCase.reorderCanvasItems(orderedEntries) }
 
-  fun handleEntryEvent(event: SetEntryUiEvent) {
-    when (event) {
-      SetEntryUiEvent.Dismiss -> flagsFlow.update { it.copy(overlayTarget = null) }
-      is SetEntryUiEvent.SaveMetrics -> saveMetrics(event)
-      is SetEntryUiEvent.SavePlannedTarget -> savePlannedTarget(event)
-      is SetEntryUiEvent.ToggleLrSplit -> {
-        val split = ActiveWorkoutMutationHelpers.buildUnilateralTogglePatch(latestDraft(), event.setId) ?: return
-        runMutation { mutateDraftUseCase.splitUnilateral(event.setId, split) }
-      }
-      is SetEntryUiEvent.UpdateTargetZone -> runMutation {
-        mutateDraftUseCase.editSetMetrics(
-          event.setId,
-          MetricPatch(targetZone = event.targetZone, clearTargetZone = event.targetZone == null),
-        )
-      }
-      is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
-      is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
-      is SetEntryUiEvent.SaveNote -> {
-        flagsFlow.update { it.copy(overlayTarget = null) }
-        runMutation { mutateDraftUseCase.setSetNote(event.setId, event.note) }
-      }
-    }
-  }
+  fun handleEntryEvent(event: SetEntryUiEvent) = handleActiveWorkoutEntryEvent(
+    event = event,
+    flagsFlow = flagsFlow,
+    mutateDraftUseCase = mutateDraftUseCase,
+    latestDraft = latestDraft,
+    runMutation = ::runMutation,
+    onSaveMetrics = ::saveMetrics,
+    onSavePlannedTarget = ::savePlannedTarget,
+  )
 
   fun toggleSetCountMode() {
     val next = if (latestDraft()?.setCountMode == DraftSetCountMode.FIXED_3) DraftSetCountMode.AUTO else DraftSetCountMode.FIXED_3
@@ -182,12 +168,15 @@ internal class ActiveWorkoutCommandHandler(
   }
 
   fun finishWorkout() {
-    if ((latestDraft()?.completedSetRowsCount ?: 0) < 1) {
+    val effectiveCompleted = latestDraft()?.let {
+      ActiveWorkoutOptimisticHelper.applyOptimisticCompletions(it, flagsFlow.value).completedSetRowsCount
+    } ?: 0
+    if (effectiveCompleted < 1) {
       flagsFlow.update { it.copy(statusMessage = "Complete at least 1 set before finishing.") }
       return
     }
     if (flagsFlow.value.isCommitting) return
-    flagsFlow.update { it.copy(isCommitting = true, isDrawerOpen = false) }
+    flagsFlow.update { it.copy(isCommitting = true, isDrawerOpen = false, isPauseDialogVisible = false) }
     scope.launch(dispatchers.main) {
       when (val res = finishWorkoutUseCase.finish()) {
         is AppResult.Ok -> {
@@ -280,11 +269,17 @@ internal class ActiveWorkoutCommandHandler(
     }
   }
 
-  private fun discardWorkout() {
-    flagsFlow.update { it.copy(isDiscardConfirmVisible = false, isDrawerOpen = false) }
+  fun discardWorkout() {
+    if (flagsFlow.value.isCommitting) return
+    flagsFlow.update {
+      it.copy(isPauseDialogVisible = false, isDiscardConfirmVisible = false, isDrawerOpen = false)
+    }
     scope.launch(dispatchers.main) {
       when (val res = mutateDraftUseCase.discardDraft()) {
-        is AppResult.Ok -> effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.TodayHub))
+        is AppResult.Ok -> {
+          timerServiceController.stopAll()
+          effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.TodayHub))
+        }
         is AppResult.Err -> postError(res.error)
       }
     }

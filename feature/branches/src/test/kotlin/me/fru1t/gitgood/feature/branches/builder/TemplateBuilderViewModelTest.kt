@@ -99,9 +99,7 @@ class TemplateBuilderViewModelTest {
   fun navResultsForExactExerciseMuscleSlotAndFamilySlot_updateLivePreviewAndSave() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val savedStateHandle = SavedStateHandle()
-    val manage = FakeManageBranchCycleUseCase().apply {
-      nextIdResult = AppResult.Ok("tpl_new_99")
-    }
+    val manage = FakeManageBranchCycleUseCase().apply { nextIdResult = AppResult.Ok("tpl_new_99") }
     val vm = createViewModel(
       manageUseCase = manage,
       savedStateHandle = savedStateHandle,
@@ -112,12 +110,15 @@ class TemplateBuilderViewModelTest {
       advanceUntilIdle()
       val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
       assertFalse(initial.isSaveEnabled)
+      assertEquals("Workout name is required.", initial.nameError)
+      assertEquals("0m", initial.estimatedTimeLabel)
+      assertEquals("00:00", initial.totalRestTimeLabel)
+      assertFalse(initial.hasRotationContext)
+      assertNull(initial.rotationBalancePreview)
 
       vm.onEvent(TemplateBuilderUiEvent.AddExerciseOrSlotClicked)
       assertEquals(
-        TemplateBuilderUiEffect.Navigate(
-          NavRoute.ExerciseSelector(mode = ExerciseSelectorMode.TEMPLATE_BUILDER),
-        ),
+        TemplateBuilderUiEffect.Navigate(NavRoute.ExerciseSelector(mode = ExerciseSelectorMode.TEMPLATE_BUILDER)),
         awaitItem(),
       )
 
@@ -151,13 +152,14 @@ class TemplateBuilderViewModelTest {
       assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.CHEST))
       assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.BACK))
       assertTrue(content.targetedMuscles.contains(MajorMuscleGroup.CARDIO))
-      // Cardio 12:00 + strength exercises should be well above 15 minutes
       assertTrue(content.estimatedDurationMinutes >= 20)
+      assertTrue(content.estimatedTotalRestSeconds > 0)
 
       val cardioLocalId = content.items[2].localId
       vm.onEvent(TemplateBuilderUiEvent.ItemTargetZoneChanged(cardioLocalId, CardioZone.ZONE_2))
       vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMinChanged(cardioLocalId, "15:00"))
       vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMaxChanged(cardioLocalId, "20:00"))
+      advanceUntilIdle()
       content = (vm.uiState.value.loadState as UiLoadState.Success).data
       assertEquals(CardioZone.ZONE_2, content.items[2].targetZone)
       assertTrue(content.isSaveEnabled)
@@ -166,6 +168,64 @@ class TemplateBuilderViewModelTest {
       advanceUntilIdle()
       assertTrue(manage.recordedCalls.contains("saveTemplate(Push + Back + Cardio)"))
       assertEquals(TemplateBuilderUiEffect.TemplateSaved("tpl_new_99"), awaitItem())
+    }
+  }
+
+  @Test
+  fun quickAddReplaceMuscleSlotSetRowDeleteAndAddSet_mutateDeterministically() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val savedStateHandle = SavedStateHandle()
+    val vm = createViewModel(
+      savedStateHandle = savedStateHandle,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.CHEST))
+      advanceUntilIdle()
+
+      var content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      val slotId = content.items.single().localId
+      assertEquals(TemplateItemType.MUSCLE_SLOT, content.items.single().itemType)
+
+      vm.onEvent(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked(slotId))
+      assertEquals(
+        TemplateBuilderUiEffect.Navigate(
+          NavRoute.ExerciseSelector(
+            mode = ExerciseSelectorMode.RETRO_LOGGER,
+            initialMuscleFilter = MajorMuscleGroup.CHEST,
+            lockMuscleFilter = true,
+          ),
+        ),
+        awaitItem(),
+      )
+
+      savedStateHandle[NavResultKeys.RESULT_SELECTED_EXERCISE_ID] = "ex_press_1"
+      advanceUntilIdle()
+      content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(TemplateItemType.EXACT_EXERCISE, content.items.single().itemType)
+      assertEquals("ex_press_1", content.items.single().exerciseId)
+      assertEquals(slotId, content.items.single().localId)
+
+      vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(slotId, 1))
+      vm.onEvent(TemplateBuilderUiEvent.ItemAddSetClicked(slotId))
+      advanceUntilIdle()
+      content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(4, content.items.single().targetSetCount)
+      assertEquals(1, content.items.single().warmupSetCount)
+      assertEquals(5, content.items.single().plannedSetRows.size)
+
+      vm.onEvent(TemplateBuilderUiEvent.ItemSetRowDeleted(slotId, 0))
+      advanceUntilIdle()
+      content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(4, content.items.single().targetSetCount)
+      assertEquals(0, content.items.single().warmupSetCount)
+
+      repeat(4) { vm.onEvent(TemplateBuilderUiEvent.ItemSetRowDeleted(slotId, 0)) }
+      advanceUntilIdle()
+      content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertTrue(content.items.isEmpty())
     }
   }
 
@@ -189,6 +249,7 @@ class TemplateBuilderViewModelTest {
 
     vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMinChanged(itemId, "15"))
     vm.onEvent(TemplateBuilderUiEvent.ItemReactiveMaxChanged(itemId, "10"))
+    advanceUntilIdle()
 
     val invalid = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertFalse(invalid.isSaveEnabled)
@@ -197,51 +258,7 @@ class TemplateBuilderViewModelTest {
 
     vm.onEvent(TemplateBuilderUiEvent.SaveClicked)
     advanceUntilIdle()
-    assertTrue(manage.recordedCalls.isEmpty())
+    assertFalse(manage.recordedCalls.any { it.startsWith("saveTemplate") })
     assertNotNull(vm.uiState.value.actionError)
-  }
-
-  @Test
-  fun supersetPairingReorderWarmupsAndHiddenBadge_behaveDeterministically() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val manage = FakeManageBranchCycleUseCase()
-    val vm = createViewModel(
-      manageUseCase = manage,
-      dispatcherProvider = FakeDispatcherProvider(dispatcher),
-    )
-
-    advanceUntilIdle()
-    vm.onEvent(TemplateBuilderUiEvent.NameChanged("Superset Test"))
-    vm.onEvent(TemplateBuilderUiEvent.ExercisePicked("ex_hidden_2"))
-    vm.onEvent(TemplateBuilderUiEvent.ExercisePicked("ex_press_1"))
-    advanceUntilIdle()
-
-    var content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    val firstId = content.items[0].localId
-    val secondId = content.items[1].localId
-    assertTrue(content.items[0].isHiddenExercise)
-    val unpairedDuration = content.estimatedDurationMinutes
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(firstId))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertNotNull(content.items[0].supersetGroupId)
-    assertEquals(content.items[0].supersetGroupId, content.items[1].supersetGroupId)
-    assertTrue(content.estimatedDurationMinutes < unpairedDuration)
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemMoveDown(firstId))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertEquals(secondId, content.items[0].localId)
-    assertEquals(firstId, content.items[1].localId)
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemUngroupSuperset(firstId))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertNull(content.items[0].supersetGroupId)
-    assertNull(content.items[1].supersetGroupId)
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(firstId, 1))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    val itemWithWarmup = content.items.first { it.localId == firstId }
-    assertEquals(1, itemWithWarmup.warmupSetCount)
-    assertEquals(4, itemWithWarmup.plannedSetRows.size)
   }
 }

@@ -150,6 +150,7 @@ class FooterDrawerScreenTest {
       if (showBackPause) {
         BackPauseConfirmationDialog(
           onConfirmPause = { events += FooterUiEvent.PauseAndReturnToHub },
+          onConfirmComplete = { events += FooterUiEvent.DoneClicked },
           onDismiss = { events += FooterUiEvent.DismissPauseDialog },
         )
       }
@@ -161,9 +162,57 @@ class FooterDrawerScreenTest {
 
     showDiscard = false
     showBackPause = true
-    composeRule.onNodeWithText("Pause & return to Hub?").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_back_pause_dialog_confirm").performClick()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_title").assertIsDisplayed()
+    composeRule.onNodeWithText("Pause or Finish?").assertIsDisplayed()
+    composeRule.onNodeWithText(
+      "There's nothing left planned in this workout. Do you want to finish, or just pause it?",
+    ).assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_pause").performClick()
     assertEquals(FooterUiEvent.PauseAndReturnToHub, events.last())
+    composeRule.onNodeWithTag("workout_back_pause_dialog_complete").performClick()
+    assertEquals(FooterUiEvent.DoneClicked, events.last())
+    composeRule.onNodeWithTag("workout_back_pause_dialog_dismiss").performClick()
+    assertEquals(FooterUiEvent.DismissPauseDialog, events.last())
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w344dp-h700dp-xxhdpi")
+  fun backPauseDialogFitsThreeButtonsInSingleRowOnFolded344dpAndDisablesCompleteWhileCommitting() {
+    var committing by mutableStateOf(false)
+    composeRule.setContent {
+      BackPauseConfirmationDialog(
+        onConfirmPause = {},
+        onConfirmComplete = {},
+        onDismiss = {},
+        isCommitting = committing,
+      )
+    }
+
+    val dismissBounds = composeRule.onNodeWithTag("workout_back_pause_dialog_dismiss")
+      .assertIsDisplayed()
+      .assertIsEnabled()
+      .fetchSemanticsNode().boundsInRoot
+    val pauseBounds = composeRule.onNodeWithTag("workout_back_pause_dialog_pause")
+      .assertIsDisplayed()
+      .assertIsEnabled()
+      .fetchSemanticsNode().boundsInRoot
+    val completeBounds = composeRule.onNodeWithTag("workout_back_pause_dialog_complete")
+      .assertIsDisplayed()
+      .assertIsEnabled()
+      .fetchSemanticsNode().boundsInRoot
+
+    assertTrue("Cancel must be left of Pause", dismissBounds.right <= pauseBounds.left)
+    assertTrue("Pause must be left of Complete", pauseBounds.right <= completeBounds.left)
+    val dismissCenterY = (dismissBounds.top + dismissBounds.bottom) / 2f
+    val pauseCenterY = (pauseBounds.top + pauseBounds.bottom) / 2f
+    val completeCenterY = (completeBounds.top + completeBounds.bottom) / 2f
+    assertTrue("Cancel and Pause should share one row", abs(dismissCenterY - pauseCenterY) < 6f)
+    assertTrue("Pause and Complete should share one row", abs(pauseCenterY - completeCenterY) < 6f)
+
+    committing = true
+    composeRule.onNodeWithTag("workout_back_pause_dialog_complete").assertIsNotEnabled()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_pause").assertIsEnabled()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_dismiss").assertIsEnabled()
   }
 
   @Test

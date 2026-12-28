@@ -116,8 +116,7 @@ class ActiveWorkoutViewModel @Inject constructor(
   fun onEvent(event: ActiveWorkoutUiEvent) {
     when (event) {
       ActiveWorkoutUiEvent.RetryObserve -> startObserving()
-      ActiveWorkoutUiEvent.SystemBackPressed ->
-        flagsFlow.update { it.copy(isPauseDialogVisible = true, isDrawerOpen = false) }
+      ActiveWorkoutUiEvent.SystemBackPressed -> handleSystemBack()
       is ActiveWorkoutUiEvent.NotificationPermissionResult -> Unit
 
       is ActiveWorkoutUiEvent.CompleteSetAsPlanned -> commands.completeAsPlanned(event.setId)
@@ -199,6 +198,25 @@ class ActiveWorkoutViewModel @Inject constructor(
 
       is ActiveWorkoutUiEvent.Footer -> commands.handleFooterEvent(event.event)
       is ActiveWorkoutUiEvent.Entry -> commands.handleEntryEvent(event.event)
+    }
+  }
+
+  private fun handleSystemBack() {
+    val flags = flagsFlow.value
+    if (flags.isCommitting) return
+    val rawDraft = latestDraft
+    if (rawDraft == null) {
+      _effects.tryEmit(ActiveWorkoutUiEffect.NavigateTo(NavRoute.TodayHub))
+      return
+    }
+    val effective = ActiveWorkoutOptimisticHelper.applyOptimisticCompletions(rawDraft, flags)
+    val completed = effective.completedSetRowsCount
+    val uncompleted = (effective.totalSetRowsCount - completed).coerceAtLeast(0)
+    val hasRemainingPlannedWork = uncompleted > 0 || effective.muscleSlots.isNotEmpty()
+    when {
+      completed == 0 && !hasRemainingPlannedWork -> commands.discardWorkout()
+      hasRemainingPlannedWork -> commands.pauseAndExit()
+      else -> flagsFlow.update { it.copy(isPauseDialogVisible = true, isDrawerOpen = false) }
     }
   }
 

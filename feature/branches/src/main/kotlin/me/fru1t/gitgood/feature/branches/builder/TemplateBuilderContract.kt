@@ -11,11 +11,19 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.UiLoadState
 
+enum class TemplateBalanceTab {
+  WORKOUT,
+  ROTATION,
+}
+
 @Immutable
 data class TemplateBuilderUiState(
   val templateId: String? = null,
   val isEditMode: Boolean = false,
   val loadState: UiLoadState<TemplateBuilderContent> = UiLoadState.Loading,
+  val isSettingsDrawerOpen: Boolean = false,
+  val activeBalanceTab: TemplateBalanceTab = TemplateBalanceTab.WORKOUT,
+  val editingItemLocalId: String? = null,
   val restPickerItemLocalId: String? = null,
   val restPickerInitialSeconds: Int = 120,
   val showDiscardConfirmation: Boolean = false,
@@ -30,6 +38,13 @@ data class TemplateBuilderContent(
   val items: List<TemplateBuilderItemUi>,
   val targetedMuscles: List<MajorMuscleGroup>,
   val estimatedDurationMinutes: Int,
+  val estimatedTotalRestSeconds: Int = 0,
+  val estimatedTimeLabel: String = "0m",
+  val totalRestTimeLabel: String = "00:00",
+  val workoutBalancePreview: BalancePreviewUi = BalancePreviewUi(),
+  val rotationBalancePreview: BalancePreviewUi? = null,
+  val rotationContextName: String? = null,
+  val hasRotationContext: Boolean = false,
   val hasUnsavedChanges: Boolean,
   val validationErrorSummary: String?,
   val isSaveEnabled: Boolean,
@@ -78,7 +93,14 @@ sealed interface TemplateBuilderUiEvent {
   data object RetryLoad : TemplateBuilderUiEvent
   data object DismissActionError : TemplateBuilderUiEvent
   data class NameChanged(val name: String) : TemplateBuilderUiEvent
+  data object OpenSettingsDrawer : TemplateBuilderUiEvent
+  data object CloseSettingsDrawer : TemplateBuilderUiEvent
+  data class SelectBalanceTab(val tab: TemplateBalanceTab) : TemplateBuilderUiEvent
+  data class OpenItemConfigSheet(val localId: String) : TemplateBuilderUiEvent
+  data object CloseItemConfigSheet : TemplateBuilderUiEvent
   data object AddExerciseOrSlotClicked : TemplateBuilderUiEvent
+  data class QuickAddMuscleSlot(val muscle: MajorMuscleGroup) : TemplateBuilderUiEvent
+  data class ReplaceMuscleSlotClicked(val localId: String) : TemplateBuilderUiEvent
   data class ExercisePicked(val exerciseId: String) : TemplateBuilderUiEvent
   data class MuscleSlotPicked(val slot: SelectedMuscleSlotResult) : TemplateBuilderUiEvent
   data class FamilySlotPicked(val familyId: String) : TemplateBuilderUiEvent
@@ -90,6 +112,13 @@ sealed interface TemplateBuilderUiEvent {
   data class ItemSetCountChanged(
     val localId: String,
     val delta: Int,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemAddSetClicked(val localId: String) : TemplateBuilderUiEvent
+
+  data class ItemSetRowDeleted(
+    val localId: String,
+    val rowIndex: Int,
   ) : TemplateBuilderUiEvent
 
   data class ItemWarmupCountChanged(

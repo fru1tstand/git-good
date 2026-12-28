@@ -1,0 +1,187 @@
+package me.fru1t.gitgood.core.ui.components
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SharedWorkoutAndHoloPrimitivesTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun pinnedThreeColumnFooterBar_rendersColumnsDispatchesClickAndTrailing() {
+    var barClicks = 0
+    var trailingClicks = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        PinnedThreeColumnFooterBar(
+          onBarClick = { barClicks++ },
+          barModifier = Modifier.testTag("shared_footer_bar"),
+          leftColumn = { Text("EST. TIME") },
+          middleColumn = { Text("TOTAL REST") },
+          rightColumn = { Text("SETTINGS") },
+          matchTrailingHeight = true,
+          trailingContent = {
+            androidx.compose.material3.Button(
+              onClick = { trailingClicks++ },
+              modifier = Modifier.testTag("shared_footer_trailing"),
+            ) {
+              Text("DONE!")
+            }
+          },
+        )
+      }
+    }
+
+    composeRule.onNodeWithText("EST. TIME", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("TOTAL REST", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("SETTINGS", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("shared_footer_bar").performClick()
+    composeRule.onNodeWithTag("shared_footer_trailing").performClick()
+
+    assertEquals(1, barClicks)
+    assertEquals(1, trailingClicks)
+  }
+
+  @Test
+  fun holoDeckTabBar_switchesTabsInCompactAndBadgedModes() {
+    var compactSelected by mutableStateOf("workout")
+    var fullSelected by mutableStateOf("rotations")
+
+    composeRule.setContent {
+      val colors = GitGoodTheme.colors
+      GitGoodTheme {
+        androidx.compose.foundation.layout.Column {
+          HoloDeckTabBar(
+            tabs = listOf(
+              HoloDeckTabItem("workout", "Workout", colors.xp, "compact_workout"),
+              HoloDeckTabItem("rotation", "Rotation", colors.commit, "compact_rotation"),
+            ),
+            selectedTabId = compactSelected,
+            onSelectTab = { compactSelected = it },
+            compact = true,
+          )
+          HoloDeckTabBar(
+            tabs = listOf(
+              HoloDeckTabItem("rotations", "Rotations", colors.commit, "full_rotations", GitGoodIconType.TAB_ROTATIONS, 2),
+              HoloDeckTabItem("workouts", "Workouts", colors.xp, "full_workouts", GitGoodIconType.TAB_WORKOUTS, 4),
+              HoloDeckTabItem("vibes", "Vibes", colors.failure, "full_vibes", GitGoodIconType.TAB_VIBES, 1),
+            ),
+            selectedTabId = fullSelected,
+            onSelectTab = { fullSelected = it },
+            compact = false,
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("compact_rotation").performClick()
+    composeRule.onNodeWithTag("full_vibes").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals("rotation", compactSelected)
+    assertEquals("vibes", fullSelected)
+  }
+
+  @Test
+  fun swipeRevealDeleteBox_revealsDeleteAndDismissScrim() {
+    var revealed by mutableStateOf(true)
+    var deleted = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        SwipeRevealDeleteBox(
+          itemKey = "set_1",
+          enabled = true,
+          isRevealed = revealed,
+          onRevealChanged = { revealed = it },
+          onDeleteClick = { deleted++ },
+          shape = RoundedCornerShape(GitGoodRadii.md),
+          deleteButtonTestTag = "swipe_delete_btn",
+          dismissScrimTestTag = "swipe_dismiss_scrim",
+        ) {
+          Text("Set 1")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("swipe_delete_btn").assertIsDisplayed().performClick()
+    assertEquals(1, deleted)
+    assertEquals(false, revealed)
+
+    revealed = true
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("swipe_dismiss_scrim").assertIsDisplayed().performClick()
+    assertEquals(false, revealed)
+  }
+
+  @Test
+  fun plannedSetCardShell_and_muscleSlotCardWithoutAutoFill_renderAndInvokeCallbacks() {
+    var headerClicks = 0
+    var pickClicks = 0
+    var removeClicks = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        androidx.compose.foundation.layout.Column {
+          PlannedSetCardShell(
+            isSupersetGroup = true,
+            supersetAccent = GitGoodTheme.colors.supersetSlotB,
+            modifier = Modifier.testTag("superset_shell"),
+          ) {
+            Text("Set 1 · 8–12 reps")
+          }
+          PlannedSetCardShell(
+            isSupersetGroup = false,
+            modifier = Modifier.testTag("standard_shell"),
+          ) {
+            Text("Set 2 · 10 reps")
+          }
+          MuscleSlotCard(
+            muscle = MajorMuscleGroup.BACK,
+            targetWorkingSets = 4,
+            onPickExercise = { pickClicks++ },
+            onAutoFill = {},
+            onRemove = { removeClicks++ },
+            tagPrefix = "builder_slot",
+            showAutoFill = false,
+            onCardClick = { headerClicks++ },
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("superset_shell").assertIsDisplayed()
+    composeRule.onNodeWithTag("standard_shell").assertIsDisplayed()
+    composeRule.onNodeWithTag("builder_slot_autofill").assertDoesNotExist()
+    composeRule.onNodeWithTag("builder_slot_header").performClick()
+    composeRule.onNodeWithTag("builder_slot_pick").performClick()
+    composeRule.onNodeWithTag("builder_slot_remove").performClick()
+
+    assertEquals(1, headerClicks)
+    assertEquals(1, pickClicks)
+    assertEquals(1, removeClicks)
+  }
+}

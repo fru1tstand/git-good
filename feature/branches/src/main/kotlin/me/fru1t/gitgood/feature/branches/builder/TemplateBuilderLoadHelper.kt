@@ -1,0 +1,135 @@
+package me.fru1t.gitgood.feature.branches.builder
+
+import kotlinx.coroutines.flow.first
+import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
+import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
+import me.fru1t.gitgood.core.contracts.library.ExerciseStore
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.model.ExerciseFamily
+
+internal data class TemplateBuilderSeed(
+  val exercisesById: Map<String, ExerciseWithActiveVersion>,
+  val familiesById: Map<String, ExerciseFamily>,
+  val defaultRestSeconds: Int,
+  val existing: WorkoutTemplateWithItems?,
+  val rotationContext: TemplateBuilderRotationHelper.RotationContext?,
+)
+
+internal object TemplateBuilderLoadHelper {
+
+  suspend fun loadSeed(
+    routeArgs: TemplateBuilderRotationHelper.RouteArgs,
+    branchTemplateStore: BranchTemplateStore,
+    exerciseStore: ExerciseStore,
+    preferencesStore: PreferencesStore,
+  ): TemplateBuilderSeed {
+    val exMap = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
+    val famMap = exerciseStore.observeFamilies().first().associateBy { it.id }
+    val restSec = preferencesStore.getPreferences().defaultRestSeconds
+    val existing = routeArgs.templateId?.let { branchTemplateStore.getTemplate(it) }
+    val rotCtx = TemplateBuilderRotationHelper.resolveRotationContext(
+      args = routeArgs,
+      branchTemplateStore = branchTemplateStore,
+      preferencesStore = preferencesStore,
+    )
+    return TemplateBuilderSeed(exMap, famMap, restSec, existing, rotCtx)
+  }
+
+  suspend fun fetchExerciseEntry(
+    exerciseStore: ExerciseStore,
+    exerciseId: String,
+  ): Pair<ExerciseWithActiveVersion, ExerciseFamily>? =
+    exerciseStore.getExerciseWithVersions(exerciseId)?.let { d ->
+      ExerciseWithActiveVersion(d.exercise, d.activeVersion, d.family) to d.family
+    }
+
+  /** Returns `(updatedItems, recomputeBalance)` or `null` if [event] is not an item mutation. */
+  fun applyItemMutation(
+    event: TemplateBuilderUiEvent,
+    items: List<EditableTemplateItem>,
+    allocateSupersetId: () -> String,
+  ): Pair<List<EditableTemplateItem>, Boolean>? {
+    fun updateOne(localId: String, transform: (EditableTemplateItem) -> EditableTemplateItem) =
+      items.map { if (it.localId == localId) transform(it) else it }
+
+    return when (event) {
+      is TemplateBuilderUiEvent.ItemCustomTitleChanged ->
+        updateOne(event.localId) { it.copy(customSectionTitle = event.title) } to false
+      is TemplateBuilderUiEvent.ItemSetCountChanged ->
+        updateOne(event.localId) { TemplateBuilderItemMutator.adjustSetCount(it, event.delta) } to true
+      is TemplateBuilderUiEvent.ItemAddSetClicked ->
+        updateOne(event.localId) { TemplateBuilderItemMutator.adjustSetCount(it, 1) } to true
+      is TemplateBuilderUiEvent.ItemSetRowDeleted ->
+        TemplateBuilderItemMutator.removeSetRow(items, event.localId, event.rowIndex) to true
+      is TemplateBuilderUiEvent.ItemWarmupCountChanged ->
+        updateOne(event.localId) { TemplateBuilderItemMutator.adjustWarmupCount(it, event.delta) } to true
+      is TemplateBuilderUiEvent.ItemSetWarmupToggled ->
+        updateOne(event.localId) { TemplateBuilderItemMutator.toggleWarmupFlag(it, event.rowIndex) } to true
+      is TemplateBuilderUiEvent.ItemReactiveMinChanged ->
+        updateOne(event.localId) { it.copy(reactiveGoalMinText = event.text) } to true
+      is TemplateBuilderUiEvent.ItemReactiveMaxChanged ->
+        updateOne(event.localId) { it.copy(reactiveGoalMaxText = event.text) } to true
+      is TemplateBuilderUiEvent.ItemTargetZoneChanged ->
+        updateOne(event.localId) { it.copy(targetZone = event.zone) } to true
+      is TemplateBuilderUiEvent.ItemRestOverrideCleared ->
+        updateOne(event.localId) { it.copy(restSecondsOverride = null) } to false
+      is TemplateBuilderUiEvent.ItemToggleSupersetWithNext ->
+        TemplateBuilderItemMutator.toggleSupersetWithNext(items, event.localId, allocateSupersetId) to false
+      is TemplateBuilderUiEvent.ItemUngroupSuperset ->
+        TemplateBuilderItemMutator.ungroupSuperset(items, event.localId) to false
+      is TemplateBuilderUiEvent.ItemMoveUp ->
+        TemplateBuilderItemMutator.moveItem(items, event.localId, -1) to false
+      is TemplateBuilderUiEvent.ItemMoveDown ->
+        TemplateBuilderItemMutator.moveItem(items, event.localId, 1) to false
+      is TemplateBuilderUiEvent.ItemRemoved ->
+        TemplateBuilderItemMutator.removeItem(items, event.localId) to true
+      is TemplateBuilderUiEvent.MuscleSlotMuscleChanged ->
+        updateOne(event.localId) { TemplateBuilderItemMutator.updateSlotMuscle(it, event.muscle) } to true
+      else -> null
+    }
+  }
+
+  fun validateDraftOrError(
+    templateId: String?,
+    name: String,
+    items: List<EditableTemplateItem>,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
+    currentUiState: me.fru1t.gitgood.core.ui.UiLoadState<TemplateBuilderContent>,
+  ): Pair<me.fru1t.gitgood.core.contracts.branches.TemplateDraft?, String?> {
+    val draft = TemplateBuilderUiMapper.toDraft(templateId, name, items, exercisesById, familiesById)
+    if (draft != null) return draft to null
+    val summary = (currentUiState as? me.fru1t.gitgood.core.ui.UiLoadState.Success)?.data?.validationErrorSummary
+      ?: "Fix workout validation errors before saving."
+    return null to summary
+  }
+
+  fun buildContent(
+    name: String,
+    items: List<EditableTemplateItem>,
+    initialName: String,
+    initialItems: List<EditableTemplateItem>,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+    familiesById: Map<String, ExerciseFamily>,
+    defaultRestSeconds: Int,
+    isSubmitting: Boolean,
+    workoutPreview: me.fru1t.gitgood.core.contracts.branches.BalancePreview?,
+    rotationPreview: me.fru1t.gitgood.core.contracts.branches.BalancePreview?,
+    rotationContext: TemplateBuilderRotationHelper.RotationContext?,
+    isComputingPreview: Boolean,
+  ): TemplateBuilderContent = TemplateBuilderUiMapper.mapContent(
+    name = name,
+    items = items,
+    exercisesById = exercisesById,
+    familiesById = familiesById,
+    defaultRestSeconds = defaultRestSeconds,
+    hasUnsavedChanges = name != initialName || items != initialItems,
+    isSubmitting = isSubmitting,
+    workoutBalancePreview = workoutPreview,
+    rotationBalancePreview = rotationPreview,
+    rotationContextName = rotationContext?.name,
+    hasRotationContext = rotationContext != null,
+    isComputingPreview = isComputingPreview,
+  )
+}

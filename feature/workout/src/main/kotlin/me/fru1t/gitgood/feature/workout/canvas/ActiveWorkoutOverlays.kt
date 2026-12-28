@@ -123,7 +123,9 @@ internal fun ActiveWorkoutOverlayHost(
   if (state.footerState.isPauseDialogVisible) {
     BackPauseConfirmationDialog(
       onConfirmPause = { onEvent(ActiveWorkoutUiEvent.Footer(FooterUiEvent.PauseAndReturnToHub)) },
+      onConfirmComplete = { onEvent(ActiveWorkoutUiEvent.Footer(FooterUiEvent.DoneClicked)) },
       onDismiss = { onEvent(ActiveWorkoutUiEvent.Footer(FooterUiEvent.DismissPauseDialog)) },
+      isCommitting = state.footerState.isCommitting,
     )
   }
   if (state.footerState.isDiscardConfirmVisible) {

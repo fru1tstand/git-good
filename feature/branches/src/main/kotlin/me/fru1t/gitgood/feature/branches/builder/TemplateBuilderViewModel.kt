@@ -3,7 +3,6 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -16,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.common.AppResult
@@ -28,6 +29,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @HiltViewModel
@@ -40,21 +42,17 @@ class TemplateBuilderViewModel @Inject constructor(
   private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
 
-  private val templateId: String? =
-    savedStateHandle.get<String>("templateId")
-      ?: runCatching {
-        savedStateHandle.toRoute<NavRoute.ManualTemplateBuilder>().templateId
-      }.getOrNull()
+  private val routeArgs = TemplateBuilderRotationHelper.parseRouteArgs(savedStateHandle)
+  private val templateId: String? = routeArgs.templateId
 
-  private val _uiState = MutableStateFlow(
-    TemplateBuilderUiState(templateId = templateId, isEditMode = templateId != null),
-  )
+  private val _uiState = MutableStateFlow(TemplateBuilderUiState(templateId = templateId, isEditMode = templateId != null))
   val uiState: StateFlow<TemplateBuilderUiState> = _uiState.asStateFlow()
 
   private val _effects = MutableSharedFlow<TemplateBuilderUiEffect>(extraBufferCapacity = 8)
   val effects: SharedFlow<TemplateBuilderUiEffect> = _effects.asSharedFlow()
 
   private var loadJob: Job? = null
+  private var previewJob: Job? = null
   private var exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap()
   private var familiesById: Map<String, ExerciseFamily> = emptyMap()
   private var defaultRestSeconds: Int = 120
@@ -62,206 +60,189 @@ class TemplateBuilderViewModel @Inject constructor(
   private var currentItems: List<EditableTemplateItem> = emptyList()
   private var initialName: String = ""
   private var initialItems: List<EditableTemplateItem> = emptyList()
+  private var rotationContext: TemplateBuilderRotationHelper.RotationContext? = null
+  private var latestWorkoutPreview: BalancePreview? = null
+  private var latestRotationPreview: BalancePreview? = null
+  private var isComputingPreview: Boolean = false
+  private var pendingReplaceSlotLocalId: String? = null
   private var nextLocalIdSeq: Int = 1
   private var nextSupersetSeq: Int = 1
 
   init {
     loadInitial()
-    observeSelectedResults()
+    observeNavResult(NavResultKeys.RESULT_SELECTED_EXERCISE_ID, ::handleExercisePicked)
+    observeNavResult(NavResultKeys.RESULT_SELECTED_MUSCLE_SLOT) { rawJson ->
+      pendingReplaceSlotLocalId = null
+      TemplateBuilderItemMutator.decodeMuscleSlot(rawJson)?.let(::appendMuscleSlotItem)
+    }
+    observeNavResult(NavResultKeys.RESULT_SELECTED_FAMILY_SLOT) { familyId ->
+      pendingReplaceSlotLocalId = null
+      appendFamilySlotItem(familyId)
+    }
   }
 
   fun onEvent(event: TemplateBuilderUiEvent) {
+    TemplateBuilderLoadHelper.applyItemMutation(event, currentItems) { "ss_${nextSupersetSeq++}" }?.let { (items, recompute) ->
+      applyMutatedItems(items, recompute)
+      return
+    }
     when (event) {
       TemplateBuilderUiEvent.RetryLoad -> loadInitial()
       TemplateBuilderUiEvent.DismissActionError -> _uiState.update { it.copy(actionError = null) }
-      is TemplateBuilderUiEvent.NameChanged -> {
-        currentName = event.name
-        republishContent()
+      is TemplateBuilderUiEvent.NameChanged -> { currentName = event.name; republishContent() }
+      TemplateBuilderUiEvent.OpenSettingsDrawer -> _uiState.update { it.copy(isSettingsDrawerOpen = true) }
+      TemplateBuilderUiEvent.CloseSettingsDrawer -> _uiState.update { it.copy(isSettingsDrawerOpen = false) }
+      is TemplateBuilderUiEvent.SelectBalanceTab -> _uiState.update { it.copy(activeBalanceTab = event.tab) }
+      is TemplateBuilderUiEvent.OpenItemConfigSheet -> _uiState.update { it.copy(editingItemLocalId = event.localId) }
+      TemplateBuilderUiEvent.CloseItemConfigSheet -> _uiState.update { it.copy(editingItemLocalId = null) }
+      TemplateBuilderUiEvent.AddExerciseOrSlotClicked -> openSelector(ExerciseSelectorMode.TEMPLATE_BUILDER, null)
+      is TemplateBuilderUiEvent.QuickAddMuscleSlot -> appendMuscleSlotItem(SelectedMuscleSlotResult(event.muscle))
+      is TemplateBuilderUiEvent.ReplaceMuscleSlotClicked -> {
+        pendingReplaceSlotLocalId = event.localId
+        openSelector(ExerciseSelectorMode.RETRO_LOGGER, currentItems.firstOrNull { it.localId == event.localId }?.slotMajorMuscle)
       }
-      TemplateBuilderUiEvent.AddExerciseOrSlotClicked -> _effects.tryEmit(
-        TemplateBuilderUiEffect.Navigate(NavRoute.ExerciseSelector(mode = ExerciseSelectorMode.TEMPLATE_BUILDER)),
-      )
-      is TemplateBuilderUiEvent.ExercisePicked -> appendExerciseItem(event.exerciseId)
-      is TemplateBuilderUiEvent.MuscleSlotPicked -> appendMuscleSlotItem(event.slot)
-      is TemplateBuilderUiEvent.FamilySlotPicked -> appendFamilySlotItem(event.familyId)
-      is TemplateBuilderUiEvent.ItemCustomTitleChanged ->
-        updateItem(event.localId) { it.copy(customSectionTitle = event.title) }
-      is TemplateBuilderUiEvent.ItemSetCountChanged ->
-        updateItem(event.localId) { TemplateBuilderItemMutator.adjustSetCount(it, event.delta) }
-      is TemplateBuilderUiEvent.ItemWarmupCountChanged ->
-        updateItem(event.localId) { TemplateBuilderItemMutator.adjustWarmupCount(it, event.delta) }
-      is TemplateBuilderUiEvent.ItemSetWarmupToggled ->
-        updateItem(event.localId) { TemplateBuilderItemMutator.toggleWarmupFlag(it, event.rowIndex) }
-      is TemplateBuilderUiEvent.ItemReactiveMinChanged ->
-        updateItem(event.localId) { it.copy(reactiveGoalMinText = event.text) }
-      is TemplateBuilderUiEvent.ItemReactiveMaxChanged ->
-        updateItem(event.localId) { it.copy(reactiveGoalMaxText = event.text) }
-      is TemplateBuilderUiEvent.ItemTargetZoneChanged ->
-        updateItem(event.localId) { it.copy(targetZone = event.zone) }
+      is TemplateBuilderUiEvent.ExercisePicked -> handleExercisePicked(event.exerciseId)
+      is TemplateBuilderUiEvent.MuscleSlotPicked -> { pendingReplaceSlotLocalId = null; appendMuscleSlotItem(event.slot) }
+      is TemplateBuilderUiEvent.FamilySlotPicked -> { pendingReplaceSlotLocalId = null; appendFamilySlotItem(event.familyId) }
       is TemplateBuilderUiEvent.ItemRestPickerOpened -> openRestPicker(event.localId)
       is TemplateBuilderUiEvent.ItemRestOverrideConfirmed -> confirmRestOverride(event.seconds)
-      is TemplateBuilderUiEvent.ItemRestOverrideCleared ->
-        updateItem(event.localId) { it.copy(restSecondsOverride = null) }
-      TemplateBuilderUiEvent.ItemRestPickerDismissed ->
-        _uiState.update { it.copy(restPickerItemLocalId = null) }
-      is TemplateBuilderUiEvent.ItemToggleSupersetWithNext -> mutateItems {
-        TemplateBuilderItemMutator.toggleSupersetWithNext(it, event.localId) { "ss_${nextSupersetSeq++}" }
-      }
-      is TemplateBuilderUiEvent.ItemUngroupSuperset ->
-        mutateItems { TemplateBuilderItemMutator.ungroupSuperset(it, event.localId) }
-      is TemplateBuilderUiEvent.ItemMoveUp ->
-        mutateItems { TemplateBuilderItemMutator.moveItem(it, event.localId, -1) }
-      is TemplateBuilderUiEvent.ItemMoveDown ->
-        mutateItems { TemplateBuilderItemMutator.moveItem(it, event.localId, 1) }
-      is TemplateBuilderUiEvent.ItemRemoved ->
-        mutateItems { TemplateBuilderItemMutator.removeItem(it, event.localId) }
-      is TemplateBuilderUiEvent.MuscleSlotMuscleChanged ->
-        updateItem(event.localId) { TemplateBuilderItemMutator.updateSlotMuscle(it, event.muscle) }
+      TemplateBuilderUiEvent.ItemRestPickerDismissed -> _uiState.update { it.copy(restPickerItemLocalId = null) }
       TemplateBuilderUiEvent.SaveClicked -> saveTemplate()
       TemplateBuilderUiEvent.BackClicked -> handleBack()
       TemplateBuilderUiEvent.ConfirmDiscard -> {
         _uiState.update { it.copy(showDiscardConfirmation = false) }
         _effects.tryEmit(TemplateBuilderUiEffect.NavigateBack)
       }
-      TemplateBuilderUiEvent.DismissDiscard ->
-        _uiState.update { it.copy(showDiscardConfirmation = false) }
+      TemplateBuilderUiEvent.DismissDiscard -> _uiState.update { it.copy(showDiscardConfirmation = false) }
+      else -> Unit
     }
+  }
+
+  private fun openSelector(mode: ExerciseSelectorMode, muscle: MajorMuscleGroup?) {
+    if (mode == ExerciseSelectorMode.TEMPLATE_BUILDER) pendingReplaceSlotLocalId = null
+    _effects.tryEmit(
+      TemplateBuilderUiEffect.Navigate(
+        NavRoute.ExerciseSelector(mode = mode, initialMuscleFilter = muscle, lockMuscleFilter = muscle != null),
+      ),
+    )
   }
 
   private fun loadInitial() {
     loadJob?.cancel()
     _uiState.update { it.copy(loadState = UiLoadState.Loading, actionError = null) }
     loadJob = viewModelScope.launch(dispatchers.io) {
-      val result = runCatching {
-        exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-        familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
-        defaultRestSeconds = preferencesStore.getPreferences().defaultRestSeconds
-        templateId?.let { branchTemplateStore.getTemplate(it) }
+      val seed = runCatching {
+        TemplateBuilderLoadHelper.loadSeed(routeArgs, branchTemplateStore, exerciseStore, preferencesStore)
+      }.getOrElse { error ->
+        _uiState.update { it.copy(loadState = UiLoadState.Error(error.message ?: "Unable to load workout.", "Retry")) }
+        return@launch
       }
-      val existing = result.getOrElse { error ->
-        _uiState.update {
-          it.copy(loadState = UiLoadState.Error(error.message ?: "Unable to load workout template.", "Retry"))
+      if (templateId != null && seed.existing == null) {
+        _uiState.update { it.copy(loadState = UiLoadState.Error("Workout not found.", "Retry")) }
+        return@launch
+      }
+      withContext(dispatchers.main) {
+        exercisesById = seed.exercisesById
+        familiesById = seed.familiesById
+        defaultRestSeconds = seed.defaultRestSeconds
+        rotationContext = seed.rotationContext
+        currentName = seed.existing?.template?.name.orEmpty()
+        currentItems = seed.existing?.items.orEmpty().map {
+          TemplateBuilderUiMapper.fromStoredItem(it, "item_${nextLocalIdSeq++}", exercisesById, familiesById)
         }
-        return@launch
+        initialName = currentName
+        initialItems = currentItems
+        republishAndComputePreview()
       }
-      if (templateId != null && existing == null) {
-        _uiState.update { it.copy(loadState = UiLoadState.Error("Workout template not found.", "Retry")) }
-        return@launch
-      }
-      currentName = existing?.template?.name.orEmpty()
-      currentItems = existing?.items.orEmpty().map {
-        TemplateBuilderUiMapper.fromStoredItem(it, "item_${nextLocalIdSeq++}", exercisesById, familiesById)
-      }
-      initialName = currentName
-      initialItems = currentItems
-      republishContent()
     }
-  }
-
-  private fun observeSelectedResults() {
-    observeNavResult(NavResultKeys.RESULT_SELECTED_EXERCISE_ID, ::appendExerciseItem)
-    observeNavResult(NavResultKeys.RESULT_SELECTED_MUSCLE_SLOT) { rawJson ->
-      TemplateBuilderItemMutator.decodeMuscleSlot(rawJson)?.let(::appendMuscleSlotItem)
-    }
-    observeNavResult(NavResultKeys.RESULT_SELECTED_FAMILY_SLOT, ::appendFamilySlotItem)
   }
 
   private fun observeNavResult(key: String, onValue: (String) -> Unit) {
     viewModelScope.launch(dispatchers.main) {
       savedStateHandle.getStateFlow<String?>(key, null).collect { raw ->
-        if (!raw.isNullOrBlank()) {
-          savedStateHandle.remove<String>(key)
-          onValue(raw)
-        }
+        if (!raw.isNullOrBlank()) { savedStateHandle.remove<String>(key); onValue(raw) }
       }
     }
   }
 
-  private fun appendExerciseItem(exerciseId: String) {
-    val cached = exercisesById[exerciseId]
-    if (cached != null) {
-      addEditableItem(TemplateBuilderItemMutator.newExerciseItem("item_${nextLocalIdSeq++}", exerciseId, cached))
-      return
-    }
+  private fun handleExercisePicked(exerciseId: String) {
+    val replaceId = pendingReplaceSlotLocalId
+    pendingReplaceSlotLocalId = null
+    exercisesById[exerciseId]?.let { cached -> applyExercisePicked(replaceId, exerciseId, cached); return }
     viewModelScope.launch(dispatchers.io) {
-      val fetched = exerciseStore.getExerciseWithVersions(exerciseId)?.let { d ->
-        ExerciseWithActiveVersion(d.exercise, d.activeVersion, d.family).also {
-          exercisesById = exercisesById + (exerciseId to it)
-          familiesById = familiesById + (d.family.id to d.family)
+      val fetched = TemplateBuilderLoadHelper.fetchExerciseEntry(exerciseStore, exerciseId)
+      withContext(dispatchers.main) {
+        if (fetched != null) {
+          exercisesById = exercisesById + (exerciseId to fetched.first)
+          familiesById = familiesById + (fetched.second.id to fetched.second)
         }
+        applyExercisePicked(replaceId, exerciseId, fetched?.first)
       }
-      addEditableItem(TemplateBuilderItemMutator.newExerciseItem("item_${nextLocalIdSeq++}", exerciseId, fetched))
     }
   }
 
-  private fun appendMuscleSlotItem(slot: SelectedMuscleSlotResult) {
-    addEditableItem(TemplateBuilderItemMutator.newMuscleSlotItem("item_${nextLocalIdSeq++}", slot))
+  private fun applyExercisePicked(replaceSlotId: String?, exerciseId: String, exercise: ExerciseWithActiveVersion?) {
+    val updated = if (replaceSlotId != null) {
+      TemplateBuilderItemMutator.replaceSlotWithExercise(currentItems, replaceSlotId, exerciseId, exercise)
+    } else {
+      currentItems + TemplateBuilderItemMutator.newExerciseItem("item_${nextLocalIdSeq++}", exerciseId, exercise)
+    }
+    applyMutatedItems(updated, recomputeBalance = true)
   }
+
+  private fun appendMuscleSlotItem(slot: SelectedMuscleSlotResult) =
+    applyMutatedItems(currentItems + TemplateBuilderItemMutator.newMuscleSlotItem("item_${nextLocalIdSeq++}", slot), true)
 
   private fun appendFamilySlotItem(familyId: String) {
-    val cached = familiesById[familyId]
-    if (cached != null || familiesById.isNotEmpty()) {
-      addEditableItem(TemplateBuilderItemMutator.newFamilySlotItem("item_${nextLocalIdSeq++}", familyId, cached))
+    if (familiesById.containsKey(familyId) || familiesById.isNotEmpty()) {
+      applyMutatedItems(currentItems + TemplateBuilderItemMutator.newFamilySlotItem("item_${nextLocalIdSeq++}", familyId, familiesById[familyId]), true)
       return
     }
     viewModelScope.launch(dispatchers.io) {
-      familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
-      addEditableItem(
-        TemplateBuilderItemMutator.newFamilySlotItem("item_${nextLocalIdSeq++}", familyId, familiesById[familyId]),
-      )
+      val fams = exerciseStore.observeFamilies().first().associateBy { it.id }
+      withContext(dispatchers.main) {
+        familiesById = fams
+        applyMutatedItems(currentItems + TemplateBuilderItemMutator.newFamilySlotItem("item_${nextLocalIdSeq++}", familyId, fams[familyId]), true)
+      }
     }
-  }
-
-  private fun addEditableItem(item: EditableTemplateItem) {
-    currentItems = currentItems + item
-    republishContent()
   }
 
   private fun openRestPicker(localId: String) {
     val item = currentItems.firstOrNull { it.localId == localId } ?: return
-    val exRest = item.exerciseId?.let { exercisesById[it]?.exercise?.defaultRestSeconds }
-    val initial = item.restSecondsOverride ?: exRest ?: defaultRestSeconds
+    val initial = item.restSecondsOverride ?: item.exerciseId?.let { exercisesById[it]?.exercise?.defaultRestSeconds } ?: defaultRestSeconds
     _uiState.update { it.copy(restPickerItemLocalId = localId, restPickerInitialSeconds = initial) }
   }
 
   private fun confirmRestOverride(seconds: Int) {
     val targetId = _uiState.value.restPickerItemLocalId ?: return
     _uiState.update { it.copy(restPickerItemLocalId = null) }
-    updateItem(targetId) { it.copy(restSecondsOverride = seconds) }
+    applyMutatedItems(currentItems.map { if (it.localId == targetId) it.copy(restSecondsOverride = seconds) else it }, false)
   }
 
   private fun handleBack() {
     val hasChanges = (_uiState.value.loadState as? UiLoadState.Success)?.data?.hasUnsavedChanges == true
-    if (hasChanges) {
-      _uiState.update { it.copy(showDiscardConfirmation = true) }
-    } else {
-      _effects.tryEmit(TemplateBuilderUiEffect.NavigateBack)
+    if (hasChanges) _uiState.update { it.copy(showDiscardConfirmation = true) } else _effects.tryEmit(TemplateBuilderUiEffect.NavigateBack)
+  }
+
+  private fun applyMutatedItems(updated: List<EditableTemplateItem>, recomputeBalance: Boolean) {
+    currentItems = updated
+    val remaining = updated.map { it.localId }.toSet()
+    _uiState.update {
+      it.copy(
+        editingItemLocalId = it.editingItemLocalId?.takeIf { id -> id in remaining },
+        restPickerItemLocalId = it.restPickerItemLocalId?.takeIf { id -> id in remaining },
+      )
     }
-  }
-
-  private fun updateItem(localId: String, transform: (EditableTemplateItem) -> EditableTemplateItem) {
-    currentItems = currentItems.map { if (it.localId == localId) transform(it) else it }
-    republishContent()
-  }
-
-  private fun mutateItems(transform: (List<EditableTemplateItem>) -> List<EditableTemplateItem>) {
-    currentItems = transform(currentItems)
-    republishContent()
+    if (recomputeBalance) republishAndComputePreview() else republishContent()
   }
 
   private fun saveTemplate() {
     if (_uiState.value.isSubmitting) return
-    val draft = TemplateBuilderUiMapper.toDraft(
-      templateId = templateId,
-      name = currentName,
-      items = currentItems,
-      exercisesById = exercisesById,
-      familiesById = familiesById,
+    val (draft, err) = TemplateBuilderLoadHelper.validateDraftOrError(
+      templateId, currentName, currentItems, exercisesById, familiesById, _uiState.value.loadState,
     )
     if (draft == null) {
-      val summary = (_uiState.value.loadState as? UiLoadState.Success)?.data?.validationErrorSummary
-        ?: "Fix template validation errors before saving."
-      _uiState.update { it.copy(actionError = summary) }
+      _uiState.update { it.copy(actionError = err) }
       return
     }
     _uiState.update { it.copy(isSubmitting = true, actionError = null) }
@@ -269,30 +250,44 @@ class TemplateBuilderViewModel @Inject constructor(
     viewModelScope.launch(dispatchers.io) {
       when (val result = manageBranchCycleUseCase.saveTemplate(draft)) {
         is AppResult.Ok -> {
-          _uiState.update { it.copy(isSubmitting = false) }
+          _uiState.update { it.copy(isSubmitting = false, isSettingsDrawerOpen = false) }
           _effects.tryEmit(TemplateBuilderUiEffect.TemplateSaved(result.value))
         }
-
         is AppResult.Err -> {
-          _uiState.update {
-            it.copy(isSubmitting = false, actionError = TemplateBuilderUiMapper.formatError(result.error))
-          }
-          republishContent()
+          _uiState.update { it.copy(isSubmitting = false, actionError = TemplateBuilderUiMapper.formatError(result.error)) }
+          withContext(dispatchers.main) { republishContent() }
         }
       }
     }
   }
 
+  private fun republishAndComputePreview() {
+    isComputingPreview = true
+    republishContent()
+    previewJob?.cancel()
+    val itemsSnap = currentItems
+    val nameSnap = currentName
+    val exSnap = exercisesById
+    val famSnap = familiesById
+    val rotSnap = rotationContext
+    previewJob = viewModelScope.launch(dispatchers.default) {
+      val (workoutPreview, rotationPreview) = TemplateBuilderRotationHelper.computePreviews(
+        templateId, nameSnap, itemsSnap, exSnap, famSnap, rotSnap, manageBranchCycleUseCase,
+      )
+      withContext(dispatchers.main) {
+        latestWorkoutPreview = workoutPreview
+        latestRotationPreview = rotationPreview
+        isComputingPreview = false
+        republishContent()
+      }
+    }
+  }
+
   private fun republishContent() {
-    val hasChanges = currentName != initialName || currentItems != initialItems
-    val content = TemplateBuilderUiMapper.mapContent(
-      name = currentName,
-      items = currentItems,
-      exercisesById = exercisesById,
-      familiesById = familiesById,
-      defaultRestSeconds = defaultRestSeconds,
-      hasUnsavedChanges = hasChanges,
-      isSubmitting = _uiState.value.isSubmitting,
+    val content = TemplateBuilderLoadHelper.buildContent(
+      currentName, currentItems, initialName, initialItems, exercisesById, familiesById,
+      defaultRestSeconds, _uiState.value.isSubmitting, latestWorkoutPreview, latestRotationPreview,
+      rotationContext, isComputingPreview,
     )
     _uiState.update { it.copy(loadState = UiLoadState.Success(content)) }
   }

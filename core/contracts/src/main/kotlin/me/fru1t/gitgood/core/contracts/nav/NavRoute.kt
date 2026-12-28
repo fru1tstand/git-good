@@ -96,6 +96,8 @@ sealed interface NavRoute {
   @Serializable
   data class ManualTemplateBuilder(
     val templateId: String? = null,
+    val branchId: String? = null,
+    val contextTemplateIdsCsv: String? = null,
   ) : NavRoute
 
   @Serializable

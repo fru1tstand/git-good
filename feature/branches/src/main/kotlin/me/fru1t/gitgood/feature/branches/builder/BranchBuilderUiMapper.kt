@@ -135,7 +135,7 @@ internal object BranchBuilderUiMapper {
     else -> "Failed to save rotation."
   }
 
-  private fun mapBalancePreview(
+  internal fun mapBalancePreview(
     preview: BalancePreview?,
     isComputing: Boolean,
   ): BalancePreviewUi {
@@ -184,7 +184,7 @@ internal object BranchBuilderUiMapper {
     )
   }
 
-  private fun defaultEmptyBalancePreview(isComputing: Boolean): BalancePreviewUi {
+  internal fun defaultEmptyBalancePreview(isComputing: Boolean): BalancePreviewUi {
     val nonagonRows = MajorMuscleGroup.entries.map { muscle ->
       val target = muscle.defaultNonagonShare.toFloat()
       NonagonMusclePreviewRowUi(

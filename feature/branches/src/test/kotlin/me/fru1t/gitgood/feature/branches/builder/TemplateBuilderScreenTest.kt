@@ -1,16 +1,27 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -19,6 +30,7 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,20 +46,59 @@ class TemplateBuilderScreenTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun minRepsGreaterThanMaxReps_displaysErrorAndDisablesSave() {
+  fun newWorkoutCanvas_usesWorkoutTerminologyHasNoTopSaveAndCollapsedFooter() {
+    val content = TemplateBuilderUiMapper.mapContent(
+      name = "",
+      items = emptyList(),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = false,
+      isSubmitting = false,
+    )
+    val events = mutableListOf<TemplateBuilderUiEvent>()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        TemplateBuilderScreenContent(
+          state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = { events += it },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("New Workout")
+    composeRule.onAllNodesWithText("Template", substring = true, ignoreCase = true).assertCountEquals(0)
+    composeRule.onNodeWithTag("template_builder_save_button").assertDoesNotExist()
+
+    composeRule.onNodeWithTag("template_builder_footer_est_time", useUnmergedTree = true).assertTextEquals("0m")
+    composeRule.onNodeWithTag("template_builder_footer_total_rest", useUnmergedTree = true).assertTextEquals("00:00")
+    composeRule.onNodeWithTag("template_builder_footer_name", useUnmergedTree = true).assertTextEquals("Tap to set name")
+
+    composeRule.onNodeWithTag("template_builder_footer_bar").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.OpenSettingsDrawer))
+
+    composeRule.onNodeWithTag("template_builder_add_exercise_card_search").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.AddExerciseOrSlotClicked))
+  }
+
+  @Test
+  fun settingsDrawerTabs_renderWorkoutBarsWithoutNonagonAndRotationTabWithNonagon() {
     val (ex, ver) = SyntheticFixtures.exerciseWithVersion(id = "ex_press_1", isHidden = true)
     val family = SyntheticFixtures.exerciseFamily()
     val exercisesById = mapOf("ex_press_1" to ExerciseWithActiveVersion(ex, ver, family))
-
     val items = listOf(
-      EditableTemplateItem(
-        localId = "item_1",
-        itemType = TemplateItemType.EXACT_EXERCISE,
-        exerciseId = "ex_press_1",
-        targetSetCount = 3,
-        reactiveGoalMinText = "12",
-        reactiveGoalMaxText = "8",
-      ),
+      EditableTemplateItem("item_1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_press_1", targetSetCount = 3),
+    )
+    val shares = MajorMuscleGroup.entries.associateWith { if (it == MajorMuscleGroup.CHEST) 1.0 else 0.0 }
+    val workoutPreview = BalancePreview(
+      nonagonProjectedScores = MajorMuscleGroup.entries.associateWith { if (it == MajorMuscleGroup.CHEST) 2.0 else 0.0 },
+      projectedMuscleShares = shares,
+      targetMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
+    )
+    val rotationPreview = BalancePreview(
+      nonagonProjectedScores = MajorMuscleGroup.entries.associateWith { 1.0 },
+      projectedMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
+      targetMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
     )
     val content = TemplateBuilderUiMapper.mapContent(
       name = "Push Day",
@@ -56,24 +107,74 @@ class TemplateBuilderScreenTest {
       defaultRestSeconds = 120,
       hasUnsavedChanges = true,
       isSubmitting = false,
+      workoutBalancePreview = workoutPreview,
+      rotationBalancePreview = rotationPreview,
+      rotationContextName = "Upper / Lower",
+      hasRotationContext = true,
     )
 
     composeRule.setContent {
-      TemplateBuilderScreenContent(
-        state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
-        onEvent = {},
-      )
+      GitGoodTheme {
+        TemplateBuilderScreenContent(
+          state = TemplateBuilderUiState(
+            isEditMode = true,
+            loadState = UiLoadState.Success(content),
+            isSettingsDrawerOpen = true,
+            activeBalanceTab = TemplateBalanceTab.WORKOUT,
+          ),
+          onEvent = {},
+        )
+      }
     }
 
-    composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
-    composeRule.onNodeWithTag("template_builder_hidden_badge_item_1").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("template_builder_range_error_item_1").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("Min reps (12) cannot exceed max reps (8).", substring = true)
-      .assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("Edit Workout")
+    composeRule.onNodeWithTag("template_builder_settings_drawer").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_save_button").assertIsEnabled()
+    composeRule.onNodeWithTag("template_builder_rotation_nonagon").assertDoesNotExist()
+    composeRule.onNodeWithTag("branch_builder_nonagon_CHEST").assertExists()
+    composeRule.onNodeWithTag("branch_builder_nonagon_LEGS").assertDoesNotExist()
   }
 
   @Test
-  fun familySlotCardioZoneAndOverflowMenuActions_renderAndDispatchEvents() {
+  fun rotationTabAndEmptyWorkoutTab_renderExpectedContent() {
+    val rotationPreview = BalancePreview(
+      nonagonProjectedScores = MajorMuscleGroup.entries.associateWith { 1.0 },
+      projectedMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
+      targetMuscleShares = MajorMuscleGroup.defaultNonagonTargetShares(),
+    )
+    val emptyContent = TemplateBuilderUiMapper.mapContent(
+      name = "",
+      items = emptyList(),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = false,
+      isSubmitting = false,
+      rotationBalancePreview = rotationPreview,
+      rotationContextName = "PPL",
+      hasRotationContext = true,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        TemplateBuilderScreenContent(
+          state = TemplateBuilderUiState(
+            loadState = UiLoadState.Success(emptyContent),
+            isSettingsDrawerOpen = true,
+            activeBalanceTab = TemplateBalanceTab.ROTATION,
+          ),
+          onEvent = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("template_builder_rotation_name").assertTextContains("PPL", substring = true)
+    composeRule.onNodeWithTag("template_builder_rotation_nonagon").assertExists()
+    composeRule.onNodeWithTag("branch_builder_nonagon_LEGS").assertExists()
+  }
+
+  @Test
+  fun canvasMuscleSlotCardOmitsAutoFill_andExerciseSheetDispatchesConfigActions() {
     val cardioFamily = SyntheticFixtures.exerciseFamily(
       id = "fam_run",
       name = "Treadmill Run",
@@ -87,8 +188,6 @@ class TemplateBuilderScreenTest {
         slotMajorMuscle = MajorMuscleGroup.BACK,
         slotMovementVerb = MovementVerb.ROW,
         targetSetCount = 4,
-        reactiveGoalMinText = "8",
-        reactiveGoalMaxText = "12",
       ),
       EditableTemplateItem(
         localId = "item_family_cardio",
@@ -110,40 +209,82 @@ class TemplateBuilderScreenTest {
       isSubmitting = false,
     )
     val events = mutableListOf<TemplateBuilderUiEvent>()
+    var editingId by mutableStateOf<String?>(null)
 
     composeRule.setContent {
-      TemplateBuilderScreenContent(
-        state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
-        onEvent = { events += it },
-      )
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          TemplateBuilderScreenContent(
+            state = TemplateBuilderUiState(
+              loadState = UiLoadState.Success(content),
+              editingItemLocalId = editingId,
+            ),
+            onEvent = { events += it },
+          )
+        }
+      }
     }
 
-    composeRule.onNodeWithTag("template_builder_save_button").assertIsEnabled()
-    composeRule.onNodeWithTag("template_builder_add_item_button").performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.AddExerciseOrSlotClicked))
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_autofill").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_pick").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked("item_slot_1")))
 
-    composeRule.onNodeWithTag("template_builder_list")
-      .performScrollToNode(hasTestTag("template_builder_item_title_item_family_cardio"))
-    composeRule.onNodeWithTag("template_builder_item_title_item_family_cardio")
-      .assertTextContains("Family Slot: Treadmill Run", substring = true)
-    composeRule.onNodeWithTag("template_builder_list")
-      .performScrollToNode(hasTestTag("template_builder_zone_item_family_cardio_ZONE_5"))
+    editingId = "item_family_cardio"
+    composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
+    val sheetBounds = composeRule.onNodeWithTag("scrim_sheet").fetchSemanticsNode().boundsInRoot
+    val setsPlus = composeRule.onNodeWithTag("template_builder_sets_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot
+    val warmupsPlus = composeRule.onNodeWithTag("template_builder_warmups_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot
+    assertTrue(setsPlus.right <= sheetBounds.right && warmupsPlus.right <= sheetBounds.right)
+
     composeRule.onNodeWithTag("template_builder_zone_item_family_cardio_ZONE_5")
+      .performScrollTo()
       .performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemTargetZoneChanged("item_family_cardio", CardioZone.ZONE_5)))
 
-    composeRule.onNodeWithTag("template_builder_list")
-      .performScrollToNode(hasTestTag("template_builder_item_item_slot_1_overflow_trigger"))
-    composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_trigger")
+    composeRule.onNodeWithTag("template_builder_sheet_remove_item_family_cardio")
+      .performScrollTo()
       .performClick()
-    composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_superset")
-      .performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemToggleSupersetWithNext("item_slot_1")))
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("item_family_cardio")))
+  }
 
-    composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_trigger")
-      .performClick()
-    composeRule.onNodeWithTag("template_builder_item_item_slot_1_overflow_remove")
-      .performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("item_slot_1")))
+  @Test
+  fun minRepsGreaterThanMaxReps_displaysCanvasRangeErrorAndHiddenBadge() {
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(id = "ex_press_1", isHidden = true)
+    val family = SyntheticFixtures.exerciseFamily()
+    val exercisesById = mapOf("ex_press_1" to ExerciseWithActiveVersion(ex, ver, family))
+    val items = listOf(
+      EditableTemplateItem(
+        localId = "item_1",
+        itemType = TemplateItemType.EXACT_EXERCISE,
+        exerciseId = "ex_press_1",
+        targetSetCount = 3,
+        reactiveGoalMinText = "12",
+        reactiveGoalMaxText = "8",
+      ),
+    )
+    val content = TemplateBuilderUiMapper.mapContent(
+      name = "Push Day",
+      items = items,
+      exercisesById = exercisesById,
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = true,
+      isSubmitting = false,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        TemplateBuilderScreenContent(
+          state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("template_builder_list")
+      .performScrollToNode(hasTestTag("template_builder_range_error_item_1"))
+    composeRule.onNodeWithTag("template_builder_hidden_badge_item_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_range_error_item_1").assertIsDisplayed()
+    composeRule.onNodeWithText("Min reps (12) cannot exceed max reps (8).", substring = true)
+      .assertIsDisplayed()
   }
 }

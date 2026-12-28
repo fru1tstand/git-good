@@ -32,6 +32,11 @@ class NavRouteSerializationTest {
       NavRoute.BranchesHub,
       NavRoute.ManualTemplateBuilder(),
       NavRoute.ManualTemplateBuilder(templateId = "tpl-2"),
+      NavRoute.ManualTemplateBuilder(
+        templateId = "tpl-2",
+        branchId = "br-1",
+        contextTemplateIdsCsv = "tpl-1,tpl-2",
+      ),
       NavRoute.ManualBranchBuilder(branchId = "br-1", fromProposalKey = "prop-1"),
       NavRoute.CompetingPlanner(),
       NavRoute.CompetingPlanner(initialEffortSlider = 8),
@@ -91,6 +96,7 @@ class NavRouteSerializationTest {
       NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT,
       NavResultKeys.RESULT_PICKED_COMMIT_ID,
       NavResultKeys.RESULT_BODYWEIGHT_SAVED,
+      NavResultKeys.RESULT_SAVED_TEMPLATE_ID,
     )
     assertEquals(keys.size, keys.toSet().size)
 

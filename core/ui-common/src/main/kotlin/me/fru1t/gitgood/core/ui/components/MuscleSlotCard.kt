@@ -2,6 +2,7 @@ package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,8 @@ fun MuscleSlotCard(
   modifier: Modifier = Modifier,
   suggestedExerciseName: String? = null,
   tagPrefix: String = "muscle_slot_${muscle.name.lowercase()}",
+  showAutoFill: Boolean = true,
+  onCardClick: (() -> Unit)? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -87,6 +90,18 @@ fun MuscleSlotCard(
         Row(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier
+            .weight(1f)
+            .then(
+              if (onCardClick != null) {
+                Modifier
+                  .clip(RoundedCornerShape(GitGoodRadii.sm))
+                  .clickable(onClick = onCardClick)
+                  .testTag("${tagPrefix}_header")
+              } else {
+                Modifier
+              },
+            ),
         ) {
           MuscleIcon(muscle = muscle, tint = colors.xpHi, size = 20.dp)
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -158,17 +173,19 @@ fun MuscleSlotCard(
             Text(text = "Pick Exercise", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
           }
 
-          Button(
-            onClick = onAutoFill,
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            colors = ButtonDefaults.buttonColors(
-              containerColor = colors.xp,
-              contentColor = colors.inkInverse,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_autofill"),
-          ) {
-            Text(text = "✦ Auto-Fill", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+          if (showAutoFill) {
+            Button(
+              onClick = onAutoFill,
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = colors.xp,
+                contentColor = colors.inkInverse,
+              ),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+              modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_autofill"),
+            ) {
+              Text(text = "✦ Auto-Fill", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+            }
           }
         }
       }

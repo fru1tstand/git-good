@@ -171,7 +171,7 @@ internal object TemplateBuilderItemMapper {
       }
       ReactiveDimension.DISTANCE -> if (minVal == maxVal) "$minVal m" else "$minVal–$maxVal m"
       ReactiveDimension.CYCLES -> if (minVal == maxVal) "$minVal cycles" else "$minVal–$maxVal cycles"
-      ReactiveDimension.REPS -> if (minVal == maxVal) "$minVal" else "$minVal–$maxVal"
+      ReactiveDimension.REPS -> if (minVal == maxVal) "$minVal reps" else "$minVal–$maxVal reps"
     }
   }
 

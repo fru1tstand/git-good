@@ -71,6 +71,50 @@ internal object TemplateBuilderItemMutator {
     )
   }
 
+  fun replaceSlotWithExercise(
+    items: List<EditableTemplateItem>,
+    slotLocalId: String,
+    exerciseId: String,
+    exerciseWithVersion: ExerciseWithActiveVersion? = null,
+  ): List<EditableTemplateItem> {
+    val idx = items.indexOfFirst { it.localId == slotLocalId }
+    if (idx < 0) return items + newExerciseItem(slotLocalId, exerciseId, exerciseWithVersion)
+    val existing = items[idx]
+    val fresh = newExerciseItem(existing.localId, exerciseId, exerciseWithVersion)
+    val prevReactive = if (existing.slotMajorMuscle == MajorMuscleGroup.CARDIO) {
+      ReactiveDimension.DURATION
+    } else {
+      ReactiveDimension.REPS
+    }
+    val nextReactive = exerciseWithVersion?.activeVersion?.measurementProfile?.reactiveDimension
+      ?: ReactiveDimension.REPS
+    val replaced = if (prevReactive == nextReactive) {
+      fresh.copy(
+        persistedId = existing.persistedId,
+        customSectionTitle = existing.customSectionTitle,
+        targetSetCount = existing.targetSetCount,
+        reactiveGoalMinText = existing.reactiveGoalMinText,
+        reactiveGoalMaxText = existing.reactiveGoalMaxText,
+        warmupSetCount = existing.warmupSetCount,
+        warmupFlags = existing.warmupFlags,
+        restSecondsOverride = existing.restSecondsOverride,
+        supersetGroupId = existing.supersetGroupId,
+        targetZone = existing.targetZone,
+      )
+    } else {
+      fresh.copy(
+        persistedId = existing.persistedId,
+        customSectionTitle = existing.customSectionTitle,
+        targetSetCount = existing.targetSetCount.coerceAtLeast(1),
+        warmupSetCount = existing.warmupSetCount,
+        warmupFlags = existing.warmupFlags,
+        restSecondsOverride = existing.restSecondsOverride,
+        supersetGroupId = existing.supersetGroupId,
+      )
+    }
+    return items.toMutableList().apply { set(idx, replaced) }
+  }
+
   private fun defaultGoalsFor(
     reactive: ReactiveDimension,
     isSteadyCardio: Boolean,
@@ -127,6 +171,36 @@ internal object TemplateBuilderItemMutator {
       flags[rowIndex] = !flags[rowIndex]
     }
     return item.copy(warmupSetCount = flags.count { it }, warmupFlags = flags)
+  }
+
+  fun removeSetRow(
+    items: List<EditableTemplateItem>,
+    localId: String,
+    rowIndex: Int,
+  ): List<EditableTemplateItem> {
+    val item = items.firstOrNull { it.localId == localId } ?: return items
+    val flags = List(item.targetSetCount + item.warmupSetCount) { idx ->
+      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
+    }
+    if (rowIndex !in flags.indices) return items
+    if (flags[rowIndex]) {
+      val nextFlags = flags.toMutableList().apply { removeAt(rowIndex) }
+      val updated = item.copy(
+        warmupSetCount = (item.warmupSetCount - 1).coerceAtLeast(0),
+        warmupFlags = nextFlags,
+      )
+      return items.map { if (it.localId == localId) updated else it }
+    }
+    val nextTargetSetCount = item.targetSetCount - 1
+    if (nextTargetSetCount < 1) {
+      return removeItem(items, localId)
+    }
+    val nextFlags = flags.toMutableList().apply { removeAt(rowIndex) }
+    val updated = item.copy(
+      targetSetCount = nextTargetSetCount,
+      warmupFlags = nextFlags,
+    )
+    return items.map { if (it.localId == localId) updated else it }
   }
 
   fun moveItem(

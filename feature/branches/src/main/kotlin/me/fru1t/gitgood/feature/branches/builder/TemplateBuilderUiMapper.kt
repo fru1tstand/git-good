@@ -1,5 +1,7 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import java.util.Locale
+import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
 import me.fru1t.gitgood.core.contracts.branches.TemplateItemDraft
 import me.fru1t.gitgood.core.contracts.common.AppError
@@ -11,6 +13,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
+import me.fru1t.gitgood.core.ui.UnitFormatters
 
 internal data class EditableTemplateItem(
   val localId: String,
@@ -77,8 +80,13 @@ internal object TemplateBuilderUiMapper {
     defaultRestSeconds: Int,
     hasUnsavedChanges: Boolean,
     isSubmitting: Boolean,
+    workoutBalancePreview: BalancePreview? = null,
+    rotationBalancePreview: BalancePreview? = null,
+    rotationContextName: String? = null,
+    hasRotationContext: Boolean = false,
+    isComputingPreview: Boolean = false,
   ): TemplateBuilderContent {
-    val nameError = if (name.isBlank()) "Template name is required." else null
+    val nameError = if (name.isBlank()) "Workout name is required." else null
     val mappedItems = items.mapIndexed { idx, item ->
       TemplateBuilderItemMapper.mapItem(
         item = item,
@@ -89,7 +97,7 @@ internal object TemplateBuilderUiMapper {
       )
     }
     val targetedMuscles = deriveTargetedMuscles(items, exercisesById, familiesById)
-    val estimatedMinutes = TemplateDurationEstimator.estimateFromEditable(
+    val timeEstimate = TemplateDurationEstimator.estimateDetailsFromEditable(
       items = items,
       exercisesById = exercisesById,
       familiesById = familiesById,
@@ -105,16 +113,46 @@ internal object TemplateBuilderUiMapper {
     }
     val isSaveEnabled = validationSummary == null && !isSubmitting
 
+    val mappedWorkoutBalance = if (items.isEmpty()) {
+      BalancePreviewUi(isComputing = isComputingPreview)
+    } else {
+      BranchBuilderUiMapper.mapBalancePreview(workoutBalancePreview, isComputingPreview)
+    }
+    val mappedRotationBalance = if (hasRotationContext) {
+      BranchBuilderUiMapper.mapBalancePreview(rotationBalancePreview, isComputingPreview)
+    } else {
+      null
+    }
+
     return TemplateBuilderContent(
       name = name,
       nameError = nameError,
       items = mappedItems,
       targetedMuscles = targetedMuscles,
-      estimatedDurationMinutes = estimatedMinutes,
+      estimatedDurationMinutes = timeEstimate.totalMinutes,
+      estimatedTotalRestSeconds = timeEstimate.totalRestSeconds,
+      estimatedTimeLabel = formatEstimatedTimeLabel(timeEstimate.totalMinutes),
+      totalRestTimeLabel = UnitFormatters.formatDuration(timeEstimate.totalRestSeconds),
+      workoutBalancePreview = mappedWorkoutBalance,
+      rotationBalancePreview = mappedRotationBalance,
+      rotationContextName = rotationContextName,
+      hasRotationContext = hasRotationContext,
       hasUnsavedChanges = hasUnsavedChanges,
       validationErrorSummary = validationSummary,
       isSaveEnabled = isSaveEnabled,
     )
+  }
+
+  fun formatEstimatedTimeLabel(minutes: Int): String {
+    if (minutes <= 0) return "0m"
+    if (minutes < 60) return "~${minutes}m"
+    val hours = minutes / 60
+    val rem = minutes % 60
+    return if (rem == 0) {
+      "~${hours}h"
+    } else {
+      String.format(Locale.US, "~%dh %02dm", hours, rem)
+    }
   }
 
   fun toDraft(
@@ -172,7 +210,7 @@ internal object TemplateBuilderUiMapper {
     is AppError.ValidationError -> "${error.field}: ${error.reason}"
     is AppError.InvariantBlocked -> error.reason
     is AppError.NotFound -> "${error.entity} not found"
-    else -> "Failed to save workout template."
+    else -> "Failed to save workout."
   }
 
   private fun deriveTargetedMuscles(

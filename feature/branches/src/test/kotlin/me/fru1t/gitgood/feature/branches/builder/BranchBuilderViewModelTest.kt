@@ -10,6 +10,8 @@ import me.fru1t.gitgood.core.contracts.branches.BranchDraft
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.store.FakeBranchTemplateStore
@@ -161,5 +163,69 @@ class BranchBuilderViewModelTest {
     content = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(2, content.attachedTemplates.size)
     assertTrue(content.isSaveEnabled)
+  }
+
+  @Test
+  fun createAndEditTemplatePassContextRoute_andSavedTemplateResultAutoAttaches() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val templates = seedTemplates(2)
+    val existing = SyntheticFixtures.branchWithTemplates(
+      branchId = "branch_ctx",
+      name = "Upper / Lower",
+      templates = templates,
+    )
+    val store = FakeBranchTemplateStore(
+      initialTemplates = templates,
+      initialBranches = listOf(existing.branch to listOf("tpl_1", "tpl_2")),
+    )
+    val savedStateHandle = SavedStateHandle(mapOf("branchId" to "branch_ctx"))
+    val vm = BranchBuilderViewModel(
+      branchTemplateStore = store,
+      exerciseStore = createFakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      manageBranchCycleUseCase = FakeManageBranchCycleUseCase(),
+      savedStateHandle = savedStateHandle,
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+
+      vm.onEvent(BranchBuilderUiEvent.CreateNewTemplateClicked)
+      assertEquals(
+        BranchBuilderUiEffect.Navigate(
+          NavRoute.ManualTemplateBuilder(
+            templateId = null,
+            branchId = "branch_ctx",
+            contextTemplateIdsCsv = "tpl_1,tpl_2",
+          ),
+        ),
+        awaitItem(),
+      )
+
+      vm.onEvent(BranchBuilderUiEvent.EditTemplateClicked("tpl_1"))
+      assertEquals(
+        BranchBuilderUiEffect.Navigate(
+          NavRoute.ManualTemplateBuilder(
+            templateId = "tpl_1",
+            branchId = "branch_ctx",
+            contextTemplateIdsCsv = "tpl_1,tpl_2",
+          ),
+        ),
+        awaitItem(),
+      )
+
+      // Result key arrives before store emits the newly saved template -> stays queued until store emits
+      savedStateHandle[NavResultKeys.RESULT_SAVED_TEMPLATE_ID] = "tpl_new_3"
+      advanceUntilIdle()
+      assertNull(savedStateHandle.get<String>(NavResultKeys.RESULT_SAVED_TEMPLATE_ID))
+
+      val newTpl = SyntheticFixtures.workoutTemplate(id = "tpl_new_3", name = "New Day")
+      store.upsertTemplate(newTpl)
+      advanceUntilIdle()
+
+      val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+      assertEquals(listOf("tpl_1", "tpl_2", "tpl_new_3"), content.attachedTemplates.map { it.templateId })
+    }
   }
 }

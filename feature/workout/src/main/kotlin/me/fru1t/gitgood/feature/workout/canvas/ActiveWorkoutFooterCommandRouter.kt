@@ -2,9 +2,12 @@ package me.fru1t.gitgood.feature.workout.canvas
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
 
 /** Routes View 6 [FooterUiEvent] actions for [ActiveWorkoutCommandHandler]. */
@@ -46,5 +49,38 @@ internal fun handleActiveWorkoutFooterEvent(
     FooterUiEvent.RequestDiscardWorkout -> flagsFlow.update { it.copy(isDiscardConfirmVisible = true) }
     FooterUiEvent.DismissDiscardConfirm -> flagsFlow.update { it.copy(isDiscardConfirmVisible = false) }
     FooterUiEvent.ConfirmDiscardWorkout -> onDiscardWorkout()
+  }
+}
+
+/** Routes View 7 [SetEntryUiEvent] actions for [ActiveWorkoutCommandHandler]. */
+internal fun handleActiveWorkoutEntryEvent(
+  event: SetEntryUiEvent,
+  flagsFlow: MutableStateFlow<CanvasInteractionFlags>,
+  mutateDraftUseCase: MutateDraftUseCase,
+  latestDraft: () -> ActiveDraftState?,
+  runMutation: (suspend () -> me.fru1t.gitgood.core.contracts.common.AppResult<*>) -> Unit,
+  onSaveMetrics: (SetEntryUiEvent.SaveMetrics) -> Unit,
+  onSavePlannedTarget: (SetEntryUiEvent.SavePlannedTarget) -> Unit,
+) {
+  when (event) {
+    SetEntryUiEvent.Dismiss -> flagsFlow.update { it.copy(overlayTarget = null) }
+    is SetEntryUiEvent.SaveMetrics -> onSaveMetrics(event)
+    is SetEntryUiEvent.SavePlannedTarget -> onSavePlannedTarget(event)
+    is SetEntryUiEvent.ToggleLrSplit -> {
+      val split = ActiveWorkoutMutationHelpers.buildUnilateralTogglePatch(latestDraft(), event.setId) ?: return
+      runMutation { mutateDraftUseCase.splitUnilateral(event.setId, split) }
+    }
+    is SetEntryUiEvent.UpdateTargetZone -> runMutation {
+      mutateDraftUseCase.editSetMetrics(
+        event.setId,
+        MetricPatch(targetZone = event.targetZone, clearTargetZone = event.targetZone == null),
+      )
+    }
+    is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
+    is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
+    is SetEntryUiEvent.SaveNote -> {
+      flagsFlow.update { it.copy(overlayTarget = null) }
+      runMutation { mutateDraftUseCase.setSetNote(event.setId, event.note) }
+    }
   }
 }

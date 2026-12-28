@@ -247,11 +247,12 @@ class ActiveWorkoutScreenTest {
     composeRule.runOnIdle { backDispatcher?.onBackPressed() }
     assertTrue(events.contains(ActiveWorkoutUiEvent.SystemBackPressed))
 
-    // Render Pause Confirmation Dialog
+    // Render Pause or Finish Confirmation Dialog
     uiState = uiState.copy(footerState = uiState.footerState.copy(isPauseDialogVisible = true))
     composeRule.onNodeWithTag("workout_back_pause_dialog").assertIsDisplayed()
-    composeRule.onNodeWithText("Pause & return to Hub?").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_back_pause_dialog_confirm").performClick()
+    composeRule.onNodeWithText("Pause or Finish?").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_pause").performClick()
+    composeRule.onNodeWithTag("workout_back_pause_dialog_complete").performClick()
     composeRule.onNodeWithTag("workout_back_pause_dialog_dismiss").performClick()
 
     // Render Blank Slate Draft -> Finish disabled

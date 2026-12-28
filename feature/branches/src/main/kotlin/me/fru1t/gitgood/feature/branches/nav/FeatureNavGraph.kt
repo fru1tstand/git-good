@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.branches.nav
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.feature.branches.builder.BranchBuilderRoute
 import me.fru1t.gitgood.feature.branches.builder.TemplateBuilderRoute
@@ -28,7 +29,13 @@ fun NavGraphBuilder.branchesNavGraph(navController: NavHostController) {
   composable<NavRoute.ManualTemplateBuilder> {
     TemplateBuilderRoute(
       onNavigate = { route -> navController.navigate(route) },
-      onTemplateSaved = { _ -> navController.popBackStack() },
+      onTemplateSaved = { savedId ->
+        navController.previousBackStackEntry?.savedStateHandle?.set(
+          NavResultKeys.RESULT_SAVED_TEMPLATE_ID,
+          savedId,
+        )
+        navController.popBackStack()
+      },
       onBack = { navController.popBackStack() },
     )
   }

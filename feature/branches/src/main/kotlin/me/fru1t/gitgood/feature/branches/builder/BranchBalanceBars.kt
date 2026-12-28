@@ -34,9 +34,14 @@ internal fun MuscleBalanceBarList(
   subRegionGroupsByMuscle: Map<MajorMuscleGroup, SubRegionGroupPreviewUi>,
   showSubRegions: Boolean,
   modifier: Modifier = Modifier,
+  showMajorTargetMarkers: Boolean = true,
 ) {
-  val scaleMax = remember(nonagonRows) {
-    computeScaleMax(nonagonRows.map { it.projectedShare }, nonagonRows.map { it.targetShare })
+  val scaleMax = remember(nonagonRows, showMajorTargetMarkers) {
+    if (showMajorTargetMarkers) {
+      computeScaleMax(nonagonRows.map { it.projectedShare }, nonagonRows.map { it.targetShare })
+    } else {
+      nonagonRows.maxOfOrNull { it.projectedShare }?.coerceAtLeast(0.01f) ?: 0.01f
+    }
   }
   val hasAnyProjectedLoad = remember(nonagonRows) {
     nonagonRows.any { it.projectedShare > 0f }
@@ -52,6 +57,7 @@ internal fun MuscleBalanceBarList(
           row = row,
           scaleMax = scaleMax,
           hasAnyProjectedLoad = hasAnyProjectedLoad,
+          showTargetMarker = showMajorTargetMarkers,
         )
         val subRows = subRegionGroupsByMuscle[row.muscle]?.rows.orEmpty()
         AnimatedVisibility(visible = showSubRegions && subRows.isNotEmpty()) {
@@ -84,15 +90,22 @@ private fun MuscleBalanceBarRow(
   row: NonagonMusclePreviewRowUi,
   scaleMax: Float,
   hasAnyProjectedLoad: Boolean,
+  showTargetMarker: Boolean,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val (barColor, valueColor) = resolveBarColors(
-    hasLoad = hasAnyProjectedLoad,
-    actualShare = row.projectedShare,
-    targetShare = row.targetShare,
-    isBonusOnly = false,
-  )
+  val (barColor, valueColor) = if (showTargetMarker) {
+    resolveBarColors(
+      hasLoad = hasAnyProjectedLoad,
+      actualShare = row.projectedShare,
+      targetShare = row.targetShare,
+      isBonusOnly = false,
+    )
+  } else {
+    val fill = if (row.projectedShare > 0f) colors.xp else Color.Transparent
+    val ink = if (row.projectedShare > 0f) colors.xpHi else colors.inkMuted
+    fill to ink
+  }
   BalanceBarRowLayout(
     title = row.muscle.displayName,
     titleStyle = typography.labelSm.copy(fontWeight = FontWeight.Bold),
@@ -106,7 +119,7 @@ private fun MuscleBalanceBarRow(
     barColor = barColor,
     valueColor = valueColor,
     barHeight = 10.dp,
-    showTargetMarker = true,
+    showTargetMarker = showTargetMarker,
     rowTestTag = "branch_builder_nonagon_${row.muscle.name}",
     animationLabel = "muscle_bar_${row.muscle.name}",
   )

@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
@@ -38,7 +39,7 @@ class BranchBuilderViewModel @Inject constructor(
   private val exerciseStore: ExerciseStore,
   private val preferencesStore: PreferencesStore,
   private val manageBranchCycleUseCase: ManageBranchCycleUseCase,
-  savedStateHandle: SavedStateHandle,
+  private val savedStateHandle: SavedStateHandle,
   private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
 
@@ -71,8 +72,10 @@ class BranchBuilderViewModel @Inject constructor(
   private var initialTemplateIds: List<String> = emptyList()
   private var latestPreview: BalancePreview? = null
   private var isComputingPreview: Boolean = false
+  private val pendingAutoAttachTemplateId = MutableStateFlow<String?>(null)
 
   init {
+    observeSavedTemplateResult()
     loadAndObserve()
   }
 
@@ -101,10 +104,10 @@ class BranchBuilderViewModel @Inject constructor(
       }
 
       BranchBuilderUiEvent.CreateNewTemplateClicked ->
-        _effects.tryEmit(BranchBuilderUiEffect.Navigate(NavRoute.ManualTemplateBuilder()))
+        _effects.tryEmit(BranchBuilderUiEffect.Navigate(buildTemplateBuilderRoute()))
 
       is BranchBuilderUiEvent.EditTemplateClicked -> _effects.tryEmit(
-        BranchBuilderUiEffect.Navigate(NavRoute.ManualTemplateBuilder(templateId = event.templateId)),
+        BranchBuilderUiEffect.Navigate(buildTemplateBuilderRoute(event.templateId)),
       )
 
       is BranchBuilderUiEvent.MoveTemplateUp -> {
@@ -135,6 +138,24 @@ class BranchBuilderViewModel @Inject constructor(
     }
   }
 
+  private fun observeSavedTemplateResult() {
+    viewModelScope.launch(dispatchers.main) {
+      savedStateHandle.getStateFlow<String?>(NavResultKeys.RESULT_SAVED_TEMPLATE_ID, null).collect { raw ->
+        if (!raw.isNullOrBlank()) {
+          savedStateHandle.remove<String>(NavResultKeys.RESULT_SAVED_TEMPLATE_ID)
+          pendingAutoAttachTemplateId.value = raw
+        }
+      }
+    }
+  }
+
+  private fun buildTemplateBuilderRoute(templateId: String? = null): NavRoute.ManualTemplateBuilder =
+    NavRoute.ManualTemplateBuilder(
+      templateId = templateId,
+      branchId = branchId,
+      contextTemplateIdsCsv = orderedTemplateIds.joinToString(",").takeIf { it.isNotEmpty() },
+    )
+
   private fun loadAndObserve() {
     loadJob?.cancel()
     _uiState.update { it.copy(loadState = UiLoadState.Loading, actionError = null) }
@@ -144,18 +165,14 @@ class BranchBuilderViewModel @Inject constructor(
         branchTemplateStore.observeStandaloneTemplates(),
         preferencesStore.observePreferences(),
         exerciseStore.observeFamilies(),
-      ) { branches, standalone, prefs, families ->
-        ObservedData(branches, standalone, prefs, families)
+        pendingAutoAttachTemplateId,
+      ) { branches, standalone, prefs, families, pendingId ->
+        ObservedData(branches, standalone, prefs, families, pendingId)
       }.catch { error ->
         _uiState.update {
-          it.copy(
-            loadState = UiLoadState.Error(
-              message = error.message ?: "Unable to load rotation builder.",
-              retryLabel = "Retry",
-            ),
-          )
+          it.copy(loadState = UiLoadState.Error(error.message ?: "Unable to load rotation builder.", "Retry"))
         }
-      }.collect { (branches, standalone, prefs, families) ->
+      }.collect { (branches, standalone, prefs, families, pendingId) ->
         exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
         familiesById = families.associateBy { it.id }
         defaultRestSeconds = prefs.defaultRestSeconds
@@ -184,6 +201,11 @@ class BranchBuilderViewModel @Inject constructor(
           orderedTemplateIds = orderedTemplateIds.filter { templatesById.containsKey(it) }
         }
 
+        if (pendingId != null && templatesById.containsKey(pendingId)) {
+          orderedTemplateIds = BranchBuilderSequenceHelper.attachTemplate(orderedTemplateIds, pendingId)
+          pendingAutoAttachTemplateId.value = null
+        }
+
         republishAndComputePreview()
       }
     }
@@ -194,28 +216,18 @@ class BranchBuilderViewModel @Inject constructor(
       _uiState.update { it.copy(isAttachTemplateDialogOpen = true) }
     } else {
       val firstId = orderedTemplateIds.firstOrNull() ?: return
-      _effects.tryEmit(
-        BranchBuilderUiEffect.Navigate(NavRoute.ManualTemplateBuilder(templateId = firstId)),
-      )
+      _effects.tryEmit(BranchBuilderUiEffect.Navigate(buildTemplateBuilderRoute(firstId)))
     }
   }
 
   private fun handleBack() {
     val hasChanges = (_uiState.value.loadState as? UiLoadState.Success)?.data?.hasUnsavedChanges == true
-    if (hasChanges) {
-      _uiState.update { it.copy(showDiscardConfirmation = true) }
-    } else {
-      _effects.tryEmit(BranchBuilderUiEffect.NavigateBack)
-    }
+    if (hasChanges) _uiState.update { it.copy(showDiscardConfirmation = true) } else _effects.tryEmit(BranchBuilderUiEffect.NavigateBack)
   }
 
   private fun saveBranch(setActive: Boolean) {
     if (_uiState.value.isSubmitting) return
-    val (draft, errorMsg) = BranchBuilderSequenceHelper.validateDraftOrError(
-      branchId = branchId,
-      name = currentName,
-      orderedTemplateIds = orderedTemplateIds,
-    )
+    val (draft, errorMsg) = BranchBuilderSequenceHelper.validateDraftOrError(branchId, currentName, orderedTemplateIds)
     if (draft == null) {
       _uiState.update { it.copy(actionError = errorMsg) }
       return
@@ -228,11 +240,8 @@ class BranchBuilderViewModel @Inject constructor(
           _uiState.update { it.copy(isSubmitting = false) }
           _effects.tryEmit(BranchBuilderUiEffect.BranchSaved(result.value, setActive = setActive))
         }
-
         is AppResult.Err -> {
-          _uiState.update {
-            it.copy(isSubmitting = false, actionError = BranchBuilderUiMapper.formatError(result.error))
-          }
+          _uiState.update { it.copy(isSubmitting = false, actionError = BranchBuilderUiMapper.formatError(result.error)) }
           republishContent()
         }
       }
@@ -245,10 +254,7 @@ class BranchBuilderViewModel @Inject constructor(
     previewJob?.cancel()
     val drafts = BranchBuilderUiMapper.toTemplateDrafts(orderedTemplateIds, templatesById)
     previewJob = viewModelScope.launch(dispatchers.default) {
-      latestPreview = manageBranchCycleUseCase.computeBalancePreview(
-        templates = drafts,
-        focusOverrides = emptyMap(),
-      )
+      latestPreview = manageBranchCycleUseCase.computeBalancePreview(templates = drafts, focusOverrides = emptyMap())
       isComputingPreview = false
       republishContent()
     }
@@ -277,5 +283,6 @@ class BranchBuilderViewModel @Inject constructor(
     val standalone: List<WorkoutTemplateWithItems>,
     val prefs: UserPreferences,
     val families: List<ExerciseFamily>,
+    val pendingAutoAttachId: String?,
   )
 }
