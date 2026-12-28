@@ -190,7 +190,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           if (vp.layoutMode) vpParts.push(`layout=${vp.layoutMode}`);
           if (vp.compactTab) vpParts.push(`tab=${vp.compactTab}`);
           if (vp.viewMode) vpParts.push(`mode=${vp.viewMode}`);
-          vpParts.push(`tmStrip=${vp.tmStripOpen ? 'open' : 'closed'}`);
+          if (vp.tmStripOpen !== undefined) vpParts.push(`tmStrip=${vp.tmStripOpen ? 'open' : 'closed'}`);
           bodyLines.push(`- **Viewport & UI State:** ${vpParts.join(' · ')}`);
         }
         if (pm.computedStyles && typeof pm.computedStyles === 'object') {

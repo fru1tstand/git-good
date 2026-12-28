@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.fru1t.gitgood.core.contracts.common.AppError
@@ -45,6 +46,7 @@ internal data class DebugStepOutcome(
   val label: String,
   val triggeredPrTypes: Set<PrType>,
   val queueFinished: Boolean,
+  val skippedExerciseName: String? = null,
 )
 
 /**
@@ -54,7 +56,7 @@ internal data class DebugStepOutcome(
 internal class DebugWorkoutQueuePlayer(
   exerciseStore: ExerciseStore,
   startDraft: StartDraftUseCase,
-  observeActiveDraft: ObserveActiveDraftUseCase,
+  private val observeActiveDraft: ObserveActiveDraftUseCase,
   mutateDraft: MutateDraftUseCase,
   completeSet: CompleteSetUseCase,
   private val finishWorkout: FinishWorkoutUseCase,
@@ -79,6 +81,9 @@ internal class DebugWorkoutQueuePlayer(
 
   private val _state = MutableStateFlow(DebugQueueUiState())
   val state: StateFlow<DebugQueueUiState> = _state.asStateFlow()
+
+  val lastDropReport: DebugDropReport
+    get() = executor.lastDropReport
 
   suspend fun loadFromPath(context: Context, pathOrUri: String): AppResult<DebugQueueUiState> {
     val rawText = try {
@@ -126,9 +131,16 @@ internal class DebugWorkoutQueuePlayer(
     if (queuedSets.isEmpty()) return@withLock fail("No workout queue is loaded.")
     _state.value = _state.value.copy(isBusy = true)
     try {
+      var completedAny = false
       while (cursor < queuedSets.size) {
         val step = simulateNextSetLocked()
         if (step is AppResult.Err) return@withLock step
+        if ((step as AppResult.Ok).value.skippedExerciseName == null) {
+          completedAny = true
+        }
+      }
+      if (!completedAny && (observeActiveDraft.observe().first()?.completedSetRowsCount ?: 0) == 0) {
+        return@withLock fail("No catalog exercises matched any queued sets.")
       }
       when (val finishRes = finishWorkout.finish()) {
         is AppResult.Ok -> {
@@ -158,13 +170,18 @@ internal class DebugWorkoutQueuePlayer(
         is AppResult.Ok -> {
           queuedSets = emptyList()
           cursor = 0
+          val dropSuffix = if (result.value.droppedSetCount > 0) {
+            " (dropped ${result.value.droppedSetCount} unmatched)."
+          } else {
+            "."
+          }
           _state.value = _state.value.copy(
             isLoaded = false,
             isBusy = false,
             completedCount = 0,
             totalCount = 0,
             nextSetLabel = null,
-            lastMessage = "Staged ${result.value.setCount} sets.",
+            lastMessage = "Staged ${result.value.setCount} sets$dropSuffix",
           )
         }
         is AppResult.Err -> _state.value = _state.value.copy(isBusy = false, lastMessage = "Stage failed: ${result.error}")
@@ -183,6 +200,11 @@ internal class DebugWorkoutQueuePlayer(
         is AppResult.Ok -> {
           queuedSets = emptyList()
           cursor = 0
+          val dropSuffix = if (result.value.droppedSetCount > 0) {
+            " (dropped ${result.value.droppedSetCount} unmatched)."
+          } else {
+            "."
+          }
           _state.value = _state.value.copy(
             isLoaded = false,
             isBusy = false,
@@ -190,7 +212,7 @@ internal class DebugWorkoutQueuePlayer(
             totalCount = 0,
             nextSetLabel = null,
             lastPendingDebrief = result.value.ref,
-            lastMessage = "Saved finished workout (${result.value.setCount} sets).",
+            lastMessage = "Saved finished workout (${result.value.setCount} sets)$dropSuffix",
           )
         }
         is AppResult.Err -> _state.value = _state.value.copy(isBusy = false, lastMessage = "Finish failed: ${result.error}")
@@ -219,15 +241,20 @@ internal class DebugWorkoutQueuePlayer(
     }
     val outcome = (res as AppResult.Ok).value
     cursor += 1
-    val prSuffix = if (outcome.triggeredPrTypes.isNotEmpty()) {
-      " · PR(${outcome.triggeredPrTypes.joinToString(",")})"
+    val message = if (outcome.skippedExerciseName != null) {
+      "Dropped unmatched: ${outcome.skippedExerciseName}"
     } else {
-      ""
+      val prSuffix = if (outcome.triggeredPrTypes.isNotEmpty()) {
+        " · PR(${outcome.triggeredPrTypes.joinToString(",")})"
+      } else {
+        ""
+      }
+      "Logged ${step.displayLabel}$prSuffix"
     }
     _state.value = _state.value.copy(
       completedCount = cursor,
       nextSetLabel = queuedSets.getOrNull(cursor)?.displayLabel,
-      lastMessage = "Logged ${step.displayLabel}$prSuffix",
+      lastMessage = message,
     )
     return res
   }

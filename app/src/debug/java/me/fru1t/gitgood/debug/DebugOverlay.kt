@@ -32,14 +32,14 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * Lightweight collapsed pill / expandable card for Time-Machine date and queued workout replay.
- * Uses distinct `debug_overlay_*` test tags so it does not interfere with feedback overlays.
+ * Lightweight collapsed pill / expandable card for Time-Machine date and queued workout replay,
+ * plus an independent auto-evicting transient event banner strip.
  */
 @Composable
 internal fun DebugOverlay(
   pinnedDate: LocalDate?,
   queueState: DebugQueueUiState,
-  statusBanner: String?,
+  events: List<DebugOverlayEvent>,
   onSimulateNextSet: () -> Unit,
   onSimulateNextWorkout: () -> Unit,
   onClearClock: () -> Unit,
@@ -55,154 +55,180 @@ internal fun DebugOverlay(
       if (isNotEmpty()) append(" · ")
       append(queueState.remainingCount).append(" left")
     }
-    if (isEmpty() && !statusBanner.isNullOrBlank()) {
-      append("DBG")
-    }
+    if (isEmpty() && events.isNotEmpty()) append("DBG")
   }
 
   Box(modifier = modifier) {
-    if (!expanded) {
-      Row(
-        modifier = Modifier
-          .align(Alignment.TopEnd)
-          .padding(top = 48.dp, end = GitGoodSpacing.xs)
-          .clip(RoundedCornerShape(GitGoodRadii.full))
-          .background(colors.elevated.copy(alpha = 0.94f))
-          .border(1.dp, colors.resume.copy(alpha = 0.65f), RoundedCornerShape(GitGoodRadii.full))
-          .clickable { expanded = true }
-          .padding(horizontal = GitGoodSpacing.sm, vertical = 6.dp)
-          .testTag("debug_overlay_pill"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Text(
-          text = pillLabel,
-          color = colors.resumeHi,
-          fontSize = 11.sp,
-          fontWeight = FontWeight.SemiBold,
-          fontFamily = FontFamily.Monospace,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    } else {
-      Column(
-        modifier = Modifier
-          .align(Alignment.TopEnd)
-          .padding(top = 48.dp, end = GitGoodSpacing.xs)
-          .widthIn(min = 220.dp, max = 280.dp)
-          .clip(RoundedCornerShape(GitGoodRadii.md))
-          .background(colors.card.copy(alpha = 0.97f))
-          .border(1.dp, colors.borderStrong, RoundedCornerShape(GitGoodRadii.md))
-          .padding(GitGoodSpacing.sm)
-          .testTag("debug_overlay_card"),
-        verticalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "TIME MACHINE",
-            color = colors.resumeHi,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
-          )
-          Text(
-            text = "HIDE",
-            color = colors.inkSecondary,
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+    Column(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .padding(top = 48.dp, end = GitGoodSpacing.xs),
+      horizontalAlignment = Alignment.End,
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (!expanded) {
+        if (pillLabel.isNotEmpty()) {
+          Row(
             modifier = Modifier
-              .clickable { expanded = false }
-              .padding(horizontal = 4.dp, vertical = 2.dp),
-          )
-        }
-
-        if (pinnedDate != null) {
-          Text(
-            text = "Pinned date: $pinnedDate",
-            color = colors.xpHi,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-          )
-        }
-
-        if (queueState.isLoaded) {
-          Text(
-            text = "Queue: ${queueState.completedCount}/${queueState.totalCount} (${queueState.remainingCount} remaining)",
-            color = colors.inkPrimary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-          )
-          queueState.nextSetLabel?.let { next ->
+              .clip(RoundedCornerShape(GitGoodRadii.full))
+              .background(colors.elevated.copy(alpha = 0.94f))
+              .border(1.dp, colors.resume.copy(alpha = 0.65f), RoundedCornerShape(GitGoodRadii.full))
+              .clickable { expanded = true }
+              .padding(horizontal = GitGoodSpacing.sm, vertical = 6.dp)
+              .testTag("debug_overlay_pill"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Text(
-              text = "Next: $next",
-              color = colors.inkSecondary,
+              text = pillLabel,
+              color = colors.resumeHi,
               fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              fontFamily = FontFamily.Monospace,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs),
-          ) {
-            DebugPillButton(
-              label = "Next Set",
-              enabled = !queueState.isBusy && queueState.remainingCount > 0,
-              accent = true,
-              onClick = onSimulateNextSet,
-              modifier = Modifier.weight(1f),
-            )
-            DebugPillButton(
-              label = "Next Workout",
-              enabled = !queueState.isBusy && queueState.remainingCount > 0,
-              accent = false,
-              onClick = onSimulateNextWorkout,
-              modifier = Modifier.weight(1f),
-            )
-          }
         }
-
-        val infoText = queueState.lastMessage ?: statusBanner
-        if (!infoText.isNullOrBlank()) {
-          Text(
-            text = infoText,
-            color = colors.inkMuted,
-            fontSize = 10.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
+        if (events.isNotEmpty()) {
+          DebugEventBannerStrip(events = events, modifier = Modifier.testTag("debug_overlay_event_banner"))
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs),
+      } else {
+        Column(
+          modifier = Modifier
+            .widthIn(min = 220.dp, max = 280.dp)
+            .clip(RoundedCornerShape(GitGoodRadii.md))
+            .background(colors.card.copy(alpha = 0.97f))
+            .border(1.dp, colors.borderStrong, RoundedCornerShape(GitGoodRadii.md))
+            .padding(GitGoodSpacing.sm)
+            .testTag("debug_overlay_card"),
+          verticalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs),
         ) {
+          DebugCardHeader(onCollapse = { expanded = false })
           if (pinnedDate != null) {
+            Text(text = "Pinned date: $pinnedDate", color = colors.xpHi, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+          }
+          if (queueState.isLoaded) {
+            DebugQueueSection(queueState, onSimulateNextSet, onSimulateNextWorkout)
+          }
+          if (events.isNotEmpty()) {
+            DebugEventList(events = events)
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs)) {
+            if (pinnedDate != null) {
+              DebugPillButton("Clear Clock", enabled = !queueState.isBusy, accent = false, onClick = onClearClock, modifier = Modifier.weight(1f))
+            }
             DebugPillButton(
-              label = "Clear Clock",
+              label = "Dismiss",
               enabled = !queueState.isBusy,
               accent = false,
-              onClick = onClearClock,
+              onClick = { expanded = false; onDismissAndClear() },
               modifier = Modifier.weight(1f),
             )
           }
-          DebugPillButton(
-            label = "Dismiss",
-            enabled = !queueState.isBusy,
-            accent = false,
-            onClick = {
-              expanded = false
-              onDismissAndClear()
-            },
-            modifier = Modifier.weight(1f),
-          )
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun DebugCardHeader(onCollapse: () -> Unit) {
+  val colors = GitGoodTheme.colors
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = "TIME MACHINE",
+      color = colors.resumeHi,
+      fontSize = 10.sp,
+      fontWeight = FontWeight.Bold,
+      fontFamily = FontFamily.Monospace,
+    )
+    Text(
+      text = "HIDE",
+      color = colors.inkSecondary,
+      fontSize = 10.sp,
+      fontFamily = FontFamily.Monospace,
+      modifier = Modifier
+        .clickable(onClick = onCollapse)
+        .padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+  }
+}
+
+@Composable
+private fun DebugQueueSection(
+  queueState: DebugQueueUiState,
+  onSimulateNextSet: () -> Unit,
+  onSimulateNextWorkout: () -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  Text(
+    text = "Queue: ${queueState.completedCount}/${queueState.totalCount} (${queueState.remainingCount} remaining)",
+    color = colors.inkPrimary,
+    fontSize = 12.sp,
+    fontFamily = FontFamily.Monospace,
+  )
+  queueState.nextSetLabel?.let { next ->
+    Text(text = "Next: $next", color = colors.inkSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GitGoodSpacing.xs)) {
+    DebugPillButton("Next Set", enabled = !queueState.isBusy && queueState.remainingCount > 0, accent = true, onClick = onSimulateNextSet, modifier = Modifier.weight(1f))
+    DebugPillButton("Next Workout", enabled = !queueState.isBusy && queueState.remainingCount > 0, accent = false, onClick = onSimulateNextWorkout, modifier = Modifier.weight(1f))
+  }
+  queueState.lastMessage?.takeIf { it.isNotBlank() }?.let { stepMsg ->
+    Text(text = stepMsg, color = colors.inkMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+@Composable
+private fun DebugEventBannerStrip(
+  events: List<DebugOverlayEvent>,
+  modifier: Modifier = Modifier,
+) {
+  val colors = GitGoodTheme.colors
+  val latest = events.last()
+  val bg = if (latest.isWarning) colors.destructiveSoftFill else colors.card.copy(alpha = 0.95f)
+  val border = if (latest.isWarning) colors.destructiveSoftBorder else colors.xpSoftBorder
+  val fg = if (latest.isWarning) colors.destructive else colors.inkPrimary
+  Column(
+    modifier = modifier
+      .widthIn(min = 160.dp, max = 280.dp)
+      .clip(RoundedCornerShape(GitGoodRadii.sm))
+      .background(bg)
+      .border(1.dp, border, RoundedCornerShape(GitGoodRadii.sm))
+      .padding(horizontal = GitGoodSpacing.xs, vertical = 6.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text(
+      text = latest.message,
+      color = fg,
+      fontSize = 10.sp,
+      fontFamily = FontFamily.Monospace,
+      maxLines = 3,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
+private fun DebugEventList(events: List<DebugOverlayEvent>) {
+  val colors = GitGoodTheme.colors
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    events.forEach { event ->
+      Text(
+        text = event.message,
+        color = if (event.isWarning) colors.destructive else colors.inkSecondary,
+        fontSize = 10.sp,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }

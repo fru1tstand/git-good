@@ -20,13 +20,14 @@ import {
 
 export { readPngDimensionsFromBuffer };
 
-const EMPTY_SESSION = () => ({ snapshots: [], comments: [], lastTimeMachine: null });
+const EMPTY_SESSION = () => ({ snapshots: [], comments: [], lastTimeMachine: null, debugOverlayEnabled: true });
 
 function normalizeSession(raw) {
   return {
     snapshots: Array.isArray(raw?.snapshots) ? raw.snapshots : [],
     comments: Array.isArray(raw?.comments) ? raw.comments : [],
     lastTimeMachine: raw?.lastTimeMachine && typeof raw.lastTimeMachine === 'object' ? raw.lastTimeMachine : null,
+    debugOverlayEnabled: typeof raw?.debugOverlayEnabled === 'boolean' ? raw.debugOverlayEnabled : true,
   };
 }
 
@@ -134,6 +135,7 @@ export function createSessionStore({ repoRoot, reviewDir } = {}) {
       feedbackMarkdown: buildFeedbackMarkdown(session, resolveOpts),
       feedbackJson: buildFeedbackJson(session, resolveOpts),
       lastTimeMachine: session.lastTimeMachine,
+      debugOverlayEnabled: session.debugOverlayEnabled,
     };
   }
 
@@ -362,12 +364,19 @@ export function createSessionStore({ repoRoot, reviewDir } = {}) {
     return session.lastTimeMachine;
   }
 
+  function setDebugOverlayEnabled(enabled) {
+    const session = readSession();
+    session.debugOverlayEnabled = Boolean(enabled);
+    writeSession(session);
+    return session.debugOverlayEnabled;
+  }
+
   return {
     paths, ensureDirs, readSession, writeSession, syncFeedbackFiles,
     getSessionSummary, getSnapshotInfo, getSnapshotImage, stageSnapshot, discardPendingSnapshot,
     addSnapshot, deleteSnapshot,
     listComments, saveComment, updateComment, markCommentResolved, deleteComment,
     clearComments, saveAnnotatedPng, deleteAnnotatedPng,
-    invalidateSourceCache: () => sourceResolver.invalidateCache(), setLastTimeMachine,
+    invalidateSourceCache: () => sourceResolver.invalidateCache(), setLastTimeMachine, setDebugOverlayEnabled,
   };
 }

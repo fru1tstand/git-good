@@ -8,6 +8,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.debrief.FinalizeSegmentUseCase
 import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
@@ -100,36 +101,21 @@ class DebugWorkoutQueuePlayerTest {
 
     val payloadJson = """
       {
-        "schemaVersion": 1,
-        "date": "2026-04-20",
-        "sourceFormat": "FITNOTES_SQLITE",
-        "workoutNote": "Synthetic session",
-        "extraFutureField": "ignored",
+        "schemaVersion": 1, "date": "2026-04-20", "sourceFormat": "FITNOTES_SQLITE",
+        "workoutNote": "Synthetic session", "extraFutureField": "ignored",
         "exercises": [
-          {
-            "order": 0,
-            "exerciseId": "${firstEx.exercise.uuid}",
-            "exerciseName": "${firstEx.exercise.canonicalName}",
-            "restSeconds": 90,
-            "sets": [
-              { "setIndex": 0, "exerciseId": "${firstEx.exercise.uuid}", "weightKg": 60.0, "reps": 8, "isFailure": false },
-              { "setIndex": 1, "exerciseId": "${firstEx.exercise.uuid}", "weightKg": 65.0, "reps": 6, "isFailure": true }
-            ]
-          },
-          {
-            "order": 1,
-            "exerciseId": "${secondEx.exercise.uuid}",
-            "exerciseName": "${secondEx.exercise.canonicalName}",
-            "restSeconds": 120,
-            "sets": [
-              { "setIndex": 2, "exerciseId": "${secondEx.exercise.uuid}", "weightKg": 40.0, "reps": 10, "isFailure": false }
-            ]
-          }
+          {"order":0,"exerciseId":"${firstEx.exercise.uuid}","exerciseName":"${firstEx.exercise.canonicalName}","restSeconds":90,"sets":[
+            {"setIndex":0,"exerciseId":"${firstEx.exercise.uuid}","weightKg":60.0,"reps":8,"isFailure":false},
+            {"setIndex":1,"exerciseId":"${firstEx.exercise.uuid}","weightKg":65.0,"reps":6,"isFailure":true}
+          ]},
+          {"order":1,"exerciseId":"${secondEx.exercise.uuid}","exerciseName":"${secondEx.exercise.canonicalName}","restSeconds":120,"sets":[
+            {"setIndex":2,"exerciseId":"${secondEx.exercise.uuid}","weightKg":40.0,"reps":10,"isFailure":false}
+          ]}
         ],
         "sets": [
-          { "setIndex": 0, "exerciseId": "${firstEx.exercise.uuid}", "exerciseName": "${firstEx.exercise.canonicalName}", "exerciseOrder": 0, "setInExercise": 0, "weightKg": 60.0, "reps": 8, "isFailure": false, "note": "warm working" },
-          { "setIndex": 1, "exerciseId": "${firstEx.exercise.uuid}", "exerciseName": "${firstEx.exercise.canonicalName}", "exerciseOrder": 0, "setInExercise": 1, "weightKg": 65.0, "reps": 6, "isFailure": true },
-          { "setIndex": 2, "exerciseId": "${secondEx.exercise.uuid}", "exerciseName": "${secondEx.exercise.canonicalName}", "exerciseOrder": 1, "setInExercise": 0, "weightKg": 40.0, "reps": 10, "isFailure": false }
+          {"setIndex":0,"exerciseId":"${firstEx.exercise.uuid}","exerciseName":"${firstEx.exercise.canonicalName}","exerciseOrder":0,"setInExercise":0,"weightKg":60.0,"reps":8,"isFailure":false,"note":"warm working"},
+          {"setIndex":1,"exerciseId":"${firstEx.exercise.uuid}","exerciseName":"${firstEx.exercise.canonicalName}","exerciseOrder":0,"setInExercise":1,"weightKg":65.0,"reps":6,"isFailure":true},
+          {"setIndex":2,"exerciseId":"${secondEx.exercise.uuid}","exerciseName":"${secondEx.exercise.canonicalName}","exerciseOrder":1,"setInExercise":0,"weightKg":40.0,"reps":10,"isFailure":false}
         ]
       }
     """.trimIndent()
@@ -199,34 +185,11 @@ class DebugWorkoutQueuePlayerTest {
     startDraft.start(LaunchSource.BlankSlate, effortSlider = 5)
 
     val json = """
-      {
-        "schemaVersion": 1,
-        "date": "2026-04-20",
-        "sets": [
-          {
-            "setIndex": 0,
-            "exerciseId": "${bench.exercise.uuid}",
-            "exerciseName": "${bench.exercise.canonicalName}",
-            "weightKg": 80.0,
-            "reps": 8,
-            "note": "Strong opener"
-          },
-          {
-            "setIndex": 1,
-            "exerciseId": "${running.exercise.uuid}",
-            "exerciseName": "${running.exercise.canonicalName}",
-            "distanceMeters": 5000.0,
-            "durationSeconds": 1500
-          },
-          {
-            "setIndex": 2,
-            "exerciseId": "${distanceRun.exercise.uuid}",
-            "exerciseName": "${distanceRun.exercise.canonicalName}",
-            "distanceMeters": 3000.0,
-            "durationSeconds": 900
-          }
-        ]
-      }
+      {"schemaVersion":1,"date":"2026-04-20","sets":[
+        {"setIndex":0,"exerciseId":"${bench.exercise.uuid}","exerciseName":"${bench.exercise.canonicalName}","weightKg":80.0,"reps":8,"note":"Strong opener"},
+        {"setIndex":1,"exerciseId":"${running.exercise.uuid}","exerciseName":"${running.exercise.canonicalName}","distanceMeters":5000.0,"durationSeconds":1500},
+        {"setIndex":2,"exerciseId":"${distanceRun.exercise.uuid}","exerciseName":"${distanceRun.exercise.canonicalName}","distanceMeters":3000.0,"durationSeconds":900}
+      ]}
     """.trimIndent()
 
     player.loadFromJson(json)
@@ -265,5 +228,64 @@ class DebugWorkoutQueuePlayerTest {
     val segment = commit.segments.single().segment
     assertEquals(FinalizationStatus.FINALIZED, segment.finalizationStatus)
     assertTrue(segment.lootboxOpened)
+  }
+
+  @Test
+  fun stageAll_dropsUnmatchedExercisesWithoutCreatingCatalogEntries_andStagesMatchedSets() = runBlocking {
+    val allBefore = exerciseStore.getAllExercises()
+    val first = allBefore.first { !it.exercise.isHidden }
+    val second = allBefore.first { !it.exercise.isHidden && it.exercise.uuid != first.exercise.uuid }
+    val json = """{"schemaVersion":1,"date":"2026-04-20","sets":[
+      {"exerciseId":"${first.exercise.uuid}","exerciseName":"${first.exercise.canonicalName}","weightKg":60.0,"reps":8},
+      {"exerciseId":"sim_custom_1","exerciseName":"Custom Unmatched A","weightKg":30.0,"reps":10},
+      {"exerciseId":"${second.exercise.uuid}","exerciseName":"${second.exercise.canonicalName}","weightKg":40.0,"reps":12},
+      {"exerciseId":"sim_custom_2","exerciseName":"Custom Unmatched B","weightKg":25.0,"reps":15}
+    ]}"""
+
+    player.loadFromJson(json)
+    val staged = (player.stageAll() as AppResult.Ok).value
+    assertEquals(2, staged.exerciseCount)
+    assertEquals(2, staged.setCount)
+    assertEquals(listOf("Custom Unmatched A", "Custom Unmatched B"), staged.droppedExercises)
+    assertEquals(2, staged.droppedSetCount)
+    assertEquals(allBefore.size, exerciseStore.getAllExercises().size)
+    assertEquals(2, observeActiveDraft.observe().first()!!.sections.size)
+  }
+
+  @Test
+  fun stageAll_allExercisesUnmatched_returnsErrorAndPreservesExistingActiveDraft() = runBlocking {
+    val known = exerciseStore.getAllExercises().first { !it.exercise.isHidden }
+    val draftId = (startDraft.start(LaunchSource.BlankSlate, effortSlider = 5) as AppResult.Ok).value
+    mutateDraft.addExerciseSection(known.exercise.uuid)
+    val json = """{"schemaVersion":1,"date":"2026-04-20","sets":[
+      {"exerciseId":"sim_custom_only","exerciseName":"Mystery Machine","weightKg":50.0,"reps":10}
+    ]}"""
+
+    player.loadFromJson(json)
+    val err = player.stageAll() as AppResult.Err
+    assertTrue((err.error as AppError.ValidationError).reason.contains("Mystery Machine"))
+    assertEquals(listOf("Mystery Machine"), player.lastDropReport.exercises)
+    assertEquals(1, player.lastDropReport.setCount)
+    val active = observeActiveDraft.observe().first()
+    assertEquals(draftId, active?.draftId)
+    assertEquals(1, active?.sections?.size)
+  }
+
+  @Test
+  fun finishAll_dropsUnmatchedExercisesAndFinalizesMatchedSets() = runBlocking {
+    val known = exerciseStore.getAllExercises().first { !it.exercise.isHidden }
+    val json = """{"schemaVersion":1,"date":"2026-04-20","sets":[
+      {"exerciseId":"${known.exercise.uuid}","exerciseName":"${known.exercise.canonicalName}","weightKg":70.0,"reps":6},
+      {"exerciseId":"sim_custom_drop","exerciseName":"Unmatched Cable","weightKg":20.0,"reps":12}
+    ]}"""
+
+    player.loadFromJson(json)
+    val finished = (player.finishAll(finalize = true) as AppResult.Ok).value
+    assertEquals(1, finished.exerciseCount)
+    assertEquals(1, finished.setCount)
+    assertEquals(listOf("Unmatched Cable"), finished.droppedExercises)
+    assertEquals(1, finished.droppedSetCount)
+    val segment = commitStore.observeCommitDetail(finished.ref.commitId).first()!!.segments.single().segment
+    assertEquals(FinalizationStatus.FINALIZED, segment.finalizationStatus)
   }
 }

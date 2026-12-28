@@ -1,5 +1,25 @@
+import { formatLocalIsoDate, shiftIsoDate } from './date-utils.js';
+
 export function initTimeMachineBar(ctx) {
   const { state, el, showToast, showBanner, runSerialized, callTool, openConfirmModal } = ctx;
+  let lastAppliedPinnedDate = '';
+  let clockInputDirty = false;
+  const clockStepButtons = [
+    el.tmClockMinusMonthBtn,
+    el.tmClockMinusWeekBtn,
+    el.tmClockMinusDayBtn,
+    el.tmClockPlusDayBtn,
+    el.tmClockPlusWeekBtn,
+    el.tmClockPlusMonthBtn,
+  ].filter(Boolean);
+
+  function renderOverlayToggle() {
+    if (!el.toggleDebugOverlayBtn) return;
+    const enabled = state.debugOverlayEnabled !== false;
+    el.toggleDebugOverlayBtn.classList.toggle('active', enabled);
+    el.toggleDebugOverlayBtn.textContent = enabled ? 'Debug Overlay: On' : 'Debug Overlay: Off';
+    el.toggleDebugOverlayBtn.disabled = state.timeMachineBusy;
+  }
 
   function setProgress(active, text = '') {
     state.timeMachineBusy = active;
@@ -12,6 +32,8 @@ export function initTimeMachineBar(ctx) {
     el.tmSetClockBtn.disabled = active || !el.tmClockInput.value;
     el.tmResetClockBtn.disabled = active;
     el.tmClockInput.disabled = active;
+    for (const btn of clockStepButtons) btn.disabled = active;
+    if (el.toggleDebugOverlayBtn) el.toggleDebugOverlayBtn.disabled = active;
     el.jumpRouteBtn.disabled = active || !el.routeSelect.value;
     el.seedScenarioBtn.disabled = active || !el.scenarioSelect.value;
     el.clearSimBtn.disabled = active;
@@ -23,11 +45,24 @@ export function initTimeMachineBar(ctx) {
       el.tmClockStatus.textContent = `Pinned: ${pinned}`;
       el.tmClockStatus.classList.add('pinned');
       el.tmClockStatus.classList.remove('muted');
-      if (!el.tmClockInput.value) el.tmClockInput.value = pinned;
+      if (pinned !== lastAppliedPinnedDate || !el.tmClockInput.value) {
+        el.tmClockInput.value = pinned;
+        lastAppliedPinnedDate = pinned;
+        clockInputDirty = false;
+      }
     } else {
       el.tmClockStatus.textContent = 'Real Time';
       el.tmClockStatus.classList.remove('pinned');
       el.tmClockStatus.classList.add('muted');
+      if (lastAppliedPinnedDate !== '') {
+        lastAppliedPinnedDate = '';
+        if (!clockInputDirty) {
+          el.tmClockInput.value = formatLocalIsoDate();
+        }
+      }
+      if (!el.tmClockInput.value) {
+        el.tmClockInput.value = formatLocalIsoDate();
+      }
     }
     el.tmSetClockBtn.disabled = state.timeMachineBusy || !el.tmClockInput.value;
   }
@@ -166,7 +201,21 @@ export function initTimeMachineBar(ctx) {
     }
   });
 
-  el.tmClockInput.addEventListener('input', () => renderClockStatus());
+  el.tmClockInput.addEventListener('input', () => {
+    clockInputDirty = true;
+    renderClockStatus();
+  });
+
+  for (const btn of clockStepButtons) {
+    btn.addEventListener('click', () => {
+      const baseDate = el.tmClockInput.value || state.lastTimeMachine?.pinnedClockDate || formatLocalIsoDate();
+      const months = Number(btn.dataset.deltaMonths || 0);
+      const days = Number(btn.dataset.deltaDays || 0);
+      el.tmClockInput.value = shiftIsoDate(baseDate, { months, days });
+      clockInputDirty = true;
+      renderClockStatus();
+    });
+  }
 
   el.tmSetClockBtn.addEventListener('click', async () => {
     const clockDate = el.tmClockInput.value;
@@ -180,6 +229,8 @@ export function initTimeMachineBar(ctx) {
         autoSnap: false,
       }));
       state.lastTimeMachine = { ...(state.lastTimeMachine || {}), mode: 'app_clock', pinnedClockDate: clockDate };
+      lastAppliedPinnedDate = clockDate;
+      clockInputDirty = false;
       renderClockStatus();
       ctx.enterLiveMode?.();
       showToast(`App Clock pinned to ${clockDate}`, 'ok');
@@ -200,11 +251,34 @@ export function initTimeMachineBar(ctx) {
         autoSnap: false,
       }));
       state.lastTimeMachine = null;
+      lastAppliedPinnedDate = '';
+      clockInputDirty = false;
+      el.tmClockInput.value = formatLocalIsoDate();
       renderClockStatus();
       ctx.enterLiveMode?.();
       showToast('App Clock reset to real time', 'ok');
     } catch (err) {
       showBanner(`Reset clock failed: ${err.message}`, 'error');
+    } finally {
+      setProgress(false);
+    }
+  });
+
+  el.toggleDebugOverlayBtn?.addEventListener('click', async () => {
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    const nextEnabled = !(state.debugOverlayEnabled !== false);
+    setProgress(true, `${nextEnabled ? 'Showing' : 'Hiding'} on-device Debug Overlay…`);
+    try {
+      await runSerialized(() => callTool('set_debug_overlay', {
+        device: state.selectedDevice,
+        enabled: nextEnabled,
+      }));
+      state.debugOverlayEnabled = nextEnabled;
+      renderOverlayToggle();
+      ctx.enterLiveMode?.();
+      showToast(`On-device Debug Overlay ${nextEnabled ? 'enabled' : 'hidden'}`, 'ok');
+    } catch (err) {
+      showBanner(`Debug Overlay toggle failed: ${err.message}`, 'error');
     } finally {
       setProgress(false);
     }
@@ -225,12 +299,17 @@ export function initTimeMachineBar(ctx) {
       }, { timeout: 300_000 }));
       ctx.enterLiveMode?.();
       const targetNote = res.appliedClockDate ? `on mocked ${res.appliedClockDate}` : 'on today';
-      showToast(
-        mode === 'finish'
-          ? `Saved & finalized ${res.setCount} sets ${targetNote}`
-          : `Staged ${res.setCount} sets ${targetNote}`,
-        'ok',
-      );
+      const dropped = Array.isArray(res.droppedExercises) ? res.droppedExercises : [];
+      const baseMsg = mode === 'finish'
+        ? `Saved & finalized ${res.setCount} sets ${targetNote}`
+        : `Staged ${res.setCount} sets ${targetNote}`;
+      if (dropped.length > 0) {
+        const summary = `${baseMsg} — dropped ${dropped.length} unmatched: ${dropped.join(', ')}`;
+        showBanner(summary, 'ok');
+        showToast(summary, 'ok');
+      } else {
+        showToast(baseMsg, 'ok');
+      }
     } catch (err) {
       showBanner(`Apply FitNotes workout failed: ${err.message}`, 'error');
     } finally {
@@ -325,6 +404,10 @@ export function initTimeMachineBar(ctx) {
         clearLocalExport: false,
       }));
       state.lastTimeMachine = null;
+      lastAppliedPinnedDate = '';
+      clockInputDirty = false;
+      el.tmClockInput.value = formatLocalIsoDate();
+      renderClockStatus();
       showToast('Cleared device sim data & reset MainActivity', 'ok');
     } catch (err) {
       showToast(err.message, 'error');
@@ -356,6 +439,7 @@ export function initTimeMachineBar(ctx) {
   });
 
   ctx.renderTimeMachine = () => {
+    renderOverlayToggle();
     renderClockStatus();
     renderBackups();
     renderDates();

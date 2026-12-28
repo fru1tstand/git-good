@@ -4,7 +4,7 @@
  *
  * Exposes `ui://gitgood-lab/app.html`, 5 model-visible tools (`open_beta_lab`,
  * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`,
- * `update_model_catalog`), and 39 app-only tools (`visibility: ["app"]`)
+ * `update_model_catalog`), and 40 app-only tools (`visibility: ["app"]`)
  * backed by shared `./lib/*` services.
  */
 
@@ -394,7 +394,7 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
     { forceRebuild: bool('Force rebuilding dist/app.html even if the UI fingerprint matches.') },
     async (args) => okResult(await pluginStatus.restartPlugin({ forceRebuild: Boolean(args.forceRebuild) })),
   ),
-  // App-only debug deploy, FitNotes Time-Machine & scenario tools (6)
+  // App-only debug deploy, FitNotes Time-Machine & scenario tools (9)
   appTool('deploy_debug', 'Build and install :app:installDebug on the target device and launch MainActivity.', { device: str(), autoSnap: bool() }, async (args) => okResult(await adb.deployDebug(args))),
   appTool('list_fitnotes_backups', 'List .fitnotes backup filenames in training_data/ (zero file contents).', {}, async () => okResult(fitnotes.listFitnotesBackups())),
   appTool('list_fitnotes_dates', 'List aggregate workout dates and set/exercise counts from a FitNotes backup (zero PII).', { backupName: str() }, async (args) => okResult(fitnotes.listFitnotesDates(args)), ['backupName']),
@@ -404,6 +404,13 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
     'Pin or reset the debug app clock date without wiping Room.',
     { device: str(), clockDate: str('Target YYYY-MM-DD date.'), clear: bool('Clear persisted mock clock back to real time.'), route: str(), autoSnap: bool() },
     async (args) => okResult(await fitnotes.setAppClock(args)),
+  ),
+  appTool(
+    'set_debug_overlay',
+    'Show or hide the on-device debug Time-Machine overlay without wiping Room or navigating.',
+    { device: str(), enabled: bool('Show or hide the on-device debug overlay.') },
+    async (args) => okResult(await fitnotes.setDebugOverlay(args)),
+    ['enabled'],
   ),
   appTool(
     'apply_fitnotes_workout',

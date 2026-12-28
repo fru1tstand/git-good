@@ -27,6 +27,8 @@ internal data class DebugStageOutcome(
   val exerciseCount: Int,
   val setCount: Int,
   val stagedSetIds: List<String>,
+  val droppedExercises: List<String> = emptyList(),
+  val droppedSetCount: Int = 0,
 )
 
 /** Result returned after staging, completing, finishing, and optionally finalizing a workout. */
@@ -35,6 +37,14 @@ internal data class DebugFinishOutcome(
   val exerciseCount: Int,
   val setCount: Int,
   val finalized: Boolean,
+  val droppedExercises: List<String> = emptyList(),
+  val droppedSetCount: Int = 0,
+)
+
+/** Tracks unmatched exercises dropped during queue staging/execution without mutating the catalog. */
+internal data class DebugDropReport(
+  val exercises: List<String> = emptyList(),
+  val setCount: Int = 0,
 )
 
 /**
@@ -53,7 +63,12 @@ internal class DebugWorkoutQueueExecutor(
   private val markLootboxOpened: MarkLootboxOpenedUseCase?,
 ) {
 
+  @Volatile
+  var lastDropReport: DebugDropReport = DebugDropReport()
+    private set
+
   suspend fun stageAll(queuedSets: List<DebugQueuedSet>): AppResult<DebugStageOutcome> {
+    lastDropReport = DebugDropReport()
     if (queuedSets.isEmpty()) {
       return AppResult.Err(AppError.ValidationError("queue", "No workout queue is loaded."))
     }
@@ -61,12 +76,25 @@ internal class DebugWorkoutQueueExecutor(
     val catalogById = allExercises.associateBy { it.exercise.uuid }
 
     val grouped = LinkedHashMap<String, MutableList<DebugQueuedSet>>()
+    val droppedNames = LinkedHashSet<String>()
+    var droppedSets = 0
     for (step in queuedSets) {
       val resolvedId = resolveExerciseId(step, allExercises)
-        ?: return AppResult.Err(
-          AppError.ValidationError("debugQueue", "No catalog exercise matched '${step.exerciseName ?: step.exerciseId}'."),
-        )
-      grouped.getOrPut(resolvedId) { mutableListOf() }.add(step)
+      if (resolvedId == null) {
+        droppedNames += step.exerciseName?.takeIf { it.isNotBlank() }
+          ?: step.exerciseId?.takeIf { it.isNotBlank() }
+          ?: "Unknown exercise"
+        droppedSets += 1
+      } else {
+        grouped.getOrPut(resolvedId) { mutableListOf() }.add(step)
+      }
+    }
+    val droppedList = droppedNames.toList()
+    lastDropReport = DebugDropReport(exercises = droppedList, setCount = droppedSets)
+    if (grouped.isEmpty()) {
+      return AppResult.Err(
+        AppError.ValidationError("debugQueue", "No catalog exercises matched. Dropped: ${droppedList.joinToString(", ")}"),
+      )
     }
 
     val hasActiveDraft = (draftStore?.getActiveDraft() != null) || (observeActiveDraft.observe().first() != null)
@@ -133,7 +161,9 @@ internal class DebugWorkoutQueueExecutor(
       }
     }
 
-    return AppResult.Ok(DebugStageOutcome(draftId, grouped.size, stagedSetIds.size, stagedSetIds))
+    return AppResult.Ok(
+      DebugStageOutcome(draftId, grouped.size, stagedSetIds.size, stagedSetIds, droppedList, droppedSets),
+    )
   }
 
   suspend fun finishAll(
@@ -163,14 +193,20 @@ internal class DebugWorkoutQueueExecutor(
       if (markRes is AppResult.Err) return markRes
     }
 
-    return AppResult.Ok(DebugFinishOutcome(ref, staged.exerciseCount, staged.setCount, finalize))
+    return AppResult.Ok(
+      DebugFinishOutcome(ref, staged.exerciseCount, staged.setCount, finalize, staged.droppedExercises, staged.droppedSetCount),
+    )
   }
 
   suspend fun executeStep(step: DebugQueuedSet, queueFinishedAfter: Boolean): AppResult<DebugStepOutcome> {
     val all = exerciseStore.getAllExercises()
-    val resolvedId = resolveExerciseId(step, all) ?: return AppResult.Err(
-      AppError.ValidationError("debugQueue", "No catalog exercise matched '${step.exerciseName ?: step.exerciseId}'."),
-    )
+    val resolvedId = resolveExerciseId(step, all)
+    if (resolvedId == null) {
+      val missing = step.exerciseName?.takeIf { it.isNotBlank() }
+        ?: step.exerciseId?.takeIf { it.isNotBlank() }
+        ?: "Unknown exercise"
+      return AppResult.Ok(DebugStepOutcome("", step.displayLabel, emptySet(), queueFinishedAfter, skippedExerciseName = missing))
+    }
     val metrics = step.resolveMetrics(all.firstOrNull { it.exercise.uuid == resolvedId }?.activeVersion?.measurementProfile)
 
     var activeDraft = observeActiveDraft.observe().first()

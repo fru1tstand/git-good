@@ -67,6 +67,34 @@ class DebugLaunchExtrasTest {
   }
 
   @Test
+  fun parse_overlayVisibleAndStatusReceiptExtras_extractsCorrectly() {
+    val stringFalse = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_OVERLAY_VISIBLE, "false")
+      putExtra(DebugLaunchExtras.EXTRA_STATUS_OUT_PATH, " /sdcard/status.json ")
+      putExtra(DebugLaunchExtras.EXTRA_STATUS_REQUEST_ID, " req_123 ")
+    }
+    val parsedFalse = DebugLaunchExtras.parse(stringFalse)
+    assertTrue(parsedFalse.hasAnyAction)
+    assertEquals(false, parsedFalse.overlayVisible)
+    assertEquals("/sdcard/status.json", parsedFalse.statusOutPath)
+    assertEquals("req_123", parsedFalse.statusRequestId)
+    assertTrue(parsedFalse.warnings.isEmpty())
+
+    val boolTrue = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_OVERLAY_VISIBLE, true)
+    }
+    assertEquals(true, DebugLaunchExtras.parse(boolTrue).overlayVisible)
+
+    val invalidOverlay = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_OVERLAY_VISIBLE, "maybe")
+    }
+    val parsedInvalid = DebugLaunchExtras.parse(invalidOverlay)
+    assertTrue(parsedInvalid.hasAnyAction)
+    assertNull(parsedInvalid.overlayVisible)
+    assertEquals(1, parsedInvalid.warnings.size)
+  }
+
+  @Test
   fun parse_invalidDateScenarioAndAction_collectWarningsWithoutThrowing() {
     val intent = Intent().apply {
       putExtra(DebugLaunchExtras.EXTRA_CLOCK_DATE, "not-a-date")

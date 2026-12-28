@@ -59,6 +59,9 @@ internal data class DebugLaunchRequest(
   val clearClock: Boolean = false,
   val workoutQueuePath: String? = null,
   val workoutAction: DebugWorkoutAction = DebugWorkoutAction.QUEUE,
+  val overlayVisible: Boolean? = null,
+  val statusOutPath: String? = null,
+  val statusRequestId: String? = null,
   val warnings: List<String> = emptyList(),
 ) {
   val hasAnyAction: Boolean
@@ -68,6 +71,7 @@ internal data class DebugLaunchRequest(
       clockDate != null ||
       clearClock ||
       workoutQueuePath != null ||
+      overlayVisible != null ||
       warnings.isNotEmpty()
 }
 
@@ -80,6 +84,9 @@ internal object DebugLaunchExtras {
   const val EXTRA_CLOCK_CLEAR = "debug_clock_clear"
   const val EXTRA_WORKOUT_QUEUE_PATH = "debug_workout_queue_path"
   const val EXTRA_WORKOUT_ACTION = "debug_workout_action"
+  const val EXTRA_OVERLAY_VISIBLE = "debug_overlay_visible"
+  const val EXTRA_STATUS_OUT_PATH = "debug_status_out_path"
+  const val EXTRA_STATUS_REQUEST_ID = "debug_status_request_id"
 
   fun parse(intent: Intent?): DebugLaunchRequest {
     if (intent == null) return DebugLaunchRequest()
@@ -116,6 +123,9 @@ internal object DebugLaunchExtras {
         DebugWorkoutAction.QUEUE
       }
     }
+    val overlayVisible = parseOverlayVisible(intent, warnings)
+    val statusOutPath = intent.getStringExtra(EXTRA_STATUS_OUT_PATH)?.trim()?.takeIf { it.isNotEmpty() }
+    val statusRequestId = intent.getStringExtra(EXTRA_STATUS_REQUEST_ID)?.trim()?.takeIf { it.isNotEmpty() }
 
     return DebugLaunchRequest(
       rawRoute = rawRoute,
@@ -125,8 +135,33 @@ internal object DebugLaunchExtras {
       clearClock = clearClock,
       workoutQueuePath = workoutQueuePath,
       workoutAction = workoutAction,
+      overlayVisible = overlayVisible,
+      statusOutPath = statusOutPath,
+      statusRequestId = statusRequestId,
       warnings = warnings,
     )
+  }
+
+  private fun parseOverlayVisible(intent: Intent, warnings: MutableList<String>): Boolean? {
+    val rawString = intent.getStringExtra(EXTRA_OVERLAY_VISIBLE)
+    if (rawString != null) {
+      val trimmed = rawString.trim()
+      if (trimmed.isEmpty()) return null
+      return when (trimmed.lowercase()) {
+        "true" -> true
+        "false" -> false
+        else -> {
+          warnings += "Invalid debug_overlay_visible '$trimmed' (expected true/false)."
+          null
+        }
+      }
+    }
+    if (!intent.hasExtra(EXTRA_OVERLAY_VISIBLE)) return null
+    val asTrue = intent.getBooleanExtra(EXTRA_OVERLAY_VISIBLE, true)
+    val asFalse = intent.getBooleanExtra(EXTRA_OVERLAY_VISIBLE, false)
+    if (asTrue == asFalse) return asTrue
+    warnings += "Invalid debug_overlay_visible extra type (expected true/false)."
+    return null
   }
 
   /** Maps a `debug_route` extra string (case-insensitive, ignoring `_`/`-`) to a [NavRoute]. */

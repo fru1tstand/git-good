@@ -14,9 +14,10 @@ const STYLE_KEYS = [
 function classifyPanel(node) {
   if (!node?.closest) return 'Plugin · Shell';
   if (node.closest('#timeMachineStrip')) return 'Plugin · Time-Machine';
-  if (node.closest('.topbar')) return 'Plugin · Topbar';
+  if (node.closest('#leftShelf')) return 'Plugin · Left Shelf';
   if (node.closest('#filmstripPanel')) return 'Plugin · Snapshots';
   if (node.closest('#feedbackDrawer')) return 'Plugin · Feedback Drawer';
+  if (node.closest('#rightDock')) return 'Plugin · Right Dock';
   if (node.closest('#compactTabs')) return 'Plugin · Compact Tabs';
   if (node.closest('#statusBanner')) return 'Plugin · Status Banner';
   if (node.closest('#stage')) return 'Plugin · Stage';
@@ -180,19 +181,24 @@ export function initPluginInspector(ctx) {
 
   function autoRevealForTarget(targetOrSelector, resolvedEl) {
     const sel = typeof targetOrSelector === 'string' ? targetOrSelector : '';
-    const inTimeMachine = Boolean(resolvedEl?.closest?.('#timeMachineStrip')) || sel.includes('#tm') || sel.includes('timeMachineStrip');
-    const inFilmstrip = Boolean(resolvedEl?.closest?.('#filmstripPanel')) || sel.includes('filmstrip');
-    const inDrawer = Boolean(resolvedEl?.closest?.('#feedbackDrawer')) || sel.includes('feedbackDrawer') || sel.includes('commentsList') || sel.includes('Dispatch');
+    const inLeftShelf =
+      Boolean(resolvedEl?.closest?.('#leftShelf, #timeMachineStrip')) ||
+      sel.includes('#tm') ||
+      sel.includes('leftShelf') ||
+      sel.includes('timeMachineStrip');
+    const inRightDock =
+      Boolean(resolvedEl?.closest?.('#rightDock, #filmstripPanel, #feedbackDrawer')) ||
+      sel.includes('rightDock') ||
+      sel.includes('filmstrip') ||
+      sel.includes('feedbackDrawer') ||
+      sel.includes('commentsList') ||
+      sel.includes('Dispatch');
     const inStage = Boolean(resolvedEl?.closest?.('#stage')) || sel.includes('#stage');
 
-    if (inTimeMachine && !state.tmStripOpen) {
-      state.tmStripOpen = true;
-      ctx.renderAll?.();
-    }
     if (window.innerWidth < 960) {
-      if (inTimeMachine || inFilmstrip) {
+      if (inLeftShelf) {
         ctx.setCompactTab?.('timemachine');
-      } else if (inDrawer) {
+      } else if (inRightDock) {
         ctx.setCompactTab?.('feedback');
       } else if (inStage) {
         ctx.setCompactTab?.('phone');
@@ -295,10 +301,9 @@ export function initPluginInspector(ctx) {
           viewport: {
             width: window.innerWidth,
             height: window.innerHeight,
-            layoutMode: window.innerWidth < 960 ? 'compact' : 'wide',
+            layoutMode: window.innerWidth < 960 ? 'compact' : window.innerWidth < 1280 ? 'medium' : 'wide',
             compactTab: state.compactTab,
             viewMode: state.viewMode,
-            tmStripOpen: Boolean(state.tmStripOpen),
           },
         },
       });

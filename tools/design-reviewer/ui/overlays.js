@@ -193,7 +193,7 @@ export function initOverlays(ctx) {
   function renderFilmstrip() {
     const countStr = String(state.snapshots.length);
     el.snapCountLabel.textContent = countStr;
-    el.compactSnapBadge.textContent = countStr;
+    if (el.compactSnapBadge) el.compactSnapBadge.textContent = countStr;
     el.filmstripList.innerHTML = '';
 
     if (hasOnlineDevice()) {

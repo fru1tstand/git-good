@@ -29,7 +29,7 @@ const state = {
   capturingSnapshot: false,
   activeSnapshotId: null, imageCache: new Map(), pendingAssetLoads: new Map(),
   showBoxes: false, showPins: false,
-  compactTab: 'phone', tmStripOpen: true,
+  compactTab: 'phone', debugOverlayEnabled: true,
   hoverTarget: null, selectedBounds: null, popover: null,
   deploying: false, timeMachineBusy: false, dispatching: false, isDragging: false,
   spawnCapabilities: { sidecarAlive: false, cliAvailable: false, hasCsrfToken: false, hasProjectId: false },
@@ -424,18 +424,16 @@ function renderToolbarStates() {
   const online = hasOnlineDevice();
   const isLive = state.viewMode === 'live';
   el.appShell.dataset.viewMode = state.viewMode;
-  el.appShell.dataset.tmOpen = String(state.tmStripOpen);
 
   el.liveViewBtn.disabled = !online;
   el.liveViewBtn.classList.toggle('active', isLive && online);
   el.liveViewBtn.classList.toggle('return-cta', !isLive && online);
   el.liveViewBtnLabel.textContent = !online ? 'Offline' : isLive ? 'Live' : 'Back to Live';
 
-  el.toggleBoxesBtn.classList.toggle('active', state.showBoxes);
-  el.compactBoxesBtn.classList.toggle('active', state.showBoxes);
-  el.togglePinsBtn.classList.toggle('active', state.showPins);
-  el.compactPinsBtn.classList.toggle('active', state.showPins);
-  el.toggleTmStripBtn.classList.toggle('active', state.tmStripOpen);
+  el.toggleBoxesBtn?.classList.toggle('active', state.showBoxes);
+  el.compactBoxesBtn?.classList.toggle('active', state.showBoxes);
+  el.togglePinsBtn?.classList.toggle('active', state.showPins);
+  el.compactPinsBtn?.classList.toggle('active', state.showPins);
 }
 
 const ctx = {
@@ -470,6 +468,7 @@ async function refreshSession(preloadedSession = null) {
     loadedUiFingerprint: ctx.getLoadedUiFingerprint?.() || '',
   });
   state.lastTimeMachine = session.lastTimeMachine || null;
+  if (typeof session.debugOverlayEnabled === 'boolean') state.debugOverlayEnabled = session.debugOverlayEnabled;
   if (session.liveMirror) state.liveMirrorInfo = session.liveMirror;
   if (session.spawnCapabilities) state.spawnCapabilities = session.spawnCapabilities;
   if (session.dispatchConfig) ctx.applyDispatchCatalog?.(session.dispatchConfig);
@@ -549,11 +548,6 @@ el.confirmModalConfirmBtn.addEventListener('click', async () => {
 for (const btn of el.compactTabs.querySelectorAll('.compact-tab')) {
   btn.addEventListener('click', () => setCompactTab(btn.dataset.tab));
 }
-el.toggleTmStripBtn.addEventListener('click', () => {
-  state.tmStripOpen = !state.tmStripOpen;
-  renderToolbarStates();
-  setTimeout(() => ctx.syncFrameBounds?.(), 20);
-});
 
 window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;

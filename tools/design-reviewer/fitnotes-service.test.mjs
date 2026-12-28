@@ -439,8 +439,10 @@ test('fitnotes-service loadFitnotesDay, jumpRouteOrScenario confirmWipe guard, a
     assert.equal(clockSet.clockDate, '2026-10-20');
     assert.equal(store.readSession().lastTimeMachine.pinnedClockDate, '2026-10-20');
 
+    let lastStatusReceipt = null;
     const mockExportDayExec = async (cmd, args) => {
       calls.push({ cmd, args });
+      const joined = args.join(' ');
       if (args.includes('export-day')) {
         fs.mkdirSync(paths.simDayTDir, { recursive: true });
         fs.writeFileSync(
@@ -453,6 +455,30 @@ test('fitnotes-service loadFitnotesDay, jumpRouteOrScenario confirmWipe guard, a
         );
         return { stdout: '', stderr: '' };
       }
+      if (joined.includes('rm -f') && joined.includes('gg_last_action_status.json')) {
+        lastStatusReceipt = null;
+        return { stdout: '', stderr: '' };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        if (reqIdx !== -1) {
+          lastStatusReceipt = {
+            requestId: args[reqIdx + 1],
+            action: 'finish_finalized',
+            status: 'ok',
+            stagedExerciseCount: 1,
+            stagedSetCount: 3,
+            droppedExercises: [],
+            droppedSetCount: 0,
+            message: 'Finished 3 sets (1 exercise)',
+          };
+        }
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        if (!lastStatusReceipt) throw new Error('cat: No such file or directory');
+        return { stdout: JSON.stringify(lastStatusReceipt), stderr: '' };
+      }
       return mockExec(cmd, args);
     };
     const svc2 = createFitnotesService({
@@ -461,6 +487,8 @@ test('fitnotes-service loadFitnotesDay, jumpRouteOrScenario confirmWipe guard, a
       adbService: createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExportDayExec, sleepFn: async () => {} }),
       execRunner: mockExportDayExec,
       sleepFn: async () => {},
+      statusPollAttempts: 3,
+      statusPollIntervalMs: 0,
     });
     const finished = await svc2.applyFitnotesWorkout({
       backupName: 'day_t.fitnotes',
@@ -473,10 +501,30 @@ test('fitnotes-service loadFitnotesDay, jumpRouteOrScenario confirmWipe guard, a
     assert.equal(finished.appliedClockDate, '2026-10-20');
     assert.equal(finished.setCount, 3);
     assert.equal(finished.exerciseCount, 1);
+    assert.deepEqual(finished.droppedExercises, []);
+    assert.equal(finished.droppedSetCount, 0);
     assert.equal(JSON.stringify(finished).includes('PRIVATE_EXERCISE_SHOULD_NOT_ECHO'), false);
     const finishLaunch = calls.find((c) => c.args.includes('finish_finalized'));
     assert.ok(finishLaunch);
+    assert.equal(finishLaunch.args.includes('-S'), false);
+    assert.ok(finishLaunch.args.includes('--activity-single-top'));
+    assert.ok(finishLaunch.args.includes('--activity-clear-top'));
     assert.equal(finishLaunch.args.includes('debug_snapshot_path'), false);
+
+    // setDebugOverlay warm launch + session persistence
+    const overlayOff = await svc2.setDebugOverlay({ enabled: false });
+    assert.equal(overlayOff.ok, true);
+    assert.equal(overlayOff.enabled, false);
+    assert.equal(store.getSessionSummary().debugOverlayEnabled, false);
+    const overlayCall = calls.find((c) => c.args.includes('debug_overlay_visible') && c.args.includes('false'));
+    assert.ok(overlayCall);
+    assert.equal(overlayCall.args.includes('-S'), false);
+    assert.ok(overlayCall.args.includes('--activity-single-top'));
+    assert.ok(overlayCall.args.includes('--activity-clear-top'));
+
+    const overlayOn = await svc2.setDebugOverlay({ enabled: true });
+    assert.equal(overlayOn.enabled, true);
+    assert.equal(store.getSessionSummary().debugOverlayEnabled, true);
 
     const clockCleared = await svc.setAppClock({ clear: true, autoSnap: false });
     assert.equal(clockCleared.cleared, true);
@@ -649,6 +697,119 @@ test('session-store saveComment auto-populates sourceLocation via source-resolve
     });
     assert.equal(unresolved.comment.sourceLocation, null);
     assert.equal(unresolved.feedbackJson.items[1].sourceLocation, '');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fitnotes-service applyFitnotesWorkout verifies status receipt, retries transient cat ENOENT, reports dropped exercises, and surfaces STAGE_FAILED / STAGE_UNCONFIRMED', async () => {
+  const root = createTempRepo();
+  const paths = getPaths(root);
+  createSyntheticFitnotesDb(path.join(paths.trainingDataDir, 'receipt.fitnotes'), { includeTrainingLog: true });
+
+  try {
+    let catAttempts = 0;
+    let receiptMode = 'partial_after_retry';
+    let lastReqId = '';
+
+    const mockExec = async (cmd, args) => {
+      const joined = args.join(' ');
+      if (joined === 'devices -l') {
+        return { stdout: 'List of devices attached\nDEV1 device model:Pixel\n', stderr: '' };
+      }
+      if (args.includes('export-day')) {
+        fs.mkdirSync(paths.simDayTDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(paths.simDayTDir, 'day_workout.json'),
+          JSON.stringify({
+            exercises: [{ exerciseName: 'Bench Press' }, { exerciseName: 'Machine Fly' }],
+            sets: [{ setIndex: 0 }, { setIndex: 1 }, { setIndex: 2 }],
+          }),
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        lastReqId = reqIdx !== -1 ? args[reqIdx + 1] : '';
+        catAttempts = 0;
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        catAttempts += 1;
+        if (receiptMode === 'timeout') {
+          throw new Error('cat: No such file or directory');
+        }
+        if (receiptMode === 'partial_after_retry') {
+          if (catAttempts < 2) throw new Error('cat: No such file or directory');
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'stage',
+              status: 'ok',
+              stagedExerciseCount: 1,
+              stagedSetCount: 2,
+              droppedExercises: ['Machine Fly'],
+              droppedSetCount: 1,
+              message: 'Staged 2 sets (1 exercise). Dropped 1 unmatched: Machine Fly',
+            }),
+            stderr: '',
+          };
+        }
+        if (receiptMode === 'error') {
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'stage',
+              status: 'error',
+              stagedExerciseCount: 0,
+              stagedSetCount: 0,
+              droppedExercises: ['Machine Fly'],
+              droppedSetCount: 3,
+              message: 'No catalog exercises matched. Dropped: Machine Fly',
+            }),
+            stderr: '',
+          };
+        }
+      }
+      return { stdout: '', stderr: '' };
+    };
+
+    const store = createSessionStore({ repoRoot: root });
+    const adb = createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExec, sleepFn: async () => {} });
+    const svc = createFitnotesService({
+      repoRoot: root,
+      sessionStore: store,
+      adbService: adb,
+      execRunner: mockExec,
+      sleepFn: async () => {},
+      statusPollAttempts: 3,
+      statusPollIntervalMs: 0,
+    });
+
+    const partial = await svc.applyFitnotesWorkout({
+      backupName: 'receipt.fitnotes',
+      date: '2026-10-14',
+      mode: 'stage',
+      autoSnap: false,
+    });
+    assert.equal(catAttempts, 2);
+    assert.equal(partial.setCount, 2);
+    assert.equal(partial.exerciseCount, 1);
+    assert.deepEqual(partial.droppedExercises, ['Machine Fly']);
+    assert.equal(partial.droppedSetCount, 1);
+
+    receiptMode = 'error';
+    await assert.rejects(
+      () => svc.applyFitnotesWorkout({ backupName: 'receipt.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false }),
+      (err) => err.code === 'STAGE_FAILED' && /No catalog exercises matched/.test(err.message),
+    );
+
+    receiptMode = 'timeout';
+    await assert.rejects(
+      () => svc.applyFitnotesWorkout({ backupName: 'receipt.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false }),
+      (err) => err.code === 'STAGE_UNCONFIRMED',
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

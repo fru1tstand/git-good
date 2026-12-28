@@ -4,6 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,6 +17,7 @@ const execFileAsync = promisify(execFile);
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'ascii');
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEVICE_SIM_DIR = '/sdcard/Android/data/me.fru1t.gitgood/files/sim';
+const DEVICE_STATUS_PATH = `${DEVICE_SIM_DIR}/gg_last_action_status.json`;
 const MAIN_ACTIVITY = 'me.fru1t.gitgood/.MainActivity';
 const DEFAULT_SLEEP = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -44,7 +46,15 @@ function assertSqliteHeader(filePath) {
   }
 }
 
-export function createFitnotesService({ repoRoot, sessionStore, adbService, execRunner, sleepFn } = {}) {
+export function createFitnotesService({
+  repoRoot,
+  sessionStore,
+  adbService,
+  execRunner,
+  sleepFn,
+  statusPollAttempts = 40,
+  statusPollIntervalMs = 250,
+} = {}) {
   const paths = getPaths(repoRoot);
   const store = sessionStore || createSessionStore({ repoRoot: paths.repoRoot });
   const sleep = sleepFn || DEFAULT_SLEEP;
@@ -234,14 +244,58 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
 
       const deviceQueuePath = `${DEVICE_SIM_DIR}/gg_day_workout.json`;
       const workoutAction = mode === 'finish' ? 'finish_finalized' : 'stage';
+      const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
       await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      try {
+        await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+      } catch {
+        // Best-effort cleanup of prior status receipt
+      }
       await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
       await runAdb([
-        '-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY,
+        '-s', serial, 'shell', 'am', 'start', '-W',
+        '--activity-single-top', '--activity-clear-top',
+        '-n', MAIN_ACTIVITY,
         '--es', 'debug_workout_queue_path', deviceQueuePath,
         '--es', 'debug_workout_action', workoutAction,
         '--es', 'debug_route', targetRoute,
+        '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+        '--es', 'debug_status_request_id', requestId,
       ], { timeout: 20000 });
+
+      let receipt = null;
+      for (let attempt = 0; attempt < statusPollAttempts; attempt += 1) {
+        try {
+          const res = await runAdb(['-s', serial, 'shell', 'cat', DEVICE_STATUS_PATH], { timeout: 5000 });
+          const raw = String(res?.stdout || '').trim();
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.requestId === requestId) {
+              receipt = parsed;
+              break;
+            }
+          }
+        } catch {
+          // Receipt may not exist yet or adb cat returned ENOENT; retry
+        }
+        if (attempt + 1 < statusPollAttempts) {
+          await sleep(statusPollIntervalMs);
+        }
+      }
+      if (!receipt) {
+        throw createCodedError(
+          'App did not confirm workout staging within 10s — click Rebuild & Install to update the debug APK and retry.',
+          'STAGE_UNCONFIRMED',
+        );
+      }
+      if (receipt.status === 'error') {
+        throw createCodedError(receipt.message || 'On-device workout staging failed.', 'STAGE_FAILED');
+      }
+
+      const droppedExercises = Array.isArray(receipt.droppedExercises) ? receipt.droppedExercises.map(String) : [];
+      const droppedSetCount = Number(receipt.droppedSetCount || 0);
+      const stagedSetCount = Number.isFinite(receipt.stagedSetCount) ? Number(receipt.stagedSetCount) : setCount;
+      const stagedExerciseCount = Number.isFinite(receipt.stagedExerciseCount) ? Number(receipt.stagedExerciseCount) : exerciseCount;
 
       const prev = store.readSession().lastTimeMachine;
       const appliedClockDate = prev?.pinnedClockDate || null;
@@ -259,8 +313,11 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
         mode,
         sourceDate: date,
         appliedClockDate,
-        setCount,
-        exerciseCount,
+        setCount: stagedSetCount,
+        exerciseCount: stagedExerciseCount,
+        droppedExercises,
+        droppedSetCount,
+        message: typeof receipt.message === 'string' ? receipt.message : '',
         route: targetRoute,
         serial,
       };
@@ -332,11 +389,27 @@ export function createFitnotesService({ repoRoot, sessionStore, adbService, exec
     return { ok: true, serial, clearedDeviceDir: true, resetApp: Boolean(resetApp), clearedLocalExport: Boolean(clearLocalExport) };
   }
 
+  async function setDebugOverlay({ device, enabled } = {}) {
+    if (typeof enabled !== 'boolean') {
+      throw createCodedError('enabled must be a boolean', 'INVALID_ARGUMENT');
+    }
+    const serial = await adb.resolveTargetSerial(device);
+    await runAdb([
+      '-s', serial, 'shell', 'am', 'start', '-W',
+      '--activity-single-top', '--activity-clear-top',
+      '-n', MAIN_ACTIVITY,
+      '--es', 'debug_overlay_visible', enabled ? 'true' : 'false',
+    ], { timeout: 20000 });
+    store.setDebugOverlayEnabled(enabled);
+    return { ok: true, serial, enabled };
+  }
+
   return {
     listFitnotesBackups,
     listFitnotesDates,
     loadFitnotesDay,
     setAppClock,
+    setDebugOverlay,
     applyFitnotesWorkout,
     jumpRouteOrScenario,
     clearDeviceSimData,

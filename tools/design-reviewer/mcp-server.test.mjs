@@ -71,6 +71,7 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'list_fitnotes_dates',
   'load_fitnotes_day',
   'set_app_clock',
+  'set_debug_overlay',
   'apply_fitnotes_workout',
   'jump_route_or_scenario',
   'clear_device_sim_data',
@@ -113,6 +114,7 @@ function seedSyntheticFitnotesDb(dbPath) {
 
 function createMockExecRunner(repoRoot) {
   const calls = [];
+  let lastStatusReceipt = null;
   const runner = async (cmd, args = []) => {
     calls.push({ cmd, args: [...args] });
     const joined = args.join(' ');
@@ -131,6 +133,31 @@ function createMockExecRunner(repoRoot) {
       }
       if (joined.includes('wm density')) return { stdout: 'Physical density: 440\n', stderr: '' };
       if (joined.includes('screencap')) return { stdout: TINY_PNG_BUFFER, stderr: '' };
+      if (joined.includes('rm -f') && joined.includes('gg_last_action_status.json')) {
+        lastStatusReceipt = null;
+        return { stdout: '', stderr: '' };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        if (reqIdx !== -1) {
+          const actIdx = args.indexOf('debug_workout_action');
+          lastStatusReceipt = {
+            requestId: args[reqIdx + 1],
+            action: actIdx !== -1 ? args[actIdx + 1] : 'stage',
+            status: 'ok',
+            stagedExerciseCount: 1,
+            stagedSetCount: 2,
+            droppedExercises: [],
+            droppedSetCount: 0,
+            message: 'Staged 2 sets',
+          };
+        }
+        return { stdout: 'Starting: Intent { cmp=me.fru1t.gitgood/.MainActivity }\nStatus: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        if (!lastStatusReceipt) throw new Error('cat: No such file or directory');
+        return { stdout: JSON.stringify(lastStatusReceipt), stderr: '' };
+      }
       return { stdout: 'Starting: Intent { cmp=me.fru1t.gitgood/.MainActivity }\nStatus: ok', stderr: '' };
     }
     if (cmd.endsWith('android') || cmd === 'android') {
@@ -202,7 +229,7 @@ async function connectInMemoryClient(serverOptions) {
   };
 }
 
-test('MCP tools/list & resources/read expose exact _meta entrypoints, 39 app-only tools, and valid HTML bundle', async () => {
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-only tools, and valid HTML bundle', async () => {
   const tmpDir = createTempRepo();
   const customHtmlPath = path.join(tmpDir, 'custom-app.html');
   fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
@@ -221,7 +248,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 39 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 44);
+      assert.equal(listedTools.tools.length, 45);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -279,6 +306,13 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 39 app-onl
       assert.match(htmlText, /popoverScopeBadge/);
       assert.match(htmlText, /restart_plugin/);
       assert.match(htmlText, /get_plugin_status/);
+      assert.match(htmlText, /leftShelf/);
+      assert.match(htmlText, /rightDock/);
+      assert.match(htmlText, /tmClockMinusMonthBtn/);
+      assert.match(htmlText, /tmClockPlusMonthBtn/);
+      assert.match(htmlText, /toggleDebugOverlayBtn/);
+      assert.doesNotMatch(htmlText, /<header class="topbar">/);
+      assert.doesNotMatch(htmlText, /toggleTmStripBtn/);
     } finally {
       await conn.close();
     }
@@ -832,6 +866,24 @@ test('FitNotes backups, PII-safe SQLite dates, scenario confirmWipe guard, Time-
     assert.equal(clearedClock.structuredContent.cleared, true);
     assert.ok(calls.some((c) => c.args.includes('debug_clock_clear') && c.args.includes('true')));
 
+    // set_debug_overlay round-trip + get_session_state persistence
+    const overlayOff = await conn.client.callTool({
+      name: 'set_debug_overlay',
+      arguments: { enabled: false },
+    });
+    assert.equal(overlayOff.structuredContent.ok, true);
+    assert.equal(overlayOff.structuredContent.enabled, false);
+    assert.ok(calls.some((c) => c.args.includes('debug_overlay_visible') && c.args.includes('false')));
+
+    const sessionAfterOverlay = await conn.client.callTool({ name: 'get_session_state', arguments: {} });
+    assert.equal(sessionAfterOverlay.structuredContent.debugOverlayEnabled, false);
+
+    const overlayOn = await conn.client.callTool({
+      name: 'set_debug_overlay',
+      arguments: { enabled: true },
+    });
+    assert.equal(overlayOn.structuredContent.enabled, true);
+
     // Interactive controls & deploy
     assert.equal((await conn.client.callTool({ name: 'send_tap', arguments: { x: 120, y: 240 } })).structuredContent.ok, true);
     assert.equal((await conn.client.callTool({ name: 'send_swipe', arguments: { x1: 100, y1: 500, x2: 100, y2: 100 } })).structuredContent.ok, true);
@@ -870,7 +922,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 44);
+    assert.equal(tools.tools.length, 45);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -932,7 +984,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 44);
+    assert.equal(tools.tools.length, 45);
     const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
     assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {
