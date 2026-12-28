@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -17,19 +19,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -54,6 +61,7 @@ internal fun ExerciseSelectorPinnedHeader(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val muscleListState = rememberLazyListState()
+  var isSearchFocused by remember { mutableStateOf(false) }
 
   LaunchedEffect(state.lockedMuscle) {
     val locked = state.lockedMuscle ?: return@LaunchedEffect
@@ -72,27 +80,52 @@ internal fun ExerciseSelectorPinnedHeader(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      OutlinedTextField(
-        value = state.searchQuery,
-        onValueChange = { onEvent(ExerciseSelectorUiEvent.SearchQueryChanged(it)) },
-        placeholder = { Text(text = "Search exercise or synonym…", style = typography.bodyMd, color = colors.inkMuted) },
-        leadingIcon = {
-          GitGoodIcon(icon = GitGoodIconType.SEARCH, contentDescription = null, tint = colors.inkMuted, size = 18.dp)
-        },
-        singleLine = true,
-        textStyle = typography.bodyMd.copy(color = colors.inkPrimary),
+      Surface(
         shape = RoundedCornerShape(GitGoodRadii.md),
-        colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = colors.card,
-          unfocusedContainerColor = colors.card,
-          focusedBorderColor = colors.xp,
-          unfocusedBorderColor = colors.border,
-        ),
+        color = colors.card,
+        border = BorderStroke(1.dp, if (isSearchFocused) colors.xp else colors.border),
         modifier = Modifier
           .weight(1f)
-          .heightIn(min = 48.dp)
-          .testTag("selector_search_input"),
-      )
+          .height(48.dp)
+          .testTag("selector_search_container"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.SEARCH,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            size = 18.dp,
+          )
+          Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+          ) {
+            if (state.searchQuery.isEmpty()) {
+              Text(
+                text = "Search exercise or synonym…",
+                style = typography.bodyMd,
+                color = colors.inkMuted,
+                maxLines = 1,
+              )
+            }
+            BasicTextField(
+              value = state.searchQuery,
+              onValueChange = { onEvent(ExerciseSelectorUiEvent.SearchQueryChanged(it)) },
+              singleLine = true,
+              textStyle = typography.bodyMd.copy(color = colors.inkPrimary),
+              cursorBrush = SolidColor(colors.xp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isSearchFocused = it.isFocused }
+                .testTag("selector_search_input"),
+            )
+          }
+        }
+      }
 
       Surface(
         onClick = { onEvent(ExerciseSelectorUiEvent.AddNewExerciseClicked) },

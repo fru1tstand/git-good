@@ -101,7 +101,9 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
     )
   }
 
-  composable<NavRoute.ExerciseSelector> {
+  composable<NavRoute.ExerciseSelector> { backStackEntry ->
+    val createdExerciseFlow = backStackEntry.savedStateHandle
+      .getStateFlow<String?>(NavResultKeys.RESULT_CREATED_EXERCISE_ID, null)
     ExerciseSelectorRoute(
       onAddedToActiveWorkout = { _, _ -> navController.popBackStack() },
       onSelectExerciseId = { exerciseId ->
@@ -124,6 +126,10 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
       },
       onNavigateToExerciseEditor = { editorRoute -> navController.navigate(editorRoute) },
       onDismiss = { navController.popBackStack() },
+      createdExerciseIdFlow = createdExerciseFlow,
+      onConsumeCreatedExerciseId = {
+        backStackEntry.savedStateHandle[NavResultKeys.RESULT_CREATED_EXERCISE_ID] = null
+      },
     )
   }
 

@@ -57,42 +57,17 @@ class TemplateBuilderViewModelTest {
   )
 
   private fun createFakeExerciseStore(): FakeExerciseStore {
-    val famChest = SyntheticFixtures.exerciseFamily(
-      id = "fam_press_1",
-      name = "Bench Press",
-      primaryMuscle = MajorMuscleGroup.CHEST,
-      reactiveDimension = ReactiveDimension.REPS,
-    )
-    val famCardio = SyntheticFixtures.exerciseFamily(
-      id = "fam_cardio_run",
-      name = "Treadmill Run",
-      primaryMuscle = MajorMuscleGroup.CARDIO,
-      reactiveDimension = ReactiveDimension.DURATION,
-    )
-    val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion(
-      id = "ex_press_1",
-      canonicalName = "Synthetic Barbell Bench Press",
-      familyId = "fam_press_1",
-      isHidden = false,
-    )
-    val (ex2, ver2) = SyntheticFixtures.exerciseWithVersion(
-      id = "ex_hidden_2",
-      canonicalName = "Synthetic Hidden Fly",
-      familyId = "fam_press_1",
-      isHidden = true,
-    )
+    val famChest = SyntheticFixtures.exerciseFamily("fam_press_1", "Bench Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val famCardio = SyntheticFixtures.exerciseFamily("fam_cardio_run", "Treadmill Run", MajorMuscleGroup.CARDIO, ReactiveDimension.DURATION)
+    val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion("ex_press_1", canonicalName = "Synthetic Barbell Bench Press", familyId = "fam_press_1")
+    val (ex2, ver2) = SyntheticFixtures.exerciseWithVersion("ex_hidden_2", canonicalName = "Synthetic Hidden Fly", familyId = "fam_press_1", isHidden = true)
     val (exCardio, verCardio) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_run_1",
       canonicalName = "Synthetic Treadmill Run",
       familyId = "fam_cardio_run",
       profile = MeasurementProfile.P06,
-      isHidden = false,
     )
-    return FakeExerciseStore(
-      initialExercises = listOf(ex1, ex2, exCardio),
-      initialVersions = listOf(ver1, ver2, verCardio),
-      initialFamilies = listOf(famChest, famCardio),
-    )
+    return FakeExerciseStore(listOf(ex1, ex2, exCardio), listOf(ver1, ver2, verCardio), listOf(famChest, famCardio))
   }
 
   @Test
@@ -260,5 +235,45 @@ class TemplateBuilderViewModelTest {
     advanceUntilIdle()
     assertFalse(manage.recordedCalls.any { it.startsWith("saveTemplate") })
     assertNotNull(vm.uiState.value.actionError)
+  }
+
+  @Test
+  fun blankNameWithItems_enablesSaveAndOpensSettingsDrawerOnSave_plusCardioToggleAndReorder() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val manage = FakeManageBranchCycleUseCase()
+    val vm = createViewModel(
+      manageUseCase = manage,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.CHEST))
+    vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.BACK))
+    advanceUntilIdle()
+
+    var content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(content.isSaveEnabled)
+    assertFalse(vm.uiState.value.isSettingsDrawerOpen)
+
+    vm.onEvent(TemplateBuilderUiEvent.SaveClicked)
+    advanceUntilIdle()
+    assertTrue(vm.uiState.value.isSettingsDrawerOpen)
+    assertFalse(manage.recordedCalls.any { it.startsWith("saveTemplate") })
+
+    val firstId = content.items[0].localId
+    val secondId = content.items[1].localId
+    vm.onEvent(TemplateBuilderUiEvent.ItemsReordered(listOf(secondId, firstId)))
+    vm.onEvent(TemplateBuilderUiEvent.MuscleSlotMuscleChanged(firstId, MajorMuscleGroup.CARDIO))
+    vm.onEvent(TemplateBuilderUiEvent.MuscleSlotMuscleChanged(firstId, MajorMuscleGroup.LEGS))
+    advanceUntilIdle()
+
+    content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(listOf(secondId, firstId), content.items.map { it.localId })
+    val toggled = content.items[1]
+    assertEquals(MajorMuscleGroup.LEGS, toggled.slotMajorMuscle)
+    assertEquals(3, toggled.targetSetCount)
+    assertEquals("8", toggled.reactiveGoalMinText)
+    assertEquals("12", toggled.reactiveGoalMaxText)
+    assertNull(toggled.reactiveRangeError)
   }
 }

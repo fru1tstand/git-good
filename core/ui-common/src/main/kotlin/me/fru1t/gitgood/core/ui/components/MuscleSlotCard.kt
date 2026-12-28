@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +56,7 @@ fun MuscleSlotCard(
   tagPrefix: String = "muscle_slot_${muscle.name.lowercase()}",
   showAutoFill: Boolean = true,
   onCardClick: (() -> Unit)? = null,
+  bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -152,6 +154,10 @@ fun MuscleSlotCard(
             size = 18.dp,
           )
         }
+      }
+
+      if (bottomContent != null) {
+        bottomContent()
       }
 
       CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {

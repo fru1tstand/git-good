@@ -38,6 +38,7 @@ internal fun TemplateBuilderSectionBlock(
   supersetSlotIndex: Int,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  canClickHeader: () -> Boolean = { true },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -65,7 +66,9 @@ internal fun TemplateBuilderSectionBlock(
         .fillMaxWidth()
         .padding(top = 4.dp)
         .clip(RoundedCornerShape(GitGoodRadii.md))
-        .clickable { onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(item.localId)) }
+        .clickable {
+          if (canClickHeader()) onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(item.localId))
+        }
         .padding(horizontal = 6.dp, vertical = 6.dp)
         .testTag("template_builder_section_header_${item.localId}"),
       trailingContent = {

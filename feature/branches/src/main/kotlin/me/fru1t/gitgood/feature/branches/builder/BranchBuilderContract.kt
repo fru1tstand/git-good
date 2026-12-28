@@ -98,6 +98,7 @@ sealed interface BranchBuilderUiEvent {
   data class MoveTemplateUp(val templateId: String) : BranchBuilderUiEvent
   data class MoveTemplateDown(val templateId: String) : BranchBuilderUiEvent
   data class RemoveTemplate(val templateId: String) : BranchBuilderUiEvent
+  data class SavedTemplateReturned(val templateId: String) : BranchBuilderUiEvent
   data class SuggestionClicked(val suggestion: BalanceSuggestion) : BranchBuilderUiEvent
   data class SaveClicked(val setActive: Boolean) : BranchBuilderUiEvent
   data object BackClicked : BranchBuilderUiEvent

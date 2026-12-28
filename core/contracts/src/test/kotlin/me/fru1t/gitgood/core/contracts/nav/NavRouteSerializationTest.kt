@@ -37,6 +37,13 @@ class NavRouteSerializationTest {
         branchId = "br-1",
         contextTemplateIdsCsv = "tpl-1,tpl-2",
       ),
+      NavRoute.ManualTemplateBuilder(
+        templateId = null,
+        branchId = null,
+        contextTemplateIdsCsv = null,
+        fromRotationBuilder = true,
+        contextRotationName = "Upper / Lower",
+      ),
       NavRoute.ManualBranchBuilder(branchId = "br-1", fromProposalKey = "prop-1"),
       NavRoute.CompetingPlanner(),
       NavRoute.CompetingPlanner(initialEffortSlider = 8),

@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -75,6 +76,7 @@ internal object ExerciseSelectorUiMapper {
       query = query,
       injuredMuscles = injuredMuscles,
       injuredExercises = injuredExercises,
+      selectedMuscle = selectedMuscle,
     )
     if (rows.isEmpty()) {
       val emptyMessage = if (hiddenMatchCount > 0) {
@@ -95,6 +97,7 @@ internal object ExerciseSelectorUiMapper {
         query = query,
         injuredMuscles = injuredMuscles,
         injuredExercises = injuredExercises,
+        selectedMuscle = selectedMuscle,
       ).groupBy { it.familyId.ifBlank { "fam_${it.familyName.lowercase().replace(' ', '_')}" } }
     }
     val families = groupRowsIntoFamilies(
@@ -103,11 +106,17 @@ internal object ExerciseSelectorUiMapper {
       hiddenRowsByFamily = hiddenRowsByFamily,
     )
     val muscleSections = groupFamiliesByMuscle(families)
+    val focusSections = if (selectedMuscle != null) {
+      groupFamiliesByFocusTier(families)
+    } else {
+      emptyList()
+    }
     return hiddenMatchCount to UiLoadState.Success(
       ExerciseSelectorCatalogContent(
         items = rows,
         families = families,
         muscleSections = muscleSections,
+        focusSections = focusSections,
         hiddenMatchCount = hiddenMatchCount,
       ),
     )
@@ -118,6 +127,7 @@ internal object ExerciseSelectorUiMapper {
     query: String,
     injuredMuscles: Set<MajorMuscleGroup>,
     injuredExercises: Set<String>,
+    selectedMuscle: MajorMuscleGroup? = null,
   ): List<ExerciseSelectorRowUi> {
     val needle = query.trim().lowercase()
     return items
@@ -136,6 +146,11 @@ internal object ExerciseSelectorUiMapper {
         } else {
           baseChip
         }
+        val focusTier = selectedMuscle?.let { muscle ->
+          item.activeVersion.majorSubregionRatios.majorWeights[muscle]?.let { weight ->
+            MuscleCreditTier.fromWeight(weight)
+          }
+        }
         ExerciseSelectorRowUi(
           exerciseId = item.exercise.uuid,
           canonicalName = item.exercise.canonicalName,
@@ -152,6 +167,7 @@ internal object ExerciseSelectorUiMapper {
           totalCommitsCount = item.totalCommitsCount,
           primaryMuscle = primarySorted.firstOrNull(),
           matchedMuscles = primaryMuscles,
+          focusTierForSelectedMuscle = focusTier,
         )
       }
   }
@@ -169,18 +185,44 @@ internal object ExerciseSelectorUiMapper {
     }
     return grouped.map { (familyId, variants) ->
       val primaryMuscle = variants.firstNotNullOfOrNull { it.primaryMuscle }
+      val hidden = hiddenRowsByFamily[familyId].orEmpty()
+      val focusTier = if (selectedMuscle != null) {
+        (variants + hidden).mapNotNull { it.focusTierForSelectedMuscle }.minByOrNull { it.ordinal }
+      } else {
+        null
+      }
       ExerciseFamilyGroupUi(
         familyId = familyId,
         familyName = variants.first().familyName,
         primaryMuscle = primaryMuscle,
         variants = variants,
-        hiddenVariants = hiddenRowsByFamily[familyId].orEmpty(),
+        hiddenVariants = hidden,
         equipmentLabels = variants.map { it.equipmentLabel }.distinct(),
-        totalCommitsCount = variants.sumOf { it.totalCommitsCount },
+        totalCommitsCount = variants.sumOf { it.totalCommitsCount } + hidden.sumOf { it.totalCommitsCount },
         isMuscleMatch = selectedMuscle != null && variants.any {
           selectedMuscle in it.matchedMuscles || it.primaryMuscle == selectedMuscle
         },
+        focusTier = focusTier,
         hasActiveInjury = variants.any { it.hasActiveInjury },
+      )
+    }
+  }
+
+  fun groupFamiliesByFocusTier(
+    families: List<ExerciseFamilyGroupUi>,
+  ): List<ExerciseFocusSectionUi> = MuscleCreditTier.entries.mapNotNull { tier ->
+    val matching = families.filter { fam ->
+      val resolvedTier = fam.focusTier
+        ?: if (fam.isMuscleMatch) MuscleCreditTier.PRIMARY else MuscleCreditTier.STABILIZER
+      resolvedTier == tier
+    }
+    if (matching.isEmpty()) {
+      null
+    } else {
+      ExerciseFocusSectionUi(
+        tier = tier,
+        label = tier.displayName,
+        families = matching,
       )
     }
   }

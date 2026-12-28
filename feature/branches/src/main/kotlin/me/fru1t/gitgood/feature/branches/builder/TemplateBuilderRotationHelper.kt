@@ -24,6 +24,8 @@ internal object TemplateBuilderRotationHelper {
     val templateId: String?,
     val branchId: String?,
     val contextTemplateIds: List<String>,
+    val fromRotationBuilder: Boolean = false,
+    val contextRotationName: String? = null,
   )
 
   data class RotationContext(
@@ -38,6 +40,11 @@ internal object TemplateBuilderRotationHelper {
     val templateId = savedStateHandle.get<String>("templateId") ?: route?.templateId
     val branchId = savedStateHandle.get<String>("branchId") ?: route?.branchId
     val csv = savedStateHandle.get<String>("contextTemplateIdsCsv") ?: route?.contextTemplateIdsCsv
+    val fromRotationBuilder = savedStateHandle.get<Boolean>("fromRotationBuilder")
+      ?: route?.fromRotationBuilder
+      ?: false
+    val contextRotationName = savedStateHandle.get<String>("contextRotationName")
+      ?: route?.contextRotationName
     val contextIds = csv.orEmpty()
       .split(',')
       .map { it.trim() }
@@ -46,6 +53,8 @@ internal object TemplateBuilderRotationHelper {
       templateId = templateId,
       branchId = branchId,
       contextTemplateIds = contextIds,
+      fromRotationBuilder = fromRotationBuilder,
+      contextRotationName = contextRotationName,
     )
   }
 
@@ -62,14 +71,19 @@ internal object TemplateBuilderRotationHelper {
     branches.flatMap { it.templates }.forEach { allTemplatesById[it.template.id] = it }
     standalone.forEach { allTemplatesById[it.template.id] = it }
 
-    if (args.contextTemplateIds.isNotEmpty()) {
-      val targetBranch = args.branchId?.let { id -> branches.firstOrNull { it.branch.id == id } }
+    if (args.fromRotationBuilder || args.contextTemplateIds.isNotEmpty()) {
+      val targetBranch = args.branchId?.let { id ->
+        branches.firstOrNull { it.branch.id == id } ?: branchTemplateStore.getBranch(id)
+      }
       val otherTemplates = args.contextTemplateIds
         .filter { it != args.templateId }
         .mapNotNull { allTemplatesById[it] }
+      val name = args.contextRotationName?.takeIf { it.isNotBlank() }
+        ?: targetBranch?.branch?.name
+        ?: "New Rotation"
       return RotationContext(
         branchId = targetBranch?.branch?.id ?: args.branchId,
-        name = targetBranch?.branch?.name ?: "Current Rotation",
+        name = name,
         otherTemplates = otherTemplates,
         focusOverrides = targetBranch?.branch?.perMuscleFocusOverrides.orEmpty(),
       )

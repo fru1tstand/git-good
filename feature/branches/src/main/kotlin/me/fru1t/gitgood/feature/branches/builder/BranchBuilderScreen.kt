@@ -1,21 +1,15 @@
 package me.fru1t.gitgood.feature.branches.builder
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -26,10 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
@@ -46,6 +41,8 @@ fun BranchBuilderRoute(
   onBranchSaved: (branchId: String, setActive: Boolean) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  savedTemplateIdFlow: Flow<String?> = emptyFlow(),
+  onConsumeSavedTemplateId: () -> Unit = {},
   viewModel: BranchBuilderViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,6 +53,15 @@ fun BranchBuilderRoute(
         is BranchBuilderUiEffect.Navigate -> onNavigate(effect.route)
         is BranchBuilderUiEffect.BranchSaved -> onBranchSaved(effect.branchId, effect.setActive)
         BranchBuilderUiEffect.NavigateBack -> onBack()
+      }
+    }
+  }
+
+  LaunchedEffect(savedTemplateIdFlow) {
+    savedTemplateIdFlow.collect { savedId ->
+      if (!savedId.isNullOrBlank()) {
+        viewModel.onEvent(BranchBuilderUiEvent.SavedTemplateReturned(savedId))
+        onConsumeSavedTemplateId()
       }
     }
   }
@@ -75,6 +81,7 @@ fun BranchBuilderScreenContent(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val successContent = (state.loadState as? UiLoadState.Success)?.data
 
   Column(
     modifier = modifier
@@ -87,6 +94,14 @@ fun BranchBuilderScreenContent(
       onBackClick = { onEvent(BranchBuilderUiEvent.BackClicked) },
       backButtonTestTag = "branch_builder_back_button",
       titleTestTag = "branch_builder_header_title",
+      actions = {
+        BuilderHeaderSaveButton(
+          enabled = successContent?.isSaveEnabled == true,
+          isSubmitting = state.isSubmitting,
+          testTag = "branch_builder_save_button",
+          onClick = { onEvent(BranchBuilderUiEvent.SaveClicked(setActive = false)) },
+        )
+      },
     )
 
     val actionError = state.actionError
@@ -126,11 +141,9 @@ fun BranchBuilderScreenContent(
         .fillMaxWidth(),
       onRetry = { onEvent(BranchBuilderUiEvent.RetryLoad) },
     ) { content ->
-      Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
           modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("branch_builder_list"),
           contentPadding = PaddingValues(
             horizontal = GitGoodSpacing.screenHorizontal,
@@ -191,69 +204,9 @@ fun BranchBuilderScreenContent(
             )
           }
         }
-
-        HorizontalDivider(color = colors.border)
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.canvas)
-            .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          OutlinedButton(
-            onClick = { onEvent(BranchBuilderUiEvent.SaveClicked(setActive = false)) },
-            enabled = content.isSaveEnabled,
-            shape = RoundedCornerShape(GitGoodRadii.md),
-            border = BorderStroke(
-              width = 1.dp,
-              color = if (content.isSaveEnabled) colors.borderStrong else colors.border,
-            ),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.card,
-              contentColor = colors.inkPrimary,
-              disabledContainerColor = colors.completed,
-              disabledContentColor = colors.inkMuted,
-            ),
-            modifier = Modifier
-              .weight(1f)
-              .defaultMinSize(minHeight = 44.dp)
-              .testTag("branch_builder_save_button"),
-          ) {
-            Text(
-              text = "Save Rotation",
-              style = typography.labelSm,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-          Button(
-            onClick = { onEvent(BranchBuilderUiEvent.SaveClicked(setActive = true)) },
-            enabled = content.isSaveEnabled,
-            shape = RoundedCornerShape(GitGoodRadii.md),
-            colors = ButtonDefaults.buttonColors(
-              containerColor = colors.commit,
-              contentColor = colors.inkInverse,
-              disabledContainerColor = colors.interactive,
-              disabledContentColor = colors.inkMuted,
-            ),
-            modifier = Modifier
-              .weight(1f)
-              .defaultMinSize(minHeight = 44.dp)
-              .testTag("branch_builder_save_activate_button"),
-          ) {
-            Text(
-              text = "Save & Activate",
-              style = typography.labelSm,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
       }
     }
-  }
 
-  val successContent = (state.loadState as? UiLoadState.Success)?.data
   if (state.isAttachTemplateDialogOpen && successContent != null) {
     AttachTemplateDialog(
       options = successContent.availableTemplatesToAttach,

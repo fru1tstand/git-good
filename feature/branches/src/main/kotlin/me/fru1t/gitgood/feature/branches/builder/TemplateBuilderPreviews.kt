@@ -61,6 +61,30 @@ private fun TemplateBuilderRotationTabPreview() {
   }
 }
 
+@Preview(name = "Muscle Slot Sheet Folded (344dp)", widthDp = 344, heightDp = 800, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplateBuilderMuscleSlotSheetFoldedPreview() {
+  GitGoodTheme {
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+  }
+}
+
+@Preview(name = "Muscle Slot Sheet Phone (390dp)", widthDp = 390, heightDp = 960, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplateBuilderMuscleSlotSheetPhonePreview() {
+  GitGoodTheme {
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+  }
+}
+
+@Preview(name = "Muscle Slot Sheet Unfolded (674dp)", widthDp = 674, heightDp = 960, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplateBuilderMuscleSlotSheetUnfoldedPreview() {
+  GitGoodTheme {
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+  }
+}
+
 private fun emptyWorkoutState(): TemplateBuilderUiState = TemplateBuilderUiState(
   loadState = UiLoadState.Success(
     TemplateBuilderUiMapper.mapContent(
@@ -77,6 +101,7 @@ private fun emptyWorkoutState(): TemplateBuilderUiState = TemplateBuilderUiState
 private fun populatedWorkoutState(
   isDrawerOpen: Boolean = false,
   activeTab: TemplateBalanceTab = TemplateBalanceTab.WORKOUT,
+  editingSlot: Boolean = false,
 ): TemplateBuilderUiState {
   val fam = ExerciseFamily("fam_press", "Bench Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
   val ex1 = Exercise(
@@ -130,7 +155,7 @@ private fun populatedWorkoutState(
   val items = listOf(
     EditableTemplateItem("i1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_1", targetSetCount = 3, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false), supersetGroupId = "ss_1"),
     EditableTemplateItem("i2", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_2", targetSetCount = 3, supersetGroupId = "ss_1"),
-    EditableTemplateItem("i3", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4),
+    EditableTemplateItem("i3", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false, false)),
   )
   val workoutShares = MajorMuscleGroup.entries.associateWith {
     when (it) {
@@ -176,5 +201,6 @@ private fun populatedWorkoutState(
     loadState = UiLoadState.Success(content),
     isSettingsDrawerOpen = isDrawerOpen,
     activeBalanceTab = activeTab,
+    editingItemLocalId = if (editingSlot) "i3" else null,
   )
 }

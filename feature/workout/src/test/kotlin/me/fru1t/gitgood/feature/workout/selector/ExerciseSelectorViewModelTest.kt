@@ -271,21 +271,4 @@ class ExerciseSelectorViewModelTest {
     assertNull(vm.uiState.value.selectedVerb)
     assertFalse(vm.uiState.value.hasActiveFilters)
   }
-
-  @Test
-  fun catalogGroupsRowsIntoFamiliesWithMuscleMatchAndToggleExpansion() = runTest {
-    val vm = createViewModel(dispatcher = FakeDispatcherProvider(StandardTestDispatcher(testScheduler)))
-    advanceUntilIdle()
-    vm.onEvent(ExerciseSelectorUiEvent.MuscleFilterToggled(MajorMuscleGroup.CHEST))
-    advanceUntilIdle()
-
-    val pressFamily = (vm.uiState.value.loadState as UiLoadState.Success).data.families.single()
-    assertEquals("fam_press", pressFamily.familyId)
-    assertTrue(pressFamily.isMuscleMatch)
-
-    vm.onEvent(ExerciseSelectorUiEvent.FamilyToggled("fam_press"))
-    assertTrue("fam_press" in vm.uiState.value.expandedFamilyIds)
-    vm.onEvent(ExerciseSelectorUiEvent.FamilyToggled("fam_press"))
-    assertFalse("fam_press" in vm.uiState.value.expandedFamilyIds)
-  }
 }

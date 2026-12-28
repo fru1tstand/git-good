@@ -23,8 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.ui.OverflowMenuAction
-import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
@@ -53,7 +52,7 @@ internal fun ExerciseFamilyCard(
 
   ObsidianCard(
     containerColor = colors.card,
-    borderColor = if (family.isMuscleMatch) colors.xpSoftBorder else colors.border,
+    borderColor = colors.border,
     contentPadding = PaddingValues(0.dp),
     modifier = modifier.fillMaxWidth().testTag("selector_family_${family.familyId}_card"),
   ) {
@@ -68,7 +67,11 @@ internal fun ExerciseFamilyCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         family.primaryMuscle?.let { muscle ->
-          MuscleIcon(muscle = muscle, tint = if (family.isMuscleMatch) colors.xpHi else colors.xp, size = 20.dp)
+          MuscleIcon(
+            muscle = muscle,
+            tint = if (family.focusTier == MuscleCreditTier.PRIMARY) colors.xpHi else colors.xp,
+            size = 20.dp,
+          )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,35 +83,6 @@ internal fun ExerciseFamilyCard(
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f, fill = false).testTag("selector_family_${family.familyId}_name"),
             )
-            if (family.isMuscleMatch) {
-              Surface(
-                shape = RoundedCornerShape(GitGoodRadii.xs),
-                color = colors.commitSoftFill,
-                border = BorderStroke(1.dp, colors.commitSoftBorder),
-              ) {
-                Text(
-                  text = "MATCH",
-                  style = typography.monoMicro,
-                  color = colors.commitHi,
-                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                )
-              }
-            }
-            if (family.hiddenCount > 0 && !isHiddenRevealed) {
-              Surface(
-                shape = RoundedCornerShape(GitGoodRadii.xs),
-                color = colors.interactive,
-                border = BorderStroke(1.dp, colors.borderStrong),
-                modifier = Modifier.testTag("selector_family_${family.familyId}_hidden_badge"),
-              ) {
-                Text(
-                  text = "+${family.hiddenCount} hidden",
-                  style = typography.monoMicro,
-                  color = colors.inkMuted,
-                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                )
-              }
-            }
             if (family.hasActiveInjury && !isExpanded) {
               Surface(
                 shape = RoundedCornerShape(GitGoodRadii.xs),
@@ -119,18 +93,26 @@ internal fun ExerciseFamilyCard(
               }
             }
           }
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.testTag("selector_family_${family.familyId}_subtitle"),
+          ) {
+            val count = family.variants.size
             Text(
-              text = family.equipmentLabels.joinToString(" · "),
+              text = if (count == 1) "1 variant" else "$count variants",
               style = typography.labelSm,
               color = colors.inkSecondary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
             )
-            if (family.totalCommitsCount > 0) {
-              Text(text = "${family.totalCommitsCount} logs", style = typography.monoMicro, color = colors.xpHi)
-            }
+            CompactLogCount(
+              count = family.totalCommitsCount,
+              textStyle = typography.monoLabelSm,
+              color = colors.xpHi,
+              iconSize = 12.dp,
+              dotStyle = typography.labelSm,
+            )
           }
         }
         if (showFamilySlotAction) {
@@ -160,7 +142,7 @@ internal fun ExerciseFamilyCard(
 
       AnimatedVisibility(visible = isExpanded) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 10.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           HorizontalDivider(color = colors.border)
@@ -185,95 +167,34 @@ internal fun ExerciseFamilyCard(
             if (family.hiddenCount > 0) {
               Surface(
                 onClick = onToggleRevealHidden,
-                shape = RoundedCornerShape(GitGoodRadii.full),
+                shape = RoundedCornerShape(GitGoodRadii.md),
                 color = if (isHiddenRevealed) colors.xpSoftFill else colors.interactive,
                 border = BorderStroke(1.dp, if (isHiddenRevealed) colors.xpSoftBorder else colors.borderStrong),
                 modifier = Modifier.testTag("selector_family_${family.familyId}_reveal_hidden"),
               ) {
-                Text(
-                  text = if (isHiddenRevealed) "Hide ${family.hiddenCount} hidden" else "+${family.hiddenCount} hidden",
-                  style = typography.monoLabelSm,
-                  color = if (isHiddenRevealed) colors.xpHi else colors.inkSecondary,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(1.dp),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                  Text(
+                    text = if (isHiddenRevealed) "−${family.hiddenCount}" else "+${family.hiddenCount}",
+                    style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isHiddenRevealed) colors.xpHi else colors.inkPrimary,
+                    maxLines = 1,
+                  )
+                  Text(
+                    text = "hidden",
+                    style = typography.monoMicro,
+                    color = if (isHiddenRevealed) colors.xpHi else colors.inkMuted,
+                    maxLines = 1,
+                  )
+                }
               }
             }
           }
         }
       }
-    }
-  }
-}
-
-@Composable
-private fun ExerciseSelectorVariantChip(
-  item: ExerciseSelectorRowUi,
-  enabled: Boolean,
-  onClick: () -> Unit,
-  onToggleHidden: () -> Unit,
-  onEdit: () -> Unit,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  val actions = listOf(
-    OverflowMenuAction(id = "toggle_hidden", label = if (item.isHidden) "Unhide" else "Hide"),
-    OverflowMenuAction(id = "edit", label = "Edit Exercise"),
-  )
-
-  Surface(
-    shape = RoundedCornerShape(GitGoodRadii.md),
-    color = if (item.isHidden) colors.completed else colors.interactive,
-    border = BorderStroke(
-      1.dp,
-      if (item.hasActiveInjury) colors.legendarySoftBorder else colors.borderStrong,
-    ),
-    modifier = Modifier.testTag("selector_row_${item.exerciseId}_chip"),
-  ) {
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(
-        modifier = Modifier
-          .clickable(enabled = enabled, onClick = onClick)
-          .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
-          .testTag("selector_row_${item.exerciseId}"),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-      ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            text = if (item.isHidden) "${item.variantChipLabel} (Hidden)" else item.variantChipLabel,
-            style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
-            color = if (item.isHidden) colors.inkMuted else colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("selector_row_${item.exerciseId}_name"),
-          )
-          if (item.hasActiveInjury) {
-            Text(
-              text = "⚠",
-              style = typography.monoMicro,
-              color = colors.injury,
-              modifier = Modifier.testTag("selector_row_${item.exerciseId}_injury_badge"),
-            )
-          }
-        }
-        val meta = buildList {
-          add(item.equipmentLabel)
-          if (item.totalCommitsCount > 0) add("${item.totalCommitsCount} logs")
-        }.joinToString(" · ")
-        Text(text = meta, style = typography.monoMicro, color = colors.inkMuted)
-      }
-      RowOverflowFallbackMenu(
-        actions = actions,
-        onActionClick = { action ->
-          when (action.id) {
-            "toggle_hidden" -> onToggleHidden()
-            "edit" -> onEdit()
-          }
-        },
-        tagPrefix = "selector_row_${item.exerciseId}",
-      )
     }
   }
 }

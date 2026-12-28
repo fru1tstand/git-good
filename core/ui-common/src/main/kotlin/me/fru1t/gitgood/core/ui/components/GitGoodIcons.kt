@@ -19,6 +19,7 @@ enum class GitGoodIconType(@get:DrawableRes val resId: Int) {
   SETTINGS(R.drawable.ic_gg_settings),
   COPY(R.drawable.ic_gg_copy),
   ADD(R.drawable.ic_gg_add),
+  CHECK(R.drawable.ic_gg_check),
   FILTER(R.drawable.ic_gg_filter),
   PLAY(R.drawable.ic_gg_play),
   CHEVRON_DOWN(R.drawable.ic_gg_chevron_down),

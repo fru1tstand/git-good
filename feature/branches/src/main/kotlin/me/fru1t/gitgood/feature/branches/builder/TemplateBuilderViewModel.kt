@@ -238,6 +238,10 @@ class TemplateBuilderViewModel @Inject constructor(
 
   private fun saveTemplate() {
     if (_uiState.value.isSubmitting) return
+    if (currentName.isBlank() && currentItems.isNotEmpty()) {
+      _uiState.update { it.copy(isSettingsDrawerOpen = true, actionError = null) }
+      return
+    }
     val (draft, err) = TemplateBuilderLoadHelper.validateDraftOrError(
       templateId, currentName, currentItems, exercisesById, familiesById, _uiState.value.loadState,
     )
@@ -248,7 +252,7 @@ class TemplateBuilderViewModel @Inject constructor(
     _uiState.update { it.copy(isSubmitting = true, actionError = null) }
     republishContent()
     viewModelScope.launch(dispatchers.io) {
-      when (val result = manageBranchCycleUseCase.saveTemplate(draft)) {
+      when (val result = TemplateBuilderLoadHelper.saveTemplateSafely(manageBranchCycleUseCase, draft)) {
         is AppResult.Ok -> {
           _uiState.update { it.copy(isSubmitting = false, isSettingsDrawerOpen = false) }
           _effects.tryEmit(TemplateBuilderUiEffect.TemplateSaved(result.value))

@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.ui.UiLoadState
 
@@ -62,7 +63,15 @@ data class ExerciseSelectorCatalogContent(
   val items: List<ExerciseSelectorRowUi>,
   val families: List<ExerciseFamilyGroupUi> = emptyList(),
   val muscleSections: List<ExerciseMuscleSectionUi> = emptyList(),
+  val focusSections: List<ExerciseFocusSectionUi> = emptyList(),
   val hiddenMatchCount: Int = 0,
+)
+
+@Immutable
+data class ExerciseFocusSectionUi(
+  val tier: MuscleCreditTier,
+  val label: String,
+  val families: List<ExerciseFamilyGroupUi>,
 )
 
 @Immutable
@@ -82,6 +91,7 @@ data class ExerciseFamilyGroupUi(
   val equipmentLabels: List<String>,
   val totalCommitsCount: Int,
   val isMuscleMatch: Boolean,
+  val focusTier: MuscleCreditTier? = null,
   val hasActiveInjury: Boolean,
 ) {
   val hiddenCount: Int get() = hiddenVariants.size
@@ -102,6 +112,7 @@ data class ExerciseSelectorRowUi(
   val totalCommitsCount: Int,
   val primaryMuscle: MajorMuscleGroup? = null,
   val matchedMuscles: Set<MajorMuscleGroup> = primaryMuscle?.let { setOf(it) } ?: emptySet(),
+  val focusTierForSelectedMuscle: MuscleCreditTier? = null,
 )
 
 sealed interface ExerciseSelectorUiEvent {
@@ -125,6 +136,7 @@ sealed interface ExerciseSelectorUiEvent {
   ) : ExerciseSelectorUiEvent
 
   data class EditExerciseClicked(val exerciseId: String) : ExerciseSelectorUiEvent
+  data class CreatedExerciseReturned(val exerciseId: String) : ExerciseSelectorUiEvent
   data object AddNewExerciseClicked : ExerciseSelectorUiEvent
   data object ToggleMuscleSlotPanel : ExerciseSelectorUiEvent
   data class SlotTabSelected(val tab: SelectorSlotTab) : ExerciseSelectorUiEvent

@@ -98,6 +98,8 @@ sealed interface NavRoute {
     val templateId: String? = null,
     val branchId: String? = null,
     val contextTemplateIdsCsv: String? = null,
+    val fromRotationBuilder: Boolean = false,
+    val contextRotationName: String? = null,
   ) : NavRoute
 
   @Serializable

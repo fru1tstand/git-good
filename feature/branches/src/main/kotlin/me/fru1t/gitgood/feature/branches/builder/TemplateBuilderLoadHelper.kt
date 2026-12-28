@@ -1,8 +1,13 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
+import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
+import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
+import me.fru1t.gitgood.core.contracts.common.AppError
+import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
@@ -82,12 +87,30 @@ internal object TemplateBuilderLoadHelper {
         TemplateBuilderItemMutator.moveItem(items, event.localId, -1) to false
       is TemplateBuilderUiEvent.ItemMoveDown ->
         TemplateBuilderItemMutator.moveItem(items, event.localId, 1) to false
+      is TemplateBuilderUiEvent.ItemsReordered ->
+        TemplateBuilderItemMutator.reorderItems(items, event.orderedLocalIds) to false
       is TemplateBuilderUiEvent.ItemRemoved ->
         TemplateBuilderItemMutator.removeItem(items, event.localId) to true
       is TemplateBuilderUiEvent.MuscleSlotMuscleChanged ->
         updateOne(event.localId) { TemplateBuilderItemMutator.updateSlotMuscle(it, event.muscle) } to true
       else -> null
     }
+  }
+
+  suspend fun saveTemplateSafely(
+    manageBranchCycleUseCase: ManageBranchCycleUseCase,
+    draft: TemplateDraft,
+  ): AppResult<String> = try {
+    manageBranchCycleUseCase.saveTemplate(draft)
+  } catch (ce: CancellationException) {
+    throw ce
+  } catch (t: Throwable) {
+    AppResult.Err(
+      AppError.InvariantBlocked(
+        code = "SAVE_FAILED",
+        reason = t.message ?: "Failed to save workout.",
+      ),
+    )
   }
 
   fun validateDraftOrError(

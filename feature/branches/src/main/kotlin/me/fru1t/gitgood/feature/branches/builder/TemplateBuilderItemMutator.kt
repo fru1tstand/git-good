@@ -115,26 +115,30 @@ internal object TemplateBuilderItemMutator {
     return items.toMutableList().apply { set(idx, replaced) }
   }
 
-  private fun defaultGoalsFor(
-    reactive: ReactiveDimension,
-    isSteadyCardio: Boolean,
-  ): Triple<Int, String, String> = when (reactive) {
-    ReactiveDimension.REPS -> Triple(3, "8", "12")
-    ReactiveDimension.DURATION -> if (isSteadyCardio) {
-      Triple(1, "12:00", "12:00")
-    } else {
-      Triple(3, "00:45", "01:00")
+  private fun defaultGoalsFor(reactive: ReactiveDimension, isSteadyCardio: Boolean): Triple<Int, String, String> =
+    when (reactive) {
+      ReactiveDimension.REPS -> Triple(3, "8", "12")
+      ReactiveDimension.DURATION -> if (isSteadyCardio) Triple(1, "12:00", "12:00") else Triple(3, "00:45", "01:00")
+      ReactiveDimension.DISTANCE -> Triple(3, "40", "40")
+      ReactiveDimension.CYCLES -> Triple(3, "3", "3")
     }
-    ReactiveDimension.DISTANCE -> Triple(3, "40", "40")
-    ReactiveDimension.CYCLES -> Triple(3, "3", "3")
-  }
 
-  fun updateSlotMuscle(
-    item: EditableTemplateItem,
-    muscle: MajorMuscleGroup,
-  ): EditableTemplateItem {
+  fun updateSlotMuscle(item: EditableTemplateItem, muscle: MajorMuscleGroup): EditableTemplateItem {
     val nextSub = item.slotSubRegion?.takeIf { it.parentGroup == muscle }
-    return item.copy(slotMajorMuscle = muscle, slotSubRegion = nextSub)
+    val wasCardio = item.slotMajorMuscle == MajorMuscleGroup.CARDIO
+    val isCardio = muscle == MajorMuscleGroup.CARDIO
+    if (wasCardio == isCardio) return item.copy(slotMajorMuscle = muscle, slotSubRegion = nextSub)
+    val (sets, minText, maxText) = if (isCardio) Triple(1, "12:00", "12:00") else Triple(3, "8", "12")
+    return item.copy(
+      slotMajorMuscle = muscle,
+      slotSubRegion = nextSub,
+      targetSetCount = sets,
+      reactiveGoalMinText = minText,
+      reactiveGoalMaxText = maxText,
+      warmupSetCount = 0,
+      warmupFlags = emptyList(),
+      targetZone = if (isCardio) item.targetZone else null,
+    )
   }
 
   fun adjustSetCount(
@@ -216,6 +220,17 @@ internal object TemplateBuilderItemMutator {
     val item = mutable.removeAt(idx)
     mutable.add(targetIdx, item)
     return mutable
+  }
+
+  fun reorderItems(
+    items: List<EditableTemplateItem>,
+    orderedLocalIds: List<String>,
+  ): List<EditableTemplateItem> {
+    val byId = items.associateBy { it.localId }
+    val seen = orderedLocalIds.toSet()
+    val reordered = orderedLocalIds.mapNotNull { byId[it] }
+    val remaining = items.filterNot { it.localId in seen }
+    return reordered + remaining
   }
 
   fun removeItem(

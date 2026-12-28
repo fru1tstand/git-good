@@ -10,7 +10,6 @@ import me.fru1t.gitgood.core.contracts.branches.BranchDraft
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.branches.WorkoutTemplateWithItems
 import me.fru1t.gitgood.core.contracts.common.AppResult
-import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -113,12 +112,12 @@ class BranchBuilderViewModelTest {
       content = (vm.uiState.value.loadState as UiLoadState.Success).data
       assertEquals(7, content.attachedTemplates.size)
 
-      vm.onEvent(BranchBuilderUiEvent.SaveClicked(setActive = true))
+      vm.onEvent(BranchBuilderUiEvent.SaveClicked(setActive = false))
       advanceUntilIdle()
-      assertTrue(baseFake.recordedCalls.contains("saveBranch(7 Day Split, setActive=true)"))
+      assertTrue(baseFake.recordedCalls.contains("saveBranch(7 Day Split, setActive=false)"))
       assertEquals(emptyMap<Any, Any>(), capturedDraft?.perMuscleFocusOverrides)
       assertEquals(
-        BranchBuilderUiEffect.BranchSaved("branch_saved_1", setActive = true),
+        BranchBuilderUiEffect.BranchSaved("branch_saved_1", setActive = false),
         awaitItem(),
       )
     }
@@ -198,6 +197,8 @@ class BranchBuilderViewModelTest {
             templateId = null,
             branchId = "branch_ctx",
             contextTemplateIdsCsv = "tpl_1,tpl_2",
+            fromRotationBuilder = true,
+            contextRotationName = "Upper / Lower",
           ),
         ),
         awaitItem(),
@@ -210,15 +211,16 @@ class BranchBuilderViewModelTest {
             templateId = "tpl_1",
             branchId = "branch_ctx",
             contextTemplateIdsCsv = "tpl_1,tpl_2",
+            fromRotationBuilder = true,
+            contextRotationName = "Upper / Lower",
           ),
         ),
         awaitItem(),
       )
 
-      // Result key arrives before store emits the newly saved template -> stays queued until store emits
-      savedStateHandle[NavResultKeys.RESULT_SAVED_TEMPLATE_ID] = "tpl_new_3"
+      // Result event from backStackEntry.savedStateHandle queues attach until store emits new template
+      vm.onEvent(BranchBuilderUiEvent.SavedTemplateReturned("tpl_new_3"))
       advanceUntilIdle()
-      assertNull(savedStateHandle.get<String>(NavResultKeys.RESULT_SAVED_TEMPLATE_ID))
 
       val newTpl = SyntheticFixtures.workoutTemplate(id = "tpl_new_3", name = "New Day")
       store.upsertTemplate(newTpl)

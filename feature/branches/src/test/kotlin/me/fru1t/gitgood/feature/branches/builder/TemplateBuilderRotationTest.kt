@@ -189,4 +189,31 @@ class TemplateBuilderRotationTest {
     assertEquals(1, itemWithWarmup.warmupSetCount)
     assertEquals(4, itemWithWarmup.plannedSetRows.size)
   }
+
+  @Test
+  fun fromRotationBuilderWithZeroTemplates_usesContextRotationNameInsteadOfActiveFallback() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val tpl = SyntheticFixtures.workoutTemplate(id = "tpl_active", name = "Active Day")
+    val activeBranch = SyntheticFixtures.branchWithTemplates("br_active", "Active PPL", listOf(tpl))
+    val store = FakeBranchTemplateStore(
+      initialTemplates = listOf(tpl),
+      initialBranches = listOf(activeBranch.branch to listOf("tpl_active")),
+    )
+    val prefs = FakePreferencesStore().apply { updatePreferences { it.copy(activeBranchId = "br_active") } }
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val vm = TemplateBuilderViewModel(
+      branchTemplateStore = store,
+      exerciseStore = FakeExerciseStore(listOf(ex), listOf(ver), listOf(SyntheticFixtures.exerciseFamily())),
+      preferencesStore = prefs,
+      manageBranchCycleUseCase = FakeManageBranchCycleUseCase(),
+      savedStateHandle = SavedStateHandle(mapOf("fromRotationBuilder" to true, "contextRotationName" to "New Push Pull")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(content.hasRotationContext)
+    assertEquals("New Push Pull", content.rotationContextName)
+    assertNotNull(content.rotationBalancePreview)
+  }
 }

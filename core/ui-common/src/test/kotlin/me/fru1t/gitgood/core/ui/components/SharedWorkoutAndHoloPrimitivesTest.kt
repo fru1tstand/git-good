@@ -8,14 +8,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.OverflowMenuAction
+import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,5 +190,50 @@ class SharedWorkoutAndHoloPrimitivesTest {
     assertEquals(1, headerClicks)
     assertEquals(1, pickClicks)
     assertEquals(1, removeClicks)
+  }
+
+  @Test
+  fun muscleSlotCardBottomContent_checkIcon_andCompactOverflowMenu_renderAndInvokeActions() {
+    val clickedActions = mutableListOf<String>()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        androidx.compose.foundation.layout.Column {
+          MuscleSlotCard(
+            muscle = MajorMuscleGroup.CHEST,
+            targetWorkingSets = 3,
+            onPickExercise = {},
+            onAutoFill = {},
+            onRemove = {},
+            tagPrefix = "slot_with_bottom",
+            bottomContent = {
+              Text(
+                text = "Placeholder set outlines",
+                modifier = Modifier.testTag("slot_bottom_content"),
+              )
+            },
+          )
+          GitGoodIcon(
+            icon = GitGoodIconType.CHECK,
+            contentDescription = "Logged check",
+            modifier = Modifier.testTag("check_icon"),
+          )
+          RowOverflowFallbackMenu(
+            actions = listOf(OverflowMenuAction(id = "edit", label = "Edit Variant")),
+            onActionClick = { clickedActions += it.id },
+            tagPrefix = "compact_menu",
+            compact = true,
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("slot_bottom_content").assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Logged check").assertIsDisplayed()
+    val triggerNode = composeRule.onNodeWithTag("compact_menu_overflow_trigger").assertIsDisplayed()
+    assertTrue(triggerNode.getUnclippedBoundsInRoot().width < 48.dp)
+    triggerNode.performClick()
+    composeRule.onNodeWithTag("compact_menu_overflow_edit").assertIsDisplayed().performClick()
+    assertEquals(listOf("edit"), clickedActions)
   }
 }

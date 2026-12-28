@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,8 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -45,9 +49,20 @@ fun ExerciseSelectorRoute(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
   onSelectFamilySlotId: (familyId: String) -> Unit = {},
+  createdExerciseIdFlow: Flow<String?> = emptyFlow(),
+  onConsumeCreatedExerciseId: () -> Unit = {},
   viewModel: ExerciseSelectorViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+  LaunchedEffect(createdExerciseIdFlow) {
+    createdExerciseIdFlow.collect { createdId ->
+      if (!createdId.isNullOrBlank()) {
+        viewModel.onEvent(ExerciseSelectorUiEvent.CreatedExerciseReturned(createdId))
+        onConsumeCreatedExerciseId()
+      }
+    }
+  }
 
   LaunchedEffect(viewModel) {
     viewModel.effects.collect { effect ->
@@ -157,6 +172,13 @@ fun ExerciseSelectorScreenContent(
             ExerciseSelectorUiMapper.groupFamiliesByMuscle(families)
           }
         }
+        val focusSections = remember(catalog.focusSections, families, state.selectedMuscle) {
+          if (state.selectedMuscle != null) {
+            catalog.focusSections.ifEmpty { ExerciseSelectorUiMapper.groupFamiliesByFocusTier(families) }
+          } else {
+            emptyList()
+          }
+        }
         val autoExpandSearch = state.searchQuery.isNotBlank()
         val showMuscleHeaders = state.selectedMuscle == null && sections.size > 1
         val isTemplateBuilder = state.mode == ExerciseSelectorMode.TEMPLATE_BUILDER
@@ -166,45 +188,71 @@ fun ExerciseSelectorScreenContent(
           contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          sections.forEach { muscleSection ->
-            val m = muscleSection.muscle
-            val isMuscleCollapsed = showMuscleHeaders && m != null && m in state.collapsedMuscleGroups
-            if (showMuscleHeaders && m != null) {
-              item(key = "muscle_hdr_${m.name}") {
+          if (state.selectedMuscle != null) {
+            focusSections.forEach { section ->
+              item(key = "focus_hdr_${section.tier.name}") {
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onEvent(ExerciseSelectorUiEvent.MuscleSectionToggled(m)) }
-                    .padding(top = 6.dp, bottom = 2.dp)
-                    .testTag("selector_muscle_header_${m.name}"),
-                  horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(top = 8.dp, bottom = 2.dp)
+                    .testTag("selector_focus_header_${section.tier.name}"),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Text(
-                    text = "${muscleSection.label.uppercase()} (${muscleSection.families.size})",
+                    text = section.label.uppercase(),
                     style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-                    color = colors.xpHi,
+                    color = when (section.tier) {
+                      MuscleCreditTier.PRIMARY -> colors.commitHi
+                      MuscleCreditTier.SYNERGIST -> colors.xpHi
+                      MuscleCreditTier.STABILIZER -> colors.inkSecondary
+                    },
                   )
-                  Text(text = if (isMuscleCollapsed) "Show" else "Hide", style = typography.monoMicro, color = colors.inkMuted)
+                  HorizontalDivider(
+                    color = colors.borderStrong.copy(alpha = 0.7f),
+                    modifier = Modifier.weight(1f),
+                  )
                 }
               }
+              familyCardItems(
+                families = section.families,
+                state = state,
+                autoExpandSearch = autoExpandSearch,
+                isTemplateBuilder = isTemplateBuilder,
+                onEvent = onEvent,
+              )
             }
-            if (!isMuscleCollapsed) {
-              items(muscleSection.families, key = { it.familyId }) { family ->
-                val isExpanded = autoExpandSearch || family.familyId in state.expandedFamilyIds
-                val isHiddenRevealed = state.showHidden || family.familyId in state.revealedHiddenFamilyIds
-                ExerciseFamilyCard(
-                  family = family,
-                  isExpanded = isExpanded,
-                  isHiddenRevealed = isHiddenRevealed,
-                  showFamilySlotAction = isTemplateBuilder,
-                  enabled = !state.isSubmitting,
-                  onToggleExpand = { onEvent(ExerciseSelectorUiEvent.FamilyToggled(family.familyId)) },
-                  onToggleRevealHidden = { onEvent(ExerciseSelectorUiEvent.FamilyHiddenRevealedToggled(family.familyId)) },
-                  onSelectFamilySlot = { onEvent(ExerciseSelectorUiEvent.ConfirmFamilySlotClicked(family.familyId)) },
-                  onSelectVariant = { onEvent(ExerciseSelectorUiEvent.ExerciseClicked(it)) },
-                  onToggleHidden = { onEvent(ExerciseSelectorUiEvent.ToggleHiddenClicked(it.exerciseId, it.isHidden)) },
-                  onEdit = { onEvent(ExerciseSelectorUiEvent.EditExerciseClicked(it)) },
+          } else {
+            sections.forEach { muscleSection ->
+              val m = muscleSection.muscle
+              val isMuscleCollapsed = showMuscleHeaders && m != null && m in state.collapsedMuscleGroups
+              if (showMuscleHeaders && m != null) {
+                item(key = "muscle_hdr_${m.name}") {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clickable { onEvent(ExerciseSelectorUiEvent.MuscleSectionToggled(m)) }
+                      .padding(top = 6.dp, bottom = 2.dp)
+                      .testTag("selector_muscle_header_${m.name}"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = "${muscleSection.label.uppercase()} (${muscleSection.families.size})",
+                      style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+                      color = colors.xpHi,
+                    )
+                    Text(text = if (isMuscleCollapsed) "Show" else "Hide", style = typography.monoMicro, color = colors.inkMuted)
+                  }
+                }
+              }
+              if (!isMuscleCollapsed) {
+                familyCardItems(
+                  families = muscleSection.families,
+                  state = state,
+                  autoExpandSearch = autoExpandSearch,
+                  isTemplateBuilder = isTemplateBuilder,
+                  onEvent = onEvent,
                 )
               }
             }
@@ -212,5 +260,31 @@ fun ExerciseSelectorScreenContent(
         }
       }
     }
+  }
+}
+
+private fun LazyListScope.familyCardItems(
+  families: List<ExerciseFamilyGroupUi>,
+  state: ExerciseSelectorUiState,
+  autoExpandSearch: Boolean,
+  isTemplateBuilder: Boolean,
+  onEvent: (ExerciseSelectorUiEvent) -> Unit,
+) {
+  items(families, key = { it.familyId }) { family ->
+    val isExpanded = autoExpandSearch || family.familyId in state.expandedFamilyIds
+    val isHiddenRevealed = state.showHidden || family.familyId in state.revealedHiddenFamilyIds
+    ExerciseFamilyCard(
+      family = family,
+      isExpanded = isExpanded,
+      isHiddenRevealed = isHiddenRevealed,
+      showFamilySlotAction = isTemplateBuilder,
+      enabled = !state.isSubmitting,
+      onToggleExpand = { onEvent(ExerciseSelectorUiEvent.FamilyToggled(family.familyId)) },
+      onToggleRevealHidden = { onEvent(ExerciseSelectorUiEvent.FamilyHiddenRevealedToggled(family.familyId)) },
+      onSelectFamilySlot = { onEvent(ExerciseSelectorUiEvent.ConfirmFamilySlotClicked(family.familyId)) },
+      onSelectVariant = { onEvent(ExerciseSelectorUiEvent.ExerciseClicked(it)) },
+      onToggleHidden = { onEvent(ExerciseSelectorUiEvent.ToggleHiddenClicked(it.exerciseId, it.isHidden)) },
+      onEdit = { onEvent(ExerciseSelectorUiEvent.EditExerciseClicked(it)) },
+    )
   }
 }

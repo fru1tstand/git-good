@@ -74,7 +74,7 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_workout_count_hint")
       .assertTextEquals("Add at least 2 workouts to make a rotation")
     composeRule.onNodeWithTag("branch_builder_save_button").assertIsNotEnabled()
-    composeRule.onNodeWithTag("branch_builder_save_activate_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("branch_builder_save_activate_button").assertDoesNotExist()
 
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_balance_preview"))
@@ -193,7 +193,7 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_workout_count_hint")
       .assertTextEquals("7 workouts max per rotation")
     composeRule.onNodeWithTag("branch_builder_save_button").assertIsEnabled()
-    composeRule.onNodeWithTag("branch_builder_save_activate_button").assertIsEnabled()
+    composeRule.onNodeWithTag("branch_builder_save_activate_button").assertDoesNotExist()
 
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_tpl_tpl_1_overflow_trigger"))
@@ -218,8 +218,8 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_suggestion_UNDER_TARGETED_BACK").performClick()
     assertTrue(events.any { it is BranchBuilderUiEvent.SuggestionClicked })
 
-    composeRule.onNodeWithTag("branch_builder_save_activate_button").performClick()
-    assertTrue(events.contains(BranchBuilderUiEvent.SaveClicked(setActive = true)))
+    composeRule.onNodeWithTag("branch_builder_save_button").performClick()
+    assertTrue(events.contains(BranchBuilderUiEvent.SaveClicked(setActive = false)))
   }
 
   @Test

@@ -125,6 +125,10 @@ class BranchBuilderViewModel @Inject constructor(
         republishAndComputePreview()
       }
 
+      is BranchBuilderUiEvent.SavedTemplateReturned -> {
+        pendingAutoAttachTemplateId.value = event.templateId
+      }
+
       is BranchBuilderUiEvent.SuggestionClicked -> handleSuggestionClick()
       is BranchBuilderUiEvent.SaveClicked -> saveBranch(setActive = event.setActive)
       BranchBuilderUiEvent.BackClicked -> handleBack()
@@ -154,6 +158,8 @@ class BranchBuilderViewModel @Inject constructor(
       templateId = templateId,
       branchId = branchId,
       contextTemplateIdsCsv = orderedTemplateIds.joinToString(",").takeIf { it.isNotEmpty() },
+      fromRotationBuilder = true,
+      contextRotationName = currentName.trim().takeIf { it.isNotEmpty() },
     )
 
   private fun loadAndObserve() {

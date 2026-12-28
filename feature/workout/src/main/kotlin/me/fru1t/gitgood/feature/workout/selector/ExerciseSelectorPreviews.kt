@@ -6,6 +6,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -91,6 +92,7 @@ private fun sampleFamilies(): List<ExerciseFamilyGroupUi> {
     hasActiveInjury = false,
     totalCommitsCount = 18,
     primaryMuscle = MajorMuscleGroup.CHEST,
+    focusTierForSelectedMuscle = MuscleCreditTier.PRIMARY,
   )
   val benchDumbbell = ExerciseSelectorRowUi(
     exerciseId = "ex_bench_db",
@@ -105,6 +107,37 @@ private fun sampleFamilies(): List<ExerciseFamilyGroupUi> {
     hasActiveInjury = false,
     totalCommitsCount = 9,
     primaryMuscle = MajorMuscleGroup.CHEST,
+    focusTierForSelectedMuscle = MuscleCreditTier.PRIMARY,
+  )
+  val hiddenFloorPress = ExerciseSelectorRowUi(
+    exerciseId = "ex_bench_floor",
+    canonicalName = "Floor Bench Press",
+    familyId = "fam_horiz_press",
+    familyName = "Horizontal Press",
+    primaryMusclesLabel = "Chest",
+    movementVerbLabel = "Press",
+    equipmentLabel = "Barbell",
+    variantChipLabel = "Floor",
+    isHidden = true,
+    hasActiveInjury = false,
+    totalCommitsCount = 3,
+    primaryMuscle = MajorMuscleGroup.CHEST,
+    focusTierForSelectedMuscle = MuscleCreditTier.PRIMARY,
+  )
+  val dipChest = ExerciseSelectorRowUi(
+    exerciseId = "ex_dip",
+    canonicalName = "Chest Dip",
+    familyId = "fam_dip",
+    familyName = "Parallel Bar Dip",
+    primaryMusclesLabel = "Triceps",
+    movementVerbLabel = "Dip",
+    equipmentLabel = "Bodyweight",
+    variantChipLabel = "Standard",
+    isHidden = false,
+    hasActiveInjury = false,
+    totalCommitsCount = 6,
+    primaryMuscle = MajorMuscleGroup.TRICEPS,
+    focusTierForSelectedMuscle = MuscleCreditTier.SYNERGIST,
   )
   val rowCable = ExerciseSelectorRowUi(
     exerciseId = "ex_row_cable",
@@ -119,6 +152,7 @@ private fun sampleFamilies(): List<ExerciseFamilyGroupUi> {
     hasActiveInjury = false,
     totalCommitsCount = 14,
     primaryMuscle = MajorMuscleGroup.BACK,
+    focusTierForSelectedMuscle = MuscleCreditTier.STABILIZER,
   )
   return listOf(
     ExerciseFamilyGroupUi(
@@ -126,9 +160,22 @@ private fun sampleFamilies(): List<ExerciseFamilyGroupUi> {
       familyName = "Horizontal Press",
       primaryMuscle = MajorMuscleGroup.CHEST,
       variants = listOf(benchBarbell, benchDumbbell),
+      hiddenVariants = listOf(hiddenFloorPress),
       equipmentLabels = listOf("Barbell", "Dumbbell"),
-      totalCommitsCount = 27,
+      totalCommitsCount = 30,
       isMuscleMatch = true,
+      focusTier = MuscleCreditTier.PRIMARY,
+      hasActiveInjury = false,
+    ),
+    ExerciseFamilyGroupUi(
+      familyId = "fam_dip",
+      familyName = "Parallel Bar Dip",
+      primaryMuscle = MajorMuscleGroup.TRICEPS,
+      variants = listOf(dipChest),
+      equipmentLabels = listOf("Bodyweight"),
+      totalCommitsCount = 6,
+      isMuscleMatch = false,
+      focusTier = MuscleCreditTier.SYNERGIST,
       hasActiveInjury = false,
     ),
     ExerciseFamilyGroupUi(
@@ -139,6 +186,7 @@ private fun sampleFamilies(): List<ExerciseFamilyGroupUi> {
       equipmentLabels = listOf("Cable"),
       totalCommitsCount = 14,
       isMuscleMatch = false,
+      focusTier = MuscleCreditTier.STABILIZER,
       hasActiveInjury = false,
     ),
   )
@@ -159,16 +207,17 @@ private fun unlockedWithExpandedFamilyState(): ExerciseSelectorUiState {
 }
 
 private fun muscleLockedPlaceholderState(): ExerciseSelectorUiState {
-  val chestFamily = sampleFamilies().first()
+  val families = sampleFamilies()
   return ExerciseSelectorUiState(
     mode = ExerciseSelectorMode.RETRO_LOGGER,
     selectedMuscle = MajorMuscleGroup.CHEST,
     lockedMuscle = MajorMuscleGroup.CHEST,
-    expandedFamilyIds = setOf(chestFamily.familyId),
+    expandedFamilyIds = setOf("fam_horiz_press"),
     loadState = UiLoadState.Success(
       ExerciseSelectorCatalogContent(
-        items = chestFamily.variants,
-        families = listOf(chestFamily),
+        items = families.flatMap { it.variants },
+        families = families,
+        focusSections = ExerciseSelectorUiMapper.groupFamiliesByFocusTier(families),
       ),
     ),
   )

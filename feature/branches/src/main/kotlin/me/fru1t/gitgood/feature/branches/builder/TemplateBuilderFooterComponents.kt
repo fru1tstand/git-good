@@ -1,21 +1,24 @@
 package me.fru1t.gitgood.feature.branches.builder
 
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
@@ -92,40 +95,25 @@ internal fun templateBuilderFieldColors() = OutlinedTextFieldDefaults.colors(
 internal fun TemplateBuilderFooterDrawer(
   content: TemplateBuilderContent,
   activeTab: TemplateBalanceTab,
-  isSubmitting: Boolean,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   var showSubRegions by rememberSaveable { mutableStateOf(false) }
+  val nameFocusRequester = remember { FocusRequester() }
+
+  LaunchedEffect(Unit) {
+    if (content.name.isBlank()) {
+      nameFocusRequester.requestFocus()
+    }
+  }
 
   ModalScrimScaffold(
     title = "Workout Settings",
     onDismiss = { onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer) },
     modifier = modifier.testTag("template_builder_settings_drawer"),
-    footer = {
-      Button(
-        onClick = { onEvent(TemplateBuilderUiEvent.SaveClicked) },
-        enabled = content.isSaveEnabled,
-        shape = RoundedCornerShape(GitGoodRadii.md),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = colors.commit,
-          contentColor = colors.inkInverse,
-          disabledContainerColor = colors.interactive,
-          disabledContentColor = colors.inkMuted,
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = 46.dp)
-          .testTag("template_builder_save_button"),
-      ) {
-        Text(
-          text = if (isSubmitting) "Saving…" else "Save Workout",
-          style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
-        )
-      }
-    },
+    footer = null,
   ) {
     OutlinedTextField(
       value = content.name,
@@ -133,11 +121,16 @@ internal fun TemplateBuilderFooterDrawer(
       label = { Text(text = "Workout Name") },
       singleLine = true,
       isError = content.nameError != null,
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+      keyboardActions = KeyboardActions(
+        onDone = { onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer) },
+      ),
       shape = RoundedCornerShape(GitGoodRadii.md),
       textStyle = typography.bodyMd,
       colors = templateBuilderFieldColors(),
       modifier = Modifier
         .fillMaxWidth()
+        .focusRequester(nameFocusRequester)
         .testTag("template_builder_name_input"),
     )
 

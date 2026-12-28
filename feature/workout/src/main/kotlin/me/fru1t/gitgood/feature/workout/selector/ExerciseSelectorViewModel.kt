@@ -114,6 +114,7 @@ class ExerciseSelectorViewModel @Inject constructor(
           NavRoute.ExerciseEditor(exerciseId = event.exerciseId, isMidWorkout = mode == ExerciseSelectorMode.ACTIVE_WORKOUT),
         ),
       )
+      is ExerciseSelectorUiEvent.CreatedExerciseReturned -> handleExerciseSelection(event.exerciseId)
       ExerciseSelectorUiEvent.AddNewExerciseClicked -> navigateToNewEditor()
       ExerciseSelectorUiEvent.ToggleMuscleSlotPanel -> if (mode == ExerciseSelectorMode.TEMPLATE_BUILDER) {
         _uiState.update { it.copy(isMuscleSlotPanelExpanded = !it.isMuscleSlotPanelExpanded) }

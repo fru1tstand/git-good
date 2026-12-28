@@ -52,6 +52,21 @@ internal fun TemplateBuilderExerciseSheet(
     onDismiss = { onEvent(TemplateBuilderUiEvent.CloseItemConfigSheet) },
     modifier = modifier.testTag("template_builder_exercise_sheet"),
   ) {
+    if (item.itemType == TemplateItemType.MUSCLE_SLOT) {
+      Text(text = "Target Muscle", style = typography.labelSm, color = colors.inkSecondary)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MajorMuscleGroup.entries.forEach { muscle ->
+          SheetChoiceChip(
+            label = muscle.displayName,
+            selected = item.slotMajorMuscle == muscle,
+            onClick = { onEvent(TemplateBuilderUiEvent.MuscleSlotMuscleChanged(item.localId, muscle)) },
+            testTag = "template_builder_slot_muscle_${item.localId}_${muscle.name}",
+          )
+        }
+      }
+      return@ModalScrimScaffold
+    }
+
     if (item.isHiddenExercise) {
       Surface(
         shape = RoundedCornerShape(GitGoodRadii.xs),
@@ -98,20 +113,6 @@ internal fun TemplateBuilderExerciseSheet(
       )
     }
 
-    if (item.itemType == TemplateItemType.MUSCLE_SLOT) {
-      Text(text = "Target Muscle", style = typography.labelSm, color = colors.inkSecondary)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MajorMuscleGroup.entries.forEach { muscle ->
-          SheetChoiceChip(
-            label = muscle.displayName,
-            selected = item.slotMajorMuscle == muscle,
-            onClick = { onEvent(TemplateBuilderUiEvent.MuscleSlotMuscleChanged(item.localId, muscle)) },
-            testTag = "template_builder_slot_muscle_${item.localId}_${muscle.name}",
-          )
-        }
-      }
-    }
-
     if (item.isSteadyStateCardio) {
       Text(text = "Target Cardio Zone", style = typography.labelSm, color = colors.inkSecondary)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -131,16 +132,6 @@ internal fun TemplateBuilderExerciseSheet(
         }
       }
     }
-
-    OutlinedTextField(
-      value = item.customSectionTitle,
-      onValueChange = { onEvent(TemplateBuilderUiEvent.ItemCustomTitleChanged(item.localId, it)) },
-      label = { Text(text = "Custom Section Title (Optional)") },
-      singleLine = true,
-      colors = fieldColors,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      modifier = Modifier.fillMaxWidth().testTag("template_builder_item_custom_title_${item.localId}"),
-    )
 
     Row(
       modifier = Modifier.fillMaxWidth(),

@@ -46,7 +46,7 @@ class TemplateBuilderScreenTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun newWorkoutCanvas_usesWorkoutTerminologyHasNoTopSaveAndCollapsedFooter() {
+  fun newWorkoutCanvas_usesWorkoutTerminologyHasDisabledTopSaveAndCollapsedFooter() {
     val content = TemplateBuilderUiMapper.mapContent(
       name = "",
       items = emptyList(),
@@ -68,7 +68,7 @@ class TemplateBuilderScreenTest {
 
     composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("New Workout")
     composeRule.onAllNodesWithText("Template", substring = true, ignoreCase = true).assertCountEquals(0)
-    composeRule.onNodeWithTag("template_builder_save_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
 
     composeRule.onNodeWithTag("template_builder_footer_est_time", useUnmergedTree = true).assertTextEquals("0m")
     composeRule.onNodeWithTag("template_builder_footer_total_rest", useUnmergedTree = true).assertTextEquals("00:00")
@@ -182,22 +182,8 @@ class TemplateBuilderScreenTest {
       reactiveDimension = ReactiveDimension.DURATION,
     )
     val items = listOf(
-      EditableTemplateItem(
-        localId = "item_slot_1",
-        itemType = TemplateItemType.MUSCLE_SLOT,
-        slotMajorMuscle = MajorMuscleGroup.BACK,
-        slotMovementVerb = MovementVerb.ROW,
-        targetSetCount = 4,
-      ),
-      EditableTemplateItem(
-        localId = "item_family_cardio",
-        itemType = TemplateItemType.FAMILY_SLOT,
-        slotFamilyId = "fam_run",
-        targetSetCount = 1,
-        reactiveGoalMinText = "12:00",
-        reactiveGoalMaxText = "12:00",
-        targetZone = CardioZone.ZONE_2,
-      ),
+      EditableTemplateItem("item_slot_1", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, slotMovementVerb = MovementVerb.ROW, targetSetCount = 4),
+      EditableTemplateItem("item_family_cardio", itemType = TemplateItemType.FAMILY_SLOT, slotFamilyId = "fam_run", targetSetCount = 1, reactiveGoalMinText = "12:00", reactiveGoalMaxText = "12:00", targetZone = CardioZone.ZONE_2),
     )
     val content = TemplateBuilderUiMapper.mapContent(
       name = "Pull + Conditioning",
@@ -226,11 +212,23 @@ class TemplateBuilderScreenTest {
     }
 
     composeRule.onNodeWithTag("template_builder_slot_item_slot_1_autofill").assertDoesNotExist()
-    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_pick").performClick()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_outlines").assertExists()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_0").assertExists()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_pick")
+      .performScrollTo()
+      .performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked("item_slot_1")))
+
+    editingId = "item_slot_1"
+    composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_slot_muscle_item_slot_1_CHEST").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_sets_plus_item_slot_1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_item_custom_title_item_slot_1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_rest_button_item_slot_1").assertDoesNotExist()
 
     editingId = "item_family_cardio"
     composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_item_custom_title_item_family_cardio").assertDoesNotExist()
     val sheetBounds = composeRule.onNodeWithTag("scrim_sheet").fetchSemanticsNode().boundsInRoot
     val setsPlus = composeRule.onNodeWithTag("template_builder_sets_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot
     val warmupsPlus = composeRule.onNodeWithTag("template_builder_warmups_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot

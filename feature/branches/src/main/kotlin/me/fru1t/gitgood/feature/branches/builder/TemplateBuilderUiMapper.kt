@@ -111,7 +111,7 @@ internal object TemplateBuilderUiMapper {
       itemError != null -> itemError
       else -> null
     }
-    val isSaveEnabled = validationSummary == null && !isSubmitting
+    val isSaveEnabled = items.isNotEmpty() && itemError == null && !isSubmitting
 
     val mappedWorkoutBalance = if (items.isEmpty()) {
       BalancePreviewUi(isComputing = isComputingPreview)
