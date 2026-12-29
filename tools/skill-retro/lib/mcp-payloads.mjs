@@ -14,6 +14,7 @@ export function projectRun(r) {
     source: r.source,
     metadataSource: r.metadataSource,
     archived: r.archived,
+    skillVersion: r.skillVersion ?? null,
     batchId: r.batchId,
     startedAt: r.startedAt,
     agentCount: r.agentCount,
@@ -116,6 +117,7 @@ export function buildDashboardPayload({ store, analytics, sidecarIpc, uiFeedback
       unpricedModels: trends.unpricedModels,
     },
     availableTags: fullList.availableTags,
+    availableSkillVersions: fullList.availableSkillVersions || [],
     uiFeedbackCount: uiComments.length,
     uiComments,
   };

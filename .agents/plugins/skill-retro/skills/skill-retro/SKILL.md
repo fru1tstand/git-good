@@ -19,7 +19,8 @@ Never bulk-read raw `transcript.jsonl` files into coordinator context. Query pre
 1. **Refresh the local index:** Call `retro_sync` (`{}` incremental, `{ force: true }` only if needed). When the `Skill Retro Sync & Launcher` sidecar is enabled, `retro_sync` (and the app) auto-hydrates titles, `archived` flags, `projectId`, and tree links via `ConversationService/ListConversations`. *(Manual fallback only if sidecar is off: query `ListConversations` with `curl.exe --max-time 10` (`BypassSandbox: true`) and pass to `retro_sync_metadata`.)*
 2. **Scope by mode (`architect` in Step 1):**
    - **Normal Retro:** `retro_list_runs({ normalEligibleOnly: true })` (non-excluded `Swarm · Feedback`, `Swarm`, and `Swarm · Retro` ride-along runs with `normal_retro_at IS NULL`, incl. archived, plus runs manually included via `normalOverride: "include"`), then `retro_inspect_run({ runId })` per target run (check `agents`, `topFailures`, `apiErrorSummary`, `cacheSpikes`, `fanInWaitTurns`, `duplicateReadCount`, `editFailureCount`, `sandboxDenialCount`, and `.design-review/batches/`).
-   - **Deep Retro / Compare:** `retro_list_runs({ deepEligibleOnly: true })`, `retro_trends({ bucket: "week" })` (add `batchOnly: true` for feedback ROI), and `retro_compare({ beforeTag, afterTag, cutoffDate })`. Pass `onlySinceLastDeep: true` to scope to runs added since the previous deep retro.
+   - **Deep Retro / Compare:** `retro_list_runs({ deepEligibleOnly: true })`, `retro_trends({ bucket: "week" })` (includes `skillVersionBreakdown`), and `retro_compare({ beforeSkillVersion, afterSkillVersion, beforeTag, afterTag, cutoffDate })`. `skill_version` is auto-derived from git history of `.agents/` + `AGENTS.md` at `startedAt` (zero coordinator cost). Pass `onlySinceLastDeep: true` to scope since the previous deep retro.
+   - **Mandatory Subtractive Deep Retro & Graduation Pass:** Run on every Deep Retro (~15–25 runs) or whenever `audit-hygiene.mjs` flags a skill over budget: graduate deterministic rules into `tools/scripts/` or `audit-hygiene.mjs`, prune obsolete workarounds older than 2 `skill_version`s whose failures no longer recur, and target net-neutral or net-negative `SKILL.md` line delta.
    - **Mandatory `self-eval.json` synthesis:** Audit `planReviewCatches`, `fixRounds`, `deviationsFromPlan`, and `frictionNotes` from every reviewed run's `selfEval`. For `swarm-retro` ride-along runs, verify whether prior retro claims/fixes actually held up.
 
 ## 2. Mandatory Slice Verification & Unbounded Deep Scouts
@@ -29,7 +30,7 @@ Never bulk-read raw `transcript.jsonl` files into coordinator context. Query pre
 
 ## 3. Cross-Check Live Repo Hygiene
 
-Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside telemetry; check `AGENTS.md <= 120` lines and `tools/scripts/doctor.mjs` if toolchain/plugin errors surfaced.
+Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside telemetry; check `AGENTS.md <= 130` lines, skill line budgets (`<= 120` standard, `<= 250` `swarm-harder`), and `tools/scripts/doctor.mjs` if toolchain/plugin errors surfaced.
 
 ## 4. Orthogonal Gate (`gate` & `rigor`) & High-ROI Fixes
 
@@ -55,6 +56,8 @@ Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside te
   ```text
   mcp(skill-retro_skill-retro/*)
   unsandboxed(node tools/scripts/gradle.mjs)
+  unsandboxed(node tools/scripts/preview-snap.mjs)
+  unsandboxed(android preview render)
   unsandboxed(node tools/scripts/restart-mcp.mjs)
   unsandboxed(git add)
   unsandboxed(git commit)

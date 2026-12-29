@@ -16,6 +16,7 @@ import { buildSingleRunRecord, inspectRunById } from './run-inspector.mjs';
 import {
   mapImportedRow, matchWorkspaceToProjects, parseJsonSafe, readBatchMeta, readProjectsIndex, readSelfEval, rollupLiveGroup,
 } from './self-eval-reader.mjs';
+import { loadSkillVersionHistory, normalizeSkillVersion, resolveSkillVersionAt } from './skill-version.mjs';
 
 const EMPTY_PARSED = {
   role: 'coordinator', parentId: null, batchId: null, workflow: 'swarm-harder',
@@ -41,6 +42,7 @@ export function createIndexStore(options = {}) {
   function sync({ force = false } = {}) {
     const startMs = Date.now();
     const projectsIndex = readProjectsIndex(paths.projectsDir, paths.repoRoot);
+    const skillVersionHistory = loadSkillVersionHistory(paths.repoRoot, { execGit: options.execGit });
     const existing = new Map(
       db.prepare('SELECT id, transcript_mtime_ms, transcript_size, self_eval_mtime_ms, extractor_version FROM conversations')
         .all().map((r) => [r.id, r]),
@@ -90,10 +92,14 @@ export function createIndexStore(options = {}) {
           ? 'unknown'
           : classifySingleWorkflow({ steps: Math.max(1, p.steps || 0), role, calledSwarmTool, hasRetro, hasSwarmHarder, hasFeedback });
         const title = seData?.title || batchMeta?.title || null;
+        const resolvedSkillVersion =
+          normalizeSkillVersion(seData?.skillVersion) ||
+          normalizeSkillVersion(batchMeta?.skillVersion) ||
+          resolveSkillVersionAt(skillVersionHistory, p.startedAt ?? seData?.capturedAt);
 
         db.exec('BEGIN');
         try {
-          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, toolErrorCount: p.toolErrorCount ?? 0 }));
+          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, toolErrorCount: p.toolErrorCount ?? 0, skillVersion: resolvedSkillVersion }));
           delSpikes.run(ent.name);
           for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'replica_cache_miss');
           delFailures.run(ent.name);
@@ -124,18 +130,29 @@ export function createIndexStore(options = {}) {
     const impRows = db.prepare('SELECT * FROM imported_metrics').all();
     const impMap = new Map(impRows.map((im) => [im.run_id, im]));
     const tagSet = new Set();
+    const skillVersionMaxStarted = new Map();
     const groups = new Map();
     for (const c of convs) { const rid = c.root_id || c.id; if (!groups.has(rid)) groups.set(rid, []); groups.get(rid).push(c); }
     const runs = [];
     for (const [runId, members] of groups.entries()) {
       const run = rollupLiveGroup(runId, members, { imp: impMap.get(runId), ann: annMap.get(runId), pricing, onlySinceLastDeep });
       run.tags.forEach((t) => tagSet.add(t));
+      if (run.skillVersion) {
+        const cur = skillVersionMaxStarted.get(run.skillVersion) || '';
+        const ts = run.startedAt || '';
+        if (ts >= cur) skillVersionMaxStarted.set(run.skillVersion, ts);
+      }
       runs.push(run);
     }
     for (const imp of impRows) {
       if (groups.has(imp.run_id)) continue;
       const run = mapImportedRow(imp, annMap.get(imp.run_id), { onlySinceLastDeep });
       run.tags.forEach((t) => tagSet.add(t));
+      if (run.skillVersion) {
+        const cur = skillVersionMaxStarted.get(run.skillVersion) || '';
+        const ts = run.startedAt || '';
+        if (ts >= cur) skillVersionMaxStarted.set(run.skillVersion, ts);
+      }
       runs.push(run);
     }
 
@@ -149,6 +166,7 @@ export function createIndexStore(options = {}) {
       if (filters.batchOnly && !r.batchId) return false;
       if (filters.verdict && r.verdict !== filters.verdict) return false;
       if (filters.skill && !r.skillsLoaded.includes(filters.skill)) return false;
+      if (filters.skillVersion && r.skillVersion !== filters.skillVersion) return false;
       if (filters.tag && !r.tags.includes(filters.tag)) return false;
       if (filters.unreviewedOnly && r.reviewed) return false;
       if (filters.since && r.startedAt && r.startedAt < filters.since) return false;
@@ -166,11 +184,16 @@ export function createIndexStore(options = {}) {
       return String(b.startedAt || '').localeCompare(String(a.startedAt || ''));
     });
 
+    const availableSkillVersions = Array.from(skillVersionMaxStarted.entries())
+      .sort((a, b) => String(b[1] || '').localeCompare(String(a[1] || '')) || b[0].localeCompare(a[0]))
+      .map(([sv]) => sv);
+
     const limit = filters.limit != null ? Math.max(1, Number(filters.limit)) : 50;
     return {
       runs: filtered.slice(0, limit), totalRuns: filtered.length,
       totalConversations: filtered.reduce((s, r) => s + (r.agentCount || 1), 0),
       availableTags: Array.from(tagSet).sort(),
+      availableSkillVersions,
     };
   }
 
@@ -231,7 +254,7 @@ export function createIndexStore(options = {}) {
     db.exec('BEGIN');
     try {
       for (const r of rows) {
-        stmt.run(r.run_id ?? null, r.captured_at ?? null, r.title ?? null, r.workflow ?? null, r.agent_count ?? null, r.models_json ?? null, r.wall_clock_sec ?? null, r.active_sec ?? null, r.turns ?? null, r.steps ?? null, r.uncached_input_tokens ?? null, r.cache_read_tokens ?? null, r.cache_hit_pct ?? null, r.output_tokens ?? null, r.peak_context_tokens ?? null, r.non_cold_spikes ?? null, r.non_cold_spike_tokens ?? null, r.spurious_wakeup_turns ?? null, r.fix_rounds ?? null, r.outcome ?? null, r.tags_json ?? '[]', r.source_file ?? null, r.imported_at ?? nowIso);
+        stmt.run(r.run_id ?? null, r.captured_at ?? null, r.title ?? null, r.workflow ?? null, r.agent_count ?? null, r.models_json ?? null, r.wall_clock_sec ?? null, r.active_sec ?? null, r.turns ?? null, r.steps ?? null, r.uncached_input_tokens ?? null, r.cache_read_tokens ?? null, r.cache_hit_pct ?? null, r.output_tokens ?? null, r.peak_context_tokens ?? null, r.non_cold_spikes ?? null, r.non_cold_spike_tokens ?? null, r.spurious_wakeup_turns ?? null, r.fix_rounds ?? null, r.outcome ?? null, r.tags_json ?? '[]', r.source_file ?? null, r.imported_at ?? nowIso, r.skill_version ?? null);
       }
       db.exec('COMMIT');
     } catch (err) { db.exec('ROLLBACK'); throw err; }

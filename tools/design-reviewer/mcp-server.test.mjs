@@ -653,6 +653,8 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.ok(batchPngRel && fs.existsSync(path.join(batchDirRepo, batchPngRel)));
       assert.ok(prepared.structuredContent.promptPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.promptPath)));
       assert.ok(prepared.structuredContent.batchJsonPath && fs.existsSync(path.join(batchDirRepo, prepared.structuredContent.batchJsonPath)));
+      const appBatchJson = JSON.parse(fs.readFileSync(path.join(batchDirRepo, prepared.structuredContent.batchJsonPath), 'utf8'));
+      assert.equal(appBatchJson.skillVersion, null);
 
       // Verify autoInstallAndSnap: false skips :app:installDebug & adb-snap.mjs
       const preparedNoSnap = await batchConn.client.callTool({
@@ -1431,8 +1433,50 @@ test('prepare_feedback_batch with scope: plugin resolves ui/* source lines and e
       fs.readFileSync(path.join(tmpRepo, res.structuredContent.batchJsonPath), 'utf8'),
     );
     assert.equal(batchJson.scope, 'plugin');
+    assert.equal(batchJson.skillVersion, null);
   } finally {
     await conn.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('resolveLiveSkillVersion and createFeedbackBatchService stamp clean and dirty skillVersion into app and plugin batch.json', async () => {
+  const { createFeedbackBatchService, resolveLiveSkillVersion } = await import('./lib/feedback-batch.mjs');
+  const tmpRepo = createTempRepo();
+  try {
+    assert.equal(resolveLiveSkillVersion(tmpRepo), null);
+    assert.equal(
+      resolveLiveSkillVersion(tmpRepo, { execGit: (args) => (args[0] === 'log' ? 'AbC1234\n' : '') }),
+      'abc1234',
+    );
+    assert.equal(
+      resolveLiveSkillVersion(tmpRepo, { execGit: (args) => (args[0] === 'log' ? 'AbC1234\n' : ' M AGENTS.md\n') }),
+      'abc1234-dirty',
+    );
+
+    const cleanSvc = createFeedbackBatchService({
+      repoRoot: tmpRepo,
+      execGit: (args) => (args[0] === 'log' ? '1a2b3c4\n' : ''),
+    });
+    const appRes = cleanSvc.prepareFeedbackBatch({
+      comments: [{ uid: 'c1', routeName: 'TodayHub', designId: 'today_start_cta', text: 'Check spacing' }],
+    });
+    assert.equal(appRes.skillVersion, '1a2b3c4');
+    const appBatch = JSON.parse(fs.readFileSync(path.join(tmpRepo, appRes.batchJsonPath), 'utf8'));
+    assert.equal(appBatch.skillVersion, '1a2b3c4');
+
+    const dirtySvc = createFeedbackBatchService({
+      repoRoot: tmpRepo,
+      execGit: (args) => (args[0] === 'log' ? '5e6f7a8\n' : ' M .agents/skills/swarm-harder/SKILL.md\n'),
+    });
+    const pluginRes = dirtySvc.prepareFeedbackBatch({
+      scope: 'plugin',
+      comments: [{ uid: 'c2', designId: 'plugin:#btn', text: 'Check hover', pluginMeta: { selector: '#btn', panel: 'Topbar' } }],
+    });
+    assert.equal(pluginRes.skillVersion, '5e6f7a8-dirty');
+    const pluginBatch = JSON.parse(fs.readFileSync(path.join(tmpRepo, pluginRes.batchJsonPath), 'utf8'));
+    assert.equal(pluginBatch.skillVersion, '5e6f7a8-dirty');
+  } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
   }
 });

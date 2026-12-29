@@ -10,13 +10,56 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkCodebaseMapDrift } from './codebase-map-check.mjs';
+import { isDocsIndexStale } from './docs-index.mjs';
+import { isPrototypeIndexStale } from './generate-prototype-index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const repoRoot = path.resolve(path.dirname(__filename), '../..');
 const IGNORED_DIRS = new Set(['build', '.gradle', '.git', 'node_modules', 'dist', '.idea', '.design-review', 'training_data']);
+const SKILL_REF_RE = /`((?:app|core|engine|infra|feature|tools|docs|design-prototype|\.agents)\/[^`\s<>:*?{}|"]+?\.(?:kt|kts|json|md|mjs|js|ps1|html))`/g;
+const SKILL_IGNORED_REF_RE = /(^|\/)(dist|build|node_modules|\.design-review|training_data)\//;
 
 function toPosix(p) {
   return p.replace(/\\/g, '/');
+}
+
+function isEntrypoint(importMetaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    const entry = fs.realpathSync(path.resolve(process.argv[1]));
+    const self = fs.realpathSync(fileURLToPath(importMetaUrl));
+    return process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self;
+  } catch {
+    return false;
+  }
+}
+
+export function auditSkillsDir(rootDir, { standardCap = 120, orchestratorCap = 250 } = {}) {
+  const agentsDir = path.join(rootDir, '.agents');
+  const skillFiles = walkFiles(agentsDir, (f) => path.basename(f) === 'SKILL.md');
+  const warnings = [];
+
+  for (const skillFile of skillFiles) {
+    const rel = toPosix(path.relative(rootDir, skillFile));
+    const lines = countLines(skillFile);
+    const cap = rel === '.agents/skills/swarm-harder/SKILL.md' ? orchestratorCap : standardCap;
+    if (lines > cap) {
+      warnings.push(`${rel} is ${lines} lines (> ${cap} cap); prune or graduate deterministic checks into scripts.`);
+    }
+
+    const content = fs.readFileSync(skillFile, 'utf8');
+    SKILL_REF_RE.lastIndex = 0;
+    for (const pm of content.matchAll(SKILL_REF_RE)) {
+      const ref = pm[1];
+      if (ref.includes('...') || ref.includes('$') || SKILL_IGNORED_REF_RE.test(ref)) continue;
+      if (!fs.existsSync(path.join(rootDir, ref))) {
+        warnings.push(`${rel} broken repo reference: '${ref}'.`);
+      }
+    }
+  }
+
+  return { scanned: skillFiles.length, warnings };
 }
 
 function parseArgs(argv) {
@@ -60,10 +103,6 @@ function countLines(filePath) {
   if (!raw) return 0;
   const lines = raw.split(/\r?\n/);
   return lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
-}
-
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function main() {
@@ -138,68 +177,16 @@ function main() {
   // 4. Deterministic Doc & Prototype Index Freshness Audit
   console.log('\n=== Doc & Prototype Index Freshness Audit ===');
   const docWarnings = [];
-  const mapPath = path.join(repoRoot, 'docs', 'CODEBASE_MAP.md');
-  const navRoutePath = path.join(repoRoot, 'core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contracts/nav/NavRoute.kt');
-
-  if (fs.existsSync(mapPath) && fs.existsSync(navRoutePath)) {
-    const mapText = fs.readFileSync(mapPath, 'utf8');
-    const navText = fs.readFileSync(navRoutePath, 'utf8');
-
-    // 4a. Every NavRoute appears in CODEBASE_MAP.md
-    for (const m of navText.matchAll(/\bdata\s+(?:object|class)\s+(\w+)/g)) {
-      const routeName = m[1];
-      if (!new RegExp(`\\b${escapeRegExp(routeName)}\\b`).test(mapText)) {
-        docWarnings.push(`CODEBASE_MAP.md missing NavRoute '${routeName}' (run maintain-codebase-map).`);
-      }
-    }
-
-    // 4b. Every *Screen.kt under feature/*/src/main appears in CODEBASE_MAP.md
-    const screens = walkFiles(path.join(repoRoot, 'feature'), (f) => {
-      const posix = toPosix(f);
-      return posix.endsWith('Screen.kt') && posix.includes('/src/main/');
-    });
-    for (const s of screens) {
-      const name = path.basename(s);
-      if (!new RegExp(`\\b${escapeRegExp(name)}\\b`).test(mapText)) {
-        docWarnings.push(`CODEBASE_MAP.md missing Screen '${name}' (run maintain-codebase-map).`);
-      }
-    }
-
-    // 4c. Concrete backtick file paths in CODEBASE_MAP.md exist on disk
-    const pathRe = /`((?:app|core|engine|infra|feature|tools|docs|design-prototype|\.agents)\/[^`\s]+?\.(?:kt|json|md|mjs|ps1))`/g;
-    for (const pm of mapText.matchAll(pathRe)) {
-      const ref = pm[1];
-      if (/[*{}]/.test(ref) || ref.includes('...')) continue;
-      if (!fs.existsSync(path.join(repoRoot, ref))) {
-        docWarnings.push(`CODEBASE_MAP.md broken file reference: '${ref}'.`);
-      }
-    }
-  }
+  docWarnings.push(...checkCodebaseMapDrift(repoRoot));
 
   // 4d. design-prototype/INDEX.md freshness vs index.html
-  const protoHtml = path.join(repoRoot, 'design-prototype', 'index.html');
-  const protoIdx = path.join(repoRoot, 'design-prototype', 'INDEX.md');
-  if (fs.existsSync(protoHtml)) {
-    if (!fs.existsSync(protoIdx)) {
-      docWarnings.push('design-prototype/INDEX.md missing (run node tools/scripts/generate-prototype-index.mjs).');
-    } else if (fs.statSync(protoIdx).mtimeMs < fs.statSync(protoHtml).mtimeMs) {
-      docWarnings.push('design-prototype/INDEX.md is older than index.html (run node tools/scripts/generate-prototype-index.mjs).');
-    }
+  if (isPrototypeIndexStale(repoRoot)) {
+    docWarnings.push('design-prototype/INDEX.md is missing or out of date (run node tools/scripts/generate-prototype-index.mjs).');
   }
 
   // 4e. docs/INDEX.md freshness vs docs/**/*.md
-  const docsIdxScript = path.join(repoRoot, 'tools', 'scripts', 'docs-index.mjs');
-  const docsIdxFile = path.join(repoRoot, 'docs', 'INDEX.md');
-  if (fs.existsSync(docsIdxScript)) {
-    if (!fs.existsSync(docsIdxFile)) {
-      docWarnings.push('docs/INDEX.md missing (run node tools/scripts/docs-index.mjs).');
-    } else {
-      try {
-        execFileSync(process.execPath, [docsIdxScript, '--check'], { cwd: repoRoot, stdio: 'pipe', windowsHide: true });
-      } catch {
-        docWarnings.push('docs/INDEX.md is out of date (run node tools/scripts/docs-index.mjs).');
-      }
-    }
+  if (isDocsIndexStale(path.join(repoRoot, 'docs'), path.join(repoRoot, 'docs', 'INDEX.md'))) {
+    docWarnings.push('docs/INDEX.md is missing or out of date (run node tools/scripts/docs-index.mjs).');
   }
 
   // 4f. Keep always-on AGENTS.md lean (<= 130 lines)
@@ -211,8 +198,12 @@ function main() {
     }
   }
 
+  // 4g & 4h. Skill line budgets & stale concrete path checks across .agents/**/SKILL.md
+  const skillAudit = auditSkillsDir(repoRoot);
+  docWarnings.push(...skillAudit.warnings);
+
   if (docWarnings.length === 0) {
-    console.log('PASS: CODEBASE_MAP.md routes/screens/links, docs/INDEX.md, design-prototype/INDEX.md, and AGENTS.md size are fresh.');
+    console.log(`PASS: CODEBASE_MAP.md routes/screens/links, docs/INDEX.md, design-prototype/INDEX.md, AGENTS.md size, and ${skillAudit.scanned} SKILL.md files are fresh.`);
   } else {
     for (const w of docWarnings) console.log(`WARN: ${w}`);
     if (opts.strictDocs) hasHardFailure = true;
@@ -221,4 +212,6 @@ function main() {
   process.exit(hasHardFailure ? 1 : 0);
 }
 
-main();
+if (isEntrypoint(import.meta.url)) {
+  main();
+}

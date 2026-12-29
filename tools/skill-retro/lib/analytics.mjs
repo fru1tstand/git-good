@@ -87,6 +87,7 @@ export function createAnalytics(store) {
 
     const bucketMap = new Map();
     const skillMap = new Map();
+    const skillVerMap = new Map();
     const modelMap = new Map();
     const unpricedSet = new Set();
     const convIds = [];
@@ -117,6 +118,34 @@ export function createAnalytics(store) {
         s.cacheSum += r.cacheHitPct || 0;
         s.uncachedSum += r.uncachedInputTokens || 0;
         s.failSum += r.failedCommandCount || 0;
+      }
+
+      const svKey = r.skillVersion || 'unknown';
+      if (!skillVerMap.has(svKey)) {
+        skillVerMap.set(svKey, {
+          skillVersion: svKey,
+          runs: 0,
+          conversations: 0,
+          uncachedSum: 0,
+          cacheReadSum: 0,
+          activeSecSum: 0,
+          failSum: 0,
+          estimatedCost: 0,
+          firstStartedAt: r.startedAt || null,
+          lastStartedAt: r.startedAt || null,
+        });
+      }
+      const sv = skillVerMap.get(svKey);
+      sv.runs += 1;
+      sv.conversations += r.agentCount || 1;
+      sv.uncachedSum += r.uncachedInputTokens || 0;
+      sv.cacheReadSum += r.cacheReadTokens || 0;
+      sv.activeSecSum += r.activeSec || 0;
+      sv.failSum += r.failedCommandCount || 0;
+      sv.estimatedCost = round2(sv.estimatedCost + (r.estimatedCost || 0));
+      if (r.startedAt) {
+        if (!sv.firstStartedAt || r.startedAt < sv.firstStartedAt) sv.firstStartedAt = r.startedAt;
+        if (!sv.lastStartedAt || r.startedAt > sv.lastStartedAt) sv.lastStartedAt = r.startedAt;
       }
 
       for (const [mName, val] of Object.entries(r.models || {})) {
@@ -188,6 +217,26 @@ export function createAnalytics(store) {
         avgUncachedTokens: Math.round(s.uncachedSum / s.runs), avgFailures: round1(s.failSum / s.runs),
       }));
 
+    const skillVersionBreakdown = Array.from(skillVerMap.values())
+      .sort((a, b) => {
+        if (a.skillVersion === 'unknown' && b.skillVersion !== 'unknown') return 1;
+        if (b.skillVersion === 'unknown' && a.skillVersion !== 'unknown') return -1;
+        const cmp = String(a.firstStartedAt || '').localeCompare(String(b.firstStartedAt || ''));
+        return cmp !== 0 ? cmp : a.skillVersion.localeCompare(b.skillVersion);
+      })
+      .map((sv) => ({
+        skillVersion: sv.skillVersion,
+        runs: sv.runs,
+        conversations: sv.conversations,
+        cacheHitPct: pct(sv.cacheReadSum, sv.uncachedSum + sv.cacheReadSum),
+        avgUncachedTokens: sv.runs ? Math.round(sv.uncachedSum / sv.runs) : 0,
+        avgActiveSec: sv.runs ? Math.round(sv.activeSecSum / sv.runs) : 0,
+        avgFailures: sv.runs ? round1(sv.failSum / sv.runs) : 0,
+        estimatedCost: sv.estimatedCost,
+        firstStartedAt: sv.firstStartedAt,
+        lastStartedAt: sv.lastStartedAt,
+      }));
+
     const modelBreakdown = Array.from(modelMap.values())
       .map((mb) => {
         const c = computeCostFromModels({ [mb.model]: mb }, pricing);
@@ -221,7 +270,7 @@ export function createAnalytics(store) {
 
     return {
       buckets, conversationPoints, totalEligibleRuns: runs.length,
-      failurePareto, skillScorecard, feedbackBatchRoi, modelBreakdown,
+      failurePareto, skillScorecard, skillVersionBreakdown, feedbackBatchRoi, modelBreakdown,
       unpricedModels: Array.from(unpricedSet).sort(),
     };
   }
@@ -248,12 +297,17 @@ export function createAnalytics(store) {
     };
   }
 
-  function compareCohorts({ beforeTag, afterTag, cutoffDate, allProjects = false, workflow, runKind } = {}) {
+  function compareCohorts({ beforeTag, afterTag, beforeSkillVersion, afterSkillVersion, cutoffDate, allProjects = false, workflow, runKind } = {}) {
     const { runs: rawRuns } = store.listRuns({ allProjects, workflow: workflow || null, includeExcluded: true, limit: 2000 });
     const runs = filterEligibleForAnalytics(rawRuns, { runKind });
     let beforeRuns = [], afterRuns = [], beforeLabel = 'Before', afterLabel = 'After';
 
-    if (beforeTag || afterTag) {
+    if (beforeSkillVersion || afterSkillVersion) {
+      beforeLabel = beforeSkillVersion ? `sv:${beforeSkillVersion}` : 'Unset';
+      afterLabel = afterSkillVersion ? `sv:${afterSkillVersion}` : 'Unset';
+      beforeRuns = beforeSkillVersion ? runs.filter((r) => r.skillVersion === beforeSkillVersion) : [];
+      afterRuns = afterSkillVersion ? runs.filter((r) => r.skillVersion === afterSkillVersion) : [];
+    } else if (beforeTag || afterTag) {
       beforeLabel = beforeTag || 'Untagged';
       afterLabel = afterTag || 'After';
       beforeRuns = beforeTag ? runs.filter((r) => r.tags.includes(beforeTag) || r.baselineLabel === beforeTag) : [];

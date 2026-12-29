@@ -60,6 +60,7 @@ export function importMetricsFile(store, filePath) {
       tags_json: JSON.stringify(Array.isArray(obj.tags) ? obj.tags : []),
       source_file: filePath,
       imported_at: new Date().toISOString(),
+      skill_version: obj.skillVersion ?? null,
     });
   }
 
@@ -93,6 +94,7 @@ export function exportMetricsJsonl(store, filters = {}) {
       fixRounds: r.fixRounds ?? 0,
       outcome: r.verdict || null,
       tags: Array.isArray(r.tags) ? r.tags : [],
+      skillVersion: r.skillVersion || null,
     };
     return JSON.stringify(rec);
   });

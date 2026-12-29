@@ -106,8 +106,27 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.equal(opened.structuredContent.runs[0].deepOverride, null);
     assert.equal(opened.structuredContent.runs[0].normalDefault, true);
     assert.equal(opened.structuredContent.runs[0].deepDefault, true);
+    assert.ok(Array.isArray(opened.structuredContent.availableSkillVersions));
+    assert.ok('skillVersion' in opened.structuredContent.runs[0]);
     assert.equal(opened.structuredContent.trends.conversationPoints.length, 1);
     assert.equal(opened.structuredContent.trends.conversationPoints[0].runId, coordId);
+
+    // Filter runs & compare cohorts by skillVersion
+    store.db.prepare('UPDATE conversations SET skill_version = ? WHERE root_id = ? OR id = ?').run('abc1234', coordId, coordId);
+    const bySv = await client.callTool({ name: 'retro_list_runs', arguments: { skillVersion: 'abc1234' } });
+    assert.equal(bySv.structuredContent.totalRuns, 1);
+    assert.equal(bySv.structuredContent.runs[0].skillVersion, 'abc1234');
+    const bySvMiss = await client.callTool({ name: 'retro_list_runs', arguments: { skillVersion: 'dead999' } });
+    assert.equal(bySvMiss.structuredContent.totalRuns, 0);
+
+    const cmpSv = await client.callTool({
+      name: 'retro_compare',
+      arguments: { beforeSkillVersion: 'dead999', afterSkillVersion: 'abc1234' },
+    });
+    assert.equal(cmpSv.structuredContent.beforeLabel, 'sv:dead999');
+    assert.equal(cmpSv.structuredContent.afterLabel, 'sv:abc1234');
+    assert.equal(cmpSv.structuredContent.before.runs, 0);
+    assert.equal(cmpSv.structuredContent.after.runs, 1);
 
     // Fetch bounded raw transcript slice on worker1 failure step
     const slice = await client.callTool({
@@ -135,6 +154,7 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
       arguments: { mode: 'deep' },
     });
     assert.match(deepPrompt.structuredContent.prompt, /Deep Longitudinal Skill Retro/);
+    assert.match(deepPrompt.structuredContent.prompt, /Mandatory Subtractive Pruning & Graduation Pass/);
     assert.match(deepPrompt.structuredContent.prompt, /swarm-harder/);
 
     const cmpPrompt = await client.callTool({

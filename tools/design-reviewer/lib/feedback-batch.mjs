@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createSourceResolver } from '../source-resolver.mjs';
 import { VALID_ROUTE_IDS } from './route-catalog.mjs';
@@ -110,7 +110,30 @@ function formatViewportDesc(snap) {
   return parts.join(' · ');
 }
 
-export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, dispatchStore, fetchImpl } = {}) {
+const GIT_HASH_RE = /^[0-9a-f]{7,40}$/i;
+
+export function resolveLiveSkillVersion(repoRoot, { execGit } = {}) {
+  if (!execGit) {
+    if (!repoRoot || !fs.existsSync(path.join(repoRoot, '.git'))) return null;
+  }
+  const runGit = execGit || ((args) => execFileSync('git', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 3000,
+  }));
+  try {
+    const rawHash = String(runGit(['log', '-1', '--format=%h', '--', '.agents/', 'AGENTS.md']) || '').trim();
+    if (!GIT_HASH_RE.test(rawHash)) return null;
+    const hash = rawHash.toLowerCase();
+    const statusOut = String(runGit(['status', '--porcelain', '--', '.agents/', 'AGENTS.md']) || '').trim();
+    return statusOut.length > 0 ? `${hash}-dirty` : hash;
+  } catch {
+    return null;
+  }
+}
+
+export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, dispatchStore, fetchImpl, execGit } = {}) {
   const paths = getPaths(repoRoot);
   const batchesRootDir = path.join(paths.reviewDir, 'batches');
   const sourceResolver = createSourceResolver({ repoRoot: paths.repoRoot });
@@ -247,6 +270,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
     const title = `Git Good Lab Plugin Fix (${seq} comment${seq === 1 ? '' : 's'}${panelsSummary ? ` · ${panelsSummary}` : ''})`;
     const prompt = lines.join('\n').trim();
+    const skillVersion = resolveLiveSkillVersion(paths.repoRoot, { execGit });
     const promptRelPath = `.design-review/batches/${batchId}/prompt.md`;
     const batchJsonRelPath = `.design-review/batches/${batchId}/batch.json`;
     writeFileAtomic(path.join(batchDir, 'prompt.md'), `${prompt}\n`);
@@ -257,6 +281,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           schema: 'gitgood-feedback-batch/v1',
           scope: 'plugin',
           batchId,
+          skillVersion,
           autoInstallAndSnap: false,
           createdAt: new Date().toISOString(),
           title,
@@ -272,6 +297,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     return {
       batchId,
       scope: 'plugin',
+      skillVersion,
       autoInstallAndSnap: false,
       title,
       prompt,
@@ -507,6 +533,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
     const title = `Git Good UI Fix (${seq} comment${seq === 1 ? '' : 's'}${routesSummary ? ` · ${routesSummary}` : ''})`;
     const prompt = lines.join('\n').trim();
+    const skillVersion = resolveLiveSkillVersion(paths.repoRoot, { execGit });
     const promptRelPath = `.design-review/batches/${batchId}/prompt.md`;
     const batchJsonRelPath = `.design-review/batches/${batchId}/batch.json`;
     writeFileAtomic(path.join(batchDir, 'prompt.md'), `${prompt}\n`);
@@ -517,6 +544,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           schema: 'gitgood-feedback-batch/v1',
           scope: 'app',
           batchId,
+          skillVersion,
           autoInstallAndSnap: autoSnap,
           createdAt: new Date().toISOString(),
           title,
@@ -532,6 +560,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     return {
       batchId,
       scope: 'app',
+      skillVersion,
       autoInstallAndSnap: autoSnap,
       title,
       prompt,

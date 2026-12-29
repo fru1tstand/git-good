@@ -148,6 +148,14 @@
       <section id="tab-compare" class="tab-panel hidden">
         <div class="card compare-controls" data-ui-target="compare-controls">
           <div class="compare-field">
+            <label class="tiny muted" for="compareBeforeSkillVersion">Before Skill Version</label>
+            <select id="compareBeforeSkillVersion" class="select-input select-sm"></select>
+          </div>
+          <div class="compare-field">
+            <label class="tiny muted" for="compareAfterSkillVersion">After Skill Version</label>
+            <select id="compareAfterSkillVersion" class="select-input select-sm"></select>
+          </div>
+          <div class="compare-field">
             <label class="tiny muted" for="compareBeforeTag">Before Tag</label>
             <select id="compareBeforeTag" class="select-input select-sm"></select>
           </div>
@@ -162,6 +170,7 @@
           <div class="toolbar-group">
             <button id="compareTodayBtn" class="btn btn-ghost btn-sm" type="button">Today Preset</button>
             <button id="runCompareBtn" class="btn btn-xp btn-sm" type="button">Compare Cohorts</button>
+            <span class="tiny muted">Precedence: Skill Version &gt; Tag &gt; Cutoff Date</span>
           </div>
         </div>
         <div id="compareResultHost" class="compare-result-host" data-ui-target="compare-results"></div>

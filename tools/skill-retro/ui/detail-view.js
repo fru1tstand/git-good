@@ -63,6 +63,7 @@ export function renderRunDetail(detail) {
         <div class="toolbar-group tiny muted" style="margin-top:2px">
           <span class="mono">${escapeHtml(run.runId.slice(0, 8))}</span>
           ${runKindBadge(run.runKind)}
+          ${run.skillVersion ? `<span class="badge mono">sv:${escapeHtml(run.skillVersion)}</span>` : ''}
           ${run.archived ? '<span class="badge">Archived</span>' : ''}
           <span class="badge">${escapeHtml(run.metadataSource || 'disk')}</span>
         </div>

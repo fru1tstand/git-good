@@ -252,7 +252,7 @@ export function filterAndSortRuns(list = [], runsView = {}) {
     if (kind && r.runKind !== kind) return false;
     if (runsView.batchOnly && !r.batchId && r.runKind !== 'swarm-feedback') return false;
     if (!q) return true;
-    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.normalReason || ''} ${r.deepReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
+    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.skillVersion ? `sv:${r.skillVersion}` : ''} ${r.normalReason || ''} ${r.deepReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
     return hay.includes(q);
   });
 

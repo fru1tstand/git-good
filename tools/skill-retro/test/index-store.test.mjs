@@ -309,9 +309,9 @@ test('index-store v3 migrates v2 DBs, separates apiErrorSummary from topFailures
   });
 
   try {
-    assert.equal(SCHEMA_VERSION, 5);
-    assert.equal(EXTRACTOR_VERSION, 6);
-    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '5');
+    assert.equal(SCHEMA_VERSION, 6);
+    assert.equal(EXTRACTOR_VERSION, 7);
+    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '6');
 
     const { swarmFbCoord, swarmPlainCoord } = seedV2Cohorts(ws);
     const { retroRunId, soloSwarmDocId } = seedV3Cohorts(ws);

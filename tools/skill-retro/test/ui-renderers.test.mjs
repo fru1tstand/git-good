@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderRunsTable, updateSelectionPills } from '../ui/views.js';
+import { renderOverviewInsights, renderRunsTable, updateSelectionPills } from '../ui/views.js';
 import { renderRunDetail } from '../ui/detail-view.js';
 import { filterAndSortRuns, renderTrendChart } from '../ui/charts.js';
 
@@ -147,4 +147,31 @@ test('renderRunDetail renders failureCountsByCategory totals and category badges
   assert.match(html, /tool_error×25/);
   assert.match(html, /sandbox_denied×1/);
   assert.match(html, /API errors: 2 \(503×2\)/);
+});
+
+test('renderRunsTable, renderRunDetail, renderOverviewInsights, and filterAndSortRuns surface skillVersion', () => {
+  const r1 = makeRun({ runId: '44444444-1111-4111-8111-111111111111', skillVersion: 'abc1234' });
+  const r2 = makeRun({ runId: '55555555-1111-4111-8111-111111111111', skillVersion: 'def5678-dirty' });
+
+  const tableHtml = renderRunsTable([r1, r2]);
+  assert.match(tableHtml, /sv:abc1234/);
+  assert.match(tableHtml, /sv:def5678-dirty/);
+
+  const detailHtml = renderRunDetail({ run: r1, agents: [] });
+  assert.match(detailHtml, /sv:abc1234/);
+
+  const insightsHtml = renderOverviewInsights({
+    skillVersionBreakdown: [
+      { skillVersion: 'abc1234', runs: 2, cacheHitPct: 91.5, avgUncachedTokens: 12000, avgFailures: 0.5 },
+      { skillVersion: 'unknown', runs: 1, cacheHitPct: 80, avgUncachedTokens: 20000, avgFailures: 1 },
+    ],
+  });
+  assert.match(insightsHtml, /Skill Versions/);
+  assert.match(insightsHtml, /sv:abc1234/);
+  assert.doesNotMatch(insightsHtml, /sv:unknown/);
+
+  assert.deepEqual(
+    filterAndSortRuns([r1, r2], { search: 'sv:def5678' }).map((r) => r.runId),
+    [r2.runId],
+  );
 });

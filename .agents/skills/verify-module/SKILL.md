@@ -41,3 +41,15 @@ Verify every item below:
 - [ ] **Scope lock:** Only files inside your assigned `Target Directory / Files` were created or modified. No unrequested edits to `settings.gradle.kts`, `gradle/libs.versions.toml`, `docs/`, or sibling packages.
 - [ ] **File size cap:** Both `src/main` and `src/test` `.kt` files stay under the `~300`-line soft cap; split any file >350 lines proactively before finishing.
 - [ ] **Pure-JVM & PII/Secrets hygiene:** `audit-hygiene.mjs` reports `0 android.* imports` in pure-JVM modules and `0` protected paths (`training_data/`, `secrets.properties`, `local.properties`, `.design-review/`, `build/sim-reports/`, `*.fitnotes`). Local-only tests reading `training_data/` or `secrets.properties` MUST guard with `assumeTrue`.
+
+## 3. Live Verification Ladder (3-Tier Routing)
+
+Choose the lightest tier covering what changed; combine tiers for layout + state + nav changes:
+
+| Tier | Scope | Command / Mechanism |
+| :--- | :--- | :--- |
+| **Tier 1: Host Visual / Layout** | Static layout, typography, spacing, Obsidian Forge tokens, `344dp`/`390dp`/`674dp` breakpoints | `node tools/scripts/preview-snap.mjs --module <:feature:...> --fqn <pkg.FileKt.PreviewFn> --out-dir "<scratch>"` → inspect PNG + `--component-tree` JSON via `read_file` |
+| **Tier 2: State / VM / Bounds** | ViewModel state machines, `UiEvent`/`UiEffect`, debounces, `344dp` bounds/IME insets, `NavResult` round-trips | `node tools/scripts/gradle.mjs :checkModuleBoundaries :<module>:testDebugUnitTest` (`createComposeRule()` Robolectric + Turbine) |
+| **Tier 3: Live Device E2E** | Cross-screen nav, Room persistence, permissions, timer service, nested sheets/drawers on online phone/Z Fold | `node tools/scripts/gradle.mjs :app:installDebug` + `node tools/scripts/adb-snap.mjs --disable-animations [--route <Route>] [--tap-tag <testTag>] [--dump-layout]` |
+
+> **Preview Lock & Sandbox Note:** `tools/scripts/preview-snap.mjs` invokes `android preview render`, which shares `build/logs/.gradle.lock` with `tools/scripts/gradle.mjs` (never run concurrently with Gradle) and requires `BypassSandbox: true` on Windows.

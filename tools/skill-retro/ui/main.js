@@ -69,6 +69,17 @@ function renderTagSelects() {
   [el.compareBeforeTag, el.compareAfterTag].forEach((sel) => { const p = sel.value; sel.innerHTML = opts; if (tags.includes(p)) sel.value = p; });
 }
 
+function renderSkillVersionSelects() {
+  const versions = state.dashboard?.availableSkillVersions || [];
+  const opts = ['<option value="">(select skill version)</option>', ...versions.map((v) => `<option value="${escapeHtml(v)}">sv:${escapeHtml(v)}</option>`)].join('');
+  [el.compareBeforeSkillVersion, el.compareAfterSkillVersion].forEach((sel) => {
+    if (!sel) return;
+    const p = sel.value;
+    sel.innerHTML = opts;
+    if (versions.includes(p)) sel.value = p;
+  });
+}
+
 function renderAll() {
   const d = state.dashboard || {};
   const allRuns = d.runs || [];
@@ -94,6 +105,7 @@ function renderAll() {
   el.runDetailHost.innerHTML = state.selectedRunDetail ? renderRunDetail(state.selectedRunDetail) : '';
 
   renderTagSelects();
+  renderSkillVersionSelects();
   el.compareResultHost.innerHTML = renderCompareResult(state.compareResult);
   el['tab-settings'].innerHTML = renderSettingsTab({ dashboard: { ...d, filters: state.filters } });
 }
@@ -266,6 +278,8 @@ el.compareTodayBtn.addEventListener('click', () => { el.compareCutoffInput.value
 el.runCompareBtn.addEventListener('click', async () => {
   try {
     state.compareResult = await callTool('app_compare_cohorts', {
+      beforeSkillVersion: el.compareBeforeSkillVersion?.value || undefined,
+      afterSkillVersion: el.compareAfterSkillVersion?.value || undefined,
       beforeTag: el.compareBeforeTag.value || undefined, afterTag: el.compareAfterTag.value || undefined,
       cutoffDate: el.compareCutoffInput.value.trim() || undefined,
       allProjects: state.filters.allProjects || undefined, workflow: state.filters.workflow || undefined,

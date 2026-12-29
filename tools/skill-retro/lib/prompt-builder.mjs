@@ -67,6 +67,8 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     const cmp = analytics.compareCohorts({
       beforeTag: options.beforeTag || null,
       afterTag: options.afterTag || null,
+      beforeSkillVersion: options.beforeSkillVersion || null,
+      afterSkillVersion: options.afterSkillVersion || null,
       cutoffDate: options.cutoffDate || null,
       allProjects: baseFilters.allProjects,
       workflow: baseFilters.workflow,
@@ -146,6 +148,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
       step1AuditBullets: [
         '2. Call `retro_sync`, `retro_trends`, `retro_compare` (before vs after recent baseline changes), plus `retro_inspect_run` on top 3–5 outlier runs (and check feedback-batch ROI & skill scorecard).',
         '3. For large Deep Retros needing raw slices across >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
+        '4. Mandatory Subtractive Pruning & Graduation Pass: check `audit-hygiene.mjs` for any `SKILL.md` over line budget (`<= 120` standard, `<= 250` `swarm-harder`), inspect `skillVersionBreakdown` in `retro_trends` / `retro_compare` across `skillVersion` cohorts, graduate deterministic rules into `audit-hygiene.mjs`/`tools/scripts/`, delete obsolete workarounds older than 2 skill versions whose failures no longer recur, and target net-neutral or net-negative `SKILL.md` line delta.',
       ],
     }),
   ]

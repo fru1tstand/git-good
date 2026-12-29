@@ -100,7 +100,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     defineTool('retro_list_runs', 'List rolled-up root runs plus imported baselines.', {
       allProjects: bool(), workflow: str(), runKind: { type: 'string', enum: ['swarm-feedback', 'swarm-retro', 'swarm', 'other'] },
       batchOnly: bool(), normalEligibleOnly: bool(), deepEligibleOnly: bool(), onlySinceLastDeep: bool(), includeExcluded: bool(),
-      verdict: str(), skill: str(), tag: str(), since: str(), until: str(), unreviewedOnly: bool(), limit: num(),
+      verdict: str(), skill: str(), skillVersion: str('Filter by skill_version git hash'), tag: str(), since: str(), until: str(), unreviewedOnly: bool(), limit: num(),
       sortBy: { type: 'string', enum: ['startedAt', 'uncachedTokens', 'cacheHitPct', 'activeSec', 'failures', 'spikes'] },
     }, async (args) => {
       const res = store.listRuns(args);
@@ -110,7 +110,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     defineTool('retro_trends', 'Compute longitudinal trends, failure Pareto, skill scorecard, and feedback-batch ROI.', {
       allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(),
     }, async (args) => okResult(analytics.computeTrends(args)), { annotations: READ_ONLY_ANNOTATIONS }),
-    defineTool('retro_compare', 'Compare before vs after cohorts by tag or cutoffDate.', { beforeTag: str(), afterTag: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args)), { annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_compare', 'Compare before vs after cohorts by skillVersion, tag, or cutoffDate.', { beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args)), { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_fetch_slice', 'Read a bounded (~24 KB) window around an outlier step from raw transcript.jsonl.', {
       conversationId: str(), stepIndex: num(), window: num(), maxCharsPerStep: num(),
     }, async (args) => okResult(fetchTranscriptSlice({
@@ -166,9 +166,9 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     appTool('app_inspect_run', 'Inspect run tree details for UI drilldown.', { runId: str(), onlySinceLastDeep: bool() }, async (args) => okResult(store.inspectRun(args.runId, { onlySinceLastDeep: Boolean(args.onlySinceLastDeep) })), ['runId']),
     appTool('app_prepare_retro_prompt', 'Prepare Quick, Deep, or Compare Retro prompt with exact eligible counts.', {
       mode: { type: 'string', enum: ['quick', 'deep', 'compare'] }, quickLimit: num(), includeReviewed: bool(), onlySinceLastDeep: bool(),
-      allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), beforeTag: str(), afterTag: str(), cutoffDate: str(),
+      allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(),
     }, async (args) => okResult(prepareRetroPrompt(store, analytics, args)), ['mode']),
-    appTool('app_compare_cohorts', 'Compare cohorts for Before/After tab.', { beforeTag: str(), afterTag: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args))),
+    appTool('app_compare_cohorts', 'Compare cohorts for Before/After tab.', { beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args))),
     appTool('app_update_annotation', 'Update run annotations, retroKind timestamps, or exclusion flags from the UI.', {
       runId: str(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(),
       markReviewed: bool(), excluded: bool(), forceInclude: bool(),

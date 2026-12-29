@@ -72,6 +72,7 @@ export function readBatchMeta(batchesDir, batchId) {
       routeCommentCounts,
       snapshotCount: typeof parsed.snapshotCount === 'number' ? parsed.snapshotCount : snapshots.length,
       autoInstallAndSnap: Boolean(parsed.autoInstallAndSnap),
+      skillVersion: typeof parsed.skillVersion === 'string' ? parsed.skillVersion : null,
       title: typeof parsed.title === 'string' ? parsed.title : null,
       createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : null,
     };
@@ -220,6 +221,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     runId, title: resolveRunTitle({ runId, rootRow, selfEval, batchMeta, imp }),
     workflow: rootRow.workflow || selfEval?.workflow || imp?.workflow || 'standard',
     runKind, source: 'live', metadataSource, isRepoMatch, archived,
+    skillVersion: rootRow?.skill_version || members.find((m) => m.skill_version)?.skill_version || selfEval?.skillVersion || batchMeta?.skillVersion || null,
     batchId: rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null,
     startedAt: starts[0] || selfEval?.capturedAt || imp?.captured_at || null,
     endedAt: ends[ends.length - 1] || null,
@@ -274,7 +276,7 @@ export function mapImportedRow(imp, ann, { onlySinceLastDeep = false } = {}) {
   return {
     runId: imp.run_id, title: imp.title || `Run ${String(imp.run_id).slice(0, 8)}`,
     workflow: imp.workflow || 'standard', runKind, source: 'imported', metadataSource: 'imported',
-    isRepoMatch: true, archived: false, batchId: null, startedAt: imp.captured_at || null, endedAt: imp.captured_at || null,
+    isRepoMatch: true, archived: false, skillVersion: imp.skill_version || null, batchId: null, startedAt: imp.captured_at || null, endedAt: imp.captured_at || null,
     agentCount: imp.agent_count ?? 1, turns: imp.turns ?? 0, steps: imp.steps ?? 0,
     uncachedInputTokens: uncached, cacheReadTokens: cacheRead, outputTokens: imp.output_tokens ?? 0,
     cacheHitPct: imp.cache_hit_pct ?? roundPct(cacheRead, uncached + cacheRead),

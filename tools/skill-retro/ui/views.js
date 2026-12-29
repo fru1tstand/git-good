@@ -52,6 +52,18 @@ export function renderOverviewInsights(trends = {}, pricingInfo = {}) {
       <td class="tabular">${formatTokens(m.cacheRead)}</td>
       <td class="tabular">${m.estimatedCost != null ? formatCost(m.estimatedCost, pricingInfo.currencySymbol || '$') : 'unpriced'}</td>
     </tr>`).join('');
+  const skillVersions = (trends.skillVersionBreakdown || [])
+    .filter((sv) => sv.skillVersion && sv.skillVersion !== 'unknown')
+    .slice(-6)
+    .reverse()
+    .map((sv) => `
+    <tr>
+      <td class="mono">sv:${escapeHtml(sv.skillVersion)}</td>
+      <td class="tabular">${sv.runs ?? 0}</td>
+      <td class="tabular">${formatPct(sv.cacheHitPct)}</td>
+      <td class="tabular">${formatTokens(sv.avgUncachedTokens)}</td>
+      <td class="tabular">${Number(sv.avgFailures ?? 0).toFixed(1)}</td>
+    </tr>`).join('');
 
   return `
     <article class="card">
@@ -76,6 +88,12 @@ export function renderOverviewInsights(trends = {}, pricingInfo = {}) {
         <div class="detail-section" style="margin-top:8px">
           <table class="data-table"><thead><tr><th>Model</th><th>Turns</th><th>Uncached</th><th>Cache Read</th><th>Est.</th></tr></thead>
           <tbody>${models}</tbody></table>
+        </div>` : ''}
+      ${skillVersions ? `
+        <div class="detail-section" style="margin-top:8px">
+          <div class="tiny muted" style="margin-bottom:4px">Skill Versions</div>
+          <table class="data-table"><thead><tr><th>Version</th><th>Runs</th><th>Cache</th><th>Uncached</th><th>Fails</th></tr></thead>
+          <tbody>${skillVersions}</tbody></table>
         </div>` : ''}
     </article>`;
 }
@@ -113,6 +131,7 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
     const shortId = escapeHtml(String(r.runId || '').slice(0, 8));
     const displayTitle = r.title || `Run ${shortId}`;
     const batchPill = r.batchSummary?.commentCount ? `<span class="badge badge-xp">${r.batchSummary.commentCount}c</span>` : '';
+    const svPill = r.skillVersion ? `<span class="badge mono">sv:${escapeHtml(r.skillVersion)}</span>` : '';
     const archPill = r.archived ? '<span class="badge">Archived</span>' : '';
 
     return `
@@ -133,6 +152,7 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
             <span class="mono">${shortId}</span>
             <span>${escapeHtml(formatShortDate(r.startedAt))}</span>
             ${runKindBadge(r.runKind)}
+            ${svPill}
             ${archPill}
             ${batchPill}
             ${(r.tags || []).slice(0, 3).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join('')}

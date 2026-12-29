@@ -66,7 +66,8 @@ function formatSummary(command, data) {
         r.normalOverride === 'include' ? 'norm:in' : r.normalOverride === 'exclude' ? 'norm:ex' : null,
         r.deepOverride === 'include' ? 'deep:in' : r.deepOverride === 'exclude' ? 'deep:ex' : null,
       ].filter(Boolean).join(',') || 'un-retroed';
-      return `${r.runId} | ${r.title} | ${r.runKind} | ${r.agentCount} convs | ${r.cacheHitPct}% cache | ${r.uncachedInputTokens} uncached | ${r.activeSec}s | ${status}`;
+      const svLabel = r.skillVersion ? `sv:${r.skillVersion}` : 'sv:—';
+      return `${r.runId} | ${r.title} | ${r.runKind} | ${svLabel} | ${r.agentCount} convs | ${r.cacheHitPct}% cache | ${r.uncachedInputTokens} uncached | ${r.activeSec}s | ${status}`;
     });
     return `Runs (${data.runs.length}/${data.totalRuns}, ${data.totalConversations} convs):\n${lines.join('\n')}`;
   }
@@ -111,6 +112,7 @@ function main() {
         includeExcluded: !flags['exclude-excluded'],
         limit: flags.limit ? Number(flags.limit) : 20,
         tag: typeof flags.tag === 'string' ? flags.tag : null,
+        skillVersion: typeof flags['skill-version'] === 'string' ? flags['skill-version'] : null,
         sortBy: typeof flags.sort === 'string' ? flags.sort : 'startedAt',
       });
     } else if (command === 'inspect') {
@@ -125,6 +127,8 @@ function main() {
         ...commonFilters,
         beforeTag: typeof flags.before === 'string' ? flags.before : null,
         afterTag: typeof flags.after === 'string' ? flags.after : null,
+        beforeSkillVersion: typeof flags['before-skill-version'] === 'string' ? flags['before-skill-version'] : null,
+        afterSkillVersion: typeof flags['after-skill-version'] === 'string' ? flags['after-skill-version'] : null,
         cutoffDate: typeof flags.cutoff === 'string' ? flags.cutoff : null,
       });
     } else if (command === 'slice') {
