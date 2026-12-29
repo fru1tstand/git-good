@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +34,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
  * Dimmed `"Add Exercise"` utility card containing an inline `"All"` player-silhouette pill and
  * tappable muscle chips for all 9 canonical [MajorMuscleGroup]s.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AddExerciseMuscleCard(
   onMuscleClick: (MajorMuscleGroup) -> Unit,
@@ -69,7 +73,18 @@ fun AddExerciseMuscleCard(
         }
       }
 
-      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+      CompositionLocalProvider(
+        LocalRippleConfiguration provides RippleConfiguration(
+          color = colors.xpHi,
+          rippleAlpha = RippleAlpha(
+            draggedAlpha = 0.16f,
+            focusedAlpha = 0.18f,
+            hoveredAlpha = 0.12f,
+            pressedAlpha = 0.26f,
+          ),
+        ),
+        LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
+      ) {
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),

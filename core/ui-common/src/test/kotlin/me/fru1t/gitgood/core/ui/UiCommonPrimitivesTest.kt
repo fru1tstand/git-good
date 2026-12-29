@@ -10,8 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,9 +22,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.mutableIntStateOf
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
+import me.fru1t.gitgood.core.ui.components.InlineNumericInputField
+import me.fru1t.gitgood.core.ui.components.MuscleSlotCard
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -292,5 +300,50 @@ class UiCommonPrimitivesTest {
     composeRule.onNodeWithTag("fading_chip_2").assertIsNotEnabled()
     composeRule.onNodeWithTag("fading_scroll_row").assertIsDisplayed()
     assertEquals(listOf("chip_0"), clicked)
+  }
+
+  @Test
+  fun modalScrimScaffold_tapInsideSheetClearsFocusAndDoesNotDismiss() {
+    var dismissCount = 0
+    var text by mutableStateOf("8")
+    composeRule.setContent {
+      GitGoodTheme {
+        ModalScrimScaffold(title = "Sheet", onDismiss = { dismissCount++ }) {
+          Text("Dead Space", modifier = Modifier.testTag("sheet_dead_space"))
+          InlineNumericInputField(
+            value = text,
+            onValueChange = { text = it },
+            keyboardType = KeyboardType.Number,
+            textStyle = GitGoodTheme.typography.bodyMd,
+            modifier = Modifier.testTag("sheet_input"),
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("sheet_input").performClick()
+    composeRule.onNodeWithTag("sheet_input").assertIsFocused()
+    composeRule.onNodeWithTag("sheet_dead_space").performTouchInput { click() }
+    composeRule.onNodeWithTag("sheet_input").assertIsNotFocused()
+    assertEquals(0, dismissCount)
+  }
+
+  @Test
+  fun muscleSlotCard_hidesSetCountBadgeWhenShowSetCountBadgeIsFalse() {
+    composeRule.setContent {
+      GitGoodTheme {
+        MuscleSlotCard(
+          muscle = MajorMuscleGroup.CHEST,
+          targetWorkingSets = 3,
+          onPickExercise = {},
+          onAutoFill = {},
+          onRemove = {},
+          showSetCountBadge = false,
+        )
+      }
+    }
+
+    composeRule.onNodeWithText("✦ Chest Slot").assertIsDisplayed()
+    composeRule.onNodeWithText("3 sets").assertDoesNotExist()
   }
 }

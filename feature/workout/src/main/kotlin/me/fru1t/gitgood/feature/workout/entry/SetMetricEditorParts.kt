@@ -1,8 +1,6 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
@@ -21,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,6 +51,8 @@ internal fun MetricLoadStepperCard(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val isTimeAnchor = state.anchorDimension == AnchorDimension.DURATION ||
     state.anchorDimension == AnchorDimension.SPEED
   val fineStep = if (isTimeAnchor && state.incrementStep <= 2.5) {
@@ -125,7 +128,11 @@ internal fun MetricLoadStepperCard(
             val selected = unit == paceUnit
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
               Surface(
-                onClick = { onPaceUnitChanged(unit) },
+                onClick = {
+                  focusManager.clearFocus()
+                  keyboardController?.hide()
+                  onPaceUnitChanged(unit)
+                },
                 shape = RoundedCornerShape(GitGoodRadii.full),
                 color = if (selected) colors.xpSoftFill else colors.interactive,
                 border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
@@ -166,10 +173,6 @@ internal fun MetricLoadStepperCard(
           horizontalAlignment = Alignment.CenterHorizontally,
           modifier = Modifier
             .weight(1f)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-            ) { anchorFocusRequester.requestFocus() }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
           InlineMetricNumericField(
@@ -184,7 +187,7 @@ internal fun MetricLoadStepperCard(
             ),
             focusRequester = anchorFocusRequester,
             modifier = Modifier
-              .fillMaxWidth()
+              .widthIn(min = 56.dp, max = if (isTimeAnchor) 104.dp else 88.dp)
               .testTag("entry_field_anchor"),
           )
           Text(

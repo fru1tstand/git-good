@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
@@ -216,6 +217,12 @@ class BranchBuilderScreenTest {
       .assertExists()
     composeRule.onNodeWithTag("branch_builder_subregion_bonus_ABDUCTORS", useUnmergedTree = true)
       .assertExists()
+    val quadsBarBounds = composeRule.onNodeWithTag("branch_builder_subregion_QUADS_bar", useUnmergedTree = true)
+      .fetchSemanticsNode().boundsInRoot
+    val abductorsBarBounds = composeRule.onNodeWithTag("branch_builder_subregion_ABDUCTORS_bar", useUnmergedTree = true)
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue(abs(quadsBarBounds.left - abductorsBarBounds.left) < 1f)
+    assertTrue(abs(quadsBarBounds.right - abductorsBarBounds.right) < 1f)
 
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_suggestion_UNDER_TARGETED_BACK"))

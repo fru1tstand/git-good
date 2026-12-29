@@ -3,7 +3,10 @@ package me.fru1t.gitgood.feature.workout.entry
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -11,8 +14,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
@@ -46,32 +51,19 @@ class SetEntryModalsScreenTest {
   ): Pair<ActiveDraftSetItem, ActiveDraftExerciseItem> {
     val station = StationSnapshot(incrementStep = 5.0, inputUnit = InputUnit.LB)
     val set = ActiveDraftSetItem(
-      setId = "set_1",
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseCanonicalName = "Pull-Up",
-      exerciseVersionId = "ex_1_v1",
-      sequenceIndex = 0,
-      isCompleted = false,
-      plannedAnchor = 50.0,
-      plannedReactive = 10,
+      setId = "set_1", draftExerciseId = "dex_1", exerciseId = "ex_1",
+      exerciseCanonicalName = "Pull-Up", exerciseVersionId = "ex_1_v1",
+      sequenceIndex = 0, isCompleted = false, plannedAnchor = 50.0, plannedReactive = 10,
       isUnilateralSplit = isUnilateralSplit,
       actualReactiveLeft = if (isUnilateralSplit) 8 else null,
       actualReactiveRight = if (isUnilateralSplit) 7 else null,
-      stationSnapshot = station,
-      attributes = attributes,
-      note = "Initial cue",
+      stationSnapshot = station, attributes = attributes, note = "Initial cue",
     )
     val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
-      canonicalName = "Pull-Up",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
+      draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "ex_1_v1",
+      canonicalName = "Pull-Up", restSecondsEffective = 120, stationSnapshot = station,
       measurementProfile = MeasurementProfile.P01,
-      bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0,
-      sets = listOf(set),
+      bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0, sets = listOf(set),
     )
     return set to ex
   }
@@ -79,12 +71,7 @@ class SetEntryModalsScreenTest {
   @Test
   fun metricEditorOmitsNumpadShowsAchievedRepsAndAcceptsPresetsAndSteppers() {
     val (set, ex) = sampleSetAndExercise()
-    val state = SetEntryUiMapper.buildMetricEditor(
-      set = set,
-      exercise = ex,
-      isCustomAchievedCompletion = true,
-      initialField = MetricTargetField.REACTIVE,
-    )
+    val state = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = true, initialField = MetricTargetField.REACTIVE)
     val events = mutableListOf<SetEntryUiEvent>()
 
     composeRule.setContent {
@@ -116,27 +103,18 @@ class SetEntryModalsScreenTest {
     val (baseSet, baseEx) = sampleSetAndExercise(isBodyweightRelative = false)
     val nonBwZeroSet = baseSet.copy(plannedAnchor = 0.0)
     val nonBwState = SetEntryUiMapper.buildMetricEditor(
-      set = nonBwZeroSet,
-      exercise = baseEx.copy(sets = listOf(nonBwZeroSet)),
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.ANCHOR,
+      nonBwZeroSet, baseEx.copy(sets = listOf(nonBwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
     )
     val (bwBaseSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
     val bwZeroSet = bwBaseSet.copy(plannedAnchor = 0.0)
     val bwState = SetEntryUiMapper.buildMetricEditor(
-      set = bwZeroSet,
-      exercise = bwEx.copy(sets = listOf(bwZeroSet)),
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.ANCHOR,
+      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
     )
     val events = mutableListOf<SetEntryUiEvent>()
     var useBw by mutableStateOf(false)
 
     composeRule.setContent {
-      SetMetricEditorModal(
-        state = if (useBw) bwState else nonBwState,
-        onEvent = { events += it },
-      )
+      SetMetricEditorModal(state = if (useBw) bwState else nonBwState, onEvent = { events += it })
     }
 
     // Non-bodyweight exercise clamps load at 0 when stepping minus
@@ -163,17 +141,10 @@ class SetEntryModalsScreenTest {
   @Test
   fun incompleteSetExposesSaveTargetWithImplicitPinAndHoldToLogAndShortfallBadge() {
     val (set, ex) = sampleSetAndExercise()
-    val state = SetEntryUiMapper.buildMetricEditor(
-      set = set,
-      exercise = ex,
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.REACTIVE,
-    )
+    val state = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE)
     val events = mutableListOf<SetEntryUiEvent>()
 
-    composeRule.setContent {
-      SetMetricEditorModal(state = state, onEvent = { events += it })
-    }
+    composeRule.setContent { SetMetricEditorModal(state = state, onEvent = { events += it }) }
 
     // Decrease reps below planned (10 -> 9) -> auto [F] shortfall badge appears
     composeRule.onNodeWithTag("entry_reps_minus").performScrollTo().performClick()
@@ -235,19 +206,11 @@ class SetEntryModalsScreenTest {
   @Test
   fun metricEditorSupportsDirectNumericImeTypingForLoadRepsAndUnilateral() {
     val (baseSet, baseEx) = sampleSetAndExercise()
-    val stdState = SetEntryUiMapper.buildMetricEditor(
-      set = baseSet,
-      exercise = baseEx,
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.ANCHOR,
-    )
+    val stdState = SetEntryUiMapper.buildMetricEditor(baseSet, baseEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
     val (bwSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
     val bwZeroSet = bwSet.copy(plannedAnchor = 30.0)
     val bwState = SetEntryUiMapper.buildMetricEditor(
-      set = bwZeroSet,
-      exercise = bwEx.copy(sets = listOf(bwZeroSet)),
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.ANCHOR,
+      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
     )
     val events = mutableListOf<SetEntryUiEvent>()
     var useBwUnilateral by mutableStateOf(false)
@@ -295,42 +258,23 @@ class SetEntryModalsScreenTest {
   fun metricEditorSupportsDurationMmSsPaceAndTargetZoneAndLargeSteppers() {
     val station = StationSnapshot(incrementStep = 5.0, largeIncrementStep = 50.0, inputUnit = InputUnit.LB)
     val cardioSet = ActiveDraftSetItem(
-      setId = "set_cardio",
-      draftExerciseId = "dex_run",
-      exerciseId = "ex_run",
-      exerciseCanonicalName = "Treadmill Run",
-      exerciseVersionId = "ex_run_v1",
-      sequenceIndex = 0,
-      isCompleted = false,
+      setId = "set_cardio", draftExerciseId = "dex_run", exerciseId = "ex_run",
+      exerciseCanonicalName = "Treadmill Run", exerciseVersionId = "ex_run_v1",
+      sequenceIndex = 0, isCompleted = false,
       plannedAnchor = 3.218688, // ~8:20 /mi
       plannedReactive = 720, // 12:00
-      stationSnapshot = station,
-      targetZone = CardioZone.ZONE_2,
+      stationSnapshot = station, targetZone = CardioZone.ZONE_2,
     )
     val cardioEx = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_run",
-      exerciseId = "ex_run",
-      exerciseVersionId = "ex_run_v1",
-      canonicalName = "Treadmill Run",
-      restSecondsEffective = 60,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P06,
-      defaultLoadMode = LoadMode.WHOLE_BODY,
-      bodyweightFraction = 0.0,
-      targetZone = CardioZone.ZONE_2,
-      sets = listOf(cardioSet),
+      draftExerciseId = "dex_run", exerciseId = "ex_run", exerciseVersionId = "ex_run_v1",
+      canonicalName = "Treadmill Run", restSecondsEffective = 60, stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P06, defaultLoadMode = LoadMode.WHOLE_BODY,
+      bodyweightFraction = 0.0, targetZone = CardioZone.ZONE_2, sets = listOf(cardioSet),
     )
-    val state = SetEntryUiMapper.buildMetricEditor(
-      set = cardioSet,
-      exercise = cardioEx,
-      isCustomAchievedCompletion = false,
-      initialField = MetricTargetField.REACTIVE,
-    )
+    val state = SetEntryUiMapper.buildMetricEditor(cardioSet, cardioEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE)
     val events = mutableListOf<SetEntryUiEvent>()
 
-    composeRule.setContent {
-      SetMetricEditorModal(state = state, onEvent = { events += it })
-    }
+    composeRule.setContent { SetMetricEditorModal(state = state, onEvent = { events += it }) }
 
     composeRule.onNodeWithTag("entry_pace_unit_MIN_PER_MILE").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_cardio_zone_card").performScrollTo().assertIsDisplayed()
@@ -347,5 +291,50 @@ class SetEntryModalsScreenTest {
     assertEquals(780, saved.reactiveValue)
     assertEquals(CardioZone.ZONE_3_4, saved.targetZone)
     assertEquals(PaceUnit.MIN_PER_MILE.paceSecondsToSpeedMps(480.0), saved.anchorValue!!, 0.01)
+  }
+
+  @Test
+  fun metricEditorButtonsClearFocusAndInputsHaveNarrowBounds() {
+    val (set, ex) = sampleSetAndExercise()
+    val stdState = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
+    val (uniSet, uniEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
+    val uniState = SetEntryUiMapper.buildMetricEditor(uniSet, uniEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
+    var useUnilateral by mutableStateOf(false)
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = if (useUnilateral) uniState else stdState, onEvent = {})
+    }
+
+    val anchorNode = composeRule.onNodeWithTag("entry_field_anchor").performScrollTo()
+    val anchorWidthDp = with(composeRule.density) { anchorNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
+    assertTrue(anchorWidthDp >= 55.5.dp && anchorWidthDp <= 88.5.dp)
+
+    anchorNode.performClick()
+    anchorNode.assertIsFocused()
+    composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
+    anchorNode.assertIsNotFocused()
+
+    val reactiveNode = composeRule.onNodeWithTag("entry_field_reactive").performScrollTo()
+    val reactiveWidthDp = with(composeRule.density) { reactiveNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
+    assertTrue(reactiveWidthDp >= 47.5.dp && reactiveWidthDp <= 68.5.dp)
+
+    reactiveNode.performSemanticsAction(SemanticsActions.RequestFocus)
+    reactiveNode.assertIsFocused()
+    composeRule.onNodeWithTag("entry_reps_plus").performScrollTo().performClick()
+    reactiveNode.assertIsNotFocused()
+
+    reactiveNode.performSemanticsAction(SemanticsActions.RequestFocus)
+    reactiveNode.assertIsFocused()
+    composeRule.onNodeWithTag("entry_rep_preset_0").performScrollTo().performClick()
+    reactiveNode.assertIsNotFocused()
+
+    useUnilateral = true
+    val leftNode = composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).performScrollTo()
+    val leftWidthDp = with(composeRule.density) { leftNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
+    assertTrue(leftWidthDp >= 37.5.dp && leftWidthDp <= 52.5.dp)
+    leftNode.performClick()
+    leftNode.assertIsFocused()
+    composeRule.onNodeWithTag("entry_left_plus").performScrollTo().performClick()
+    leftNode.assertIsNotFocused()
   }
 }

@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -28,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -88,6 +93,8 @@ fun TemplateBuilderScreenContent(
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val successContent = (state.loadState as? UiLoadState.Success)?.data
 
   BackHandler { onEvent(TemplateBuilderUiEvent.BackClicked) }
@@ -104,6 +111,14 @@ fun TemplateBuilderScreenContent(
   Box(
     modifier = modifier
       .fillMaxSize()
+      .pointerInput(Unit) {
+        detectTapGestures(
+          onTap = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+          },
+        )
+      }
       .testTag("template_builder_root"),
   ) {
     Scaffold(
@@ -115,13 +130,21 @@ fun TemplateBuilderScreenContent(
           onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
           backButtonTestTag = "template_builder_back_button",
           titleTestTag = "template_builder_header_title",
-          onTitleClick = { onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName) },
+          onTitleClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName)
+          },
           actions = {
             BuilderHeaderSaveButton(
               enabled = successContent?.isSaveEnabled == true,
               isSubmitting = state.isSubmitting,
               testTag = "template_builder_save_button",
-              onClick = { onEvent(TemplateBuilderUiEvent.SaveClicked) },
+              onClick = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                onEvent(TemplateBuilderUiEvent.SaveClicked)
+              },
             )
           },
         )
@@ -131,7 +154,11 @@ fun TemplateBuilderScreenContent(
           TemplateBuilderFooterBar(
             content = successContent,
             isDrawerOpen = state.isSettingsDrawerOpen,
-            onOpenDrawer = { onEvent(TemplateBuilderUiEvent.OpenSettingsDrawer) },
+            onOpenDrawer = {
+              focusManager.clearFocus()
+              keyboardController?.hide()
+              onEvent(TemplateBuilderUiEvent.OpenSettingsDrawer)
+            },
           )
         }
       },
@@ -228,16 +255,14 @@ fun TemplateBuilderScreenContent(
     }
 
     val editingId = state.editingItemLocalId
-    val editingIndex = if (editingId != null && successContent != null) {
-      successContent.items.indexOfFirst { it.localId == editingId }
+    val editingItem = if (editingId != null && successContent != null) {
+      successContent.items.firstOrNull { it.localId == editingId }
     } else {
-      -1
+      null
     }
-    if (editingIndex >= 0 && successContent != null) {
+    if (editingItem != null && editingItem.itemType == TemplateItemType.MUSCLE_SLOT) {
       TemplateBuilderExerciseSheet(
-        item = successContent.items[editingIndex],
-        index = editingIndex,
-        totalCount = successContent.items.size,
+        item = editingItem,
         onEvent = onEvent,
       )
     }

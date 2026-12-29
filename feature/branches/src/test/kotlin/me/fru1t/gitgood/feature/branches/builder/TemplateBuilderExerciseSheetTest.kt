@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -35,7 +40,7 @@ class TemplateBuilderExerciseSheetTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun exerciseSheetAt344dp_rendersSteppersInlineRestHeaderMoveArrowsAndLeftRemove() {
+  fun inlineExerciseCardAt344dp_rendersFoldedSteppersDirectRemoveSupersetMenuAndLiveRest() {
     val fam = SyntheticFixtures.exerciseFamily("fam_1", "Bench", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
     val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion("ex_1", canonicalName = "Incline Barbell Bench Press", familyId = "fam_1")
     val (ex2, ver2) = SyntheticFixtures.exerciseWithVersion("ex_2", canonicalName = "Cable Fly", familyId = "fam_1")
@@ -61,9 +66,106 @@ class TemplateBuilderExerciseSheetTest {
       GitGoodTheme {
         Box(modifier = Modifier.width(344.dp)) {
           TemplateBuilderScreenContent(
+            state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
+            onEvent = { events += it },
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("template_builder_exercise_sheet").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_move_up_i1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_move_down_i1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_rest_pill_i1").assertDoesNotExist()
+
+    val cardBounds = composeRule.onNodeWithTag("template_builder_item_i1").fetchSemanticsNode().boundsInRoot
+    val removeBounds = composeRule.onNodeWithTag("template_builder_remove_i1").fetchSemanticsNode().boundsInRoot
+    val overflowBounds = composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").fetchSemanticsNode().boundsInRoot
+    val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i1").fetchSemanticsNode().boundsInRoot
+    val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i1").fetchSemanticsNode().boundsInRoot
+    assertTrue(overflowBounds.right <= removeBounds.left)
+    assertTrue(removeBounds.right <= cardBounds.right)
+    assertTrue(minPlusBounds.right <= cardBounds.right)
+    assertTrue(maxPlusBounds.right <= cardBounds.right)
+
+    composeRule.onNodeWithTag("template_builder_rest_i1_plus_15").performScrollTo().performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 135)))
+
+    composeRule.onNodeWithTag("template_builder_rest_i1_input").performScrollTo().performTextReplacement("95")
+    composeRule.waitForIdle()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 95)))
+
+    composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").performScrollTo().performClick()
+    composeRule.onNodeWithTag("template_builder_item_i1_overflow_superset").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemToggleSupersetWithNext("i1")))
+
+    composeRule.onNodeWithTag("template_builder_remove_i1").performScrollTo().performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("i1")))
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+  fun inlineExerciseCardAt390dp_rendersSingleLineRepsAndClearsFocusOnStepperOrOutsideTap() {
+    val fam = SyntheticFixtures.exerciseFamily("fam_1", "Bench", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion("ex_1", canonicalName = "Bench Press", familyId = "fam_1")
+    val content = TemplateBuilderUiMapper.mapContent(
+      name = "Push",
+      items = listOf(EditableTemplateItem("i1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_1", targetSetCount = 3)),
+      exercisesById = mapOf("ex_1" to ExerciseWithActiveVersion(ex1, ver1, fam)),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = true,
+      isSubmitting = false,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(390.dp)) {
+          TemplateBuilderScreenContent(
+            state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
+            onEvent = {},
+          )
+        }
+      }
+    }
+
+    val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i1").fetchSemanticsNode().boundsInRoot
+    val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i1").fetchSemanticsNode().boundsInRoot
+    assertTrue(abs(minPlusBounds.top - maxPlusBounds.top) < 8f)
+
+    composeRule.onNodeWithTag("template_builder_rest_i1_input").performClick()
+    composeRule.onNodeWithTag("template_builder_rest_i1_input").assertIsFocused()
+
+    composeRule.onNodeWithTag("template_builder_rest_i1_plus_15").performClick()
+    composeRule.onNodeWithTag("template_builder_rest_i1_input").assertIsNotFocused()
+
+    composeRule.onNodeWithTag("template_builder_sets_input_i1").performClick()
+    composeRule.onNodeWithTag("template_builder_sets_input_i1").assertIsFocused()
+    composeRule.onNodeWithTag("template_builder_header_title").performTouchInput { click() }
+    composeRule.onNodeWithTag("template_builder_sets_input_i1").assertIsNotFocused()
+  }
+
+  @Test
+  fun muscleSlotSheetAt344dp_showsMusclePickerWithoutMoveArrows() {
+    val items = listOf(
+      EditableTemplateItem("slot_1", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4),
+    )
+    val content = TemplateBuilderUiMapper.mapContent(
+      name = "Pull",
+      items = items,
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = true,
+      isSubmitting = false,
+    )
+    val events = mutableListOf<TemplateBuilderUiEvent>()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          TemplateBuilderScreenContent(
             state = TemplateBuilderUiState(
               loadState = UiLoadState.Success(content),
-              editingItemLocalId = "i1",
+              editingItemLocalId = "slot_1",
             ),
             onEvent = { events += it },
           )
@@ -71,33 +173,14 @@ class TemplateBuilderExerciseSheetTest {
       }
     }
 
+    composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_drag_handle_hint", useUnmergedTree = true).assertTextEquals("Swipe down to save")
     composeRule.onNodeWithTag("scrim_dismiss").assertTextEquals("Save")
+    composeRule.onNodeWithTag("template_builder_move_up_slot_1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_move_down_slot_1").assertDoesNotExist()
 
-    val sheetBounds = composeRule.onNodeWithTag("scrim_sheet").fetchSemanticsNode().boundsInRoot
-    val moveUpBounds = composeRule.onNodeWithTag("template_builder_move_up_i1").fetchSemanticsNode().boundsInRoot
-    val moveDownBounds = composeRule.onNodeWithTag("template_builder_move_down_i1").fetchSemanticsNode().boundsInRoot
-    val dismissBounds = composeRule.onNodeWithTag("scrim_dismiss").fetchSemanticsNode().boundsInRoot
-    assertTrue(moveUpBounds.right <= moveDownBounds.left)
-    assertTrue(moveDownBounds.right <= dismissBounds.left)
-
-    val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i1").fetchSemanticsNode().boundsInRoot
-    val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i1").fetchSemanticsNode().boundsInRoot
-    assertTrue(minPlusBounds.right <= sheetBounds.right)
-    assertTrue(maxPlusBounds.right <= sheetBounds.right)
-
-    composeRule.onNodeWithTag("template_builder_rest_i1_plus_30").performScrollTo().performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 150)))
-
-    composeRule.onNodeWithTag("template_builder_sheet_remove_i1").performScrollTo().assertIsDisplayed()
-    val removeBounds = composeRule.onNodeWithTag("template_builder_sheet_remove_i1").fetchSemanticsNode().boundsInRoot
-    assertTrue(removeBounds.left <= sheetBounds.width / 2f)
-
-    composeRule.onNodeWithTag("template_builder_rest_i1_input").performScrollTo().performTextReplacement("95")
-    composeRule.onNodeWithTag("scrim_dismiss").performClick()
-    composeRule.waitForIdle()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 95)))
-    assertTrue(events.contains(TemplateBuilderUiEvent.CloseItemConfigSheet))
+    composeRule.onNodeWithTag("template_builder_slot_muscle_slot_1_CHEST").performScrollTo().performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.MuscleSlotMuscleChanged("slot_1", MajorMuscleGroup.CHEST)))
   }
 
   @Test
@@ -131,10 +214,7 @@ class TemplateBuilderExerciseSheetTest {
       GitGoodTheme {
         Box(modifier = Modifier.width(344.dp)) {
           TemplateBuilderScreenContent(
-            state = TemplateBuilderUiState(
-              loadState = UiLoadState.Success(content),
-              editingItemLocalId = "i_dur",
-            ),
+            state = TemplateBuilderUiState(loadState = UiLoadState.Success(content)),
             onEvent = { events += it },
           )
         }

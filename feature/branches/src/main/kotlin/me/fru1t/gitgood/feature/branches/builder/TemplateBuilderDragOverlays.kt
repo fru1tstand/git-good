@@ -160,11 +160,13 @@ internal fun CollapsedTemplateItemDragCard(
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f, fill = false),
         )
-        Text(
-          text = "(${item.targetSetCount} sets)",
-          style = typography.monoLabelSm,
-          color = if (isSlot) colors.xpHi else colors.inkSecondary,
-        )
+        if (!isSlot) {
+          Text(
+            text = "(${item.targetSetCount} sets)",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+          )
+        }
       }
       Surface(
         shape = RoundedCornerShape(GitGoodRadii.sm),

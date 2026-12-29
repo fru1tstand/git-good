@@ -1,11 +1,13 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -99,17 +101,23 @@ internal fun UnilateralSideCard(
           compact = true,
           modifier = Modifier.testTag(stepMinusTag),
         )
-        InlineMetricNumericField(
-          value = valueText,
-          onValueChange = onTextChange,
-          keyboardType = KeyboardType.Number,
-          allowColonTime = isDuration,
-          textStyle = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
+        Box(
           modifier = Modifier
             .weight(1f)
-            .padding(horizontal = 4.dp)
-            .testTag(fieldTag),
-        )
+            .padding(horizontal = 2.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          InlineMetricNumericField(
+            value = valueText,
+            onValueChange = onTextChange,
+            keyboardType = KeyboardType.Number,
+            allowColonTime = isDuration,
+            textStyle = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
+            modifier = Modifier
+              .widthIn(min = 38.dp, max = if (isDuration) 68.dp else 52.dp)
+              .testTag(fieldTag),
+          )
+        }
         StepperSquareButton(
           label = "+$fineLabel",
           onClick = { onStep(fineDelta) },

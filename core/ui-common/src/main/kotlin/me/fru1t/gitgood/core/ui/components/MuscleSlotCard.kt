@@ -55,6 +55,7 @@ fun MuscleSlotCard(
   suggestedExerciseName: String? = null,
   tagPrefix: String = "muscle_slot_${muscle.name.lowercase()}",
   showAutoFill: Boolean = true,
+  showSetCountBadge: Boolean = true,
   onCardClick: (() -> Unit)? = null,
   bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -116,17 +117,19 @@ fun MuscleSlotCard(
                 style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
                 color = colors.xpHi,
               )
-              Surface(
-                shape = RoundedCornerShape(GitGoodRadii.xs),
-                color = colors.xpSoftFill,
-                border = BorderStroke(1.dp, colors.xpSoftBorder),
-              ) {
-                Text(
-                  text = "${targetWorkingSets.coerceAtLeast(1)} sets",
-                  style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-                  color = colors.xpHi,
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+              if (showSetCountBadge) {
+                Surface(
+                  shape = RoundedCornerShape(GitGoodRadii.xs),
+                  color = colors.xpSoftFill,
+                  border = BorderStroke(1.dp, colors.xpSoftBorder),
+                ) {
+                  Text(
+                    text = "${targetWorkingSets.coerceAtLeast(1)} sets",
+                    style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+                    color = colors.xpHi,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                  )
+                }
               }
             }
             if (suggestedExerciseName != null) {

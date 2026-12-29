@@ -1,8 +1,6 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,10 +80,6 @@ internal fun ScrimRestStepperBlock(
           horizontalArrangement = Arrangement.Center,
           modifier = Modifier
             .weight(1f)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-            ) { restFocusRequester.requestFocus() }
             .padding(horizontal = 2.dp),
         ) {
           InlineMetricNumericField(
@@ -98,7 +94,7 @@ internal fun ScrimRestStepperBlock(
             focusRequester = restFocusRequester,
             onDone = { onEvent(ExerciseScrimUiEvent.CommitRestInput) },
             modifier = Modifier
-              .widthIn(min = 44.dp, max = 72.dp)
+              .widthIn(min = 42.dp, max = 58.dp)
               .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
                   restHadFocus = true
@@ -141,9 +137,15 @@ private fun RestStepButton(
   tag: String,
 ) {
   val colors = GitGoodTheme.colors
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
     Surface(
-      onClick = onClick,
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
       shape = RoundedCornerShape(GitGoodRadii.md),
       color = colors.interactive,
       border = BorderStroke(1.dp, colors.borderStrong),

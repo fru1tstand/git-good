@@ -5,17 +5,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -135,5 +143,104 @@ class NonagonAndStepperUnitTest {
     assertEquals(listOf(-5), steppedRest)
     assertEquals("85", restInput)
     assertEquals(0, committedRest)
+  }
+
+  @Test
+  fun flankedNumericStepper_buttonsClearFocusAndInputWidthIsBounded() {
+    var count by mutableStateOf("3")
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(modifier = Modifier.width(344.dp)) {
+          FlankedNumericStepper(
+            value = count,
+            onValueChange = { count = it },
+            onDecrement = { count = ((count.toIntOrNull() ?: 3) - 1).toString() },
+            onIncrement = { count = ((count.toIntOrNull() ?: 3) + 1).toString() },
+            minusTestTag = "s_minus",
+            plusTestTag = "s_plus",
+            inputTestTag = "s_input",
+          )
+        }
+      }
+    }
+
+    val inputWidth = composeRule.onNodeWithTag("s_input").assertIsDisplayed().getUnclippedBoundsInRoot().width
+    assertTrue("Expected bounded stepper input width <= 56.dp, got $inputWidth", inputWidth <= 56.dp)
+
+    composeRule.onNodeWithTag("s_input").performClick()
+    composeRule.onNodeWithTag("s_input").assertIsFocused()
+    composeRule.onNodeWithTag("s_plus").performClick()
+    composeRule.onNodeWithTag("s_input").assertIsNotFocused()
+    assertEquals("4", count)
+
+    composeRule.onNodeWithTag("s_input").performSemanticsAction(SemanticsActions.RequestFocus)
+    composeRule.onNodeWithTag("s_input").assertIsFocused()
+    composeRule.onNodeWithTag("s_minus").performClick()
+    composeRule.onNodeWithTag("s_input").assertIsNotFocused()
+    assertEquals("3", count)
+  }
+
+  @Test
+  fun flankedStepperFillCenterFalse_andInlineRestStepper_fitNarrowAndClearFocus() {
+    var reps by mutableStateOf("8")
+    var restInput by mutableStateOf("90")
+    val stepped = mutableListOf<Int>()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(
+          modifier = Modifier.width(344.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Reps",
+              modifier = Modifier.weight(1f).testTag("inline_label"),
+            )
+            FlankedNumericStepper(
+              value = reps,
+              onValueChange = { reps = it },
+              onDecrement = { reps = ((reps.toIntOrNull() ?: 8) - 1).toString() },
+              onIncrement = { reps = ((reps.toIntOrNull() ?: 8) + 1).toString() },
+              compact = true,
+              fillCenterSpace = false,
+              minusTestTag = "inline_minus",
+              plusTestTag = "inline_plus",
+              inputTestTag = "inline_input",
+            )
+          }
+          InlineRestStepperBlock(
+            restInput = restInput,
+            placeholderSeconds = 90,
+            onRestInputChange = { restInput = it },
+            onStepSeconds = { delta ->
+              stepped += delta
+              restInput = ((restInput.toIntOrNull() ?: 90) + delta).toString()
+            },
+            onCommitInput = {},
+            tagPrefix = "rest_focus",
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("inline_label").assertIsDisplayed()
+    val inlineWidth = composeRule.onNodeWithTag("inline_input").assertIsDisplayed().getUnclippedBoundsInRoot().width
+    assertTrue("Expected compact inline input <= 48.dp, got $inlineWidth", inlineWidth <= 48.dp)
+    val inlinePlusBounds = composeRule.onNodeWithTag("inline_plus").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected inline stepper <= 344.dp, got ${inlinePlusBounds.right}", inlinePlusBounds.right <= 344.dp)
+
+    val restWidth = composeRule.onNodeWithTag("rest_focus_input").assertIsDisplayed().getUnclippedBoundsInRoot().width
+    assertTrue("Expected bounded rest input <= 58.dp, got $restWidth", restWidth <= 58.dp)
+
+    composeRule.onNodeWithTag("rest_focus_input").performClick()
+    composeRule.onNodeWithTag("rest_focus_input").assertIsFocused()
+    composeRule.onNodeWithTag("rest_focus_plus_5").performClick()
+    composeRule.onNodeWithTag("rest_focus_input").assertIsNotFocused()
+    assertEquals(listOf(5), stepped)
   }
 }

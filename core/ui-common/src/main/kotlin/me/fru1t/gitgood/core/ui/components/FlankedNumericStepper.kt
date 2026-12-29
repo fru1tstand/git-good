@@ -1,11 +1,8 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,11 +56,14 @@ fun FlankedNumericStepper(
   minusTestTag: String? = null,
   plusTestTag: String? = null,
   inputTestTag: String? = null,
+  buttonSize: Dp = if (compact) 36.dp else 44.dp,
+  inputMinWidth: Dp = if (compact) 34.dp else 42.dp,
+  inputMaxWidth: Dp = if (allowColonTime) 72.dp else if (compact) 48.dp else 56.dp,
+  fillCenterSpace: Boolean = true,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val focusRequester = remember { FocusRequester() }
-  val buttonDim = if (compact) 36.dp else 44.dp
   val spacing = if (compact) 4.dp else 6.dp
   val inputStyle = if (compact) {
     typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold)
@@ -82,14 +84,14 @@ fun FlankedNumericStepper(
       )
     }
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = if (fillCenterSpace) Modifier.fillMaxWidth() else Modifier,
       horizontalArrangement = Arrangement.spacedBy(spacing),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       StepperSquareButton(
         label = decrementLabel,
         enabled = decrementEnabled,
-        minSize = buttonDim,
+        minSize = buttonSize,
         compact = compact,
         onClick = onDecrement,
         tag = minusTestTag,
@@ -97,12 +99,7 @@ fun FlankedNumericStepper(
       Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.Center,
-        modifier = Modifier
-          .weight(1f)
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-          ) { focusRequester.requestFocus() },
+        modifier = if (fillCenterSpace) Modifier.weight(1f) else Modifier,
       ) {
         InlineNumericInputField(
           value = value,
@@ -115,8 +112,8 @@ fun FlankedNumericStepper(
           focusRequester = focusRequester,
           onDone = onDone,
           modifier = Modifier
-            .weight(1f, fill = false)
-            .widthIn(min = if (compact) 36.dp else 48.dp, max = 96.dp)
+            .then(if (fillCenterSpace) Modifier.weight(1f, fill = false) else Modifier)
+            .widthIn(min = inputMinWidth, max = inputMaxWidth)
             .then(if (inputTestTag != null) Modifier.testTag(inputTestTag) else Modifier),
         )
         if (suffix != null) {
@@ -131,7 +128,7 @@ fun FlankedNumericStepper(
       StepperSquareButton(
         label = incrementLabel,
         enabled = incrementEnabled,
-        minSize = buttonDim,
+        minSize = buttonSize,
         compact = compact,
         onClick = onIncrement,
         tag = plusTestTag,
@@ -151,9 +148,15 @@ private fun StepperSquareButton(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
     Surface(
-      onClick = onClick,
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
       enabled = enabled,
       shape = RoundedCornerShape(GitGoodRadii.sm),
       color = if (enabled) colors.interactive else colors.canvas.copy(alpha = 0.65f),

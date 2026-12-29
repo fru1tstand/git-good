@@ -1,7 +1,13 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
@@ -56,6 +62,32 @@ private fun BranchBuilderValidPhonePreview() {
 private fun BranchBuilderMaxUnfoldedPreview() {
   GitGoodTheme {
     BranchBuilderScreenContent(state = populatedRotationState(count = 7), onEvent = {})
+  }
+}
+
+@Preview(
+  name = "Branch Builder Sub-Regions (390dp)",
+  widthDp = 390,
+  heightDp = 960,
+  showBackground = true,
+  backgroundColor = CANVAS_BG,
+)
+@Composable
+private fun BranchBuilderSubRegionsPhonePreview() {
+  GitGoodTheme {
+    val content = (populatedRotationState(count = 3).loadState as UiLoadState.Success).data
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(GitGoodTheme.colors.canvas)
+        .padding(16.dp),
+    ) {
+      BranchBalancePreviewSection(
+        preview = content.balancePreview,
+        onSuggestionClick = {},
+        initialShowSubRegions = true,
+      )
+    }
   }
 }
 

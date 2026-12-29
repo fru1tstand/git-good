@@ -1,8 +1,6 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -115,6 +115,8 @@ internal fun MetricReactiveStepperCard(
   }
 
   val reactiveFocusRequester = remember { FocusRequester() }
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val headerTitle = when (state.reactiveDimension) {
     ReactiveDimension.REPS -> "ACHIEVED REPS"
     ReactiveDimension.DURATION -> "DURATION (MM:SS)"
@@ -182,10 +184,6 @@ internal fun MetricReactiveStepperCard(
           horizontalArrangement = Arrangement.Center,
           modifier = Modifier
             .weight(1f)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-            ) { reactiveFocusRequester.requestFocus() }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
           InlineMetricNumericField(
@@ -195,7 +193,9 @@ internal fun MetricReactiveStepperCard(
             allowColonTime = isDuration,
             textStyle = typography.monoDisplayLg.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
             focusRequester = reactiveFocusRequester,
-            modifier = Modifier.widthIn(min = 56.dp, max = 128.dp).testTag("entry_field_reactive"),
+            modifier = Modifier
+              .widthIn(min = 48.dp, max = if (isDuration) 92.dp else 68.dp)
+              .testTag("entry_field_reactive"),
           )
           if (state.plannedReactive != null) {
             val plannedFormatted = if (isDuration) {
@@ -233,7 +233,11 @@ internal fun MetricReactiveStepperCard(
           val active = currentVal == preset.value
           CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             Surface(
-              onClick = { onSelectPreset(preset.value) },
+              onClick = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                onSelectPreset(preset.value)
+              },
               shape = RoundedCornerShape(GitGoodRadii.sm),
               color = if (active) colors.xpSoftFill else colors.interactive.copy(alpha = 0.7f),
               border = BorderStroke(1.dp, if (active) colors.xp else colors.border),

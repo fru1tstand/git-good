@@ -2,8 +2,10 @@ package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -69,14 +71,21 @@ class TemplateBuilderHoldDragScreenTest {
     secActions.first { it.label == "Move up" }.action()
     assertEquals(TemplateBuilderUiEvent.ItemMoveUp("sec_1"), events.last())
 
-    // Quick taps on slot pick, slot remove, and section header still dispatch normally
+    // Quick taps on slot pick, slot remove, slot header, and inline remove; exercise header click is a no-op
     events.clear()
+    composeRule.onAllNodesWithText("2 sets", substring = true).assertCountEquals(0)
     composeRule.onNodeWithTag("template_builder_slot_slot_1_pick").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked("slot_1")))
     composeRule.onNodeWithTag("template_builder_slot_slot_1_remove").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("slot_1")))
+    composeRule.onNodeWithTag("template_builder_slot_slot_1_header", useUnmergedTree = true).performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.OpenItemConfigSheet("slot_1")))
+
+    events.clear()
     composeRule.onNodeWithTag("template_builder_section_header_sec_1").performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.OpenItemConfigSheet("sec_1")))
+    assertFalse(events.any { it is TemplateBuilderUiEvent.OpenItemConfigSheet })
+    composeRule.onNodeWithTag("template_builder_remove_sec_1").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("sec_1")))
 
     // Stationary hold-drag on muscle slot down past section -> ItemsReordered
     events.clear()

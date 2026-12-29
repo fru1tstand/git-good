@@ -1,25 +1,19 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.components.displayName
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 internal fun computeScaleMax(actuals: List<Float>, targets: List<Float>): Float =
@@ -49,7 +43,7 @@ internal fun MuscleBalanceBarList(
 
   Column(
     modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     nonagonRows.forEach { row ->
       Column(modifier = Modifier.fillMaxWidth()) {
@@ -68,8 +62,8 @@ internal fun MuscleBalanceBarList(
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(start = 14.dp, top = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+              .padding(start = 10.dp, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             subRows.forEach { sub ->
               SubRegionBalanceBarRow(
@@ -131,49 +125,25 @@ private fun SubRegionBalanceBarRow(
   scaleMax: Float,
   hasParentLoad: Boolean,
 ) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
   val (barColor, valueColor) = resolveBarColors(
     hasLoad = hasParentLoad,
     actualShare = sub.projectedShare,
     targetShare = sub.targetShare,
     isBonusOnly = sub.isBonusOnly,
   )
-  BalanceBarRowLayout(
+  CompactSubRegionBarRow(
     title = sub.displayName,
-    titleStyle = typography.labelSm,
-    titleColor = colors.inkSecondary,
     projectedShare = sub.projectedShare,
     targetShare = sub.targetShare,
     scaleMax = scaleMax,
     projectedPercentLabel = sub.projectedPercentLabel,
     targetPercentLabel = sub.targetPercentLabel,
-    targetLabelColor = colors.inkMuted,
+    isBonusOnly = sub.isBonusOnly,
     barColor = barColor,
     valueColor = valueColor,
-    barHeight = 7.dp,
-    showTargetMarker = !sub.isBonusOnly,
     rowTestTag = "branch_builder_subregion_${sub.subRegion.name}",
+    bonusTestTag = "branch_builder_subregion_bonus_${sub.subRegion.name}",
     animationLabel = "subregion_bar_${sub.subRegion.name}",
-    badge = if (sub.isBonusOnly) {
-      {
-        Surface(
-          shape = RoundedCornerShape(GitGoodRadii.full),
-          color = colors.xpSoftFill,
-          border = BorderStroke(1.dp, colors.xpSoftBorder),
-          modifier = Modifier.testTag("branch_builder_subregion_bonus_${sub.subRegion.name}"),
-        ) {
-          Text(
-            text = "Bonus",
-            style = typography.monoMicro,
-            color = colors.xpHi,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-          )
-        }
-      }
-    } else {
-      null
-    },
   )
 }
 

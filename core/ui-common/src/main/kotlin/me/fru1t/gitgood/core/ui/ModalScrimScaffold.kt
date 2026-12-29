@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.core.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -45,6 +44,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,6 +90,8 @@ fun ModalScrimScaffold(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val density = LocalDensity.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val scope = rememberCoroutineScope()
   val currentOnDismiss by rememberUpdatedState(onDismiss)
   val backdropInteraction = remember { MutableInteractionSource() }
@@ -108,6 +111,8 @@ fun ModalScrimScaffold(
   }
 
   val animatedDismiss: () -> Unit = {
+    focusManager.clearFocus()
+    keyboardController?.hide()
     if (!isDismissing) {
       isDismissing = true
       scope.launch {
@@ -168,7 +173,6 @@ fun ModalScrimScaffold(
     Surface(
       modifier = Modifier
         .fillMaxWidth()
-        .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
         .onSizeChanged { sheetHeightPx = it.height.toFloat() }
         .graphicsLayer {
           translationY = (1f - sheetProgress.value) * slideSpanPx + dragOffsetY.value
@@ -176,7 +180,11 @@ fun ModalScrimScaffold(
         }
         .testTag("scrim_sheet")
         .pointerInput(Unit) {
-          detectTapGestures { /* Consume taps inside sheet so backdrop is not triggered. */ }
+          detectTapGestures {
+            // Clear numeric input focus and consume taps inside sheet so backdrop is not triggered.
+            focusManager.clearFocus()
+            keyboardController?.hide()
+          }
         },
       shape = RoundedCornerShape(topStart = GitGoodRadii.lg, topEnd = GitGoodRadii.lg),
       color = colors.elevated,

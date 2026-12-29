@@ -41,10 +41,11 @@ internal fun BranchBalancePreviewSection(
   preview: BalancePreviewUi,
   onSuggestionClick: (BalanceSuggestion) -> Unit,
   modifier: Modifier = Modifier,
+  initialShowSubRegions: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  var showSubRegions by rememberSaveable { mutableStateOf(false) }
+  var showSubRegions by rememberSaveable(initialShowSubRegions) { mutableStateOf(initialShowSubRegions) }
   val subRegionGroupsByMuscle = remember(preview.subRegionGroups) {
     preview.subRegionGroups.associateBy { it.muscle }
   }

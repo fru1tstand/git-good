@@ -1,6 +1,10 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.SubRegionBalancePreviewItem
@@ -61,11 +65,26 @@ private fun TemplateBuilderRotationTabPreview() {
   }
 }
 
-@Preview(name = "Exercise Sheet Folded (344dp)", widthDp = 344, heightDp = 800, showBackground = true, backgroundColor = CANVAS_BG)
+@Preview(name = "Workout Builder Folded (344dp)", widthDp = 344, heightDp = 800, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
-private fun TemplateBuilderExerciseSheetFoldedPreview() {
+private fun TemplateBuilderPopulatedFoldedPreview() {
+  GitGoodTheme { TemplateBuilderScreenContent(state = populatedWorkoutState(), onEvent = {}) }
+}
+
+@Preview(name = "Workout Drawer Sub-Regions (390dp)", widthDp = 390, heightDp = 960, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplateBuilderWorkoutSubRegionsPreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i1"), onEvent = {})
+    val content = (populatedWorkoutState().loadState as UiLoadState.Success).data
+    Box(modifier = Modifier.fillMaxSize().background(GitGoodTheme.colors.canvas)) {
+      TemplateBuilderFooterDrawer(
+        content = content,
+        activeTab = TemplateBalanceTab.WORKOUT,
+        focusAndSelectName = false,
+        initialShowSubRegions = true,
+        onEvent = {},
+      )
+    }
   }
 }
 
@@ -167,9 +186,9 @@ private fun populatedWorkoutState(
   )
   val workoutShares = MajorMuscleGroup.entries.associateWith {
     when (it) {
-      MajorMuscleGroup.CHEST -> 0.55
-      MajorMuscleGroup.BACK -> 0.30
-      MajorMuscleGroup.SHOULDERS -> 0.15
+      MajorMuscleGroup.CHEST -> 0.40
+      MajorMuscleGroup.BACK -> 0.35
+      MajorMuscleGroup.LEGS -> 0.25
       else -> 0.0
     }
   }
@@ -182,6 +201,15 @@ private fun populatedWorkoutState(
       MajorMuscleGroup.CHEST to listOf(
         SubRegionBalancePreviewItem(MuscleSubRegion.MID_CHEST, 0.55, 0.5),
         SubRegionBalancePreviewItem(MuscleSubRegion.UPPER_CHEST, 0.45, 0.3),
+      ),
+      MajorMuscleGroup.BACK to listOf(
+        SubRegionBalancePreviewItem(MuscleSubRegion.LATS, 0.60, 0.45),
+        SubRegionBalancePreviewItem(MuscleSubRegion.UPPER_BACK, 0.40, 0.35),
+      ),
+      MajorMuscleGroup.LEGS to listOf(
+        SubRegionBalancePreviewItem(MuscleSubRegion.QUADS, 0.52, 0.40),
+        SubRegionBalancePreviewItem(MuscleSubRegion.HAMSTRINGS, 0.40, 0.35),
+        SubRegionBalancePreviewItem(MuscleSubRegion.ABDUCTORS, 0.08, 0.0),
       ),
     ),
   )

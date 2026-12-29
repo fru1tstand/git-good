@@ -20,17 +20,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.PaceUnit
 import me.fru1t.gitgood.core.ui.SweatyThumbNumpad
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
@@ -109,6 +108,8 @@ internal fun CardioTargetZoneRow(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   ObsidianCard(
     modifier = modifier.fillMaxWidth().testTag("entry_cardio_zone_card"),
     containerColor = colors.card,
@@ -135,7 +136,11 @@ internal fun CardioTargetZoneRow(
         val selected = selectedZone == zone
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
           Surface(
-            onClick = { onSelectZone(zone) },
+            onClick = {
+              focusManager.clearFocus()
+              keyboardController?.hide()
+              onSelectZone(zone)
+            },
             shape = RoundedCornerShape(GitGoodRadii.full),
             color = if (selected) colors.cardioSoftFill else colors.interactive,
             border = BorderStroke(1.dp, if (selected) colors.cardio else colors.border),
@@ -164,9 +169,15 @@ internal fun SmallChipButton(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
     Surface(
-      onClick = onClick,
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
       shape = RoundedCornerShape(GitGoodRadii.xs),
       color = colors.interactive,
       border = BorderStroke(1.dp, colors.borderStrong),
@@ -260,9 +271,15 @@ internal fun StepperSquareButton(
   compact: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val dim = if (compact) 38.dp else 48.dp
   OutlinedButton(
-    onClick = onClick,
+    onClick = {
+      focusManager.clearFocus()
+      keyboardController?.hide()
+      onClick()
+    },
     shape = RoundedCornerShape(GitGoodRadii.md),
     border = BorderStroke(1.dp, colors.borderStrong),
     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),

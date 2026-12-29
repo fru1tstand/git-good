@@ -8,13 +8,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -237,5 +241,34 @@ class ExerciseScrimScreenTest {
     }
     composeRule.onNodeWithTag("scrim_manual_input_error").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_add_set_button").performScrollTo().assertIsNotEnabled()
+  }
+
+  @Test
+  fun restStepperButtons_clearInputFocus_andRestInputHasNarrowBounds() {
+    val events = mutableListOf<ExerciseScrimUiEvent>()
+    composeRule.setContent {
+      ExerciseScrimScreenContent(
+        state = ExerciseScrimUiState(UiLoadState.Success(baseContent())),
+        onEvent = { events += it },
+      )
+    }
+
+    val restNode = composeRule.onNodeWithTag("scrim_rest_pill").performScrollTo()
+    val restWidthDp = with(composeRule.density) {
+      restNode.fetchSemanticsNode().boundsInRoot.width.toDp()
+    }
+    assertTrue(restWidthDp >= 41.5.dp && restWidthDp <= 58.5.dp)
+
+    restNode.performSemanticsAction(SemanticsActions.RequestFocus)
+    restNode.assertIsFocused()
+    composeRule.onNodeWithTag("scrim_rest_plus_5").performScrollTo().performClick()
+    restNode.assertIsNotFocused()
+    assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(5)))
+
+    restNode.performSemanticsAction(SemanticsActions.RequestFocus)
+    restNode.assertIsFocused()
+    composeRule.onNodeWithTag("scrim_rest_minus_30").performScrollTo().performClick()
+    restNode.assertIsNotFocused()
+    assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(-30)))
   }
 }

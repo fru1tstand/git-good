@@ -27,7 +27,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -76,6 +78,8 @@ internal fun Modifier.templateItemHoldDrag(
 ): Modifier = composed {
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val scope = rememberCoroutineScope()
   val coordsHolder = remember(localId) { object { var value: LayoutCoordinates? = null } }
 
@@ -107,6 +111,8 @@ internal fun Modifier.templateItemHoldDrag(
           scope = scope,
           onHoldEngaged = { holdChange ->
             val coords = coordsHolder.value?.takeIf { it.isAttached } ?: return@awaitHoldOrDrag false
+            focusManager.clearFocus()
+            keyboardController?.hide()
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             controller.suppressNextHeaderClick = true
             fromIdx = currentIndex
@@ -189,20 +195,18 @@ internal fun TemplateBuilderDraggableItem(
         muscle = item.slotMajorMuscle ?: MajorMuscleGroup.CHEST,
         targetWorkingSets = item.targetSetCount,
         showAutoFill = false,
+        showSetCountBadge = false,
         onPickExercise = { onEvent(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked(item.localId)) },
         onAutoFill = {},
         onRemove = { onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId)) },
         onCardClick = { if (!controller.suppressNextHeaderClick) onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(item.localId)) },
         tagPrefix = "template_builder_slot_${item.localId}",
         modifier = Modifier.semantics { customActions = actions },
-      ) {
-        MuscleSlotPlaceholderSetOutlines(rows = item.plannedSetRows, itemLocalId = item.localId)
-      }
+      )
     } else {
       TemplateBuilderSectionBlock(
         item = item,
         supersetSlotIndex = supersetSlotIndex,
-        canClickHeader = { !controller.suppressNextHeaderClick },
         onEvent = onEvent,
         modifier = Modifier.semantics { customActions = actions },
       )

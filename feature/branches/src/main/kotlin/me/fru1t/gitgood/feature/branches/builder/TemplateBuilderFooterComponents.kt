@@ -108,10 +108,11 @@ internal fun TemplateBuilderFooterDrawer(
   focusAndSelectName: Boolean,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  initialShowSubRegions: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  var showSubRegions by rememberSaveable { mutableStateOf(false) }
+  var showSubRegions by rememberSaveable(initialShowSubRegions) { mutableStateOf(initialShowSubRegions) }
   val nameFocusRequester = remember { FocusRequester() }
   var nameFieldValue by remember {
     mutableStateOf(
