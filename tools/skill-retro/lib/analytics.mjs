@@ -3,7 +3,10 @@
  * skill scorecards, and before/after cohort comparison.
  */
 
+import { isInFlightRun } from './eligibility.mjs';
 import { computeCostFromModels, loadOrInitPricing, resolveModelRate } from './pricing.mjs';
+
+export { isInFlightRun };
 
 const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -25,17 +28,10 @@ function bucketLabel(isoDate, bucket) {
   return isoDate.slice(0, 10);
 }
 
-export function isInFlightRun(r, nowMs = Date.now()) {
-  if (!r || r.source !== 'live' || r.hasSelfEval || (r.turns || 0) > 2 || !r.endedAt) return false;
-  const endMs = Date.parse(r.endedAt);
-  if (!Number.isFinite(endMs)) return false;
-  const ageMs = nowMs - endMs;
-  return ageMs >= 0 && ageMs < 10 * 60 * 1000;
-}
-
 function filterEligibleForAnalytics(runs, filters = {}) {
   const nowMs = filters.nowMs ?? Date.now();
   return (runs || []).filter((r) => {
+    if (filters.onlySinceLastDeep && !r.deepIncluded) return false;
     if (r.deepOverride === 'exclude' || (r.excluded && r.deepOverride !== 'include')) return false;
     const explicitlyIncluded = r.deepOverride === 'include' || r.normalOverride === 'include' || Boolean(r.forceInclude);
     if (isInFlightRun(r, nowMs) && !explicitlyIncluded) return false;
@@ -78,7 +74,7 @@ export function createAnalytics(store) {
   function computeTrends(filters = {}) {
     const pricing = loadOrInitPricing(store.paths.pricingPath);
     const bucketMode = filters.bucket === 'week' || filters.bucket === 'run' ? filters.bucket : 'day';
-    const { runs: rawRuns } = store.listRuns({ ...filters, includeExcluded: true, limit: 2000 });
+    const { runs: rawRuns } = store.listRuns({ ...filters, includeExcluded: true, limit: 2000, nowMs: filters.nowMs });
     let runs = filterEligibleForAnalytics(rawRuns, filters);
     if (Array.isArray(filters.runIds) && filters.runIds.length) {
       const idSet = new Set(filters.runIds.map(String));
@@ -199,7 +195,7 @@ export function createAnalytics(store) {
         estimatedCost: b.estimatedCost,
       }));
 
-    const failureRows = store.getFailuresByConversationIds(convIds);
+    const failureRows = store.getFailuresByConversationIds(convIds).filter((f) => f.category !== 'sandbox_expected_retry');
     const catMap = new Map();
     for (const f of failureRows) {
       if (!catMap.has(f.category)) catMap.set(f.category, { category: f.category, count: 0, sampleSignature: f.signature });
@@ -297,9 +293,9 @@ export function createAnalytics(store) {
     };
   }
 
-  function compareCohorts({ beforeTag, afterTag, beforeSkillVersion, afterSkillVersion, cutoffDate, allProjects = false, workflow, runKind } = {}) {
-    const { runs: rawRuns } = store.listRuns({ allProjects, workflow: workflow || null, includeExcluded: true, limit: 2000 });
-    const runs = filterEligibleForAnalytics(rawRuns, { runKind });
+  function compareCohorts({ beforeTag, afterTag, beforeSkillVersion, afterSkillVersion, cutoffDate, allProjects = false, workflow, runKind, nowMs } = {}) {
+    const { runs: rawRuns } = store.listRuns({ allProjects, workflow: workflow || null, includeExcluded: true, limit: 2000, nowMs });
+    const runs = filterEligibleForAnalytics(rawRuns, { runKind, nowMs });
     let beforeRuns = [], afterRuns = [], beforeLabel = 'Before', afterLabel = 'After';
 
     if (beforeSkillVersion || afterSkillVersion) {

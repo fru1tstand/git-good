@@ -18,6 +18,7 @@ const repoRoot = path.resolve(path.dirname(__filename), '../..');
 const IGNORED_DIRS = new Set(['build', '.gradle', '.git', 'node_modules', 'dist', '.idea', '.design-review', 'training_data']);
 const SKILL_REF_RE = /`((?:app|core|engine|infra|feature|tools|docs|design-prototype|\.agents)\/[^`\s<>:*?{}|"]+?\.(?:kt|kts|json|md|mjs|js|ps1|html))`/g;
 const SKILL_IGNORED_REF_RE = /(^|\/)(dist|build|node_modules|\.design-review|training_data)\//;
+const DEPRECATED_SANDBOX_ALLOW_RE = /command\(\s*(?:node\s+tools\/scripts\/(?:gradle|preview-snap|restart-mcp)\.mjs|git\s+(?:add|commit))\b/i;
 
 function toPosix(p) {
   return p.replace(/\\/g, '/');
@@ -48,6 +49,9 @@ export function auditSkillsDir(rootDir, { standardCap = 120, orchestratorCap = 2
     }
 
     const content = fs.readFileSync(skillFile, 'utf8');
+    if (DEPRECATED_SANDBOX_ALLOW_RE.test(content)) {
+      warnings.push(`${rel} recommends command(...) for a Windows-unsandboxed tool; use unsandboxed(...) instead.`);
+    }
     SKILL_REF_RE.lastIndex = 0;
     for (const pm of content.matchAll(SKILL_REF_RE)) {
       const ref = pm[1];

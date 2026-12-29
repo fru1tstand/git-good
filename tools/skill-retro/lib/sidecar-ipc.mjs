@@ -20,6 +20,20 @@ function isPidAlive(pid) {
 
 const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function getLatestSidecarSourceMtimeMs(pkgRoot) {
+  if (!pkgRoot) return 0;
+  let maxMs = 0;
+  for (const rel of ['sidecar-sync.mjs', path.join('lib', 'sidecar-handlers.mjs')]) {
+    try {
+      const st = fs.statSync(path.join(pkgRoot, rel));
+      if (Number.isFinite(st.mtimeMs) && st.mtimeMs > maxMs) maxMs = st.mtimeMs;
+    } catch {
+      /* missing optional file */
+    }
+  }
+  return maxMs;
+}
+
 export function createSidecarIpc(paths) {
   const ensureDirs = () => {
     fs.mkdirSync(paths.sidecarRequestsDir, { recursive: true });
@@ -48,8 +62,14 @@ export function createSidecarIpc(paths) {
 
   function getStatusSummary(lastMetadataSyncAt = null) {
     const status = readStatus();
+    const alive = isAlive();
+    const startedAt = status?.startedAt || null;
+    const startedMs = startedAt ? Date.parse(startedAt) : NaN;
+    const sourceMtimeMs = getLatestSidecarSourceMtimeMs(paths?.pkgRoot);
     return {
-      alive: isAlive(),
+      alive,
+      stale: Boolean(alive && Number.isFinite(startedMs) && sourceMtimeMs > startedMs),
+      startedAt,
       lsConfigured: Boolean(status?.lsConfigured),
       hasCsrfToken: Boolean(status?.hasCsrfToken),
       heartbeatAt: status?.heartbeatAt || null,

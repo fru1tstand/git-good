@@ -59,6 +59,7 @@ html, body {
 .scope-pill { background: var(--bg-elevated); border-color: var(--border-primary); color: var(--text-secondary); }
 .sidecar-pill.on { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.4); color: var(--accent-commit); }
 .sidecar-pill.off { background: var(--bg-elevated); border-color: var(--border-primary); color: var(--text-muted); }
+.sidecar-pill.stale { color: var(--accent-warn); border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
 .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .btn {

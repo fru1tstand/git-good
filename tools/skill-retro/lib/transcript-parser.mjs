@@ -11,6 +11,7 @@ import {
   classifyGenericStepError,
   classifySingleWorkflow,
   extractPrimaryErrorLine,
+  reclassifyExpectedSandboxRetries,
   stripCommandBoilerplate,
   stripStepHeader,
 } from './failure-classifier.mjs';
@@ -31,11 +32,7 @@ export function unwrapArg(val) {
   if (typeof val !== 'string') return val;
   const t = val.trim();
   if (!t || (!t.startsWith('"') && !t.startsWith('{') && !t.startsWith('['))) return val;
-  try {
-    return JSON.parse(t);
-  } catch {
-    return val;
-  }
+  try { return JSON.parse(t); } catch { return val; }
 }
 
 function unwrapArgsMap(rawArgs) {
@@ -46,24 +43,12 @@ function unwrapArgsMap(rawArgs) {
 }
 
 function extractPromptTitle(rawText, sanitizeOpts) {
-  const lines = String(rawText || '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !/^<\/?[A-Z_]+>$/.test(l));
+  const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^<\/?[A-Z_]+>$/.test(l));
   if (!lines.length) return null;
-
-  let idx = 0;
-  if (SWARM_WRAPPER_RE.test(lines[0]) && lines.length > 1) idx = 1;
+  let idx = SWARM_WRAPPER_RE.test(lines[0]) && lines.length > 1 ? 1 : 0;
   if (/^user request:\s*$/i.test(lines[idx]) && lines.length > idx + 1) idx += 1;
-
-  const cleaned = lines[idx]
-    .replace(/^#+\s*/, '')
-    .replace(/^user request:\s*/i, '')
-    .replace(/`/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!cleaned) return null;
-  return sanitizeSignature(cleaned, { ...sanitizeOpts, maxLen: 80 });
+  const cleaned = lines[idx].replace(/^#+\s*/, '').replace(/^user request:\s*/i, '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  return cleaned ? sanitizeSignature(cleaned, { ...sanitizeOpts, maxLen: 80 }) : null;
 }
 
 function computeIntervals(timestampsMs) {
@@ -102,6 +87,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
   const readKeys = new Set();
   const cacheSpikes = [];
   const toolFailures = [];
+  const runCmdEvents = [];
   const timestampsMs = [];
   let startedAt = null, endedAt = null, sawColdStart = false, sawPlanner = false;
   let pendingToolQueue = [], sawApiError = false, sawCompaction = false, sawToolSchemaChange = false;
@@ -183,8 +169,11 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
 
       for (const tc of toolCalls) {
         const name = typeof tc?.name === 'string' && tc.name ? tc.name : 'unknown';
-        pendingToolQueue.push(name);
         const args = unwrapArgsMap(tc?.args);
+        pendingToolQueue.push({
+          name,
+          bypassSandbox: name === 'run_command' && (args.BypassSandbox === true || args.BypassSandbox === 'true'),
+        });
         if (name === 'read_file' && typeof args.Path === 'string') {
           workspacePaths.add(args.Path);
           const sm = args.Path.match(SKILL_PATH_RE);
@@ -206,12 +195,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           calledSwarmTool = true;
           if (args.action === 'add' && !s.parentId) s.role = 'coordinator';
         }
-        if (
-          RETRO_MCP_TOOL_RE.test(name) ||
-          (name === 'call_mcp_tool' &&
-            /^skill-retro/i.test(String(args.ServerName || '')) &&
-            RETRO_MCP_TOOL_RE.test(String(args.ToolName || '')))
-        ) {
+        if (RETRO_MCP_TOOL_RE.test(name) || (name === 'call_mcp_tool' && /^skill-retro/i.test(String(args.ServerName || '')) && RETRO_MCP_TOOL_RE.test(String(args.ToolName || '')))) {
           calledRetroMcpTool = true;
         }
       }
@@ -224,12 +208,20 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         signature: sanitizeSignature(step.error || step.content || 'API error', sanitizeOpts),
       });
     } else if (step.type === 'GENERIC') {
-      const pendingTool = pendingToolQueue.shift() || 'unknown';
+      const pendingEntry = pendingToolQueue.shift();
+      const pendingTool = pendingEntry?.name || 'unknown';
       const content = typeof step.content === 'string' ? step.content : '';
       if (pendingTool === 'read_board' && wakeupState === 'after_read' && /\[\s*done\s*\]/i.test(content)) {
         lastReadBoardHadDone = true;
       }
       const exitCode = step.exit_code != null ? Number(step.exit_code) : null;
+      const genericErr = exitCode == null && step.status !== 'CANCELLED'
+        ? classifyGenericStepError(step, pendingTool, content, sanitizeOpts)
+        : null;
+      if (pendingTool === 'run_command') {
+        const succeeded = (exitCode == null || exitCode === 0) && !genericErr && !['ERROR', 'INVALID', 'CANCELLED'].includes(step.status);
+        runCmdEvents.push({ stepIndex, bypassSandbox: Boolean(pendingEntry?.bypassSandbox), succeeded, rawText: content });
+      }
       if (exitCode != null && exitCode !== 0) {
         s.failedCommandCount += 1;
         const cleaned = stripCommandBoilerplate(content);
@@ -239,14 +231,11 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category, exit_code: exitCode, signature: sig });
       } else if (step.status === 'CANCELLED') {
         toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: 'cancelled', exit_code: null, signature: sanitizeSignature(stripStepHeader(content) || 'Cancelled', sanitizeOpts) });
-      } else if (exitCode == null) {
-        const genericErr = classifyGenericStepError(step, pendingTool, content, sanitizeOpts);
-        if (genericErr) {
-          if (genericErr.isEditFail) s.editFailureCount += 1;
-          if (genericErr.category === 'sandbox_denied') s.sandboxDenialCount += 1;
-          if (genericErr.category === 'tool_error') s.toolErrorCount += 1;
-          toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: genericErr.category, exit_code: null, signature: genericErr.signature });
-        }
+      } else if (genericErr) {
+        if (genericErr.isEditFail) s.editFailureCount += 1;
+        if (genericErr.category === 'sandbox_denied') s.sandboxDenialCount += 1;
+        if (genericErr.category === 'tool_error') s.toolErrorCount += 1;
+        toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: genericErr.category, exit_code: null, signature: genericErr.signature });
       }
       if (Array.isArray(step.truncated_fields) && step.truncated_fields.length > 0) s.truncatedStepCount += 1;
     } else if (step.type === 'CHECKPOINT') {
@@ -274,6 +263,12 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       if (repoRoot && content.toLowerCase().includes(repoRoot.toLowerCase())) workspacePaths.add(repoRoot);
     }
     if (stepMs != null) lastStepMs = stepMs;
+  }
+
+  const { reclassifiedCount, reclassifiedExitCount } = reclassifyExpectedSandboxRetries(toolFailures, runCmdEvents);
+  if (reclassifiedCount > 0) {
+    s.sandboxDenialCount = Math.max(0, s.sandboxDenialCount - reclassifiedCount);
+    s.failedCommandCount = Math.max(0, s.failedCommandCount - reclassifiedExitCount);
   }
 
   const timing = computeIntervals(timestampsMs);

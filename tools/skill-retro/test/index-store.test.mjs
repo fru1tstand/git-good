@@ -310,7 +310,7 @@ test('index-store v3 migrates v2 DBs, separates apiErrorSummary from topFailures
 
   try {
     assert.equal(SCHEMA_VERSION, 7);
-    assert.equal(EXTRACTOR_VERSION, 8);
+    assert.equal(EXTRACTOR_VERSION, 9);
     assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '7');
 
     const { swarmFbCoord, swarmPlainCoord } = seedV2Cohorts(ws);
@@ -387,6 +387,45 @@ test('index-store v3 migrates v2 DBs, separates apiErrorSummary from topFailures
     assert.equal(archRes.updated, 3); // 2 convs in retroRunId + 1 in swarmPlainCoord
     assert.equal(store.inspectRun(retroRunId).run.archived, true);
     assert.equal(store.inspectRun(swarmFbCoord).run.archived, false);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('index-store sync() throws SANDBOX_RESTRICTED without clobbering last_sync_at on sandbox-partial scan', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const ids = [];
+    for (let i = 1; i <= 6; i += 1) {
+      const id = `77777777-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      ids.push(id);
+      writeTranscript(ws.brainDir, id, [
+        { step_index: 0, type: 'USER_INPUT', created_at: `2026-12-28T0${i}:00:00Z`, content: '/swarm-harder Task' },
+        { step_index: 1, type: 'PLANNER_RESPONSE', created_at: `2026-12-28T0${i}:00:10Z`, model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }] },
+      ]);
+    }
+    store.sync();
+    const prevSyncAt = store.getSyncStatus().lastSyncAt;
+    assert.ok(prevSyncAt);
+
+    // Hide transcripts in 5/6 brain dirs (leaving 1 visible <= max(2, floor(6*0.05)))
+    for (const id of ids.slice(1)) {
+      fs.rmSync(path.join(ws.brainDir, id, '.system_generated'), { recursive: true, force: true });
+    }
+
+    assert.throws(() => store.sync(), (err) => err?.code === 'SANDBOX_RESTRICTED');
+    assert.equal(store.getSyncStatus().lastSyncAt, prevSyncAt);
+    assert.equal(store.sync({ allowPartial: true }).scanned, 1);
   } finally {
     store.close();
     ws.cleanup();

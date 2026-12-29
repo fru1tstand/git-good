@@ -36,7 +36,7 @@ Call `swarm(action="models")` at start for exact model names (`Gemini Neon (High
 
 ### 0. Bootstrap
 1. Call `swarm(action="title", ...)` and `swarm(action="models")`, and load `<appDataDir>\builtin\skills\swarm_pane\SKILL.md` to update `<appDataDir>\brain\<coordinator-id>\.system_generated\swarm\plan.json` whenever workers/waves change.
-2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; shell outputs like `preview-snap.mjs --out-dir` must use the worker's own scratch dir or gitignored `build/`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
+2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; all shell/`run_command`/`preview-snap --out-dir` writes must go to `<worker-id>\scratch\` or gitignored `build/`, never `<coordinator-id>\scratch\`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
 
 ### 1. Intent Clarification & High-Level Alignment (`architect`)
 Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), initialize/update `<planPath>` (and on any follow-up alignment turn), and post a compact **Alignment Brief** with `[plan.md](file:///...)`:
@@ -46,15 +46,14 @@ Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibra
 4. **Open questions:** Every unresolved question on **every** alignment turn (initial + all follow-ups until LGTM) must be self-contained with **Background Context**, **Concrete Options**, **Recommended Default**, and **Impact / Tradeoffs**.
 5. **Orthogonal Classification (`gate` & `rigor`)** + 1-line reason:
    - **`gate`:** `AUTO_PROCEED` (unambiguous, zero open questions/tradeoffs) vs `NEEDS_LGTM` (any open question, doc conflict, creative direction, or cross-layer tradeoff—default when unsure).
-   - **`rigor`:** `LIGHTWEIGHT` (`<= 3` single-module copy/padding/style tweaks; skips Step 2b separate `reviewer`, uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 `reviewer`). *(Mapping: `TRIVIAL` = `AUTO_PROCEED` + `LIGHTWEIGHT`.)*
+   - **`rigor`:** `LIGHTWEIGHT` (`<= 3` single-module copy/padding/style tweaks; skips Step 2b separate `reviewer`, uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 `reviewer`).
 6. **Sibling composables & boundary seams:** Matching UI patterns, `NavRoute`/`SavedStateHandle` result wiring, or plugin→device/sidecar IPC seams needing real-stack verification.
 
 For large Deep Retros or multi-subsystem explorations (`>5` runs or `>3` disjoint subsystems), `architect` may spawn temporary `scout-*` workers (`workspace="inherit"`, explicit `model="Gemini Hydrogen (High)"`) writing unbounded findings to `<scratchDir>/scout-<name>.md` and posting 1-line pointers; `architect` reads all scout files, synthesizes one `plan.md`, and `kill`s scouts before Step 1 `[done]`.
 
-**Gate & Fast-Path:**
-- **`NEEDS_LGTM`:** Relay Alignment Brief verbatim to user (with `[plan.md](file:///...)` and full open questions). Wait for explicit LGTM resolving/deferring all questions; relay feedback via `@architect` until LGTM.
+- **`NEEDS_LGTM`:** Relay Alignment Brief verbatim to user (with `[plan.md](file:///...)` and full open questions). Wait for explicit LGTM; relay feedback via `@architect` until LGTM.
 - **`AUTO_PROCEED`:** Share summary + `[plan.md](file:///...)` and proceed directly to Step 2 (or Step 3 if `LIGHTWEIGHT`).
-- **`LIGHTWEIGHT` Fast-Path:** `architect` writes a brief spec in `<planPath>`, one `Hydrogen (High)` `impl` (`inherit`) executes, `architect` verifies diff & tests (fix loop capped at 2 rounds), then Step 5.
+- **`LIGHTWEIGHT` Fast-Path:** `architect` writes a brief spec in `<planPath>`, one `Hydrogen (High)` `impl` (`inherit`) executes, `architect` verifies diff & tests (cap 2 rounds), then Step 5.
 
 ### 2. Detailed Plan & Single-Pass Review (`rigor: STANDARD`)
 1. **Step 2a — Draft Plan (`architect`, reused):** Ping `@architect` with LGTM/answers to update `<planPath>` for `Hydrogen (High)` execution:
@@ -80,7 +79,7 @@ Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations*
 
 ### 5. Cleanup, Follow-Ups & Final Report
 1. No repo plan file to delete. If repo files changed, final `inherit` worker confirms clean `git status --short`; when committing, chain `git add -- <explicit paths>; if ($LASTEXITCODE -eq 0) { git diff --cached --name-only; git commit -m "..." }` unsandboxed on Windows (1 prompt instead of 2).
-2. Write `<appDataDir>\brain\<coordinator-id>\scratch\self-eval.json` directly via `write_file` on **both** `STANDARD` and `LIGHTWEIGHT`/`TRIVIAL` runs using `swarm-self-eval/v1` (never count tokens/cache/duration—`skill-retro` computes those from `transcript.jsonl`; `skillVersion` is optional and auto-derived by `skill-retro` from git history at `startedAt`, never shell out):
+2. Write `<appDataDir>\brain\<coordinator-id>\scratch\self-eval.json` directly via `write_file` on **both** `STANDARD` and `LIGHTWEIGHT` runs using `swarm-self-eval/v1` (never count tokens/cache/duration—`skill-retro` computes those from `transcript.jsonl`; `skillVersion` is optional and auto-derived from git history at `startedAt`):
    ```json
    {
      "schema": "swarm-self-eval/v1",
@@ -90,7 +89,6 @@ Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations*
      "workflow": "swarm-harder | feedback-batch+swarm-harder | retro+swarm-harder",
      "batchId": "<batch_... or null>",
      "skillVersion": "<optional short git hash or null>",
-     "classification": "TRIVIAL | STANDARD | CLEAR | NEEDS_ALIGNMENT",
      "gate": "AUTO_PROCEED | NEEDS_LGTM",
      "rigor": "LIGHTWEIGHT | STANDARD",
      "coordinatorModel": "<model>",
@@ -114,6 +112,5 @@ Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations*
 4. Give user a concise final summary with `[plan.md](file:///...)`, changes, verification results, and nits/deferred items. For post-Step-5 follow-ups, stay pure orchestrator and reuse waiting `inherit` workers (`@architect` for substantive changes, `@impl` → `@reviewer` for trivial tweaks/commits).
 
 ## Worker Briefing Guidelines
-Keep briefs lean (~5–10 lines) with `<planPath>` verbatim:
-- State role/goal, inputs, and expected compact output; instruct new workers to skip cold-start `read_board()` when brief + `<planPath>` suffice.
-- Enforce `AGENTS.md`, Step 1 scope/audience, plain-name worker citations (no `@` in prose), **absolute paths** for `read_file`/`edit_file`/`write_file`, and one `Get-ChildItem` listing instead of guessing paths.
+Keep briefs lean (~5–10 lines) with `<planPath>` verbatim, role/goal, inputs, and expected compact output:
+- Instruct new workers to skip cold-start `read_board()` when brief + `<planPath>` suffice; enforce `AGENTS.md`, Step 1 scope/audience, plain-name worker citations (no `@` in prose), **absolute paths** for file tools, and one `Get-ChildItem` listing before `read_file` instead of guessing paths.

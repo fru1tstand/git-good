@@ -39,7 +39,7 @@ export function createIndexStore(options = {}) {
   const setMeta = (key, val) => db.prepare('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)').run(key, String(val ?? ''));
   const withTx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (err) { db.exec('ROLLBACK'); throw err; } };
 
-  function sync({ force = false } = {}) {
+  function sync({ force = false, allowPartial = false } = {}) {
     const startMs = Date.now();
     const projectsIndex = readProjectsIndex(paths.projectsDir, paths.repoRoot);
     const skillVersionHistory = loadSkillVersionHistory(paths.repoRoot, { execGit: options.execGit });
@@ -50,14 +50,26 @@ export function createIndexStore(options = {}) {
 
     let scanned = 0, updated = 0, skipped = 0, selfEvalsFound = 0, batchesJoined = 0;
     if (fs.existsSync(paths.brainDir)) {
+      const dirEntries = fs.readdirSync(paths.brainDir, { withFileTypes: true }).filter((e) => e.isDirectory());
+      let visibleCount = 0;
+      for (const ent of dirEntries) {
+        const d = path.join(paths.brainDir, ent.name);
+        if (fs.existsSync(path.join(d, '.system_generated', 'logs', 'transcript.jsonl')) || fs.existsSync(path.join(d, 'scratch', 'self-eval.json'))) visibleCount += 1;
+      }
+      if (!allowPartial && dirEntries.length >= 5 && existing.size >= 5 && visibleCount <= Math.max(2, Math.floor(existing.size * 0.05))) {
+        throw createCodedError(
+          `Sandbox-restricted brain scan detected (${visibleCount}/${dirEntries.length} dirs readable vs ${existing.size} indexed). Run MCP retro_sync or retry CLI with BypassSandbox: true.`,
+          'SANDBOX_RESTRICTED',
+        );
+      }
+
       const upsertConv = db.prepare(SQL_UPSERT_CONV);
       const delSpikes = db.prepare('DELETE FROM cache_spikes WHERE conversation_id = ?');
       const insSpike = db.prepare('INSERT INTO cache_spikes (conversation_id, step_index, created_at, model, input_tokens, gap_sec, likely_cause) VALUES (?,?,?,?,?,?,?)');
       const delFailures = db.prepare('DELETE FROM tool_failures WHERE conversation_id = ?');
       const insFailure = db.prepare('INSERT INTO tool_failures (conversation_id, step_index, created_at, tool_name, category, exit_code, signature) VALUES (?,?,?,?,?,?,?)');
 
-      for (const ent of fs.readdirSync(paths.brainDir, { withFileTypes: true })) {
-        if (!ent.isDirectory()) continue;
+      for (const ent of dirEntries) {
         const convDir = path.join(paths.brainDir, ent.name);
         const transcriptPath = path.join(convDir, '.system_generated', 'logs', 'transcript.jsonl');
         const hasTranscript = fs.existsSync(transcriptPath);
@@ -140,7 +152,7 @@ export function createIndexStore(options = {}) {
       }
       runs.push(run);
     };
-    for (const [runId, members] of groups.entries()) trackRun(rollupLiveGroup(runId, members, { imp: impMap.get(runId), ann: annMap.get(runId), pricing, onlySinceLastDeep }));
+    for (const [runId, members] of groups.entries()) trackRun(rollupLiveGroup(runId, members, { imp: impMap.get(runId), ann: annMap.get(runId), pricing, onlySinceLastDeep, nowMs: filters.nowMs }));
     for (const imp of impRows) if (!groups.has(imp.run_id)) trackRun(mapImportedRow(imp, annMap.get(imp.run_id), { onlySinceLastDeep }));
 
     const filtered = runs.filter((r) => {
@@ -161,26 +173,23 @@ export function createIndexStore(options = {}) {
       return true;
     });
 
-    const sortKey = filters.sortBy || 'startedAt';
-    filtered.sort((a, b) => {
-      if (sortKey === 'uncachedTokens' || sortKey === 'uncachedInputTokens') return b.uncachedInputTokens - a.uncachedInputTokens;
-      if (sortKey === 'cacheHitPct') return a.cacheHitPct - b.cacheHitPct;
-      if (sortKey === 'activeSec') return b.activeSec - a.activeSec;
-      if (sortKey === 'failures') return b.failedCommandCount - a.failedCommandCount;
-      if (sortKey === 'spikes') return b.nonColdSpikes - a.nonColdSpikes;
-      return String(b.startedAt || '').localeCompare(String(a.startedAt || ''));
-    });
+    const sorters = {
+      uncachedTokens: (a, b) => b.uncachedInputTokens - a.uncachedInputTokens,
+      uncachedInputTokens: (a, b) => b.uncachedInputTokens - a.uncachedInputTokens,
+      cacheHitPct: (a, b) => a.cacheHitPct - b.cacheHitPct,
+      activeSec: (a, b) => b.activeSec - a.activeSec,
+      failures: (a, b) => b.failedCommandCount - a.failedCommandCount,
+      spikes: (a, b) => b.nonColdSpikes - a.nonColdSpikes,
+    };
+    filtered.sort(sorters[filters.sortBy || 'startedAt'] || ((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || ''))));
 
     const availableSkillVersions = Array.from(skillVersionMaxStarted.entries())
-      .sort((a, b) => String(b[1] || '').localeCompare(String(a[1] || '')) || b[0].localeCompare(a[0]))
-      .map(([sv]) => sv);
-
+      .sort((a, b) => String(b[1] || '').localeCompare(String(a[1] || '')) || b[0].localeCompare(a[0])).map(([sv]) => sv);
     const limit = filters.limit != null ? Math.max(1, Number(filters.limit)) : 50;
     return {
       runs: filtered.slice(0, limit), totalRuns: filtered.length,
       totalConversations: filtered.reduce((s, r) => s + (r.agentCount || 1), 0),
-      availableTags: Array.from(tagSet).sort(),
-      availableSkillVersions,
+      availableTags: Array.from(tagSet).sort(), availableSkillVersions,
     };
   }
 

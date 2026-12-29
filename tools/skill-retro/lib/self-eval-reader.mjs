@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BATCH_ID_RE, normalizeComparePath, normalizeSlashPath } from './paths.mjs';
 import { computeCostFromModels, mergeModelMaps } from './pricing.mjs';
-import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, normalizeSelfEval, resolveOverridesFromRow, resolveRunTitle } from './eligibility.mjs';
+import { classifyRunKind, classifyTreeWorkflow, computeRunEligibility, isInFlightRun, normalizeSelfEval, resolveOverridesFromRow, resolveRunTitle } from './eligibility.mjs';
 
 export const parseJsonSafe = (raw, fallback) => {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -184,7 +184,7 @@ export function mergeIntervalsSec(intervalLists) {
   return Math.round((totalMs + curE - curS) / 1000);
 }
 
-export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep = false }) {
+export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep = false, nowMs }) {
   const rootRow = members.find((m) => m.id === runId) || members[0];
   const selfEval = parseJsonSafe(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json, null);
   const batchMeta = parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null);
@@ -206,9 +206,13 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
   const deepRetroAt = ann?.deep_retro_at || null;
   const { normalOverride, deepOverride, excluded, forceInclude } = resolveOverridesFromRow(ann);
   const metadataSource = rootRow?.metadata_source === 'service' ? 'service' : 'disk';
+  const verdict = selfEval?.finalVerdict || ann?.outcome || imp?.outcome || null;
+  const turns = members.reduce((s, m) => s + m.turns, 0);
+  const endedAt = ends[ends.length - 1] || null;
+  const isInFlight = isInFlightRun({ source: 'live', hasSelfEval: Boolean(selfEval), verdict, turns, endedAt }, nowMs ?? Date.now());
   const elig = computeRunEligibility(
     { runKind, isRepoMatch, archived, normalRetroAt, deepRetroAt, excluded, forceInclude, normalOverride, deepOverride },
-    { onlySinceLastDeep },
+    { onlySinceLastDeep, isInFlight },
   );
 
   const activeSec = mergeIntervalsSec(members.map((m) => parseJsonSafe(m.active_intervals_json, [])));
@@ -224,9 +228,9 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     skillVersion: rootRow?.skill_version || members.find((m) => m.skill_version)?.skill_version || selfEval?.skillVersion || batchMeta?.skillVersion || null,
     batchId: rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null,
     startedAt: starts[0] || selfEval?.capturedAt || imp?.captured_at || null,
-    endedAt: ends[ends.length - 1] || null,
+    endedAt,
     agentCount: members.length,
-    turns: members.reduce((s, m) => s + m.turns, 0), steps: members.reduce((s, m) => s + m.steps, 0),
+    turns, steps: members.reduce((s, m) => s + m.steps, 0),
     uncachedInputTokens: uncached, cacheReadTokens: cacheRead,
     outputTokens: members.reduce((s, m) => s + m.output_tokens, 0),
     cacheHitPct: roundPct(cacheRead, uncached + cacheRead),
@@ -242,7 +246,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     fanInWaitTurns: members.reduce((s, m) => s + (m.fan_in_wait_turns || 0), 0),
     truncatedStepCount: members.reduce((s, m) => s + (m.truncated_step_count || 0), 0),
     estimatedCost: costRes.estimatedCost, unpricedTokenPct: costRes.unpricedTokenPct,
-    verdict: selfEval?.finalVerdict || ann?.outcome || imp?.outcome || null,
+    verdict,
     fixRounds: selfEval?.fixRounds ?? imp?.fix_rounds ?? null,
     hasSelfEval: Boolean(selfEval), reviewed: Boolean(normalRetroAt),
     normalRetroAt, deepRetroAt, normalOverride, deepOverride, excluded, forceInclude, ...elig,

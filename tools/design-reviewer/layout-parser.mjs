@@ -143,6 +143,7 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
   let maxRight = 0;
   let maxBottom = 0;
   let nextId = 1;
+  let systemUiOnly = false;
 
   const walkNode = (rawNode, { depth, layer, inDialogWindow = false, windowPackage, ancestorTags }) => {
     if (!rawNode || typeof rawNode !== 'object') return;
@@ -194,6 +195,11 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
 
   if (Array.isArray(payload) && payload.length > 0 && Array.isArray(payload[0]?.content)) {
     const selectedWindows = selectRelevantWindows(payload, preferredPackage);
+    systemUiOnly = Boolean(
+      selectedWindows.length > 0 &&
+        !selectedWindows.some((w) => w.package === preferredPackage || (w.type || '').toUpperCase() === 'APPLICATION') &&
+        selectedWindows.every((w) => w.package === 'com.android.systemui'),
+    );
     const baseLayer = Number(selectedWindows[0]?.layer ?? 0);
     for (const win of selectedWindows) {
       const winBounds = parseBounds(win.bounds);
@@ -219,6 +225,7 @@ export function parseLayoutDump(rawInput, { preferredPackage = 'me.fru1t.gitgood
   return {
     activeRoute: activeRoute || 'UnknownScreen',
     activePackage,
+    systemUiOnly: Boolean(systemUiOnly),
     screenSize: { width: maxRight, height: maxBottom },
     debugState: extractDebugStateFromNodes(nodes),
     nodes,

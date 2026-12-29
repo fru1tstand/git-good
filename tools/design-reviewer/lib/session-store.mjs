@@ -193,6 +193,7 @@ export function createSessionStore({ repoRoot, reviewDir } = {}) {
       id: snapId, capturedAt: new Date().toISOString(),
       deviceSerial: device?.serial || '', deviceModel: device?.model || device?.serial || '',
       captureMethod: captureMethod || '', activeRoute: parsedLayout?.activeRoute || 'UnknownScreen',
+      routeFallback: Boolean(parsedLayout?.routeFallback),
       activePackage: parsedLayout?.activePackage || '', screenSize: resolvedSize,
       density: Number.isFinite(density) && density > 0 ? density : device?.density || 2.75,
       imageRelPath: `.design-review/snapshots/${snapId}.png`, annotatedImageRelPath: null, layoutWarning,

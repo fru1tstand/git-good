@@ -7,8 +7,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { APP_MIME_TYPE, APP_RESOURCE_URI, createSkillRetroMcpServer } from '../mcp-server.mjs';
+import { writeFileAtomic } from '../lib/paths.mjs';
 import { createSidecarSync } from '../sidecar-sync.mjs';
-import { createTempWorkspace, seedSyntheticSwarmTree } from './fixtures.mjs';
+import { createTempWorkspace, seedSyntheticSwarmTree, writeTranscript } from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, '..');
@@ -305,6 +306,103 @@ test('MCP server starts over real StdioClientTransport with --data-dir and fallb
   } finally {
     await client.close().catch(() => {});
     await transport.close().catch(() => {});
+    ws.cleanup();
+  }
+});
+
+test('MCP server auto-syncs stale dashboard, bypasses cooldown on app_prepare_retro_prompt, accepts onlySinceLastDeep in retro_trends, passes default Hydrogen model, and flags stale sidecar', async () => {
+  const ws = createTempWorkspace();
+  const { coordId } = seedSyntheticSwarmTree(ws);
+  const { server, store, sidecarIpc } = createSkillRetroMcpServer({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+    autoSyncCooldownMs: 60_000,
+  });
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'fresh-sync-client', version: '1.0.0' }, { capabilities: {} });
+
+  try {
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const open1 = await client.callTool({ name: 'open_skill_retro', arguments: {} });
+    assert.equal(open1.structuredContent.runs.length, 1);
+
+    // Backdate last_sync_at so open_skill_retro auto-syncs a newly added transcript
+    const newId1 = 'abababab-1111-4000-8000-000000000001';
+    writeTranscript(ws.brainDir, newId1, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T12:00:00Z', content: '/swarm-harder New run 1' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T12:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: path.join(ws.repoRoot, 'A.kt') } }] },
+    ]);
+    store.db.prepare("INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_at', ?)").run('2026-12-28T00:00:00Z');
+
+    const open2 = await client.callTool({ name: 'open_skill_retro', arguments: {} });
+    assert.equal(open2.structuredContent.runs.length, 2);
+
+    // Add a second run within cooldown; app_prepare_retro_prompt must bypass cooldown
+    const newId2 = 'abababab-1111-4000-8000-000000000002';
+    writeTranscript(ws.brainDir, newId2, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T13:00:00Z', content: '/swarm-harder New run 2' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T13:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: path.join(ws.repoRoot, 'B.kt') } }] },
+    ]);
+    const prep = await client.callTool({ name: 'app_prepare_retro_prompt', arguments: { mode: 'quick' } });
+    assert.equal(prep.structuredContent.runCount, 3);
+
+    // retro_trends accepts onlySinceLastDeep
+    await client.callTool({ name: 'retro_annotate', arguments: { runId: coordId, retroKind: 'deep', markDeepRetro: true } });
+    const trendsSince = await client.callTool({ name: 'retro_trends', arguments: { onlySinceLastDeep: true } });
+    assert.equal(trendsSince.structuredContent.totalEligibleRuns, 2);
+
+    // Stale sidecar detection + explicit default model in app_launch_conversation
+    const handlerMtime = fs.statSync(path.join(pkgRoot, 'lib', 'sidecar-handlers.mjs')).mtimeMs;
+    fs.mkdirSync(store.paths.sidecarRequestsDir, { recursive: true });
+    fs.mkdirSync(store.paths.sidecarResponsesDir, { recursive: true });
+    writeFileAtomic(
+      store.paths.sidecarStatusFile,
+      JSON.stringify({
+        pid: process.pid,
+        startedAt: new Date(handlerMtime - 60_000).toISOString(),
+        heartbeatAt: new Date().toISOString(),
+        lsConfigured: true,
+        hasCsrfToken: true,
+      }),
+    );
+    const status = sidecarIpc.getStatusSummary();
+    assert.equal(status.alive, true);
+    assert.equal(status.stale, true);
+
+    let capturedReq = null;
+    const poller = setInterval(() => {
+      for (const file of fs.readdirSync(store.paths.sidecarRequestsDir)) {
+        if (!file.endsWith('.json')) continue;
+        const reqPath = path.join(store.paths.sidecarRequestsDir, file);
+        capturedReq = JSON.parse(fs.readFileSync(reqPath, 'utf8'));
+        fs.unlinkSync(reqPath);
+        writeFileAtomic(
+          path.join(store.paths.sidecarResponsesDir, file),
+          JSON.stringify({ ok: true, conversationId: 'new-conv-1' }),
+        );
+      }
+    }, 15);
+    try {
+      const launched = await client.callTool({
+        name: 'app_launch_conversation',
+        arguments: { title: 'Quick Retro', prompt: 'Go' },
+      });
+      assert.equal(launched.structuredContent.ok, true);
+      assert.equal(capturedReq?.action, 'create_conversation');
+      assert.equal(capturedReq?.payload?.model, 'gemini-4-hydrogen-high');
+    } finally {
+      clearInterval(poller);
+    }
+  } finally {
+    await client.close().catch(() => {});
+    await server.close().catch(() => {});
+    store.close();
     ws.cleanup();
   }
 });

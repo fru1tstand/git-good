@@ -40,23 +40,19 @@ node tools/scripts/adb-snap.mjs --scenario mid_workout_pr --route ActiveWorkout 
 ```
 
 ### Day-T FitNotes Time-Machine Replay (Scoped-Storage Safe for API 30–36)
-1. Export via the `simulate-fitnotes` skill into gitignored `build/sim-reports/day-t/`.
-2. Push both files into **app-specific external storage** (works on Android 11–16 with zero storage permissions; do **not** push to `/sdcard/Download/`):
-   ```powershell
-   adb shell mkdir -p /sdcard/Android/data/me.fru1t.gitgood/files/sim
-   adb push build/sim-reports/day-t/snapshot.json /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_snapshot.json
-   adb push build/sim-reports/day-t/day_workout.json /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_day_workout.json
-   ```
-3. Launch pinned to Day `T`:
-   ```powershell
-   adb shell am start -S -W -n me.fru1t.gitgood/.MainActivity --es debug_clock_date 2026-01-15 --es debug_snapshot_path /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_snapshot.json --es debug_workout_queue_path /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_day_workout.json --es debug_route TodayHub
-   ```
-4. Use the collapsed debug queue pill (**Simulate Next Set** / **Simulate Next Workout**) to watch live predictions, chips, rest timers, and Debrief react set-by-set.
+Export via `simulate-fitnotes` into gitignored `build/sim-reports/day-t/`, push to app-specific external storage (`/sdcard/Android/data/me.fru1t.gitgood/files/sim/` — never `/sdcard/Download/`), and launch pinned to Day `T` (or use `gitgood-beta-loop`'s `load_fitnotes_day`):
+```powershell
+adb shell mkdir -p /sdcard/Android/data/me.fru1t.gitgood/files/sim
+adb push build/sim-reports/day-t/snapshot.json /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_snapshot.json
+adb push build/sim-reports/day-t/day_workout.json /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_day_workout.json
+adb shell am start -S -W -n me.fru1t.gitgood/.MainActivity --es debug_clock_date 2026-01-15 --es debug_snapshot_path /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_snapshot.json --es debug_workout_queue_path /sdcard/Android/data/me.fru1t.gitgood/files/sim/gg_day_workout.json --es debug_route TodayHub
+```
+Use the collapsed debug queue pill (**Simulate Next Set** / **Simulate Next Workout**) to watch live predictions, chips, rest timers, and Debrief react set-by-set.
 
 ## 3. Breakpoint & Gesture Checklist
 Test across target widths (`344dp` Z Fold folded, `390dp` standard phone, `674dp` Z Fold unfolded via emulator resize or foldable posture):
 - [ ] Layout fits without clipped completion boxes, overflowing badges, or overlap with system bars / Floating Footer.
-- [ ] Swipe and press-and-hold actions work smoothly **and** remain reachable via visible `⋮` overflow menus.
+- [ ] Swipe and press-and-hold actions work smoothly **and** remain reachable via visible `⋮` overflow menus (except Views 5 & 8, which expose them via TalkBack `customActions` per ADR-016/017).
 - [ ] System Back inside `ActiveWorkout` opens the pause guard rather than silently discarding active work.
 - [ ] Rest timer notification and foreground service survive backgrounding.
 - [ ] Capture UI critiques as `.design-review/feedback.json` (`gitgood-feedback/v1`) or `.design-review/feedback.md` and hand off to `iterate-feedback`.

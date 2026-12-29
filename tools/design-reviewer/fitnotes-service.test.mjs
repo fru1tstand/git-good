@@ -814,3 +814,119 @@ test('fitnotes-service applyFitnotesWorkout verifies status receipt, retries tra
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('adb-service preserves last known route across AlertDialog/SystemUI dumps, retries transient SystemUI dumps without stale file bleed, and tombstones on deployDebug', async () => {
+  const root = createTempRepo();
+  const sleepCalls = [];
+  const makeDump = (pkg, route, btnText, type = 'APPLICATION') => JSON.stringify([
+    {
+      package: pkg,
+      type,
+      layer: 1,
+      bounds: '[0,0][1080,2520]',
+      content: [
+        {
+          class: 'android.view.View',
+          ...(route ? { 'resource-id': `gg_route:${route}` } : {}),
+          bounds: '[0,0][1080,2520]',
+          children: [
+            { class: 'android.widget.Button', 'resource-id': 'btn_ok', text: btnText, bounds: '[100,200][300,280]' },
+          ],
+        },
+      ],
+    },
+  ]);
+
+  const sysUiDump = makeDump('com.android.systemui', null, 'StatusBar', 'SYSTEM');
+  const builderDump = makeDump('me.fru1t.gitgood', 'ManualTemplateBuilder', 'Save');
+  const dialogDump = makeDump('me.fru1t.gitgood', null, 'Confirm');
+  let mode = 'builder';
+  let transientCount = 0;
+
+  const mockExec = async (cmd, args) => {
+    const joined = args.join(' ');
+    if (joined === 'devices -l') return { stdout: 'List of devices attached\nDEV1 device model:Pixel\n', stderr: '' };
+    if (joined.includes('dumpsys display')) return { stdout: '', stderr: '' };
+    if (joined.includes('screencap')) return { stdout: VALID_PNG_BYTES, stderr: '' };
+    if (cmd === 'android' && args[0] === 'screen') {
+      const outIdx = args.indexOf('--output');
+      if (outIdx !== -1) fs.writeFileSync(args[outIdx + 1], VALID_PNG_BYTES);
+      return { stdout: '', stderr: '' };
+    }
+    if (cmd === 'android' && args[0] === 'layout') {
+      const outIdx = args.indexOf('--output');
+      const outPath = outIdx !== -1 ? args[outIdx + 1] : null;
+      if (mode === 'builder') {
+        if (outPath) fs.writeFileSync(outPath, builderDump, 'utf8');
+        return { stdout: '', stderr: '' };
+      }
+      if (mode === 'dialog') {
+        if (outPath) fs.writeFileSync(outPath, dialogDump, 'utf8');
+        return { stdout: '', stderr: '' };
+      }
+      if (mode === 'transient_sysui') {
+        transientCount += 1;
+        if (transientCount === 1) {
+          if (outPath) fs.writeFileSync(outPath, sysUiDump, 'utf8');
+          return { stdout: '', stderr: '' };
+        }
+        // Return valid dump via stdout ONLY to prove stale outPath from attempt 1 was unlinked
+        return { stdout: builderDump, stderr: '' };
+      }
+      if (mode === 'persistent_sysui') {
+        if (outPath) fs.writeFileSync(outPath, sysUiDump, 'utf8');
+        return { stdout: '', stderr: '' };
+      }
+    }
+    return { stdout: '', stderr: '' };
+  };
+
+  try {
+    const store = createSessionStore({ repoRoot: root });
+    const adb = createAdbService({
+      repoRoot: root,
+      sessionStore: store,
+      execRunner: mockExec,
+      sleepFn: async (ms) => { sleepCalls.push(ms); },
+    });
+
+    // 1. Snap 1 on ManualTemplateBuilder -> Snap 2 on AlertDialog (persisted & stateless)
+    const snap1 = await adb.snapScreen();
+    assert.equal(snap1.snapshot.activeRoute, 'ManualTemplateBuilder');
+    assert.equal(snap1.snapshot.routeFallback, false);
+
+    mode = 'dialog';
+    const snapDialogPersisted = await adb.snapScreen();
+    assert.equal(snapDialogPersisted.snapshot.activeRoute, 'ManualTemplateBuilder');
+    assert.equal(snapDialogPersisted.snapshot.routeFallback, true);
+
+    const snapDialogStateless = await adb.snapScreen({ stateless: true });
+    assert.equal(snapDialogStateless.snapshot.activeRoute, 'ManualTemplateBuilder');
+    assert.equal(snapDialogStateless.snapshot.routeFallback, true);
+
+    // 2. Transient SystemUI-only dump retries after 150ms and recovers stdout dump without stale file bleed
+    mode = 'transient_sysui';
+    transientCount = 0;
+    const snapRecovered = await adb.snapScreen();
+    assert.ok(sleepCalls.includes(150));
+    assert.equal(snapRecovered.snapshot.activeRoute, 'ManualTemplateBuilder');
+    assert.equal(snapRecovered.snapshot.routeFallback, false);
+    assert.equal(snapRecovered.snapshot.layoutWarning, null);
+
+    // 3. Persistent SystemUI-only dump preserves last known route with warning
+    mode = 'persistent_sysui';
+    const snapSysUi = await adb.snapScreen();
+    assert.equal(snapSysUi.snapshot.activeRoute, 'ManualTemplateBuilder');
+    assert.equal(snapSysUi.snapshot.routeFallback, true);
+    assert.match(snapSysUi.snapshot.layoutWarning, /Transient SystemUI-only layout dump/);
+
+    // 4. deployDebug sets null tombstone so post-deploy UnknownScreen does NOT fall back to pre-deploy ManualTemplateBuilder
+    await adb.deployDebug({ autoSnap: false });
+    mode = 'dialog';
+    const postDeploy = await adb.snapScreen();
+    assert.equal(postDeploy.snapshot.activeRoute, 'UnknownScreen');
+    assert.equal(postDeploy.snapshot.routeFallback, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

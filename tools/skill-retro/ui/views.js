@@ -3,15 +3,8 @@
  */
 
 import {
-  escapeHtml,
-  formatCost,
-  formatDuration,
-  formatPct,
-  formatShortDate,
-  formatTokens,
-  renderDeltaBars,
-  renderParetoChart,
-  renderTrendChart,
+  escapeHtml, formatCost, formatDuration, formatPct, formatShortDate, formatTokens,
+  renderDeltaBars, renderParetoChart, renderTrendChart,
 } from './charts.js';
 import { runKindBadge, verdictBadge } from './detail-view.js';
 
@@ -200,9 +193,12 @@ export function renderCompareResult(compare) {
 export function renderSettingsTab(state) {
   const { syncStatus = {}, pricingInfo = {}, sidecarStatus = {}, filters = {} } = state.dashboard || {};
   const unpriced = pricingInfo.unpricedModels || [];
-  const sidecarMsg = sidecarStatus.alive
-    ? `Active (heartbeat ${formatShortDate(sidecarStatus.heartbeatAt)} ${String(sidecarStatus.heartbeatAt || '').slice(11, 19)})`
-    : 'Offline — enable "Skill Retro Sync & Launcher" under Plugins → Skill Retro';
+  const sidecarState = !sidecarStatus.alive ? 'Offline' : sidecarStatus.stale ? 'Stale' : 'Online';
+  const sidecarMsg = !sidecarStatus.alive
+    ? 'Offline — enable "Skill Retro Sync & Launcher" under Plugins → Skill Retro'
+    : sidecarStatus.stale
+      ? 'Running older sidecar code — toggle "Skill Retro Sync & Launcher" off/on under Plugins → Skill Retro'
+      : `Active (heartbeat ${formatShortDate(sidecarStatus.heartbeatAt)} ${String(sidecarStatus.heartbeatAt || '').slice(11, 19)})`;
   return `
     <div class="card">
       <div class="card-head">
@@ -215,7 +211,7 @@ export function renderSettingsTab(state) {
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label">Last Sync</div><div class="kpi-val tabular" style="font-size:13px">${escapeHtml(syncStatus.lastSyncAt || 'Never')}</div><div class="kpi-sub">${syncStatus.scanned ?? 0} scanned · ${syncStatus.updated ?? 0} updated</div></div>
         <div class="kpi-card"><div class="kpi-label">Enrichments</div><div class="kpi-val tabular">${syncStatus.selfEvalsFound ?? 0} / ${syncStatus.batchesJoined ?? 0}</div><div class="kpi-sub">Self-evals / batches joined</div></div>
-        <div class="kpi-card"><div class="kpi-label">Sidecar Status</div><div class="kpi-val" style="font-size:13px">${sidecarStatus.alive ? 'Online' : 'Offline'}</div><div class="kpi-sub">${escapeHtml(sidecarMsg)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Sidecar Status</div><div class="kpi-val" style="font-size:13px">${sidecarState}</div><div class="kpi-sub">${escapeHtml(sidecarMsg)}</div></div>
       </div>
       <div class="filter-bar" style="margin-top:10px">
         <label class="check-inline"><input id="filterAllProjects" type="checkbox" ${filters.allProjects ? 'checked' : ''} /> Include All Projects</label>
@@ -271,8 +267,12 @@ export function updateHeaderStrip(el, state) {
   }
   el.runQuickRetroBtn.title = el.quickRetroSub.textContent;
 
-  el.sidecarStatusPill.textContent = sc.alive ? 'Sidecar On' : 'Sidecar Off';
-  el.sidecarStatusPill.className = `sidecar-pill ${sc.alive ? 'on' : 'off'}`;
+  const [pillText, pillCls, pillTitle] = !sc.alive ? ['Sidecar Off', 'off', '']
+    : sc.stale ? ['Sidecar Stale', 'stale', 'Sidecar predates recent code edits — toggle Plugins → Skill Retro off/on to reload']
+    : ['Sidecar On', 'on', ''];
+  el.sidecarStatusPill.textContent = pillText;
+  el.sidecarStatusPill.className = `sidecar-pill ${pillCls}`;
+  el.sidecarStatusPill.title = pillTitle;
   el.launchTargetSelect.classList.toggle('hidden', !state.hasMessageCap);
   el.globalHintBadge.classList.toggle('hidden', state.hasMessageCap);
   el.globalHintBadge.textContent = sc.alive ? '1-click launch via Sidecar' : 'Copies prompt · enable Sidecar for 1-click';

@@ -8,13 +8,13 @@ import { resolveOverridesFromRow } from './eligibility.mjs';
 import { loadOrInitPricing, primaryModel } from './pricing.mjs';
 import { mapImportedRow, parseJsonSafe, rollupLiveGroup, roundPct } from './self-eval-reader.mjs';
 
-export function buildSingleRunRecord(db, paths, runId, { onlySinceLastDeep = false } = {}) {
+export function buildSingleRunRecord(db, paths, runId, { onlySinceLastDeep = false, nowMs } = {}) {
   const members = db.prepare('SELECT * FROM conversations WHERE root_id = ? OR id = ?').all(runId, runId);
   const ann = db.prepare('SELECT * FROM run_annotations WHERE run_id = ?').get(runId);
   const imp = db.prepare('SELECT * FROM imported_metrics WHERE run_id = ?').get(runId);
   const pricing = loadOrInitPricing(paths.pricingPath);
   if (members.length > 0) {
-    return rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep });
+    return rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep, nowMs });
   }
   if (imp) {
     return mapImportedRow(imp, ann, { onlySinceLastDeep });
@@ -59,10 +59,17 @@ export function inspectRunById(db, paths, runId, opts = {}) {
   const catRows = convIds.length
     ? db
         .prepare(
-          `SELECT category, COUNT(*) AS count FROM tool_failures WHERE conversation_id IN (${ph}) AND category != 'api_error' GROUP BY category`,
+          `SELECT category, COUNT(*) AS count FROM tool_failures WHERE conversation_id IN (${ph}) AND category NOT IN ('api_error', 'sandbox_expected_retry') GROUP BY category`,
         )
         .all(...convIds)
     : [];
+  const expectedSandboxRetryCount = convIds.length
+    ? db
+        .prepare(
+          `SELECT COUNT(*) AS c FROM tool_failures WHERE conversation_id IN (${ph}) AND category = 'sandbox_expected_retry'`,
+        )
+        .get(...convIds)?.c ?? 0
+    : 0;
   const failureCountsByCategory = {};
   for (const row of catRows) {
     failureCountsByCategory[row.category] = Number(row.count) || 0;
@@ -120,11 +127,12 @@ export function inspectRunById(db, paths, runId, opts = {}) {
     topFailures: convIds.length
       ? db
           .prepare(
-            `SELECT conversation_id AS conversationId, step_index AS stepIndex, tool_name AS toolName, category, exit_code AS exitCode, signature FROM tool_failures WHERE conversation_id IN (${ph}) AND category != 'api_error' ORDER BY step_index ASC LIMIT 40`,
+            `SELECT conversation_id AS conversationId, step_index AS stepIndex, tool_name AS toolName, category, exit_code AS exitCode, signature FROM tool_failures WHERE conversation_id IN (${ph}) AND category NOT IN ('api_error', 'sandbox_expected_retry') ORDER BY step_index ASC LIMIT 40`,
           )
           .all(...convIds)
       : [],
     failureCountsByCategory,
+    expectedSandboxRetryCount,
     apiErrorSummary: summarizeApiErrors(apiRows),
   };
 }

@@ -187,12 +187,21 @@ export function resolveNextAnnotationOverrides(
   };
 }
 
+export function isInFlightRun(r, nowMs = Date.now()) {
+  if (!r || r.source !== 'live' || r.hasSelfEval || r.verdict || !r.endedAt) return false;
+  const endMs = Date.parse(r.endedAt);
+  if (!Number.isFinite(endMs)) return false;
+  const ageMs = nowMs - endMs;
+  if (ageMs < 0) return false;
+  return (r.turns || 0) <= 2 ? ageMs < 10 * 60 * 1000 : ageMs < 5 * 60 * 1000;
+}
+
 export function computeRunEligibility(
   { runKind, isRepoMatch, archived, normalRetroAt, deepRetroAt, excluded, forceInclude, normalOverride, deepOverride } = {},
-  { onlySinceLastDeep = false } = {},
+  { onlySinceLastDeep = false, isInFlight = false } = {},
 ) {
-  const normalDefault = Boolean(isRepoMatch && runKind !== 'other' && !normalRetroAt);
-  const deepDefault = Boolean(isRepoMatch && runKind !== 'other' && !(onlySinceLastDeep && deepRetroAt));
+  const normalDefault = Boolean(isRepoMatch && runKind !== 'other' && !normalRetroAt && !isInFlight);
+  const deepDefault = Boolean(isRepoMatch && runKind !== 'other' && !isInFlight && !(onlySinceLastDeep && deepRetroAt));
 
   let normOv = normalOverride !== undefined ? normalizeOverride(normalOverride, 'normalOverride') : null;
   let deepOv = deepOverride !== undefined ? normalizeOverride(deepOverride, 'deepOverride') : null;
@@ -211,6 +220,7 @@ export function computeRunEligibility(
   else if (normOv === 'include') normalReason = 'Included (manual)';
   else if (!isRepoMatch) normalReason = 'Other workspace';
   else if (runKind === 'other') normalReason = 'Non-swarm chat';
+  else if (isInFlight) normalReason = 'In-flight run';
   else if (normalRetroAt) normalReason = 'Already in normal retro';
   else if (runKind === 'swarm-retro') {
     normalReason = archived ? 'Eligible (retro ride-along · archived)' : 'Eligible (retro ride-along)';
@@ -224,6 +234,7 @@ export function computeRunEligibility(
   else if (deepOv === 'include') deepReason = 'Included (manual)';
   else if (!isRepoMatch) deepReason = 'Other workspace';
   else if (runKind === 'other') deepReason = 'Non-swarm chat';
+  else if (isInFlight) deepReason = 'In-flight run';
   else if (onlySinceLastDeep && deepRetroAt) deepReason = 'Already in deep retro';
   else deepReason = deepRetroAt ? 'Eligible (longitudinal · deep ✓)' : 'Eligible (longitudinal)';
 

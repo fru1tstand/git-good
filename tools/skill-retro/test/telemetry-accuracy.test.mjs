@@ -501,7 +501,7 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
     const syncRes = store.sync();
     assert.ok(syncRes.updated >= 4);
     const staleRow = store.db.prepare('SELECT extractor_version, called_retro_mcp FROM conversations WHERE id = ?').get(upgradeCoord);
-    assert.equal(staleRow.extractor_version, 8);
+    assert.equal(staleRow.extractor_version, 9);
     assert.equal(staleRow.called_retro_mcp, 0);
 
     const runs = store.listRuns({ limit: 50 }).runs;
@@ -534,6 +534,168 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
       () => fetchTranscriptSlice({ brainDir: ws.brainDir, conversationId: 'missing-conv-1234', stepIndex: 0 }),
       (err) => err?.code === 'ENOENT' && /coordinator MCP retro_fetch_slice/.test(err.message),
     );
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('sandbox_expected_retry reclassifies expected Rule-1 retries while keeping real denials and failed retries', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const coordId = 'abababab-0000-4000-8000-000000000001';
+    const repoFile = path.join(ws.repoRoot, 'feature', 'Retry.kt');
+    writeTranscript(ws.brainDir, coordId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T10:00:00Z', content: '/swarm-harder Test retries' },
+      {
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-28T10:00:05Z',
+        model: 'gemini-4-hydrogen-high',
+        input_tokens: 2000,
+        cache_read_tokens: 0,
+        output_tokens: 50,
+        tool_calls: [
+          { name: 'read_file', args: { Path: repoFile } },
+          { name: 'swarm', args: { action: 'add', name: 'impl' } },
+          { name: 'run_command', args: { CommandLine: 'git commit -m "ok"', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'git commit -m "ok"', BypassSandbox: true } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/gradle.mjs :app:test', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/gradle.mjs :app:test', BypassSandbox: true } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/restart-mcp.mjs', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/restart-mcp.mjs', BypassSandbox: true } },
+          { name: 'run_command', args: { CommandLine: 'dir C:\\Users\\x\\scratch', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'dir C:\\Users\\x\\scratch', BypassSandbox: true } },
+          { name: 'run_command', args: { CommandLine: 'git add file.txt', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'git add file.txt', BypassSandbox: true } },
+        ],
+      },
+      { step_index: 2, type: 'GENERIC', created_at: '2026-12-28T10:00:06Z', content: 'read ok' },
+      { step_index: 3, type: 'GENERIC', created_at: '2026-12-28T10:00:07Z', content: 'added impl' },
+      { step_index: 4, type: 'GENERIC', created_at: '2026-12-28T10:00:08Z', exit_code: 1, content: "fatal: Unable to create '.git/index.lock': Permission denied" },
+      { step_index: 5, type: 'GENERIC', created_at: '2026-12-28T10:00:09Z', exit_code: 0, content: '[main abc] ok' },
+      {
+        step_index: 6,
+        type: 'GENERIC',
+        created_at: '2026-12-28T10:00:10Z',
+        exit_code: 1,
+        content: 'Exception in thread "main" java.io.FileNotFoundException: C:\\Users\\u\\.gradle\\wrapper\\dists\\gradle-9.4.1-bin\\abc1234567890123456789012345678901234567890\\gradle-9.4.1-bin.zip.lck (Access is denied)',
+      },
+      { step_index: 7, type: 'GENERIC', created_at: '2026-12-28T10:00:11Z', exit_code: 0, content: 'BUILD SUCCESSFUL' },
+      {
+        step_index: 8,
+        type: 'GENERIC',
+        created_at: '2026-12-28T10:00:12Z',
+        exit_code: 1,
+        content: '[restart-mcp] FAIL skill-retro_skill-retro: fetch failed\n[restart-mcp] Hint: Loopback HTTP to ANTIGRAVITY_LS_ADDRESS timed out or was refused. On Windows inside the terminal sandbox, retry the exact same command with BypassSandbox: true.',
+      },
+      { step_index: 9, type: 'GENERIC', created_at: '2026-12-28T10:00:13Z', exit_code: 0, content: '[restart-mcp] OK skill-retro' },
+      // Coordinator-scratch EPERM must stay sandbox_denied even with BypassSandbox retry
+      { step_index: 10, type: 'GENERIC', created_at: '2026-12-28T10:00:14Z', exit_code: 1, content: 'EPERM: operation not permitted, mkdir C:\\Users\\u\\.gemini\\antigravity\\brain\\coord\\scratch\\out' },
+      { step_index: 11, type: 'GENERIC', created_at: '2026-12-28T10:00:15Z', exit_code: 0, content: 'ok' },
+      // .git/index.lock followed by ERROR retry (exit_code: null) must stay sandbox_denied
+      { step_index: 12, type: 'GENERIC', created_at: '2026-12-28T10:00:16Z', exit_code: 1, content: "fatal: Unable to create '.git/index.lock': Permission denied" },
+      { step_index: 13, type: 'GENERIC', status: 'ERROR', created_at: '2026-12-28T10:00:17Z', content: 'Permission check timed out' },
+    ]);
+
+    store.sync();
+    const detail = store.inspectRun(coordId);
+    assert.equal(detail.expectedSandboxRetryCount, 3);
+    assert.equal(detail.run.sandboxDenialCount, 2);
+    assert.equal(detail.run.failedCommandCount, 2);
+    assert.deepEqual(detail.failureCountsByCategory, { sandbox_denied: 2 });
+    assert.equal(detail.topFailures.length, 2);
+
+    const trends = createAnalytics(store).computeTrends();
+    assert.equal(trends.failurePareto.length, 1);
+    assert.equal(trends.failurePareto[0].category, 'sandbox_denied');
+    assert.equal(trends.failurePareto[0].count, 2);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('multi-turn isInFlightRun exclusion and onlySinceLastDeep strict analytics scoping', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const repoFile = path.join(ws.repoRoot, 'feature', 'M.kt');
+    // 1. Multi-turn (18 turns) in-flight run ended 2 minutes before nowMs, no self-eval, no verdict
+    const multiInFlight = 'cdcdcdcd-0000-4000-8000-000000000001';
+    const steps = [{ step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T10:00:00Z', content: '/swarm-harder Multi-turn live run' }];
+    for (let t = 1; t <= 18; t += 1) {
+      const mm = String(t).padStart(2, '0');
+      steps.push({
+        step_index: t,
+        type: 'PLANNER_RESPONSE',
+        created_at: `2026-12-28T10:00:${mm}Z`,
+        model: 'gemini-4-hydrogen-high',
+        input_tokens: 1000,
+        cache_read_tokens: 0,
+        output_tokens: 20,
+        tool_calls: t === 1 ? [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: repoFile } }] : [],
+      });
+    }
+    writeTranscript(ws.brainDir, multiInFlight, steps);
+
+    // 2. Completed run A (already deep-retroed, BUT normalOverride='include')
+    const deepDoneId = 'cdcdcdcd-0000-4000-8000-000000000002';
+    writeTranscript(ws.brainDir, deepDoneId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-27T09:00:00Z', content: '/swarm-harder Deep done' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-27T09:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: repoFile } }, { name: 'edit_file', args: { Path: repoFile } }] },
+      { step_index: 2, type: 'GENERIC', created_at: '2026-12-27T09:00:11Z', content: 'added' },
+      { step_index: 3, type: 'GENERIC', created_at: '2026-12-27T09:00:12Z', content: 'ok' },
+      { step_index: 4, type: 'GENERIC', created_at: '2026-12-27T09:00:13Z', content: 'Target not found in file' },
+    ]);
+    writeSelfEval(ws.brainDir, deepDoneId, { title: 'Deep Done Run', skillVersion: '111aaaa' });
+
+    // 3. Completed run B (un-deep-retroed)
+    const freshDoneId = 'cdcdcdcd-0000-4000-8000-000000000003';
+    writeTranscript(ws.brainDir, freshDoneId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T09:00:00Z', content: '/swarm-harder Fresh done' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T09:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: repoFile } }] },
+    ]);
+    writeSelfEval(ws.brainDir, freshDoneId, { title: 'Fresh Done Run', skillVersion: '222bbbb' });
+
+    store.sync();
+    store.annotateRun({ runId: deepDoneId, retroKind: 'deep', markDeepRetro: true, normalOverride: 'include' });
+
+    const nowMs = Date.parse('2026-12-28T10:02:00Z');
+    const deepEligible = store.listRuns({ deepEligibleOnly: true, nowMs });
+    assert.equal(deepEligible.runs.some((r) => r.runId === multiInFlight), false);
+    assert.equal(store.getActionCounts({ nowMs }).deepRuns, 2);
+
+    const analytics = createAnalytics(store);
+    const allTrends = analytics.computeTrends({ nowMs });
+    assert.equal(allTrends.totalEligibleRuns, 2);
+
+    const cmp = analytics.compareCohorts({ cutoffDate: '2026-12-28', nowMs });
+    assert.equal(cmp.before.runs, 1);
+    assert.equal(cmp.after.runs, 1); // multiInFlight excluded
+
+    // onlySinceLastDeep excludes deepDoneId (even with normalOverride='include')
+    const sinceDeepTrends = analytics.computeTrends({ onlySinceLastDeep: true, nowMs });
+    assert.equal(sinceDeepTrends.totalEligibleRuns, 1);
+    assert.equal(sinceDeepTrends.failurePareto.length, 0);
+    assert.deepEqual(sinceDeepTrends.skillVersionBreakdown.map((sv) => sv.skillVersion), ['222bbbb']);
   } finally {
     store.close();
     ws.cleanup();

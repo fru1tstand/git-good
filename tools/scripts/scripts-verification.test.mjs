@@ -76,6 +76,23 @@ test('auditSkillsDir warns on line-budget overruns and broken concrete repo path
     assert.ok(result.warnings.some((w) => w.includes('.agents/skills/sample/SKILL.md is 122 lines (> 120 cap)')));
     assert.ok(result.warnings.some((w) => w.includes(".agents/skills/sample/SKILL.md broken repo reference: 'tools/scripts/nonexistent.mjs'")));
     assert.ok(result.warnings.some((w) => w.includes('.agents/skills/swarm-harder/SKILL.md is 251 lines (> 250 cap)')));
+
+    // Deprecated command(...) allowlist check for Windows-unsandboxed tools
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills', 'sample', 'SKILL.md'),
+      'Add `command(node tools/scripts/restart-mcp.mjs)` to permissions.\n',
+      'utf8',
+    );
+    fs.writeFileSync(path.join(root, '.agents', 'skills', 'swarm-harder', 'SKILL.md'), 'Clean\n', 'utf8');
+    const depWarn = auditSkillsDir(root);
+    assert.ok(depWarn.warnings.some((w) => w.includes('use unsandboxed(...) instead')));
+
+    fs.writeFileSync(
+      path.join(root, '.agents', 'skills', 'sample', 'SKILL.md'),
+      'Add `unsandboxed(node tools/scripts/restart-mcp.mjs)` to permissions.\n',
+      'utf8',
+    );
+    assert.deepEqual(auditSkillsDir(root).warnings, []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

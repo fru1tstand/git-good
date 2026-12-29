@@ -144,8 +144,20 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
   const runExec = execRunner || (async (cmd, args, opts = {}) => execFileAsync(cmd, args, { windowsHide: true, ...opts }));
   const cachedBins = { adb: null, android: null };
   const displayInfoCache = new Map();
+  const lastKnownRouteBySerial = new Map();
   const DISPLAY_CACHE_TTL_MS = 2000;
   let deployInProgress = false;
+
+  function getFallbackRouteForSerial(serial) {
+    if (lastKnownRouteBySerial.has(serial)) return lastKnownRouteBySerial.get(serial);
+    const snaps = store.readSession()?.snapshots || [];
+    for (const s of snaps) {
+      if ((!serial || s.deviceSerial === serial) && s.activeRoute && s.activeRoute !== 'UnknownScreen') {
+        return s.activeRoute;
+      }
+    }
+    return null;
+  }
 
   async function execBinary(kind, defaultCmd, args, opts = {}) {
     try { return await runExec(cachedBins[kind] || defaultCmd, args, opts); }
@@ -258,24 +270,54 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
   }
 
   async function captureLayout(serial, layoutPath) {
-    let lastError = null;
-    for (const extra of [['--no-idle'], []]) {
-      try {
-        const outArgs = layoutPath ? ['--output', layoutPath] : [];
-        const res = await runAndroid(['layout', '--device', serial, '--full', ...extra, ...outArgs], {
-          timeout: 20000, maxBuffer: 20 * 1024 * 1024,
-        });
-        const raw = layoutPath && fs.existsSync(layoutPath) && fs.statSync(layoutPath).size > 0
-          ? fs.readFileSync(layoutPath, 'utf8')
-          : res?.stdout ? String(res.stdout) : '';
-        if (raw.trim()) return { parsed: parseLayoutDump(raw), rawJson: raw, warning: null };
-      } catch (err) { lastError = err; }
+    async function fetchOnce() {
+      let lastError = null;
+      for (const extra of [['--no-idle'], []]) {
+        try {
+          if (layoutPath && fs.existsSync(layoutPath)) {
+            try { fs.unlinkSync(layoutPath); } catch { /* ignore stale file */ }
+          }
+          const outArgs = layoutPath ? ['--output', layoutPath] : [];
+          const res = await runAndroid(['layout', '--device', serial, '--full', ...extra, ...outArgs], {
+            timeout: 20000, maxBuffer: 20 * 1024 * 1024,
+          });
+          const raw = layoutPath && fs.existsSync(layoutPath) && fs.statSync(layoutPath).size > 0
+            ? fs.readFileSync(layoutPath, 'utf8')
+            : res?.stdout ? String(res.stdout) : '';
+          if (raw.trim()) return { parsed: parseLayoutDump(raw), rawJson: raw, warning: null };
+        } catch (err) { lastError = err; }
+      }
+      return {
+        parsed: { activeRoute: 'UnknownScreen', activePackage: '', systemUiOnly: false, screenSize: { width: 0, height: 0 }, nodes: [] },
+        rawJson: null,
+        warning: lastError ? String(lastError.stderr || lastError.message || lastError) : 'Layout dump unavailable',
+      };
     }
-    return {
-      parsed: { activeRoute: 'UnknownScreen', activePackage: '', screenSize: { width: 0, height: 0 }, nodes: [] },
-      rawJson: null,
-      warning: lastError ? String(lastError.stderr || lastError.message || lastError) : 'Layout dump unavailable',
-    };
+
+    let res = await fetchOnce();
+    if (res.parsed && (res.parsed.systemUiOnly || res.parsed.activePackage === 'com.android.systemui' || res.parsed.nodes.length === 0)) {
+      await sleep(150);
+      const retry = await fetchOnce();
+      if (retry.parsed && !retry.parsed.systemUiOnly && retry.parsed.nodes.length > 0) {
+        res = retry;
+      }
+    }
+    if (res.parsed.activeRoute && res.parsed.activeRoute !== 'UnknownScreen') {
+      lastKnownRouteBySerial.set(serial, res.parsed.activeRoute);
+    } else if (
+      res.parsed.activeRoute === 'UnknownScreen' &&
+      (res.parsed.activePackage === 'me.fru1t.gitgood' || res.parsed.systemUiOnly || res.parsed.activePackage === 'com.android.systemui' || !res.parsed.activePackage)
+    ) {
+      const fallbackRoute = getFallbackRouteForSerial(serial);
+      if (fallbackRoute) {
+        res.parsed.activeRoute = fallbackRoute;
+        res.parsed.routeFallback = true;
+        if (res.parsed.systemUiOnly || res.parsed.activePackage === 'com.android.systemui') {
+          res.warning = res.warning || `Transient SystemUI-only layout dump; preserved last known route ${fallbackRoute}`;
+        }
+      }
+    }
+    return res;
   }
 
   async function captureLiveFrame({ device, rawBuffer = false } = {}) {
@@ -331,6 +373,7 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
             id: snapId, capturedAt: new Date().toISOString(),
             deviceSerial: chosen.serial || '', deviceModel: chosen.model || chosen.serial || '',
             captureMethod: captureMethod || '', activeRoute: parsed?.activeRoute || 'UnknownScreen',
+            routeFallback: Boolean(parsed?.routeFallback),
             activePackage: parsed?.activePackage || '',
             screenSize: recordInput.screenSize,
             density: displayInfo.density || 2.75,
@@ -405,6 +448,7 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
         timeout: 5 * 60 * 1000,
         maxBuffer: 10 * 1024 * 1024,
       });
+      lastKnownRouteBySerial.set(chosen.serial, null);
       await runAdb(['-s', chosen.serial, 'shell', 'am', 'start', '-S', '-W', '-n', 'me.fru1t.gitgood/.MainActivity'], { timeout: 15000 });
       store.invalidateSourceCache?.();
       store.setLastTimeMachine(null);

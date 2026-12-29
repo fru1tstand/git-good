@@ -76,14 +76,20 @@ const defineTool = (name, description, properties, handler, { required = [], met
 const appTool = (name, description, properties, handler, required = []) =>
   defineTool(name, description, properties, handler, { required, meta: APP_ONLY_META });
 
-function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
+function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback, autoSyncCooldownMs = 15_000 }) {
   const commonFilterProps = { allProjects: bool(), since: str(), until: str(), workflow: str(), runKind: str(), batchOnly: bool(), onlySinceLastDeep: bool(), quickLimit: num() };
   const payloadCtx = { store, analytics, sidecarIpc, uiFeedback };
+  const ensureFreshSync = (forceSync = false) => {
+    const lastSyncAt = store.getSyncStatus().lastSyncAt;
+    const lastMs = lastSyncAt ? Date.parse(lastSyncAt) : NaN;
+    if (!forceSync && Number.isFinite(lastMs) && (Date.now() - lastMs) < autoSyncCooldownMs) return null;
+    return store.sync();
+  };
 
   return [
     defineTool('open_skill_retro', 'Open the Skill Retro interactive longitudinal analytics and Retro launcher.', { allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), onlySinceLastDeep: bool(), quickLimit: num() }, async (args) => {
-      if (!store.getSyncStatus().lastSyncAt) store.sync();
-      await maybeAutoHydrateFromSidecar({ store, sidecarIpc });
+      const syncRes = ensureFreshSync(false);
+      await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: Boolean(syncRes?.updated > 0) });
       return okResult(buildDashboardPayload(payloadCtx, args, 200));
     }, { meta: OPEN_APP_META, annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_sync', 'Incrementally index brain transcripts, self-evals, and batch metadata, auto-hydrating sidecar metadata by default.', {
@@ -93,7 +99,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
       const syncRes = store.sync({ force: Boolean(args.force) });
       let meta = { hydrated: false, updated: 0 };
       if (args.hydrateMetadata !== false) {
-        meta = await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: Boolean(args.force) });
+        meta = await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: Boolean(args.force) || syncRes.updated > 0 });
       }
       return okResult({ ...syncRes, metadataHydrated: meta.hydrated, metadataUpdated: meta.updated ?? 0 });
     }, { annotations: LOCAL_MUTATOR_ANNOTATIONS }),
@@ -108,7 +114,7 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     }, { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_inspect_run', 'Inspect a root run tree: agents, self-eval, batch, spikes, failures, annotations.', { runId: str(), onlySinceLastDeep: bool() }, async (args) => okResult(store.inspectRun(args.runId, { onlySinceLastDeep: Boolean(args.onlySinceLastDeep) })), { required: ['runId'], annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_trends', 'Compute longitudinal trends, failure Pareto, skill scorecard, and feedback-batch ROI.', {
-      allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(),
+      allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(), onlySinceLastDeep: bool(),
     }, async (args) => okResult(analytics.computeTrends(args)), { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_compare', 'Compare before vs after cohorts by skillVersion, tag, or cutoffDate.', { beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args)), { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_fetch_slice', 'Read a bounded (~24 KB) window around an outlier step from raw transcript.jsonl.', {
@@ -154,8 +160,10 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     }, { required: ['runIds'], annotations: LOCAL_MUTATOR_ANNOTATIONS }),
 
     appTool('app_get_dashboard', 'Fetch dashboard KPIs, action counts, runs, trends, syncStatus, sidecarStatus, pricingInfo, uiComments.', { ...commonFilterProps, autoHydrateMetadata: bool(), unreviewedOnly: bool(), includeExcluded: bool(), sortBy: str(), limit: num() }, async (args) => {
-      if (!store.getSyncStatus().lastSyncAt) store.sync();
-      if (args.autoHydrateMetadata !== false) await maybeAutoHydrateFromSidecar({ store, sidecarIpc });
+      const syncRes = ensureFreshSync(false);
+      if (args.autoHydrateMetadata !== false) {
+        await maybeAutoHydrateFromSidecar({ store, sidecarIpc, force: Boolean(syncRes?.updated > 0) });
+      }
       return okResult(buildDashboardPayload(payloadCtx, args, 200));
     }),
     appTool('app_sync_now', 'Trigger disk sync + sidecar metadata hydration and return updated dashboard payload.', { force: bool(), ...commonFilterProps }, async (args) => {
@@ -167,7 +175,10 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
     appTool('app_prepare_retro_prompt', 'Prepare Quick, Deep, or Compare Retro prompt with exact eligible counts.', {
       mode: { type: 'string', enum: ['quick', 'deep', 'compare'] }, quickLimit: num(), includeReviewed: bool(), onlySinceLastDeep: bool(),
       allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(),
-    }, async (args) => okResult(prepareRetroPrompt(store, analytics, args)), ['mode']),
+    }, async (args) => {
+      ensureFreshSync(true);
+      return okResult(prepareRetroPrompt(store, analytics, args));
+    }, ['mode']),
     appTool('app_compare_cohorts', 'Compare cohorts for Before/After tab.', { beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args))),
     appTool('app_update_annotation', 'Update run annotations, retroKind timestamps, or exclusion flags from the UI.', {
       runId: str(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(),
@@ -183,7 +194,10 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback }) {
       }
       try {
         const resp = await sidecarIpc.sendRequest('create_conversation', {
-          title: args.title, prompt: args.prompt, model: args.model, tags: args.tags,
+          title: args.title,
+          prompt: args.prompt,
+          model: typeof args.model === 'string' && args.model.trim() ? args.model.trim() : 'gemini-4-hydrogen-high',
+          tags: args.tags,
         }, { timeoutMs: 20_000 });
         if (Array.isArray(args.uiCommentUids) && args.uiCommentUids.length) {
           uiFeedback.deleteComments({ uids: args.uiCommentUids });
@@ -209,7 +223,7 @@ export function createSkillRetroMcpServer(options = {}) {
   const analytics = createAnalytics(store);
   const sidecarIpc = createSidecarIpc(store.paths || paths);
   const uiFeedback = createUiFeedbackStore(store.db);
-  const entries = buildToolEntries({ store, analytics, sidecarIpc, uiFeedback });
+  const entries = buildToolEntries({ store, analytics, sidecarIpc, uiFeedback, autoSyncCooldownMs: options.autoSyncCooldownMs });
   const toolDefinitions = entries.map((e) => e.definition);
   const toolsByName = new Map(entries.map((e) => [e.definition.name, e]));
 

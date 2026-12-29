@@ -393,4 +393,26 @@ test('parseLayoutDump preserves Activity activeRoute over Dialog window and neve
   const parsedDialog = parseLayoutDump(standaloneDialogOnly);
   assert.equal(parsedDialog.activeRoute, 'UnknownScreen');
   assert.equal(parsedDialog.activePackage, 'me.fru1t.gitgood');
+  assert.equal(parsedDialog.systemUiOnly, false);
+  assert.equal(parsedMulti.systemUiOnly, false);
+
+  const systemUiOnlyDump = [
+    {
+      package: 'com.android.systemui',
+      type: 'SYSTEM',
+      layer: 10,
+      bounds: '[0,0][1080,100]',
+      content: [{ class: 'android.widget.FrameLayout', bounds: '[0,0][1080,100]', children: [] }],
+    },
+  ];
+  const parsedSysUi = parseLayoutDump(systemUiOnlyDump);
+  assert.equal(parsedSysUi.systemUiOnly, true);
+  assert.equal(parsedSysUi.activePackage, 'com.android.systemui');
+
+  const emptyWindowsDump = [
+    { package: 'com.android.systemui', type: 'SYSTEM', layer: 10, bounds: '[0,0][1080,100]', content: [] },
+  ];
+  const parsedEmpty = parseLayoutDump(emptyWindowsDump);
+  assert.equal(parsedEmpty.systemUiOnly, false);
+  assert.equal(parsedEmpty.activeRoute, 'UnknownScreen');
 });

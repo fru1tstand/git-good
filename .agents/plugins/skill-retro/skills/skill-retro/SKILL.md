@@ -25,7 +25,7 @@ Never bulk-read raw `transcript.jsonl` files into coordinator context. Query pre
 
 ## 2. Mandatory Slice Verification & Unbounded Deep Scouts
 
-- **Mandatory slice verification:** Never infer root causes for `spuriousWakeupTurns`, `fanInWaitTurns`, `cacheSpikes`, or `topFailures` without inspecting outlier steps: `architect` sends **one batched** list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` (`window: 3, maxCharsPerStep: 1500`) into `<scratchDir>\slices.json`.
+- **Mandatory slice verification:** Never infer root causes for `spuriousWakeupTurns`, `fanInWaitTurns`, `cacheSpikes`, or `topFailures` without inspecting outlier steps: `architect` sends **one batched** list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` (`window: 3, maxCharsPerStep: 1500`) into `<scratchDir>\slices.json` (workers/scouts may also inspect bounded line ranges via `read_file` on `transcript.jsonl`).
 - **Unbounded scratch-file scouts (large Deep Retros):** When a Deep Retro spans `>5` distinct runs, `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` to analyze SQLite (`skill-retro.mjs`) + coordinator-fetched `<scratchDir>\slices.json` (never raw brain dirs in worker sandbox), writing **unbounded full findings** to `<scratchDir>/scout-<name>.md` and a 1-line pointer on the board; `architect` reads all scout files in full, synthesizes one `plan.md`, and `kill`s its scouts before Step 1 `[done]`.
 
 ## 3. Cross-Check Live Repo Hygiene
@@ -34,8 +34,8 @@ Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside te
 
 ## 4. Orthogonal Gate (`gate` & `rigor`) & High-ROI Fixes
 
-- Default retro coordinator model is `Gemini Hydrogen (High)` (with `architect` and `reviewer` pinned to `Gemini Neon (High)`). Record `swarm-harder`'s `gate` (`AUTO_PROCEED | NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT | STANDARD`) alongside `TRIVIAL`/`STANDARD`.
-- **`TRIVIAL` / `AUTO_PROCEED` + `LIGHTWEIGHT` fast-path:** If all reviewed runs are clean and **zero** repo/skill/script fixes are needed, skip `reviewer`/`impl` spawns — go straight to Step 5 annotation, archiving, and report.
+- Default retro coordinator model is `Gemini Hydrogen (High)` (with `architect` and `reviewer` pinned to `Gemini Neon (High)`). Record `swarm-harder`'s `gate` (`AUTO_PROCEED | NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT | STANDARD`).
+- **`AUTO_PROCEED` + `LIGHTWEIGHT` fast-path:** If all reviewed runs are clean and **zero** repo/skill/script fixes are needed, skip `reviewer`/`impl` spawns — go straight to Step 5 annotation, archiving, and report.
 - **`STANDARD`:** Present findings + proposed fixes for explicit user **LGTM** (with default `Archive reviewed runs: Yes (opt-out available)`), execute via `Hydrogen (High)` `impl` (`build:ui`, `test`, `audit-hygiene.mjs`, `restart-mcp.mjs`, live `retro_sync({ force: true })`), and verify via `reviewer` Step 4 `PASS`.
 
 ## 5. Step 5 Scoped Auto-Commit, Annotate, Archive & Self-Eval
@@ -47,12 +47,8 @@ Run `node tools/scripts/audit-hygiene.mjs` and `git status --short` alongside te
 
 ## 6. MCP App, Hot-Restart & Permanent Allowlist
 
-- Open the interactive dashboard via `open_skill_retro`, right-click any element for `💬 Feedback (N)`, and enable **Skill Retro Sync & Launcher** in **Plugins → Skill Retro** for auto-hydration, `retro_archive_runs`, and 1-click **Global** launch.
-- After editing `tools/skill-retro/`, hot-restart via `.agents/skills/restart-mcp/SKILL.md`:
-  ```bash
-  node tools/scripts/restart-mcp.mjs
-  ```
-- **Permanent Allowlist (`/permissions` -> Global or Project -> Allowlist)** to avoid mid-swarm approval hangs: `command(...)` only covers **sandboxed** runs; retries with `BypassSandbox: true` check **`unsandboxed(...)`** grants (Business/Enterprise plans; personal plans ignore `unsandboxed(...)` and still prompt unless Project-level Terminal Sandbox is disabled for trusted repos):
+- After editing `tools/skill-retro/`, hot-restart via `.agents/skills/restart-mcp/SKILL.md` (`node tools/scripts/restart-mcp.mjs`).
+- **Permanent Allowlist (`/permissions` -> Allowlist):** `command(...)` covers **sandboxed** runs only; `BypassSandbox: true` retries require **`unsandboxed(...)`** grants (Business/Enterprise plans):
   ```text
   mcp(skill-retro_skill-retro/*)
   unsandboxed(node tools/scripts/gradle.mjs)
