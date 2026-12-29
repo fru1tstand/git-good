@@ -28,11 +28,7 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 ## 2. Inspect & Resolve Open Feedback
 
 - **Self-contained batches dispatched from Git Good Lab (`Address comments`):** All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths (`.design-review/batches/<batchId>/`) are inline in the prompt (`swarm-harder` stores the living plan out-of-repo in `scratch/plan.md`). Emit the requested 1-line immediate ack alongside reading `swarm-harder/SKILL.md`, do **NOT** read `.design-review/feedback.json`, and do **NOT** call `mark_comment_resolved`.
-- **Legacy shared `.design-review/feedback.json` sessions:**
-  1. Call `list_open_comments` and `get_snapshot_info` (or read `.design-review/feedback.json` and `.design-review/feedback.md`).
-  2. Inspect any referenced `.annotated.png` or raw `.png` under `.design-review/snapshots/`.
-  3. Resolve `gg_route:<Route>` and `testTag` values using `docs/CODEBASE_MAP.md` and `.agents/skills/iterate-feedback/SKILL.md`, apply fixes under `:feature:*` / `:core:ui-common`, verify with `node tools/scripts/gradle.mjs` and `node tools/scripts/audit-hygiene.mjs`, and deploy with `:app:installDebug` if an online ADB device is attached.
-  4. Call `mark_comment_resolved` (`{ uid, resolved: true, resolutionNote }`) for each addressed comment so `.design-review/feedback.json` and `.design-review/feedback.md` stay synchronized.
+- **Legacy shared `.design-review/feedback.json` fallback (non-batch sessions only):** Call `list_open_comments` / `get_snapshot_info`, resolve via `docs/CODEBASE_MAP.md` + `iterate-feedback/SKILL.md`, verify with `gradle.mjs` + `audit-hygiene.mjs`, and mark resolved via `mark_comment_resolved`.
 - **Model catalog refresh (`refresh-models` skill):** When refreshing models for Git Good Lab, call `swarm(action="models", all=true)` and pass the `display_names` map to `update_model_catalog({ models })`.
 
 ## 3. Run FitNotes Time-Machine Day-T Replays (PII-Safe)
@@ -73,25 +69,4 @@ agentapi new-conversation --model=gemini-4-hydrogen-high --title="Git Good Lab â
 
 Link the returned conversation ID as `[Git Good Lab Swarm Fix](conversation://<id>)`.
 
-### Low-Level Fallback Reference (`agentapi` Unavailable Only)
-
-Use `product.v1.ConversationService/CreateConversation` via `curl.exe --max-time 5` **only** when the `agentapi` CLI is unavailable (retry only the `curl.exe` step with `BypassSandbox: true` if loopback HTTP is blocked inside the sandbox):
-
-```powershell
-$payload = @{
-  projectId = $env:ANTIGRAVITY_PROJECT_ID
-  title     = "Git Good Lab â€” UI Feedback Swarm Fix"
-  model     = "gemini-4-hydrogen-high"
-  tags      = @("gitgood-lab", "iterate-feedback", "swarm-harder")
-  prompt    = @(@{ text = "Run the swarm-harder skill (.agents/skills/swarm-harder/SKILL.md) to address all open feedback following .agents/skills/iterate-feedback/SKILL.md, compose-mvvm-slice, and verify-module. Use swarm-harder's orthogonal gate (AUTO_PROCEED vs NEEDS_LGTM) and rigor (LIGHTWEIGHT vs STANDARD). In Step 3 run a single combined node tools/scripts/gradle.mjs verify + :app:installDebug pass when an online device is attached and snap a verification screenshot with node tools/scripts/adb-snap.mjs for reviewer in Step 4. After reviewer PASS and cleanup, stage only the files touched by the run (never .design-review/, training_data/, or build/sim-reports/) and create a scoped conventional git commit on the current branch." })
-} | ConvertTo-Json -Depth 4 -Compress
-
-curl.exe --max-time 5 -sS -X POST `
-  "http://$env:ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/CreateConversation" `
-  -H "Content-Type: application/json" `
-  -H "Connect-Protocol-Version: 1" `
-  -H "x-antigravity-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN" `
-  -d $payload
-```
-
-Verify the headers (`Connect-Protocol-Version: 1` + `x-antigravity-csrf-token`) and link the returned `conversation.id` as `[Git Good Lab Swarm Fix](conversation://<id>)`.
+- **Low-level fallback (`agentapi` unavailable only):** `POST http://$env:ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/CreateConversation` with headers `Connect-Protocol-Version: 1` and `x-antigravity-csrf-token: $env:ANTIGRAVITY_CSRF_TOKEN` (`curl.exe --max-time 5`, `BypassSandbox: true` if loopback is blocked) and JSON `{ projectId, title, model, tags, prompt: [{ text }] }`.

@@ -11,7 +11,7 @@ description: >-
 Use this checklist whenever building or updating a UI slice inside `:feature:<name>`.
 
 ## 1. Check Active Constraints First
-- Read the target view's specification in `docs/` and check the active ADR log (`docs/v1 impl DECISIONS.md` or latest) to confirm whether visual styling is currently deferred (structural-only UI) or active.
+- Read `docs/UI_CONTRACTS.md`, `design-prototype/DESIGN_TOKENS.md`, and `docs/DECISIONS.md` to confirm Obsidian Forge tokens, breakpoint rules, and active ADRs.
 - Verify the assigned package boundary so you do not edit another sub-task's sub-package, `FeatureNavGraph.kt` (unless explicitly assigned), or `build.gradle.kts`.
 
 ## 2. Standard Per-View File Decomposition
@@ -35,7 +35,7 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 ## 3. UI & Accessibility Checklist
 - [ ] All four states handled cleanly (`Loading`, `Empty`, `Error`, `Success`) via `:core:ui-common` primitives (`StateHost`, etc.).
 - [ ] Stable `Modifier.testTag("<feature>_<element>")` attached to interactive controls, state containers, and error banners.
-- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`) per ADR-016 (which uses TalkBack `semantics { customActions }` instead of visible `⋮` menus).
+- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`, ADR-016) and View 8 (`ExerciseScrim` today-set cards, ADR-017), which use TalkBack `semantics { customActions }` instead of visible `⋮` menus.
 - [ ] Cross-feature navigation emits typed `@Serializable NavRoute`s from `:core:contracts` through hoisted callbacks or `AppNavigator`—zero imports from sibling `:feature:*` modules.
 - [ ] Shared modals accept all documented caller modes/arguments and return results via declared `SavedStateHandle` keys in `:core:contracts`.
 - [ ] Debounced inputs (search, preview, ghost calculations) run on injected `DispatcherProvider` so tests control virtual time cleanly.
@@ -44,7 +44,7 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 Write both unit and Robolectric Compose UI tests backed strictly by `:core:testing` fakes (zero Room, zero emulator):
 - **Pre-flight contract read:** Always read target theme tokens (`GitGoodTypography.kt`, `GitGoodColors.kt`) and domain/UI models before generating large Compose files so you don't invent missing tokens or constructor params.
 - **ViewModel tests (`*ViewModelTest.kt`):** Use `kotlinx-coroutines-test` (`runTest`, `StandardTestDispatcher`) + Turbine to verify initial load, every `UiEvent` transition, validation/error branches, debounces, and emitted `UiEffect`s.
-- **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity (or TalkBack `customActions` on View 5 per ADR-016), and form guardrails. For new or modified modals, sheets, drawers, and dialogs, include a 344dp folded-width layout bounds assertion (plus IME/keyboard inset and drawer bottom-spacing checks when the modal/sheet/drawer contains text inputs) so narrow-screen clipping and keyboard overlap are caught before review.
+- **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity (or TalkBack `customActions` on Views 5 & 8 per ADR-016/017), and form guardrails. For new or modified modals, sheets, drawers, and dialogs, include a 344dp folded-width layout bounds assertion (plus IME/keyboard inset and drawer bottom-spacing checks when the modal/sheet/drawer contains text inputs) so narrow-screen clipping and keyboard overlap are caught before review.
 - **Cross-screen / `NavResult` integration tests:** Whenever a change wires or modifies cross-screen `NavRoute` arguments or `SavedStateHandle` / `NavResultKeys` round-trips, add or update a real-stack nav/result delivery test (verifying the destination receives the argument and the caller receives and applies the returned result) in addition to isolated `*ViewModelTest`s.
 
 ### Compose Robolectric Animation Testing Playbook (Avoid Known Traps)

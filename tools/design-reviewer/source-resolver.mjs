@@ -6,22 +6,34 @@
  *   1. `docs/CODEBASE_MAP.md` Section 2 (NavRoute -> module, *Screen.kt, *ViewModel.kt)
  *   2. Live `.kt` scan in `<module>/src/main` + `core/ui-common/src/main` (`testTag` -> file:line)
  *   3. `design-prototype/INDEX.md` Section 2 (exact prototype component line ranges)
- *   4. `tools/scripts/docs-index.mjs` (`parseMarkdownSections` + tightly scoped `queryDocs`)
+ *   4. Living docs (`docs/UI_CONTRACTS.md`, `docs/DECISIONS.md`, `design-prototype/DESIGN_TOKENS.md`)
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseMarkdownSections, queryDocs } from '../scripts/docs-index.mjs';
+import { parseMarkdownSections } from '../scripts/docs-index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '../..');
 
 const ROUTE_PREFIX = 'gg_route:';
-const UI_SPEC_ALLOWLIST = new Set(['v1 INTERACTION_SPEC.md', 'v1 VISUAL_DESIGN.md']);
-const MIN_DOC_QUERY_SCORE = 6.5;
 const CACHE_TTL_MS = 5000;
+const ROUTE_ADR_IDS = {
+  ActiveWorkout: ['ADR-016', 'ADR-017'],
+  StationPresetSheet: ['ADR-018'],
+  ExerciseSelector: ['ADR-018'],
+  SmartSwap: ['ADR-018'],
+  Debrief: ['ADR-017'],
+  CommitDetail: ['ADR-017'],
+  FitNotesImportWizard: ['ADR-018'],
+};
+const MODULE_ADR_IDS = {
+  ':feature:datalab': ['ADR-018'],
+  ':feature:library': ['ADR-018'],
+  ':feature:branches': ['ADR-018'],
+};
 const PLUGIN_UTILITY_CLASSES = new Set([
   'btn',
   'btn-sm',
@@ -255,17 +267,17 @@ function lookupTagInIndex(tag, index) {
   return null;
 }
 
-function findUiHandoffRefs(repoRoot, routeInfo) {
-  const handoffPath = path.join(repoRoot, 'docs', 'v1 UI_DESIGN_HANDOFF.md');
-  if (!fs.existsSync(handoffPath) || !routeInfo?.module) return [];
+function findUiContractRefs(repoRoot, routeInfo) {
+  const contractsPath = path.join(repoRoot, 'docs', 'UI_CONTRACTS.md');
+  if (!fs.existsSync(contractsPath) || !routeInfo?.module) return [];
 
   try {
-    const parsed = parseMarkdownSections(handoffPath, 'v1 UI_DESIGN_HANDOFF.md');
+    const parsed = parseMarkdownSections(contractsPath, 'UI_CONTRACTS.md');
     const refs = [];
     for (const sec of parsed.sections) {
       if (sec.level === 3 && sec.title.includes(routeInfo.module)) {
         const cleanTitle = sec.title.replace(/`/g, '');
-        refs.push(`docs/v1 UI_DESIGN_HANDOFF.md#L${sec.startLine}-L${sec.endLine} (${cleanTitle})`);
+        refs.push(`docs/UI_CONTRACTS.md#L${sec.startLine}-L${sec.endLine} (${cleanTitle})`);
       }
     }
     return refs;
@@ -274,31 +286,47 @@ function findUiHandoffRefs(repoRoot, routeInfo) {
   }
 }
 
-function findScopedUiDocRefs(repoRoot, routeInfo) {
-  const docsDir = path.join(repoRoot, 'docs');
-  if (!fs.existsSync(docsDir) || !routeInfo?.title) return [];
+function findActiveAdrRefs(repoRoot, routeInfo, canonicalRoute) {
+  const decisionsPath = path.join(repoRoot, 'docs', 'DECISIONS.md');
+  if (!fs.existsSync(decisionsPath)) return [];
 
-  const refs = [...findUiHandoffRefs(repoRoot, routeInfo)];
+  const targetIds = [
+    ...new Set([
+      ...(ROUTE_ADR_IDS[canonicalRoute] || []),
+      ...(MODULE_ADR_IDS[routeInfo?.module] || []),
+    ]),
+  ];
+  if (targetIds.length === 0) return [];
+
   try {
-    const hits = queryDocs(`${routeInfo.title} ${routeInfo.route}`, {
-      docsDir,
-      limit: 6,
-    });
-    for (const hit of hits) {
-      if (!UI_SPEC_ALLOWLIST.has(hit.relPath)) continue;
-      if (hit.score < MIN_DOC_QUERY_SCORE) continue;
-      const leafTitle = hit.breadcrumb.split(' > ').pop() || hit.relPath;
-      const formatted = `docs/${hit.relPath}#L${hit.startLine}-L${hit.endLine} (${leafTitle})`;
-      if (!refs.includes(formatted)) {
-        refs.push(formatted);
-        if (refs.length >= 2) break;
+    const parsed = parseMarkdownSections(decisionsPath, 'DECISIONS.md');
+    const refs = [];
+    for (const adrId of targetIds) {
+      const sec = parsed.sections.find(
+        (s) => s.level === 3 && new RegExp(`^${adrId}\\b`).test(s.title),
+      );
+      if (sec) {
+        const cleanTitle = sec.title.replace(/`/g, '');
+        refs.push(`docs/DECISIONS.md#L${sec.startLine}-L${sec.endLine} (${cleanTitle})`);
       }
     }
+    return refs;
   } catch {
-    // Non-fatal if docs-index fails
+    return [];
+  }
+}
+
+function findScopedUiDocRefs(repoRoot, routeInfo, canonicalRoute) {
+  const refs = [
+    ...findUiContractRefs(repoRoot, routeInfo),
+    ...findActiveAdrRefs(repoRoot, routeInfo, canonicalRoute),
+  ];
+
+  if (fs.existsSync(path.join(repoRoot, 'design-prototype', 'DESIGN_TOKENS.md'))) {
+    refs.push('design-prototype/DESIGN_TOKENS.md (Obsidian Forge Tokens)');
   }
 
-  return refs.slice(0, 2);
+  return [...new Set(refs)].slice(0, 4);
 }
 
 function getOrCreateUiBucket(map, key, isId) {
@@ -541,7 +569,8 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
   function resolveRoute(rawRoute) {
     ensureFresh();
     const route = stripRoutePrefix(rawRoute);
-    const info = routeMap.get(route) || null;
+    const canonicalRoute = /^Settings[A-Z]/.test(route) ? 'Settings' : route;
+    const info = routeMap.get(canonicalRoute) || null;
 
     if (!info) {
       return {
@@ -552,19 +581,20 @@ export function createSourceResolver({ repoRoot = DEFAULT_REPO_ROOT, ttlMs = CAC
         moduleDir: null,
         screenFiles: [],
         previewsFiles: [],
-        prototypeRef: resolvePrototypeRef(route, null),
+        prototypeRef: resolvePrototypeRef(canonicalRoute, null),
         docRefs: [],
       };
     }
 
-    if (!routeDocsCache.has(route)) {
-      routeDocsCache.set(route, findScopedUiDocRefs(repoRoot, info));
+    if (!routeDocsCache.has(canonicalRoute)) {
+      routeDocsCache.set(canonicalRoute, findScopedUiDocRefs(repoRoot, info, canonicalRoute));
     }
 
     return {
       ...info,
-      prototypeRef: resolvePrototypeRef(route, null),
-      docRefs: routeDocsCache.get(route) || [],
+      route,
+      prototypeRef: resolvePrototypeRef(canonicalRoute, null),
+      docRefs: routeDocsCache.get(canonicalRoute) || [],
     };
   }
 

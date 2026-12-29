@@ -163,7 +163,7 @@ test('buildFeedbackMarkdown groups by snapshot and includes resolved source/prot
     screenFiles: ['feature/today/.../TodayHubScreen.kt', 'feature/today/.../TodayHubViewModel.kt'],
     previewsFiles: ['feature/today/.../TodayHubPreviews.kt'],
     prototypeRef: 'design-prototype/index.html#L6351-L7230 (TodayHubView)',
-    docRefs: ['docs/v1 UI_DESIGN_HANDOFF.md#L75-L83 (Group A — :feature:today (Views 1–4))'],
+    docRefs: ['docs/UI_CONTRACTS.md#L28-L35 (Group A — :feature:today (Views 1–4))'],
     sourceLocation: 'feature/today/.../TodayHubComponents.kt:112',
     sourceMatchKind: 'exact',
     matchedTag: 'today_start_cta',
@@ -207,7 +207,7 @@ test('buildFeedbackMarkdown groups by snapshot and includes resolved source/prot
   assert.match(md, /Screen Files:\*\* `:feature:today`/);
   assert.match(md, /Previews:\*\* `feature\/today\/\.\.\.\/TodayHubPreviews\.kt`/);
   assert.match(md, /Prototype:\*\* `design-prototype\/index\.html#L6351-L7230/);
-  assert.match(md, /Correlated Specs:\*\* `docs\/v1 UI_DESIGN_HANDOFF\.md#L75-L83/);
+  assert.match(md, /Correlated Specs:\*\* `docs\/UI_CONTRACTS\.md#L28-L35/);
   assert.match(md, /\[ID: `today_start_cta`\]/);
   assert.match(md, /Source:\*\* `feature\/today\/\.\.\.\/TodayHubComponents\.kt:112`/);
   assert.match(md, /Compose testTag:\*\* `today_start_cta`/);
@@ -256,7 +256,7 @@ test('buildFeedbackJson emits gitgood-feedback/v1 bundle with resolved sourceLoc
         screenFiles: ['feature/today/.../TodayHubScreen.kt'],
         previewsFiles: [],
         prototypeRef: 'design-prototype/index.html#L6351-L7230 (TodayHubView)',
-        docRefs: ['docs/v1 UI_DESIGN_HANDOFF.md#L75-L83'],
+        docRefs: ['docs/UI_CONTRACTS.md#L28-L35'],
         sourceLocation: 'feature/today/.../TodayHubScreen.kt:99',
         sourceMatchKind: 'exact',
       }),

@@ -1,3 +1,7 @@
+> [!WARNING]
+> **HISTORICAL / ARCHIVED v1 SPEC — DO NOT USE AS CURRENT SOURCE OF TRUTH.**
+> Superseded by live code and active docs: [CODEBASE_MAP.md](../CODEBASE_MAP.md) · [DECISIONS.md](../DECISIONS.md) · [UI_CONTRACTS.md](../UI_CONTRACTS.md) · [DESIGN_TOKENS.md](../../design-prototype/DESIGN_TOKENS.md).
+
 # Git Good — Service, UseCase, Store & External API Contracts (`v1 impl API_CONTRACTS.md`)
 
 > **Architecture Note:** All interfaces, DTOs, `AppResult`, `CursorPage`, `TransactionRunner`, and `@Serializable NavRoute`s live in pure-JVM `:core:contracts`. UI ViewModels depend **only** on `:core:contracts` interfaces (backed by in-memory Fakes in `:core:testing` for unit/UI tests and debug walking skeleton).

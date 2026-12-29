@@ -565,8 +565,13 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       'utf8',
     );
     fs.writeFileSync(
-      path.join(batchDirRepo, 'docs', 'v1 UI_DESIGN_HANDOFF.md'),
-      '# UI Design Handoff\n\n### Group A — `:feature:today` (Views 1–4)\n\nToday Hub spec.\n',
+      path.join(batchDirRepo, 'docs', 'UI_CONTRACTS.md'),
+      '# Living UI Contracts\n\n### Group A — `:feature:today` (Views 1–4)\n\nToday Hub spec.\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(batchDirRepo, 'docs', 'DECISIONS.md'),
+      '# Decisions\n\n### ADR-016: View 5\nGestures.\n',
       'utf8',
     );
     const todayHubDir = path.join(batchDirRepo, 'feature', 'today', 'src', 'main', 'kotlin', 'me', 'fru1t', 'gitgood', 'feature', 'today', 'hub');
@@ -642,7 +647,7 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.match(batchPrompt, /411×960dp · 2\.625x · phone\/folded/);
       assert.match(batchPrompt, /Screen Files.*TodayHubScreen\.kt/);
       assert.match(batchPrompt, /Previews.*TodayHubPreviews\.kt/);
-      assert.match(batchPrompt, /Relevant Docs.*v1 UI_DESIGN_HANDOFF\.md/);
+      assert.match(batchPrompt, /Relevant Docs.*UI_CONTRACTS\.md/);
       assert.match(batchPrompt, /Likely Source.*TodayHubScreen\.kt:2/);
       assert.match(batchPrompt, /Add breathing room below CTA\./);
       assert.match(batchPrompt, /today_start_cta/);

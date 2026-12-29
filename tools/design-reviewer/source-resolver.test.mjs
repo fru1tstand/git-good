@@ -10,6 +10,7 @@ import {
   parseCodebaseMap,
   parsePrototypeIndex,
 } from './source-resolver.mjs';
+import { ALL_ROUTES } from './lib/route-catalog.mjs';
 
 test('parseCodebaseMap parses live docs/CODEBASE_MAP.md including dual routes and sibling Previews', () => {
   const routes = parseCodebaseMap();
@@ -42,15 +43,16 @@ test('parsePrototypeIndex resolves live design-prototype/INDEX.md components', (
   assert.match(proto.get('TodayHubView').ref, /^design-prototype\/index\.html#L\d+-L\d+ \(TodayHubView\)$/);
 });
 
-test('createSourceResolver resolves exact, dynamic-prefix, and ancestor testTags plus scoped UI docs', () => {
+test('createSourceResolver resolves exact, dynamic-prefix, and ancestor testTags plus scoped living docs', () => {
   const resolver = createSourceResolver();
 
   const todayRoute = resolver.resolveRoute('gg_route:TodayHub');
   assert.equal(todayRoute.route, 'TodayHub');
   assert.match(todayRoute.prototypeRef, /TodayHubView/);
-  assert.ok(todayRoute.docRefs.some((r) => r.includes('docs/v1 UI_DESIGN_HANDOFF.md#L')));
+  assert.ok(todayRoute.docRefs.some((r) => r.includes('docs/UI_CONTRACTS.md#L')));
+  assert.ok(todayRoute.docRefs.some((r) => r.includes('design-prototype/DESIGN_TOKENS.md')));
   assert.equal(
-    todayRoute.docRefs.some((r) => r.includes('API_CONTRACTS')),
+    todayRoute.docRefs.some((r) => r.includes('API_CONTRACTS') || r.includes('v1 ')),
     false,
   );
 
@@ -283,4 +285,43 @@ test('resolvePluginTarget excludes plugin-inspector.js for non-inspector UI elem
     panel: 'Plugin Inspector',
   });
   assert.ok(inspectorBox.jsLocations.some((l) => l.startsWith('tools/design-reviewer/ui/plugin-inspector.js:')));
+});
+
+test('ALL_ROUTES sweep resolves all 33 routes cleanly with living docs, Settings* aliases, and active ADRs', () => {
+  const resolver = createSourceResolver();
+  assert.equal(ALL_ROUTES.length, 33);
+
+  for (const entry of ALL_ROUTES) {
+    const resolved = resolver.resolveRoute(entry.id);
+    assert.ok(resolved.module, `expected module for ${entry.id}`);
+    assert.ok(resolved.screenFiles.length > 0, `expected screenFiles for ${entry.id}`);
+    assert.ok(resolved.docRefs.length > 0, `expected docRefs for ${entry.id}`);
+    assert.equal(
+      resolved.docRefs.some((ref) => /^docs\/(?:v1\b|archive\/)/i.test(ref)),
+      false,
+      `unexpected v1/archived doc ref on ${entry.id}: ${resolved.docRefs.join('; ')}`,
+    );
+  }
+
+  const settingsUnits = resolver.resolveRoute('SettingsUnits');
+  assert.equal(settingsUnits.route, 'SettingsUnits');
+  assert.equal(settingsUnits.module, ':feature:settings');
+  assert.ok(settingsUnits.screenFiles.some((f) => f.endsWith('SettingsScreen.kt')));
+  assert.ok(settingsUnits.docRefs.some((r) => r.includes('docs/UI_CONTRACTS.md#L')));
+
+  const activeWorkout = resolver.resolveRoute('ActiveWorkout');
+  assert.ok(activeWorkout.docRefs.some((r) => r.includes('docs/UI_CONTRACTS.md#L')));
+  assert.ok(activeWorkout.docRefs.some((r) => r.includes('docs/DECISIONS.md#L') && r.includes('ADR-016')));
+  assert.ok(activeWorkout.docRefs.some((r) => r.includes('docs/DECISIONS.md#L') && r.includes('ADR-017')));
+  assert.ok(activeWorkout.docRefs.some((r) => r.includes('design-prototype/DESIGN_TOKENS.md')));
+  assert.equal(
+    activeWorkout.docRefs.some((r) => /\(ADR-014\b/.test(r)),
+    false,
+  );
+
+  const branchesHub = resolver.resolveRoute('BranchesHub');
+  assert.equal(
+    branchesHub.docRefs.some((r) => r.includes('Today Landing Hub')),
+    false,
+  );
 });

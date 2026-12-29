@@ -20,12 +20,12 @@ git-good/
 ├── infra/               # Android & external I/O adapters (timer, gemini, portability, fitnotes)
 ├── feature/             # Isolated vertical UI feature slices (Compose Screens + HiltViewModels)
 ├── tools/               # Developer tooling: `:tools:sim`, `design-reviewer/` (+ MCP), `skill-retro/` (+ MCP), & `scripts/`
-├── docs/                # Codebase map, active specs, architecture, ADR log, and `archive/`
+├── docs/                # Living docs (CODEBASE_MAP, DECISIONS, UI_CONTRACTS, ITERATION_INFRA) + frozen archive/
 └── training_data/       # Gitignored personal FitNotes backups (PII — never commit or ship)
 ```
 
 - **Start Here:** Read [docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md) first (skip on Turn 1 as a `/swarm-harder` coordinator) to locate Views 1–30, `*UseCase`s, `:engine:*` entrypoints, Room/DataStore/Tink files, `XpEconomyConfig`, Obsidian Forge tokens, `:tools:sim`, and `app/src/debug/` hooks.
-- **Specs, Archive & Infra:** Treat `docs/` product specs as read-only during implementation unless explicitly asked to revise them. Check the active Architecture Decision Records (`docs/v1 impl DECISIONS.md` or latest ADR log) before making structural or library choices. Completed greenfield build-out specs live in `docs/archive/` for historical reference only. Feedback-bundle, simulation, and Time-Machine integration contracts live in [docs/ITERATION_INFRA.md](docs/ITERATION_INFRA.md).
+- **Specs, Archive & Infra:** Top-level `docs/` (`CODEBASE_MAP.md`, `DECISIONS.md`, `UI_CONTRACTS.md`, `ITERATION_INFRA.md`) are living docs — update them alongside code per `maintain-codebase-map`. Check [docs/DECISIONS.md](docs/DECISIONS.md) before structural/behavioral changes. Frozen historical v1 specs live in `docs/archive/` (do not use as current SSoT). Feedback-bundle, simulation, and Time-Machine integration contracts live in [docs/ITERATION_INFRA.md](docs/ITERATION_INFRA.md).
 - **Workspace Skills (`.agents/skills/`):** `setup-env`, `project-docs`, `compose-mvvm-slice`, `verify-module`, `iterate-feedback`, `simulate-fitnotes`, `device-dogfood`, `maintain-codebase-map`, `restart-mcp`, and `swarm-harder` (plus plugin skills `gitgood-beta-loop` / `skill-retro` under `.agents/plugins/`).
 
 ## Toolchain & Platform Baseline

@@ -11,7 +11,6 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkCodebaseMapDrift } from './codebase-map-check.mjs';
-import { isDocsIndexStale } from './docs-index.mjs';
 import { isPrototypeIndexStale } from './generate-prototype-index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -184,12 +183,7 @@ function main() {
     docWarnings.push('design-prototype/INDEX.md is missing or out of date (run node tools/scripts/generate-prototype-index.mjs).');
   }
 
-  // 4e. docs/INDEX.md freshness vs docs/**/*.md
-  if (isDocsIndexStale(path.join(repoRoot, 'docs'), path.join(repoRoot, 'docs', 'INDEX.md'))) {
-    docWarnings.push('docs/INDEX.md is missing or out of date (run node tools/scripts/docs-index.mjs).');
-  }
-
-  // 4f. Keep always-on AGENTS.md lean (<= 130 lines)
+  // 4e. Keep always-on AGENTS.md lean (<= 130 lines)
   const agentsPath = path.join(repoRoot, 'AGENTS.md');
   if (fs.existsSync(agentsPath)) {
     const agentsLines = countLines(agentsPath);
@@ -203,7 +197,7 @@ function main() {
   docWarnings.push(...skillAudit.warnings);
 
   if (docWarnings.length === 0) {
-    console.log(`PASS: CODEBASE_MAP.md routes/screens/links, docs/INDEX.md, design-prototype/INDEX.md, AGENTS.md size, and ${skillAudit.scanned} SKILL.md files are fresh.`);
+    console.log(`PASS: CODEBASE_MAP.md routes/screens/links, design-prototype/INDEX.md, AGENTS.md size, and ${skillAudit.scanned} SKILL.md files are fresh.`);
   } else {
     for (const w of docWarnings) console.log(`WARN: ${w}`);
     if (opts.strictDocs) hasHardFailure = true;

@@ -1,3 +1,7 @@
+> [!WARNING]
+> **HISTORICAL / ARCHIVED v1 SPEC — DO NOT USE AS CURRENT SOURCE OF TRUTH.**
+> Superseded by live code and active docs: [CODEBASE_MAP.md](../CODEBASE_MAP.md) · [DECISIONS.md](../DECISIONS.md) · [UI_CONTRACTS.md](../UI_CONTRACTS.md) · [DESIGN_TOKENS.md](../../design-prototype/DESIGN_TOKENS.md).
+
 # Git Good — Orchestrator Technical Implementation Plan (`v1 impl IMPLEMENTATION_PLAN.md`)
 
 > **Target Stack:** Android (`minSdk 28`, `compileSdk`/`targetSdk 36`, AGP `9.2.1` built-in Kotlin, Gradle `9.4.1`, Java `11`) · Kotlin · Jetpack Compose · Dagger/Hilt · Google-Recommended MVVM (`UI → Domain → Data`) · Room · Preferences DataStore + Tink AEAD  

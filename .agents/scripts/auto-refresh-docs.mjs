@@ -1,5 +1,5 @@
 /**
- * Pre-git doc-freshness auto-refresher & CODEBASE_MAP.md drift gate.
+ * Pre-git prototype-index auto-refresher & CODEBASE_MAP.md drift gate.
  * Invoked by `.agents/scripts/guard-git-stage.mjs` on `PreToolUse` (`run_command`).
  */
 
@@ -7,7 +7,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { refreshDocsIndexIfStale } from '../../tools/scripts/docs-index.mjs';
 import { refreshPrototypeIndexIfStale } from '../../tools/scripts/generate-prototype-index.mjs';
 import { checkCodebaseMapDrift } from '../../tools/scripts/codebase-map-check.mjs';
 
@@ -29,7 +28,7 @@ function logStderr(stderr, message) {
 function isGitGoodRepo(dir) {
   return (
     fs.existsSync(path.join(dir, 'docs', 'CODEBASE_MAP.md')) &&
-    fs.existsSync(path.join(dir, 'tools', 'scripts', 'docs-index.mjs'))
+    fs.existsSync(path.join(dir, 'tools', 'scripts', 'codebase-map-check.mjs'))
   );
 }
 
@@ -70,10 +69,8 @@ export function resolveRepoRoot(payload, cmd = '') {
     : null;
 }
 
-function parsePorcelainStatus(statusOut) {
-  let docsOtherStaged = false;
+function parsePrototypePorcelain(statusOut) {
   let protoHtmlStaged = false;
-  let docsIndexStatus = { x: ' ', y: ' ', xy: '  ' };
   let protoIndexStatus = { x: ' ', y: ' ', xy: '  ' };
 
   for (const line of String(statusOut || '').split(/\r?\n/)) {
@@ -91,18 +88,14 @@ function parsePorcelainStatus(statusOut) {
     filePath = filePath.replace(/\\/g, '/');
 
     const isStaged = /[AMDRC]/.test(x);
-    if (filePath === 'docs/INDEX.md') {
-      docsIndexStatus = { x, y, xy };
-    } else if (filePath.startsWith('docs/') && filePath.toLowerCase().endsWith('.md') && isStaged) {
-      docsOtherStaged = true;
-    } else if (filePath === 'design-prototype/INDEX.md') {
+    if (filePath === 'design-prototype/INDEX.md') {
       protoIndexStatus = { x, y, xy };
     } else if (filePath === 'design-prototype/index.html' && isStaged) {
       protoHtmlStaged = true;
     }
   }
 
-  return { docsOtherStaged, protoHtmlStaged, docsIndexStatus, protoIndexStatus };
+  return { protoHtmlStaged, protoIndexStatus };
 }
 
 function extractAddSegments(cmd) {
@@ -113,9 +106,9 @@ function extractAddSegments(cmd) {
 }
 
 /**
- * Refreshes `docs/INDEX.md` and `design-prototype/INDEX.md` before `git add`/`git commit`,
- * blocks `git commit` when a refreshed index is left unstaged alongside doc/prototype changes,
- * and prompts with `force_ask` if `docs/CODEBASE_MAP.md` has structural drift.
+ * Refreshes `design-prototype/INDEX.md` before `git add`/`git commit`,
+ * blocks `git commit` when a refreshed `design-prototype/INDEX.md` is left unstaged alongside
+ * prototype changes, and prompts with `force_ask` if `docs/CODEBASE_MAP.md` has structural drift.
  */
 export function handlePreGitDocsHook(payload, cmd, options = {}) {
   const stderr = options.stderr ?? process.stderr;
@@ -126,13 +119,8 @@ export function handlePreGitDocsHook(payload, cmd, options = {}) {
   const repoRoot = options.repoRoot ?? resolveRepoRoot(payload, cmd);
   if (!repoRoot || !fs.existsSync(path.join(repoRoot, 'docs', 'CODEBASE_MAP.md'))) return null;
 
-  let docsRes = { changed: false };
   let protoRes = { changed: false };
   try {
-    const docsDir = path.join(repoRoot, 'docs');
-    if (fs.existsSync(docsDir)) {
-      docsRes = refreshDocsIndexIfStale(docsDir, path.join(docsDir, 'INDEX.md'));
-    }
     protoRes = refreshPrototypeIndexIfStale(repoRoot);
   } catch (err) {
     logStderr(stderr, `[auto-refresh-docs] index refresh failed: ${err?.message || err}`);
@@ -144,7 +132,7 @@ export function handlePreGitDocsHook(payload, cmd, options = {}) {
 
   let statusOut = '';
   try {
-    const gitArgs = ['-C', repoRoot, 'status', '--porcelain', '--', 'docs', 'design-prototype'];
+    const gitArgs = ['-C', repoRoot, 'status', '--porcelain', '--', 'design-prototype'];
     statusOut = options.execGit
       ? options.execGit(gitArgs, repoRoot)
       : execFileSync('git', gitArgs, { encoding: 'utf8', windowsHide: true, timeout: 4000 });
@@ -152,9 +140,7 @@ export function handlePreGitDocsHook(payload, cmd, options = {}) {
     logStderr(stderr, `[auto-refresh-docs] git status failed: ${err?.message || err}`);
   }
 
-  const { docsOtherStaged, protoHtmlStaged, docsIndexStatus, protoIndexStatus } =
-    parsePorcelainStatus(statusOut);
-  const docsIndexDirty = docsIndexStatus.y !== ' ' || docsIndexStatus.xy === '??';
+  const { protoHtmlStaged, protoIndexStatus } = parsePrototypePorcelain(statusOut);
   const protoIndexDirty = protoIndexStatus.y !== ' ' || protoIndexStatus.xy === '??';
 
   const commitAllFlag =
@@ -162,22 +148,10 @@ export function handlePreGitDocsHook(payload, cmd, options = {}) {
   const addSeg = isGitAdd ? extractAddSegments(cmd) : '';
   const addStagesAll =
     /(?:^|\s)(?:-A|--all|-u|--update|\.(?=\s|$|;|&|\|))/.test(addSeg);
-  const addStagesDocsIndex =
-    addStagesAll ||
-    /(?:^|[\s"'`])docs(?:[\\/]INDEX\.md|[\\/]?)(?=$|[\s"'`;|&])/i.test(addSeg);
   const addStagesProtoIndex =
     addStagesAll ||
     /(?:^|[\s"'`])design-prototype(?:[\\/]INDEX\.md|[\\/]?)(?=$|[\s"'`;|&])/i.test(addSeg);
 
-  const unstagedIndexes = [];
-  if (
-    docsIndexDirty &&
-    (docsOtherStaged || docsRes.changed || (isGitAdd && /(?:^|[\s"'`])docs[\\/]/i.test(addSeg))) &&
-    !(isGitAdd && addStagesDocsIndex) &&
-    !(!isGitAdd && commitAllFlag && docsIndexStatus.xy !== '??')
-  ) {
-    unstagedIndexes.push('docs/INDEX.md');
-  }
   if (
     protoIndexDirty &&
     (protoHtmlStaged ||
@@ -186,15 +160,11 @@ export function handlePreGitDocsHook(payload, cmd, options = {}) {
     !(isGitAdd && addStagesProtoIndex) &&
     !(!isGitAdd && commitAllFlag && protoIndexStatus.xy !== '??')
   ) {
-    unstagedIndexes.push('design-prototype/INDEX.md');
-  }
-
-  if (unstagedIndexes.length > 0) {
     return {
       decision: 'deny',
       reason:
-        `Auto-refreshed ${unstagedIndexes.join(', ')} to match your doc changes. ` +
-        `Please stage with \`git add ${unstagedIndexes.join(' ')}\` and re-run git commit.`,
+        'Auto-refreshed design-prototype/INDEX.md to match your prototype changes. ' +
+        'Please stage with `git add design-prototype/INDEX.md` and re-run git commit.',
     };
   }
 

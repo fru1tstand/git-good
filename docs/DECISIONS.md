@@ -1,6 +1,6 @@
-# Git Good — Architecture Decision Records (`v1 impl DECISIONS.md`)
+# Git Good — Architecture Decision Records (`docs/DECISIONS.md`)
 
-> **Policy:** Append-only log. Sub-agents MUST NOT reverse or "helpfully" rewrite these decisions without an explicit superseding ADR approved by Kodlee. Implementor agents treat `docs/v1 *.md` specs as read-only and use the TL;DR below as their quick reference.
+> **Policy:** Living append-only ADR log. Sub-agents MUST NOT reverse or "helpfully" rewrite existing decisions without an explicit superseding ADR approved by Kodlee. Frozen historical greenfield specs live in `docs/archive/` (not current SSoT); use the TL;DR below, `docs/UI_CONTRACTS.md`, and live code as your quick reference.
 
 ---
 
@@ -18,7 +18,7 @@
   - Finish workout → persists raw `PENDING_DEBRIEF` (`0 XP`); Debrief inputs save immediately; **single atomic finalization** runs once on Debrief close (or `Mutex`-guarded Lazy Catch-Up after crash, or before starting a new workout) via `TransactionRunner`. Set Stimulus uses **pre-finalization calibration**. `lootboxOpened` tracks animation viewing only.
   - Same-day same-timezone appends `CommitSegment` (cross-timezone = new `Commit`); Per-Day XP Aggregation awards delta-XP; Crit caps are per `local_date`.
   - Immutable `local_date` + canonical SI (`kg`, `m`, `s`, `0.25 kg` PR epsilon). Ledger is append-only with `countsTowardSeasonal` so Closed-Season amends/imports touch Lifetime XP/Levels ONLY; Levels sync downward on Amend/Hard Delete.
-  - Structural Compose UI only (no styling tokens) + mandatory `⋮` overflow fallback for every swipe/hold row gesture.
+  - Obsidian Forge Compose UI (`docs/UI_CONTRACTS.md`, ADR-016/017) with mandatory `⋮` overflow menus or TalkBack `customActions` on gesture-first Views 5 & 8.
 
 ---
 
@@ -47,7 +47,7 @@
 - **Why:** Timezone travel never shifts history or breaks streaks, and `lb ↔ kg` toggling never manufactures fake PRs or double-awards SI achievements.
 
 ### ADR-007: Centralized `XpEconomyConfig` & Append-Only Ledger (`countsTowardSeasonal`)
-- **Decision:** Mirror every constant from `docs/v1 XP_ECONOMY.md` (including §7 addendum defaults) in one immutable `XpEconomyConfig` in `:core:model`. Store XP in append-only `LedgerEntry` rows carrying `countsTowardSeasonal: Boolean` and derive Seasonal/Lifetime Levels strictly from ledger sums (including downward drops on Amend/Hard Delete). Apply `M_cap(r)` in a single pass with marginal-only taper above `r = 1.50`.
+- **Decision:** Mirror every constant from `docs/archive/v1 XP_ECONOMY.md` (including §7 addendum defaults) in one immutable `XpEconomyConfig` in `:core:model`. Store XP in append-only `LedgerEntry` rows carrying `countsTowardSeasonal: Boolean` and derive Seasonal/Lifetime Levels strictly from ledger sums (including downward drops on Amend/Hard Delete). Apply `M_cap(r)` in a single pass with marginal-only taper above `r = 1.50`.
 - **Why:** Enables clean Closed-Season Lifetime-only amends/imports without distorting closed Seasonal sums, provides auditable accounting, and prevents XP farming.
 
 ### ADR-008: Foreground Timer Service (`specialUse`), Monotonic Clock & `POST_NOTIFICATIONS`
@@ -74,7 +74,7 @@
 - **Decision:** Execute `.fitnotes` Android SQLite and CSV imports inside one atomic `TransactionRunner` transaction streaming `ImportProgress` (`PARSING → DEDUPLICATING → REPLAYING → REBUILDING_CACHE → COMPLETED`), ignoring non-bodyweight tape measurements and rolling back completely on cancel/error. Real `training_data/*.fitnotes` files remain gitignored PII; checked-in tests MUST use **synthetic fixtures only** (optional local-only tests skip via `assumeTrue` when absent). Use **Tink AEAD + Keystore** (never deprecated `EncryptedSharedPreferences`) and **Preferences DataStore** (never Proto DataStore).
 - **Why:** Prevents partial imports on crash, keeps personal data out of git, and avoids deprecated Android crypto APIs.
 
-### ADR-014: Structural-First Compose UI & Mandatory `⋮` Accessibility Fallbacks
+### ADR-014: Structural-First Compose UI & Mandatory `⋮` Accessibility Fallbacks *(Visual deferral superseded by Obsidian Forge & `docs/UI_CONTRACTS.md`; `⋮` fallback retained except Views 5 & 8 per ADR-016/017)*
 - **Decision:** Keep v1 UI implementation strictly structural (semantic hierarchy, `Loading|Empty|Error|Success` branches, routing, `Modifier.testTag`, zero design-system styling tokens) and expose every swipe/press-and-hold row action inside a visible `⋮` row overflow menu alongside primary gestures.
 - **Why:** Decouples architectural correctness from visual polish and prevents Android edge-back gesture traps.
 

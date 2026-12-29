@@ -1,7 +1,7 @@
 # Git Good — Phase 1 Design Tokens Specification (`DESIGN_TOKENS`)
 
 > **Aesthetic Direction:** Obsidian Forge & Commit Grid — dark-mode-first, Git + RPG + lighthearted nerd aesthetic engineered for high signal-to-noise legibility in dim gyms with sweaty hands.
-> **Sources of Truth:** `docs/v1 VISUAL_DESIGN.md`, `docs/v1 INTERACTION_SPEC.md`, `docs/v1 STRUCTURAL_UI_SPEC.md`.
+> **Sources of Truth:** `docs/UI_CONTRACTS.md`, `docs/DECISIONS.md`, `core/ui-common/src/main/kotlin/me/fru1t/gitgood/core/ui/theme/`.
 
 ---
 

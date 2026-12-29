@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency local documentation indexer and BM25 section query CLI.
+ * Zero-dependency local documentation BM25 section query CLI & Markdown section parser.
  *
  * Usage:
- *   node tools/scripts/docs-index.mjs                  # Generate/refresh docs/INDEX.md
- *   node tools/scripts/docs-index.mjs --check          # Exit 1 if docs/INDEX.md is stale/missing
  *   node tools/scripts/docs-index.mjs query "<terms>" [--doc <substr>] [--include-archive] [--limit <N>]
+ *   node tools/scripts/docs-index.mjs --help
  */
 
 import fs from 'node:fs';
@@ -16,7 +15,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '../..');
 export const DOCS_DIR = path.join(REPO_ROOT, 'docs');
-export const INDEX_PATH = path.join(DOCS_DIR, 'INDEX.md');
 
 function collectMarkdownFiles(dir, baseDir = dir) {
   if (!fs.existsSync(dir)) return [];
@@ -104,84 +102,6 @@ export function parseMarkdownSections(filePath, relPath) {
     sections,
     lines,
   };
-}
-
-function escapePipes(text) {
-  return text.replace(/\|/g, '\\|');
-}
-
-function formatDocBlock(doc, maxLevel) {
-  const kb = (doc.byteSize / 1024).toFixed(1);
-  const out = [
-    `### \`docs/${doc.relPath}\` (${doc.lineCount} lines, ${kb} KB)`,
-    '',
-    '| Lines | Heading |',
-    '| :---: | :--- |',
-  ];
-  const filtered = doc.sections.filter((s) => s.level <= maxLevel);
-  if (filtered.length === 0) {
-    out.push(`| L1–L${doc.lineCount} | *(No headings)* |`);
-  } else {
-    for (const s of filtered) {
-      const indent = s.level === 1 ? '' : s.level === 2 ? '' : '↳ ';
-      out.push(`| L${s.startLine}–L${s.endLine} | ${indent}${escapePipes(s.title)} |`);
-    }
-  }
-  out.push('');
-  return out;
-}
-
-export function buildDocsIndexContent(docsDir = DOCS_DIR) {
-  const files = collectMarkdownFiles(docsDir);
-  const parsed = files.map((f) => parseMarkdownSections(f.full, f.rel));
-  const active = parsed.filter((d) => !d.relPath.startsWith('archive/'));
-  const archived = parsed.filter((d) => d.relPath.startsWith('archive/'));
-
-  const totalActiveKb = (active.reduce((sum, d) => sum + d.byteSize, 0) / 1024).toFixed(1);
-  const totalArchiveKb = (archived.reduce((sum, d) => sum + d.byteSize, 0) / 1024).toFixed(1);
-
-  const out = [
-    '# Local Documentation Index (`docs/INDEX.md`)',
-    '',
-    '> Auto-generated from `docs/**/*.md` — **do not edit manually**. Jump directly to the exact `Lstart–Lend` range instead of reading full specs.',
-    '> Query sections locally: `node tools/scripts/docs-index.mjs query "<terms>"` · Manual refresh: `node tools/scripts/docs-index.mjs`',
-    '',
-    `## 1. Active Docs (${active.length} files, ${totalActiveKb} KB)`,
-    '',
-  ];
-
-  for (const doc of active) {
-    out.push(...formatDocBlock(doc, 3));
-  }
-
-  if (archived.length > 0) {
-    out.push(
-      `## 2. Archived Reference Specs (${archived.length} files, ${totalArchiveKb} KB — historical only)`,
-      '',
-    );
-    for (const doc of archived) {
-      out.push(...formatDocBlock(doc, 2));
-    }
-  }
-
-  return out.join('\n').trimEnd() + '\n';
-}
-
-export function refreshDocsIndexIfStale(docsDir = DOCS_DIR, indexPath = INDEX_PATH) {
-  const next = buildDocsIndexContent(docsDir);
-  const prev = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8').replace(/\r\n/g, '\n') : null;
-  if (prev === next) {
-    return { changed: false, lineCount: next.split('\n').length - 1 };
-  }
-  fs.writeFileSync(indexPath, next, 'utf8');
-  return { changed: true, lineCount: next.split('\n').length - 1 };
-}
-
-export function isDocsIndexStale(docsDir = DOCS_DIR, indexPath = INDEX_PATH) {
-  if (!fs.existsSync(indexPath)) return true;
-  const next = buildDocsIndexContent(docsDir);
-  const prev = fs.readFileSync(indexPath, 'utf8').replace(/\r\n/g, '\n');
-  return prev !== next;
 }
 
 function tokenize(text) {
@@ -343,74 +263,70 @@ export function queryDocs(queryText, options = {}) {
   return scored.slice(0, limit);
 }
 
+const USAGE =
+  'Usage: node tools/scripts/docs-index.mjs query "<terms>" [--doc <substr>] [--include-archive] [--limit <N>]';
+
 function runCli() {
   const args = process.argv.slice(2);
-  if (args[0] === '--check') {
-    if (isDocsIndexStale()) {
-      console.error('STALE: docs/INDEX.md is missing or out of date (run `node tools/scripts/docs-index.mjs`).');
-      process.exit(1);
-    }
-    console.log('FRESH: docs/INDEX.md is up to date.');
+  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
+    console.log(USAGE);
     process.exit(0);
   }
 
-  if (args[0] === 'query') {
-    let docFilter = '';
-    let includeArchive = false;
-    let limit = 5;
-    const termParts = [];
+  if (args[0] !== 'query') {
+    console.error(`Unknown command or flag: ${args[0]}`);
+    console.error(USAGE);
+    process.exit(2);
+  }
 
-    for (let i = 1; i < args.length; i++) {
-      if (args[i] === '--doc' && args[i + 1]) {
-        docFilter = args[++i];
-      } else if (args[i] === '--include-archive') {
-        includeArchive = true;
-      } else if (args[i] === '--limit' && args[i + 1]) {
-        limit = Math.max(1, Math.min(20, Number.parseInt(args[++i], 10) || 5));
-      } else {
-        termParts.push(args[i]);
-      }
-    }
+  let docFilter = '';
+  let includeArchive = false;
+  let limit = 5;
+  const termParts = [];
 
-    const queryText = termParts.join(' ').trim();
-    if (!queryText) {
-      console.error('Usage: node tools/scripts/docs-index.mjs query "<terms>" [--doc <substr>] [--include-archive] [--limit <N>]');
-      process.exit(2);
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--doc' && args[i + 1]) {
+      docFilter = args[++i];
+    } else if (args[i] === '--include-archive') {
+      includeArchive = true;
+    } else if (args[i] === '--limit' && args[i + 1]) {
+      limit = Math.max(1, Math.min(20, Number.parseInt(args[++i], 10) || 5));
+    } else {
+      termParts.push(args[i]);
     }
+  }
 
-    let hits = queryDocs(queryText, { docFilter, includeArchive, limit });
-    if (hits.length === 0 && !includeArchive) {
-      hits = queryDocs(queryText, { docFilter, includeArchive: true, limit });
-      if (hits.length > 0) {
-        console.log('(No active doc hits; showing archived reference matches)\n');
-      }
-    }
+  const queryText = termParts.join(' ').trim();
+  if (!queryText) {
+    console.error(USAGE);
+    process.exit(2);
+  }
 
-    if (hits.length === 0) {
-      console.log(`No matches found in docs/ for: ${queryText}`);
-      process.exit(0);
+  let hits = queryDocs(queryText, { docFilter, includeArchive, limit });
+  if (hits.length === 0 && !includeArchive) {
+    hits = queryDocs(queryText, { docFilter, includeArchive: true, limit });
+    if (hits.length > 0) {
+      console.log('(No active doc hits; showing archived reference matches)\n');
     }
+  }
 
-    for (let i = 0; i < hits.length; i++) {
-      const h = hits[i];
-      console.log(`${i + 1}. docs/${h.relPath} (L${h.startLine}–L${h.endLine}) [score ${h.score}]`);
-      console.log(`   Section: ${h.breadcrumb}`);
-      if (h.snippet) {
-        for (const line of h.snippet.split('\n')) {
-          console.log(`   | ${line.slice(0, 140)}`);
-        }
-      }
-      console.log('');
-    }
+  if (hits.length === 0) {
+    console.log(`No matches found in docs/ for: ${queryText}`);
     process.exit(0);
   }
 
-  const res = refreshDocsIndexIfStale();
-  console.log(
-    res.changed
-      ? `Wrote docs/INDEX.md (${res.lineCount} lines).`
-      : `docs/INDEX.md already up to date (${res.lineCount} lines).`,
-  );
+  for (let i = 0; i < hits.length; i++) {
+    const h = hits[i];
+    console.log(`${i + 1}. docs/${h.relPath} (L${h.startLine}–L${h.endLine}) [score ${h.score}]`);
+    console.log(`   Section: ${h.breadcrumb}`);
+    if (h.snippet) {
+      for (const line of h.snippet.split('\n')) {
+        console.log(`   | ${line.slice(0, 140)}`);
+      }
+    }
+    console.log('');
+  }
+  process.exit(0);
 }
 
 const isMain =

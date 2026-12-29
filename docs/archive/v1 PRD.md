@@ -1,3 +1,7 @@
+> [!WARNING]
+> **HISTORICAL / ARCHIVED v1 SPEC — DO NOT USE AS CURRENT SOURCE OF TRUTH.**
+> Superseded by live code and active docs: [CODEBASE_MAP.md](../CODEBASE_MAP.md) · [DECISIONS.md](../DECISIONS.md) · [UI_CONTRACTS.md](../UI_CONTRACTS.md) · [DESIGN_TOKENS.md](../../design-prototype/DESIGN_TOKENS.md).
+
 # Git Good — Product Requirements Document (`v1 PRD.md`)
 
 > **Status:** v1.0 (MVP — Final)  

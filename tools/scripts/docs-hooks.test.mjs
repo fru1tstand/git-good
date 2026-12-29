@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  buildDocsIndexContent,
-  isDocsIndexStale,
-  parseMarkdownSections,
-  refreshDocsIndexIfStale,
-} from './docs-index.mjs';
+import { fileURLToPath } from 'node:url';
+import { parseMarkdownSections, queryDocs } from './docs-index.mjs';
 import {
   buildPrototypeIndexContent,
   isPrototypeIndexStale,
@@ -17,6 +14,9 @@ import {
 import { checkCodebaseMapDrift } from './codebase-map-check.mjs';
 import { handlePreGitDocsHook, resolveRepoRoot } from '../../.agents/scripts/auto-refresh-docs.mjs';
 import { evaluateHookPayload } from '../../.agents/scripts/guard-git-stage.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const DOCS_INDEX_CLI = path.join(path.dirname(__filename), 'docs-index.mjs');
 
 function makeStream() {
   let buf = '';
@@ -40,7 +40,7 @@ function createSyntheticRepo() {
   };
 
   mkdir('.git');
-  write('tools/scripts/docs-index.mjs', '// stub\n');
+  write('tools/scripts/codebase-map-check.mjs', '// stub\n');
   write(
     'core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contracts/nav/NavRoute.kt',
     'sealed interface NavRoute {\n  data object TodayHub : NavRoute\n}\n',
@@ -57,13 +57,14 @@ function createSyntheticRepo() {
     'feature/today/src/main/kotlin/me/fru1t/gitgood/feature/today/hub/TodayHubViewModel.kt',
     'class TodayHubViewModel\n',
   );
-  write('docs/v1 impl DECISIONS.md', '# Decisions\n\n## ADR-001\nText\n');
+  write('docs/DECISIONS.md', '# Decisions\n\n### ADR-001: Test\nLiving decision\n');
+  write('docs/archive/v1 OLD.md', '# Old Spec\n\n## Legacy\nArchivedXpToken details\n');
   write(
     'docs/CODEBASE_MAP.md',
     [
       '# Map',
       '',
-      'See [ADR](v1%20impl%20DECISIONS.md#adr-001).',
+      'See [ADR](DECISIONS.md#adr-001-test).',
       'Hook: `.agents/hooks.json`',
       '',
       '| View | Title | `NavRoute` | Module | Files |',
@@ -92,12 +93,10 @@ function createSyntheticRepo() {
   return { root, write, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-test('docs-index reports exact lineCount without off-by-1 and LF-normalizes byteSize', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-docidx-'));
+test('docs-index parses exact lineCount, LF-normalizes byteSize, scopes queryDocs, and enforces CLI exit codes', () => {
+  const repo = createSyntheticRepo();
   try {
-    const docsDir = path.join(tmp, 'docs');
-    fs.mkdirSync(docsDir, { recursive: true });
-    const samplePath = path.join(docsDir, 'SAMPLE.md');
+    const samplePath = path.join(repo.root, 'docs', 'SAMPLE.md');
     fs.writeFileSync(samplePath, '# Title\r\n\r\n## Sub\r\nLine 4\r\n', 'utf8');
 
     const parsed = parseMarkdownSections(samplePath, 'SAMPLE.md');
@@ -108,17 +107,25 @@ test('docs-index reports exact lineCount without off-by-1 and LF-normalizes byte
     assert.equal(parsed.sections[1].startLine, 3);
     assert.equal(parsed.sections[1].endLine, 4);
 
-    const indexPath = path.join(docsDir, 'INDEX.md');
-    assert.equal(isDocsIndexStale(docsDir, indexPath), true);
-    const res1 = refreshDocsIndexIfStale(docsDir, indexPath);
-    assert.equal(res1.changed, true);
-    assert.equal(isDocsIndexStale(docsDir, indexPath), false);
-    assert.match(buildDocsIndexContent(docsDir), /`docs\/SAMPLE\.md` \(4 lines,/);
+    const docsDir = path.join(repo.root, 'docs');
+    assert.equal(queryDocs('ArchivedXpToken', { docsDir }).length, 0);
+    const archivedHits = queryDocs('ArchivedXpToken', { docsDir, includeArchive: true });
+    assert.equal(archivedHits.length, 1);
+    assert.equal(archivedHits[0].relPath, 'archive/v1 OLD.md');
 
-    const res2 = refreshDocsIndexIfStale(docsDir, indexPath);
-    assert.equal(res2.changed, false);
+    const noArgs = spawnSync(process.execPath, [DOCS_INDEX_CLI], { encoding: 'utf8', windowsHide: true });
+    assert.equal(noArgs.status, 0);
+    assert.match(noArgs.stdout, /Usage:/);
+
+    const helpRes = spawnSync(process.execPath, [DOCS_INDEX_CLI, '--help'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(helpRes.status, 0);
+    assert.match(helpRes.stdout, /Usage:/);
+
+    const retiredCheck = spawnSync(process.execPath, [DOCS_INDEX_CLI, '--check'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(retiredCheck.status, 2);
+    assert.match(retiredCheck.stderr, /Unknown command or flag: --check/);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    repo.cleanup();
   }
 });
 
@@ -214,63 +221,55 @@ test('resolveRepoRoot walks up from subdirs, respects -C, and rejects foreign gi
   }
 });
 
-test('handlePreGitDocsHook refreshes on git add, blocks unstaged refreshed INDEX.md on commit, and force_asks on drift', () => {
+test('handlePreGitDocsHook refreshes prototype INDEX.md, blocks unstaged index on commit, and force_asks on drift', () => {
   const repo = createSyntheticRepo();
   try {
     // 1. Non-git add/commit returns null
     assert.equal(handlePreGitDocsHook({ cwd: repo.root }, 'git status --short'), null);
 
-    // 2. git add refreshes both INDEX.md files and allows
+    // 2. git add refreshes design-prototype/INDEX.md (and does NOT create docs/INDEX.md)
     const addRes = handlePreGitDocsHook({ cwd: repo.root }, 'git add docs/CODEBASE_MAP.md');
     assert.deepEqual(addRes, { decision: 'allow' });
-    assert.equal(fs.existsSync(path.join(repo.root, 'docs', 'INDEX.md')), true);
+    assert.equal(fs.existsSync(path.join(repo.root, 'docs', 'INDEX.md')), false);
     assert.equal(fs.existsSync(path.join(repo.root, 'design-prototype', 'INDEX.md')), true);
 
-    // 3. Edit a doc so refreshDocsIndexIfStale mutates docs/INDEX.md on commit, and mock untracked INDEX.md -> deny
-    repo.write('docs/NEW_SPEC.md', '# New Spec\nBody\n');
-    const denyDocs = handlePreGitDocsHook({ cwd: repo.root }, 'git commit -m "docs"', {
-      execGit: () => 'A  docs/NEW_SPEC.md\n?? docs/INDEX.md\n',
-    });
-    assert.equal(denyDocs.decision, 'deny');
-    assert.match(denyDocs.reason, /docs\/INDEX\.md/);
-
-    // 4. Staged prototype html with dirty prototype INDEX.md -> deny
+    // 3. Staged prototype html with dirty prototype INDEX.md -> deny with prototype changes wording
     const denyProto = handlePreGitDocsHook({ cwd: repo.root }, 'git commit -m "proto"', {
       execGit: () => 'M  design-prototype/index.html\n M design-prototype/INDEX.md\n',
     });
     assert.equal(denyProto.decision, 'deny');
-    assert.match(denyProto.reason, /design-prototype\/INDEX\.md/);
+    assert.match(denyProto.reason, /design-prototype\/INDEX\.md to match your prototype changes/);
 
-    // 5. Chained git add missing INDEX.md -> deny; chained git add -A / docs/ -> allow
+    // 4. Chained git add missing prototype INDEX.md -> deny; chained git add -A -> allow
     const chainedMissing = handlePreGitDocsHook(
       { cwd: repo.root },
-      'git add docs/NEW_SPEC.md && git commit -m "docs"',
-      { execGit: () => ' M docs/INDEX.md\n' },
+      'git add design-prototype/index.html && git commit -m "proto"',
+      { execGit: () => ' M design-prototype/INDEX.md\n' },
     );
     assert.equal(chainedMissing.decision, 'deny');
 
     const chainedAll = handlePreGitDocsHook(
       { cwd: repo.root },
-      'git add -A && git commit -m "docs"',
-      { execGit: () => ' M docs/INDEX.md\n' },
+      'git add -A && git commit -m "proto"',
+      { execGit: () => ' M design-prototype/INDEX.md\n' },
     );
     assert.deepEqual(chainedAll, { decision: 'allow' });
 
-    // 6. git commit -am allows tracked M docs/INDEX.md, but denies untracked ?? docs/INDEX.md
+    // 5. git commit -am allows tracked M design-prototype/INDEX.md, but denies untracked ?? design-prototype/INDEX.md
     assert.deepEqual(
-      handlePreGitDocsHook({ cwd: repo.root }, 'git commit -am "docs"', {
-        execGit: () => 'M  docs/NEW_SPEC.md\n M docs/INDEX.md\n',
+      handlePreGitDocsHook({ cwd: repo.root }, 'git commit -am "proto"', {
+        execGit: () => 'M  design-prototype/index.html\n M design-prototype/INDEX.md\n',
       }),
       { decision: 'allow' },
     );
     assert.equal(
-      handlePreGitDocsHook({ cwd: repo.root }, 'git commit -am "docs"', {
-        execGit: () => 'M  docs/NEW_SPEC.md\n?? docs/INDEX.md\n',
+      handlePreGitDocsHook({ cwd: repo.root }, 'git commit -am "proto"', {
+        execGit: () => 'M  design-prototype/index.html\n?? design-prototype/INDEX.md\n',
       }).decision,
       'deny',
     );
 
-    // 7. Code-only commit when docs/INDEX.md is already fresh does NOT falsely block
+    // 6. Code-only commit when prototype INDEX.md is fresh does NOT falsely block
     assert.deepEqual(
       handlePreGitDocsHook({ cwd: repo.root }, 'git commit -m "feat: code"', {
         execGit: () => '',
@@ -278,7 +277,7 @@ test('handlePreGitDocsHook refreshes on git add, blocks unstaged refreshed INDEX
       { decision: 'allow' },
     );
 
-    // 8. CODEBASE_MAP.md drift returns force_ask
+    // 7. CODEBASE_MAP.md drift returns force_ask
     repo.write(
       'feature/today/src/main/kotlin/me/fru1t/gitgood/feature/today/hub/UnmappedScreen.kt',
       'fun UnmappedScreen() {}\n',
@@ -289,7 +288,7 @@ test('handlePreGitDocsHook refreshes on git add, blocks unstaged refreshed INDEX
     assert.equal(driftRes.decision, 'force_ask');
     assert.match(driftRes.reason, /UnmappedScreen\.kt/);
 
-    // 9. Fail-open on git status error logs to stderr
+    // 8. Fail-open on git status error logs to stderr
     const stderr = makeStream();
     const failOpen = handlePreGitDocsHook({ cwd: repo.root }, 'git commit -m "wip"', {
       execGit: () => {
@@ -327,7 +326,7 @@ test('guard-git-stage enforces PII/secrets guard first and delegates git add/com
       assert.match(res.reason, /Blocked staging protected path/);
     }
 
-    // Legitimate git add delegates to handlePreGitDocsHook
+    // Legitimate git add delegates to handlePreGitDocsHook (refreshes prototype index only)
     const okAdd = evaluateHookPayload(
       JSON.stringify({
         cwd: repo.root,
@@ -335,7 +334,8 @@ test('guard-git-stage enforces PII/secrets guard first and delegates git add/com
       }),
     );
     assert.deepEqual(okAdd, { decision: 'allow' });
-    assert.equal(fs.existsSync(path.join(repo.root, 'docs', 'INDEX.md')), true);
+    assert.equal(fs.existsSync(path.join(repo.root, 'design-prototype', 'INDEX.md')), true);
+    assert.equal(fs.existsSync(path.join(repo.root, 'docs', 'INDEX.md')), false);
   } finally {
     repo.cleanup();
   }
