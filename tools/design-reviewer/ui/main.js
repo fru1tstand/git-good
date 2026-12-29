@@ -446,7 +446,6 @@ const ctx = {
     renderToolbarStates();
     ctx.renderRestartButton?.();
     ctx.renderTimeMachine?.();
-    ctx.renderFilmstrip?.();
     ctx.renderStage?.();
     ctx.renderDispatchControls?.();
     ctx.renderDrawer?.();

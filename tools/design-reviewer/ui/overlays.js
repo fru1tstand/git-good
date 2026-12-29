@@ -2,7 +2,7 @@ import { hitTestLayout, buildTargetDescriptor } from '../layout-parser.mjs';
 import { computeOrientedDimensions } from './avcc-decoder.js';
 
 export function initOverlays(ctx) {
-  const { state, el, escapeHtml, formatTime, hasOnlineDevice, activeSnapshot, ensureSnapshotImage, callTool } = ctx;
+  const { state, el, activeSnapshot, ensureSnapshotImage } = ctx;
 
   function getScaleMetrics() {
     const isLive = state.viewMode === 'live';
@@ -190,83 +190,6 @@ export function initOverlays(ctx) {
     }
   }
 
-  function renderFilmstrip() {
-    const countStr = String(state.snapshots.length);
-    el.snapCountLabel.textContent = countStr;
-    if (el.compactSnapBadge) el.compactSnapBadge.textContent = countStr;
-    el.filmstripList.innerHTML = '';
-
-    if (hasOnlineDevice()) {
-      const dev = state.devices.find((d) => d.serial === state.selectedDevice);
-      const liveCard = document.createElement('div');
-      liveCard.className = `snap-card live-card ${state.viewMode === 'live' ? 'active' : ''}`;
-      liveCard.innerHTML = `
-        <div class="live-card-icon">▶</div>
-        <div class="snap-info">
-          <div class="snap-route">Live Device</div>
-          <div class="snap-time">${escapeHtml(dev?.model || state.selectedDevice)}</div>
-        </div>
-      `;
-      liveCard.addEventListener('click', () => ctx.enterLiveMode());
-      el.filmstripList.appendChild(liveCard);
-    }
-
-    if (state.snapshots.length === 0) {
-      const hint = document.createElement('div');
-      hint.className = 'empty-hint';
-      hint.innerHTML = '<strong>Right-click</strong> on the live device screen to snapshot and add comments.';
-      el.filmstripList.appendChild(hint);
-      return;
-    }
-
-    for (const snap of state.snapshots) {
-      const commentCount = state.comments.filter((c) => c.snapshotId === snap.id).length;
-      const cachedUrl = state.imageCache.get(snap.id) || '';
-      const card = document.createElement('div');
-      card.className = `snap-card ${state.viewMode === 'snapshot' && snap.id === state.activeSnapshotId ? 'active' : ''}`;
-      card.innerHTML = `
-        <img class="snap-thumb" src="${cachedUrl}" alt="" />
-        <div class="snap-info">
-          <div>
-            <div class="snap-route" title="${escapeHtml(snap.activeRoute)}">${escapeHtml(snap.activeRoute)}</div>
-            <div class="snap-time tabular">${formatTime(snap.capturedAt)}</div>
-          </div>
-          <div class="snap-badges">
-            ${commentCount > 0 ? `<span class="snap-comment-pill tabular">💬 ${commentCount}</span>` : `<span class="snap-time tabular">${snap.screenSize?.width || '?'}×${snap.screenSize?.height || '?'}</span>`}
-          </div>
-        </div>
-        <button class="snap-delete" type="button" title="Remove snapshot from batch">✕</button>
-      `;
-      card.addEventListener('click', async (e) => {
-        if (e.target.closest('.snap-delete')) return;
-        await ctx.openSavedSnapshot(snap.id);
-      });
-      card.querySelector('.snap-delete').addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.snapshots = state.snapshots.filter((s) => s.id !== snap.id);
-        state.comments = state.comments.filter((c) => c.snapshotId !== snap.id);
-        state.imageCache.delete(snap.id);
-        void callTool('delete_draft_snapshot', { snapshotId: snap.id }, { silentErrorBanner: true }).catch(() => {});
-        if (state.activeSnapshotId === snap.id) {
-          if (hasOnlineDevice()) {
-            ctx.enterLiveMode();
-            return;
-          }
-          state.activeSnapshotId = state.snapshots[0]?.id || null;
-          if (!state.activeSnapshotId) state.viewMode = 'live';
-        }
-        ctx.renderAll();
-      });
-      if (!cachedUrl) {
-        const thumbEl = card.querySelector('.snap-thumb');
-        void ensureSnapshotImage(snap.id).then((loadedUrl) => {
-          if (loadedUrl && thumbEl.isConnected) thumbEl.src = loadedUrl;
-        });
-      }
-      el.filmstripList.appendChild(card);
-    }
-  }
-
   async function renderAnnotatedPngDataUrl(snapshotId) {
     const dataUrlRaw = state.imageCache.get(snapshotId) || (await ensureSnapshotImage(snapshotId));
     if (!dataUrlRaw) return null;
@@ -317,6 +240,6 @@ export function initOverlays(ctx) {
   Object.assign(ctx, {
     getScaleMetrics, positionBox, syncFrameBounds,
     candidatesAtDevicePoint, candidatesAtPoint,
-    renderOverlays, renderFilmstrip, renderAnnotatedPngDataUrl,
+    renderOverlays, renderAnnotatedPngDataUrl,
   });
 }

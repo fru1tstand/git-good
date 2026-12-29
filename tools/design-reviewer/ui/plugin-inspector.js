@@ -15,7 +15,6 @@ function classifyPanel(node) {
   if (!node?.closest) return 'Plugin · Shell';
   if (node.closest('#timeMachineStrip')) return 'Plugin · Time-Machine';
   if (node.closest('#leftShelf')) return 'Plugin · Left Shelf';
-  if (node.closest('#filmstripPanel')) return 'Plugin · Snapshots';
   if (node.closest('#feedbackDrawer')) return 'Plugin · Feedback Drawer';
   if (node.closest('#rightDock')) return 'Plugin · Right Dock';
   if (node.closest('#compactTabs')) return 'Plugin · Compact Tabs';
@@ -187,11 +186,13 @@ export function initPluginInspector(ctx) {
       sel.includes('leftShelf') ||
       sel.includes('timeMachineStrip');
     const inRightDock =
-      Boolean(resolvedEl?.closest?.('#rightDock, #filmstripPanel, #feedbackDrawer')) ||
+      Boolean(resolvedEl?.closest?.('#rightDock, #feedbackDrawer')) ||
       sel.includes('rightDock') ||
-      sel.includes('filmstrip') ||
       sel.includes('feedbackDrawer') ||
       sel.includes('commentsList') ||
+      sel.includes('liveDeviceSlot') ||
+      sel.includes('drawerLiveCard') ||
+      sel.includes('snapCountBadge') ||
       sel.includes('Dispatch');
     const inStage = Boolean(resolvedEl?.closest?.('#stage')) || sel.includes('#stage');
 

@@ -471,23 +471,13 @@ kbd {
 .workspace { flex: 1; min-height: 0; display: flex; }
 
 .right-dock {
+  width: clamp(420px, 32vw, 524px);
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   flex-shrink: 0;
   min-height: 0;
   border-left: 1px solid var(--gg-border-strong);
   background: var(--gg-completed);
-}
-
-.filmstrip {
-  width: 184px;
-  flex-shrink: 0;
-  background: var(--gg-canvas);
-  border-right: 1px solid var(--gg-border);
-  border-left: none;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 .panel-header {
@@ -502,15 +492,6 @@ kbd {
   flex-shrink: 0;
 }
 
-.filmstrip-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
 .empty-hint {
   border: 1px dashed var(--gg-border-strong);
   border-radius: 9px;
@@ -521,23 +502,52 @@ kbd {
   line-height: 1.5;
 }
 
-.snap-card {
-  position: relative;
+.snap-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: var(--gg-xp-hi);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.live-device-slot {
+  padding: 8px 10px 0;
+  flex-shrink: 0;
+}
+.live-card-btn {
   display: flex;
-  gap: 8px;
-  padding: 7px;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
   border-radius: 9px;
   background: var(--gg-card);
-  border: 1px solid var(--gg-border);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: var(--gg-ink-primary);
+  text-align: left;
   cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
 }
-.snap-card:hover { border-color: var(--gg-border-strong); }
-.snap-card.active { border-color: var(--gg-xp); background: var(--gg-elevated); }
-.snap-card.live-card { border-color: rgba(34, 197, 94, 0.35); }
-.snap-card.live-card.active { border-color: var(--gg-commit); background: rgba(34, 197, 94, 0.1); }
+.live-card-btn:hover {
+  border-color: rgba(34, 197, 94, 0.65);
+  background: var(--gg-elevated);
+}
+.live-card-btn.active {
+  border-color: var(--gg-commit);
+  background: rgba(34, 197, 94, 0.12);
+}
+.live-card-btn:focus-visible {
+  outline: 2px solid var(--gg-xp);
+  outline-offset: 1px;
+}
 .live-card-icon {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 7px;
   background: rgba(34, 197, 94, 0.14);
   border: 1px solid rgba(34, 197, 94, 0.35);
@@ -545,24 +555,107 @@ kbd {
   align-items: center;
   justify-content: center;
   color: var(--gg-commit-hi);
-  font-size: 16px;
+  font-size: 14px;
   flex-shrink: 0;
 }
+.live-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.live-card-info .snap-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-card-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--gg-elevated);
+  border: 1px solid var(--gg-border-strong);
+  color: var(--gg-ink-secondary);
+}
+.live-card-btn.active .live-card-status {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.55);
+  color: var(--gg-commit-hi);
+}
 
-.snap-thumb {
-  width: 40px;
-  height: 68px;
-  object-fit: cover;
-  border-radius: 5px;
-  background: #000;
+.snap-group-card,
+.plugin-group-card {
+  background: var(--gg-card);
   border: 1px solid var(--gg-border);
-  flex-shrink: 0;
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.12s, background 0.12s;
 }
-.snap-info { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-.snap-route { font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snap-time { font-size: 10px; color: var(--gg-ink-secondary); font-family: var(--font-mono); }
-.snap-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.snap-group-card:hover { border-color: var(--gg-border-strong); }
+.snap-group-card.active {
+  border-color: var(--gg-xp);
+  background: var(--gg-elevated);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+}
+.plugin-group-card {
+  border-color: rgba(167, 139, 250, 0.35);
+}
+.snap-group-head,
+.plugin-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--gg-border);
+}
+.snap-group-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.snap-group-open:focus-visible,
+.snap-thumb-btn:focus-visible,
+.snap-delete:focus-visible {
+  outline: 2px solid var(--gg-xp);
+  outline-offset: 1px;
+}
 
+.snap-route { font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snap-group-open .snap-route,
+.plugin-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plugin-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gg-ink-primary);
+}
+.snap-time {
+  font-size: 10px;
+  color: var(--gg-ink-secondary);
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .snap-comment-pill {
   background: rgba(245, 158, 11, 0.2);
   color: var(--gg-legendary-hi);
@@ -572,24 +665,88 @@ kbd {
   font-size: 10px;
   font-family: var(--font-mono);
   font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.snap-comment-pill.plugin-count-pill {
+  background: rgba(167, 139, 250, 0.16);
+  border-color: rgba(167, 139, 250, 0.5);
+  color: #c4b5fd;
 }
 
 .snap-delete {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 19px;
-  height: 19px;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
   border: none;
   border-radius: 5px;
   background: transparent;
   color: var(--gg-ink-muted);
   cursor: pointer;
   font-size: 11px;
+  opacity: 0.65;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.snap-delete:hover,
+.snap-delete:focus-visible {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+}
+
+.snap-group-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+.snap-thumb-btn {
+  width: 64px;
+  height: 112px;
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--gg-border-strong);
+  background: #06090f;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+.snap-thumb-btn:hover {
+  border-color: var(--gg-xp);
+}
+.snap-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.snap-thumb.is-loading {
   opacity: 0;
 }
-.snap-card:hover .snap-delete { opacity: 1; }
-.snap-delete:hover { background: rgba(239, 68, 68, 0.22); color: #fecaca; }
+.snap-comments-stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.snap-group-card .comment-card,
+.plugin-group-card .comment-card {
+  background: var(--gg-completed);
+  border: 1px solid var(--gg-border);
+  border-radius: 8px;
+  padding: 8px 9px;
+}
+.snap-empty-note {
+  font-size: 11px;
+  color: var(--gg-ink-secondary);
+  font-style: italic;
+  line-height: 1.4;
+  padding: 4px 2px;
+}
 
 /* Center Stage */
 .stage {
@@ -858,8 +1015,8 @@ kbd {
 
 /* Right Feedback Drawer */
 .drawer {
-  width: 340px;
-  flex-shrink: 0;
+  width: 100%;
+  flex: 1;
   background: var(--gg-completed);
   border-left: none;
   display: flex;
@@ -905,7 +1062,7 @@ kbd {
 .comment-card.resolved { opacity: 0.72; border-color: rgba(34, 197, 94, 0.35); }
 .comment-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
 .comment-jump { background: none; border: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; flex: 1; color: inherit; }
-.comment-jump-top { display: flex; align-items: center; gap: 5px; }
+.comment-jump-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .comment-num {
   width: 19px;
   height: 19px;
@@ -1227,20 +1384,12 @@ kbd {
 /* Medium Docked Layout (960px - 1279px) */
 @media (max-width: 1279px) and (min-width: 960px) {
   .left-shelf { width: 320px; }
-  .right-dock { flex-direction: column; width: 340px; }
-  .filmstrip {
-    width: 100%;
-    max-height: 118px;
-    border-right: none;
-    border-bottom: 1px solid var(--gg-border);
-  }
-  .filmstrip-list {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .snap-card { min-width: 148px; flex-shrink: 0; }
+  .right-dock { flex-direction: column; width: 360px; }
   .drawer { width: 100%; flex: 1; }
+  .snap-group-body { gap: 7px; }
+  .snap-thumb-btn { width: 48px; height: 84px; }
+  .snap-group-card .comment-card,
+  .plugin-group-card .comment-card { padding: 7px 8px; }
 }
 
 /* Compact Aux-Pane Layout (< 960px) */
@@ -1257,19 +1406,13 @@ kbd {
 
   .app-shell[data-compact-tab="phone"] .stage { display: flex; }
   .app-shell[data-compact-tab="timemachine"] .left-shelf { display: flex; }
-  .app-shell[data-compact-tab="feedback"] .right-dock { display: flex; flex-direction: column; }
-  .app-shell[data-compact-tab="feedback"] .filmstrip {
-    display: flex;
-    width: 100%;
-    max-height: 112px;
-    border-right: none;
-    border-bottom: 1px solid var(--gg-border);
-  }
-  .app-shell[data-compact-tab="feedback"] .filmstrip-list {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-  .app-shell[data-compact-tab="feedback"] .snap-card { min-width: 148px; flex-shrink: 0; }
+  .app-shell[data-compact-tab="feedback"] .right-dock { display: flex; flex-direction: column; width: 100%; flex: 1; }
   .app-shell[data-compact-tab="feedback"] .drawer { display: flex; width: 100%; flex: 1; }
+}
+
+@media (max-width: 460px) {
+  .snap-group-body { gap: 7px; }
+  .snap-thumb-btn { width: 46px; height: 80px; }
+  .snap-group-card .comment-card,
+  .plugin-group-card .comment-card { padding: 7px 8px; }
 }

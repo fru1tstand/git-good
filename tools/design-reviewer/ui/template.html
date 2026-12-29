@@ -24,7 +24,6 @@
       <button type="button" class="compact-tab" data-tab="feedback">
         Feedback
         <span id="compactFeedbackBadge" class="pill-count tabular">0</span>
-        <span id="compactSnapBadge" class="pill-count tabular hidden">0</span>
       </button>
     </nav>
 
@@ -217,25 +216,14 @@
         </div>
       </main>
 
-      <!-- Connected Right Dock: Snapshots + Feedback Drawer -->
+      <!-- Connected Right Dock: Unified Snapshots & Feedback Drawer -->
       <div id="rightDock" class="right-dock" aria-label="Snapshots and Feedback">
-        <aside id="filmstripPanel" class="filmstrip" aria-label="Live device and commented snapshots">
-          <div class="panel-header">
-            <span>Snapshots</span>
-            <span id="snapCountLabel" class="mono muted tabular">0</span>
-          </div>
-          <div id="filmstripList" class="filmstrip-list">
-            <div class="empty-hint">
-              <strong>Right-click</strong> on the live device screen to snapshot and add comments.
-            </div>
-          </div>
-        </aside>
-
-        <aside id="feedbackDrawer" class="drawer" aria-label="Design feedback drawer">
+        <aside id="feedbackDrawer" class="drawer" aria-label="Snapshots and design feedback">
           <div class="panel-header drawer-header">
             <div class="drawer-title">
               💬 Feedback
               <span id="drawerOpenBadge" class="pill-count tabular">0</span>
+              <span id="snapCountBadge" class="snap-count-pill tabular hidden" title="Commented snapshots">0 snaps</span>
             </div>
             <div class="drawer-mode-toggles">
               <button id="toggleBoxesBtn" class="btn btn-toggle btn-sm" type="button" title="Toggle detected Compose element boxes in snapshot mode (B)">
@@ -246,6 +234,8 @@
               </button>
             </div>
           </div>
+
+          <div id="liveDeviceSlot" class="live-device-slot hidden"></div>
 
           <div id="commentsList" class="comments-list"></div>
 

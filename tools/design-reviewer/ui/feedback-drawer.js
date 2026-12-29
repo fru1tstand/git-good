@@ -1,8 +1,38 @@
 export function initFeedbackDrawer(ctx) {
   const {
-    app, state, el, escapeHtml, showToast, showBanner, copyTextToClipboard,
-    callTool, hasOnlineDevice, openConfirmModal,
+    app, state, el, escapeHtml, formatTime, showToast, showBanner, copyTextToClipboard,
+    callTool, hasOnlineDevice, openConfirmModal, ensureSnapshotImage,
   } = ctx;
+
+  function deleteSnapshot(snapshotId) {
+    if (!snapshotId) return;
+    state.snapshots = state.snapshots.filter((s) => s.id !== snapshotId);
+    state.comments = state.comments.filter((c) => c.snapshotId !== snapshotId);
+    state.imageCache.delete(snapshotId);
+    void callTool('delete_draft_snapshot', { snapshotId }, { silentErrorBanner: true }).catch(() => {});
+    if (state.activeSnapshotId === snapshotId) {
+      if (hasOnlineDevice()) {
+        ctx.enterLiveMode?.();
+        return;
+      }
+      ctx.closePopover?.({ skipReturnToLive: true });
+      state.selectedBounds = null;
+      state.hoverTarget = null;
+      const nextId = state.snapshots[0]?.id || null;
+      state.activeSnapshotId = nextId;
+      if (!nextId) {
+        state.viewMode = 'live';
+      } else {
+        void ctx.ensureSnapshotAssets?.(nextId, { includeNodes: true }).then(() => {
+          if (state.viewMode === 'snapshot' && state.activeSnapshotId === nextId) {
+            ctx.renderStage?.();
+            ctx.renderOverlays?.();
+          }
+        }).catch(() => {});
+      }
+    }
+    ctx.renderAll();
+  }
 
   function deleteComment(uid, snapshotId) {
     state.comments = state.comments.filter((c) => c.uid !== uid);
@@ -51,6 +81,106 @@ export function initFeedbackDrawer(ctx) {
     return jobs;
   }
 
+  function renderLiveSlot() {
+    if (!el.liveDeviceSlot) return;
+    if (!hasOnlineDevice()) {
+      el.liveDeviceSlot.innerHTML = '';
+      el.liveDeviceSlot.classList.add('hidden');
+      return;
+    }
+    el.liveDeviceSlot.classList.remove('hidden');
+    const isLive = state.viewMode === 'live';
+    const dev = state.devices.find((d) => d.serial === state.selectedDevice);
+    const deviceLabel = dev?.model || state.selectedDevice || 'Connected device';
+    el.liveDeviceSlot.innerHTML = `
+      <button type="button" id="drawerLiveCard" class="live-card-btn ${isLive ? 'active' : ''}" title="${isLive ? 'Currently viewing live device mirror' : 'Return to live device mirror (Esc)'}">
+        <span class="live-card-icon" aria-hidden="true">▶</span>
+        <span class="live-card-info">
+          <span class="snap-route">Live Device</span>
+          <span class="snap-time">${escapeHtml(deviceLabel)}</span>
+        </span>
+        <span class="live-card-status">${isLive ? 'LIVE' : 'Back to Live ↩'}</span>
+      </button>
+    `;
+    el.liveDeviceSlot.querySelector('#drawerLiveCard')?.addEventListener('click', () => {
+      ctx.enterLiveMode?.();
+    });
+  }
+
+  function createCommentCard(c, globalNum, { isPlugin = false, hideRoute = false, snapRoute = '', hideScopePill = false } = {}) {
+    const card = document.createElement('div');
+    card.className = 'comment-card';
+    const boundsLine = c.bounds
+      ? `[${c.bounds.left},${c.bounds.top}][${c.bounds.right},${c.bounds.bottom}]`
+      : '';
+    const scopePillHtml = hideScopePill
+      ? ''
+      : `<span class="scope-pill ${isPlugin ? 'scope-plugin' : 'scope-app'}">${isPlugin ? 'PLUGIN' : 'APP'}</span>`;
+    const subText = (hideRoute && (!c.routeName || c.routeName === snapRoute))
+      ? (c.label || '')
+      : (c.routeName ? `${c.routeName} · ${c.label || ''}` : (c.label || ''));
+    card.innerHTML = `
+      <div class="comment-card-head">
+        <button type="button" class="comment-jump">
+          <div class="comment-jump-top">
+            <span class="comment-num tabular">${globalNum}</span>
+            ${scopePillHtml}
+            <span class="comment-id" title="${escapeHtml(c.designId)}">${escapeHtml(c.designId)}</span>
+          </div>
+          <div class="comment-sub">${escapeHtml(subText)}</div>
+        </button>
+        <div class="comment-card-actions">
+          <button type="button" class="btn btn-ghost btn-sm edit-btn">Edit</button>
+          <button type="button" class="btn btn-ghost btn-sm del-btn">Del</button>
+        </div>
+      </div>
+      <p class="comment-body">${escapeHtml(c.text)}</p>
+      ${boundsLine ? `<div class="comment-meta-line tabular">${escapeHtml(boundsLine)}</div>` : ''}
+    `;
+
+    card.querySelector('.comment-jump').addEventListener('click', async () => {
+      if (isPlugin) {
+        ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true, flash: true });
+        return;
+      }
+      await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+    });
+
+    card.querySelector('.edit-btn').addEventListener('click', async () => {
+      if (isPlugin) {
+        ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true });
+        ctx.openPopover?.([{
+          targetScope: 'plugin',
+          designId: c.designId,
+          testTag: c.testTag,
+          ancestorTags: c.ancestorTags || [],
+          component: c.component,
+          label: c.label,
+          textSnippet: c.textSnippet || '',
+          bounds: c.bounds,
+          routeName: c.routeName,
+          pluginMeta: c.pluginMeta || null,
+        }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
+        return;
+      }
+      await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+      ctx.openPopover?.([{
+        targetScope: 'app',
+        designId: c.designId,
+        testTag: c.testTag,
+        ancestorTags: c.ancestorTags || [],
+        component: c.component,
+        label: c.label,
+        textSnippet: c.textSnippet || '',
+        bounds: c.bounds,
+        routeName: c.routeName,
+      }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
+    });
+
+    card.querySelector('.del-btn').addEventListener('click', () => deleteComment(c.uid, c.snapshotId));
+    return card;
+  }
+
   function renderDrawer() {
     const count = state.comments.length;
     const appCount = state.comments.filter((c) => (c.targetScope || 'app') !== 'plugin').length;
@@ -60,6 +190,14 @@ export function initFeedbackDrawer(ctx) {
 
     el.drawerOpenBadge.textContent = String(count);
     el.compactFeedbackBadge.textContent = String(count);
+    if (el.snapCountBadge) {
+      if (state.snapshots.length > 0) {
+        el.snapCountBadge.textContent = `${state.snapshots.length} snap${state.snapshots.length === 1 ? '' : 's'}`;
+        el.snapCountBadge.classList.remove('hidden');
+      } else {
+        el.snapCountBadge.classList.add('hidden');
+      }
+    }
     el.addressCommentsBtn.disabled = count === 0 || state.dispatching;
     el.addressCommentsBtn.textContent = state.dispatching
       ? 'Preparing batch…'
@@ -80,82 +218,155 @@ export function initFeedbackDrawer(ctx) {
     if (el.copyPromptBtn) el.copyPromptBtn.disabled = count === 0 || state.dispatching;
     if (el.clearDraftsBtn) el.clearDraftsBtn.disabled = count === 0 || state.dispatching;
 
-    if (count === 0) {
+    renderLiveSlot();
+
+    const indexedComments = state.comments.map((c, idx) => ({ comment: c, num: idx + 1 }));
+    const appBySnap = new Map();
+    const pluginEntries = [];
+    const knownSnapIds = new Set(state.snapshots.map((s) => s.id));
+    const orphanAppEntries = [];
+
+    for (const entry of indexedComments) {
+      const c = entry.comment;
+      if (c.targetScope === 'plugin') {
+        pluginEntries.push(entry);
+      } else if (c.snapshotId && knownSnapIds.has(c.snapshotId)) {
+        if (!appBySnap.has(c.snapshotId)) appBySnap.set(c.snapshotId, []);
+        appBySnap.get(c.snapshotId).push(entry);
+      } else {
+        orphanAppEntries.push(entry);
+      }
+    }
+
+    if (state.snapshots.length === 0 && count === 0) {
       el.commentsList.innerHTML =
-        '<div class="empty-hint">Right-click any Compose element on the phone or any Git Good Lab control to queue feedback.</div>';
+        '<div class="empty-hint"><strong>Right-click</strong> any Compose element on the phone to snapshot &amp; comment, or right-click any Git Good Lab control to queue plugin feedback.</div>';
       return;
     }
 
     el.commentsList.innerHTML = '';
-    state.comments.forEach((c, idx) => {
-      const num = idx + 1;
-      const isPlugin = c.targetScope === 'plugin';
-      const card = document.createElement('div');
-      card.className = 'comment-card';
-      const boundsLine = c.bounds
-        ? `[${c.bounds.left},${c.bounds.top}][${c.bounds.right},${c.bounds.bottom}]`
-        : '';
-      card.innerHTML = `
-        <div class="comment-card-head">
-          <button type="button" class="comment-jump">
-            <div class="comment-jump-top">
-              <span class="comment-num tabular">${num}</span>
-              <span class="scope-pill ${isPlugin ? 'scope-plugin' : 'scope-app'}">${isPlugin ? 'PLUGIN' : 'APP'}</span>
-              <span class="comment-id" title="${escapeHtml(c.designId)}">${escapeHtml(c.designId)}</span>
-            </div>
-            <div class="comment-sub">${escapeHtml(c.routeName)} · ${escapeHtml(c.label)}</div>
+
+    for (const snap of state.snapshots) {
+      const routeLabel = snap.activeRoute || 'UnknownScreen';
+      const entries = appBySnap.get(snap.id) || [];
+      const isActive = state.viewMode === 'snapshot' && snap.id === state.activeSnapshotId;
+      const cachedUrl = state.imageCache.get(snap.id) || '';
+      const countBadgeHtml = entries.length > 0
+        ? `<span class="snap-comment-pill tabular">💬 ${entries.length}</span>`
+        : `<span class="snap-time tabular">${snap.screenSize?.width || '?'}×${snap.screenSize?.height || '?'}</span>`;
+
+      const group = document.createElement('article');
+      group.className = `snap-group-card ${isActive ? 'active' : ''}`;
+      group.dataset.snapshotId = snap.id;
+      group.innerHTML = `
+        <div class="snap-group-head">
+          <button type="button" class="snap-group-open" title="Open ${escapeHtml(routeLabel)} snapshot on stage">
+            <span class="scope-pill scope-app">APP</span>
+            <span class="snap-route" title="${escapeHtml(routeLabel)}">${escapeHtml(routeLabel)}</span>
+            <span class="snap-time tabular">${formatTime(snap.capturedAt)}</span>
+            ${countBadgeHtml}
           </button>
-          <div class="comment-card-actions">
-            <button type="button" class="btn btn-ghost btn-sm edit-btn">Edit</button>
-            <button type="button" class="btn btn-ghost btn-sm del-btn">Del</button>
-          </div>
+          <button type="button" class="snap-delete" aria-label="Remove snapshot and its comments" title="Remove snapshot and its comments">✕</button>
         </div>
-        <p class="comment-body">${escapeHtml(c.text)}</p>
-        ${boundsLine ? `<div class="comment-meta-line tabular">${escapeHtml(boundsLine)}</div>` : ''}
+        <div class="snap-group-body">
+          <button type="button" class="snap-thumb-btn" aria-label="Inspect ${escapeHtml(routeLabel)} snapshot" title="Click to inspect snapshot on stage">
+            <img class="snap-thumb ${cachedUrl ? '' : 'is-loading'}" alt="${escapeHtml(routeLabel)} snapshot" />
+          </button>
+          <div class="snap-comments-stack"></div>
+        </div>
       `;
 
-      card.querySelector('.comment-jump').addEventListener('click', async () => {
-        if (isPlugin) {
-          ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true, flash: true });
-          return;
+      const thumbEl = group.querySelector('.snap-thumb');
+      if (cachedUrl) {
+        thumbEl.src = cachedUrl;
+      } else {
+        void ensureSnapshotImage?.(snap.id).then((loadedUrl) => {
+          if (loadedUrl && thumbEl.isConnected) {
+            thumbEl.src = loadedUrl;
+            thumbEl.classList.remove('is-loading');
+          }
+        }).catch(() => {});
+      }
+
+      const stackEl = group.querySelector('.snap-comments-stack');
+      if (entries.length > 0) {
+        for (const entry of entries) {
+          stackEl.appendChild(
+            createCommentCard(entry.comment, entry.num, {
+              isPlugin: false,
+              hideRoute: true,
+              snapRoute: routeLabel,
+              hideScopePill: true,
+            }),
+          );
         }
-        await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+      } else {
+        const emptyNote = document.createElement('div');
+        emptyNote.className = 'snap-empty-note';
+        emptyNote.textContent = 'No comments on this snapshot — click to inspect or ✕ to remove.';
+        stackEl.appendChild(emptyNote);
+      }
+
+      const openSnap = async () => {
+        await ctx.openSavedSnapshot?.(snap.id);
+      };
+      group.querySelector('.snap-group-open').addEventListener('click', openSnap);
+      group.querySelector('.snap-thumb-btn').addEventListener('click', openSnap);
+      group.querySelector('.snap-delete').addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteSnapshot(snap.id);
       });
 
-      card.querySelector('.edit-btn').addEventListener('click', async () => {
-        if (isPlugin) {
-          ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true });
-          ctx.openPopover?.([{
-            targetScope: 'plugin',
-            designId: c.designId,
-            testTag: c.testTag,
-            ancestorTags: c.ancestorTags || [],
-            component: c.component,
-            label: c.label,
-            textSnippet: c.textSnippet || '',
-            bounds: c.bounds,
-            routeName: c.routeName,
-            pluginMeta: c.pluginMeta || null,
-          }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
-          return;
-        }
-        await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
-        ctx.openPopover?.([{
-          targetScope: 'app',
-          designId: c.designId,
-          testTag: c.testTag,
-          ancestorTags: c.ancestorTags || [],
-          component: c.component,
-          label: c.label,
-          textSnippet: c.textSnippet || '',
-          bounds: c.bounds,
-          routeName: c.routeName,
-        }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
-      });
+      el.commentsList.appendChild(group);
+    }
 
-      card.querySelector('.del-btn').addEventListener('click', () => deleteComment(c.uid, c.snapshotId));
-      el.commentsList.appendChild(card);
-    });
+    if (pluginEntries.length > 0) {
+      const pluginGroup = document.createElement('article');
+      pluginGroup.className = 'plugin-group-card';
+      pluginGroup.innerHTML = `
+        <div class="plugin-group-head">
+          <span class="scope-pill scope-plugin">PLUGIN</span>
+          <span class="plugin-group-title">Git Good Lab UI</span>
+          <span class="snap-comment-pill plugin-count-pill tabular">💬 ${pluginEntries.length}</span>
+        </div>
+        <div class="snap-comments-stack"></div>
+      `;
+      const stackEl = pluginGroup.querySelector('.snap-comments-stack');
+      for (const entry of pluginEntries) {
+        stackEl.appendChild(
+          createCommentCard(entry.comment, entry.num, {
+            isPlugin: true,
+            hideRoute: false,
+            hideScopePill: true,
+          }),
+        );
+      }
+      el.commentsList.appendChild(pluginGroup);
+    }
+
+    if (orphanAppEntries.length > 0) {
+      const orphanGroup = document.createElement('article');
+      orphanGroup.className = 'snap-group-card orphan-group-card';
+      orphanGroup.innerHTML = `
+        <div class="snap-group-head">
+          <span class="scope-pill scope-app">APP</span>
+          <span class="snap-route">Detached Comments</span>
+          <span class="snap-comment-pill tabular">💬 ${orphanAppEntries.length}</span>
+        </div>
+        <div class="snap-comments-stack"></div>
+      `;
+      const stackEl = orphanGroup.querySelector('.snap-comments-stack');
+      for (const entry of orphanAppEntries) {
+        stackEl.appendChild(
+          createCommentCard(entry.comment, entry.num, {
+            isPlugin: false,
+            hideRoute: false,
+            hideScopePill: true,
+          }),
+        );
+      }
+      el.commentsList.appendChild(orphanGroup);
+    }
   }
 
   async function buildPreparedBatchForJob(job) {
@@ -427,4 +638,5 @@ export function initFeedbackDrawer(ctx) {
 
   ctx.renderDrawer = renderDrawer;
   ctx.deleteComment = deleteComment;
+  ctx.deleteSnapshot = deleteSnapshot;
 }

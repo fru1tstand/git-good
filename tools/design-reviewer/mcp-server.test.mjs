@@ -308,6 +308,10 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-onl
       assert.match(htmlText, /get_plugin_status/);
       assert.match(htmlText, /leftShelf/);
       assert.match(htmlText, /rightDock/);
+      assert.match(htmlText, /liveDeviceSlot/);
+      assert.match(htmlText, /snapCountBadge/);
+      assert.doesNotMatch(htmlText, /id="filmstripPanel"/);
+      assert.doesNotMatch(htmlText, /id="filmstripList"/);
       assert.match(htmlText, /tmClockMinusMonthBtn/);
       assert.match(htmlText, /tmClockPlusMonthBtn/);
       assert.match(htmlText, /toggleDebugOverlayBtn/);
