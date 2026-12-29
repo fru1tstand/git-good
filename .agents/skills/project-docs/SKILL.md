@@ -37,7 +37,7 @@ Use `read_file` with `StartLine` and `EndLine` set to the exact line range retur
 
 ## 4. Automatic Index Freshness
 
-`docs/INDEX.md` and `design-prototype/INDEX.md` auto-refresh via `.agents/hooks.json` (`SessionStart` and `Stop` hooks). You do not need to manually regenerate them after editing docs, though you can check or refresh explicitly anytime:
+`docs/INDEX.md` and `design-prototype/INDEX.md` auto-refresh via `.agents/hooks.json` (`PreToolUse` on `run_command` before `git add`/`git stage` or `git commit`, backed by `.agents/scripts/guard-git-stage.mjs` and `.agents/scripts/auto-refresh-docs.mjs`). If `git commit` is run after editing docs with a refreshed `INDEX.md` left unstaged, the hook prompts you to stage it first. You can also check or refresh explicitly anytime:
 
 ```powershell
 node tools/scripts/docs-index.mjs --check

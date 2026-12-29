@@ -38,6 +38,7 @@ Do **not** rewrite superseded ADRs silently; mark the old entry `*(Superseded by
 
 ## 5. Final Checks
 - Confirm every relative link and file path in `docs/CODEBASE_MAP.md` exists on disk.
-- Refresh `docs/INDEX.md` if needed (`node tools/scripts/docs-index.mjs`; also auto-refreshed by `.agents/hooks.json` on `SessionStart`/`Stop`).
+- Run `node tools/scripts/audit-hygiene.mjs --strict-docs` to verify `CODEBASE_MAP.md` routes, screens, ViewModels, UseCases, links, and index freshness.
+- `docs/INDEX.md` and `design-prototype/INDEX.md` auto-refresh via `.agents/hooks.json` (`PreToolUse` on `git add`/`git commit`); `git commit` also runs `CODEBASE_MAP.md` drift detection (`force_ask` if drift > 0). Manual refresh: `node tools/scripts/docs-index.mjs`.
 - Confirm zero PII from `training_data/` appears in any doc or example.
 - Leave completed historical specs inside `docs/archive/` untouched.

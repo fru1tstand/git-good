@@ -1,6 +1,6 @@
 # Design Prototype Line Index (`design-prototype/INDEX.md`)
 
-> Auto-generated from `design-prototype/index.html` (12474 lines). **Never read the whole HTML file** — jump straight to the line range below.
+> Auto-generated from `design-prototype/index.html` (12473 lines). **Never read the whole HTML file** — jump straight to the line range below.
 > Refresh via `node tools/scripts/generate-prototype-index.mjs`.
 
 ## 1. Major Sections & Views
@@ -65,7 +65,7 @@
 | `Phase1SandboxView` | L10784–L10890 |
 | `CommentPopover` | L10891–L11022 |
 | `FeedbackDrawer` | L11023–L11136 |
-| `App` | L11137–L12474 |
+| `App` | L11137–L12473 |
 
 ## 3. CSS `@keyframes` (37 total)
 

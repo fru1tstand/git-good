@@ -36,7 +36,9 @@ function collectMarkdownFiles(dir, baseDir = dir) {
 
 export function parseMarkdownSections(filePath, relPath) {
   const raw = fs.readFileSync(filePath, 'utf8');
-  const lines = raw.split(/\r?\n/);
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   const headings = [];
   let inFence = false;
   let fenceMarker = '';
@@ -98,7 +100,7 @@ export function parseMarkdownSections(filePath, relPath) {
     relPath,
     filePath,
     lineCount: lines.length,
-    byteSize: Buffer.byteLength(raw, 'utf8'),
+    byteSize: Buffer.byteLength(normalized, 'utf8'),
     sections,
     lines,
   };
