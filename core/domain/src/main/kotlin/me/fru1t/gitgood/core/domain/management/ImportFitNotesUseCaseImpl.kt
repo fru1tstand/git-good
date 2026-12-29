@@ -98,8 +98,7 @@ class ImportFitNotesUseCaseImpl @Inject constructor(
     )
 
     val allDates = bundle.workoutRows.map { it.localDate } + bundle.bodyweightRows.map { it.localDate }
-    val commentsCount = bundle.workoutRows.count { !it.comment.isNullOrBlank() } +
-      bundle.workoutComments.count { it.comment.isNotBlank() }
+    val commentsCount = bundle.workoutComments.count { it.comment.isNotBlank() }
 
     return AppResult.Ok(
       ImportPreview(

@@ -118,6 +118,7 @@ internal object ScrimInputAndPreviewMapper {
     profile: MeasurementProfile,
     inputUnit: InputUnit,
     unitSystem: UnitSystem,
+    bodyweightFraction: Double = 0.0,
   ): ScrimQuickAddPillUi {
     val visible = when (pill.type) {
       QuickAddPillType.LAST_SET, QuickAddPillType.WARMUP_RAMP -> pill.enabled
@@ -127,11 +128,19 @@ internal object ScrimInputAndPreviewMapper {
       "—"
     } else {
       val first = pill.previewSets.first()
-      val a = first.predictedAnchor?.let {
-        UnitFormatters.formatAnchorValue(it, profile, inputUnit, unitSystem)
-      } ?: "—"
+      val a = first.predictedAnchor?.let { anchor ->
+        if (bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
+          UnitFormatters.formatBodyweightAnchorFull(anchor, bodyweightFraction, inputUnit)
+        } else {
+          null
+        } ?: UnitFormatters.formatAnchorValue(anchor, profile, inputUnit, unitSystem)
+      }
       val reactiveDim = profile.reactiveDimension
-      val unitShort = ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)
+      val unitShort = if (reactiveDim == ReactiveDimension.REPS) {
+        "r"
+      } else {
+        ExerciseScrimContextMapper.reactiveUnitShort(reactiveDim)
+      }
       val r = when {
         first.isReactiveInfinity -> "∞"
         first.predictedReactive != null && reactiveDim == ReactiveDimension.DURATION ->
@@ -139,7 +148,8 @@ internal object ScrimInputAndPreviewMapper {
         first.predictedReactive != null -> "${first.predictedReactive}$unitShort"
         else -> "—"
       }
-      if (pill.previewSets.size > 1) "${pill.previewSets.size}× ($a × $r)" else "$a × $r"
+      val targetSummary = if (a != null) "$a × $r" else r
+      if (pill.previewSets.size > 1) "${pill.previewSets.size}× ($targetSummary)" else targetSummary
     }
     return ScrimQuickAddPillUi(pill.type, pill.label, preview, pill.enabled, visible)
   }

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.ui.components.CompactSubRegionBarRow
 import me.fru1t.gitgood.core.ui.components.HudCornerReticles
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.displayName
@@ -76,7 +77,7 @@ internal fun InlineSkillStatsHudPanel(
   ) {
     HudCornerReticles(color = colors.xp.copy(alpha = 0.45f), modifier = Modifier.matchParentSize())
     Column(
-      modifier = Modifier.fillMaxSize().padding(12.dp),
+      modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 10.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
       when (selection) {
@@ -126,8 +127,24 @@ private fun SingleMuscleHudBody(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val subRegions = remember(group) { subRegionEstimatesFor(group) }
+  val shiftedRows = remember(subRegions, selectedWindow) {
+    subRegions.map { sr ->
+      val shift = when (selectedWindow) {
+        "7d" -> if (sr.isGap) -4 else 3
+        "Season" -> 1
+        else -> 0
+      }
+      val minPct = if (sr.isBonusOnly) 0 else 6
+      sr to (sr.actualPct + shift).coerceIn(minPct, 86)
+    }
+  }
+  val scaleMax = remember(shiftedRows) {
+    val maxActual = shiftedRows.maxOfOrNull { it.second / 100f } ?: 0f
+    val maxTarget = shiftedRows.maxOfOrNull { it.first.targetPct / 100f } ?: 0f
+    maxOf(maxActual, maxTarget).coerceAtLeast(0.01f)
+  }
 
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(
         modifier = Modifier.clip(RoundedCornerShape(GitGoodRadii.sm)).background(colors.canvas).border(1.dp, colors.border, RoundedCornerShape(GitGoodRadii.sm)).padding(3.dp),
@@ -146,22 +163,21 @@ private fun SingleMuscleHudBody(
       Text(text = "Sub-Regions", style = typography.monoLabelSm, color = colors.inkMuted, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      subRegions.forEach { sr ->
-        val shift = when (selectedWindow) {
-          "7d" -> if (sr.isGap) -4 else 3
-          "Season" -> 1
-          else -> 0
-        }
-        val actual = (sr.actualPct + shift).coerceIn(6, 86)
-        val animatedFill by animateFloatAsState(targetValue = actual / 100f, animationSpec = tween(420, easing = HUD_EASE), label = "subregion_${sr.name}")
-        HudStatBarRow(
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      shiftedRows.forEach { (sr, actual) ->
+        CompactSubRegionBarRow(
           title = sr.name,
-          valueLabel = "$actual%/${sr.targetPct}%",
+          projectedShare = actual / 100f,
+          targetShare = sr.targetPct / 100f,
+          scaleMax = scaleMax,
+          projectedPercentLabel = "$actual%",
+          targetPercentLabel = "${sr.targetPct}%",
+          isBonusOnly = sr.isBonusOnly,
+          barColor = if (sr.isGap) colors.legendary else accentStroke,
           valueColor = if (sr.isGap) colors.legendaryHi else colors.inkSecondary,
-          fillFraction = animatedFill,
-          fillColor = if (sr.isGap) colors.legendary else accentStroke,
-          targetTrackFraction = (sr.targetPct / 100f).coerceIn(0.05f, 1f),
+          rowTestTag = "today_hud_subregion_${sr.subRegion.name}",
+          bonusTestTag = "today_hud_subregion_bonus_${sr.subRegion.name}",
+          animationLabel = "today_subregion_${sr.subRegion.name}",
         )
       }
     }

@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.ui.components.diagonalStripes
+import me.fru1t.gitgood.core.ui.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.MuscleStaminaUsageUi
 import me.fru1t.gitgood.feature.debrief.contract.SubRegionStaminaUi
-import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
 /** Indented sub-region stamina comparison bar showing `(−used%) after% ← before%`. */
 @Composable
@@ -170,7 +170,7 @@ internal fun fallbackStaminaItems(content: DebriefContent): List<MuscleStaminaUs
         val srAfter = (afterPct - ((sr.afterShare - sr.beforeShare) * 40.0).roundToInt()).coerceIn(12, beforePct)
         SubRegionStaminaUi(
           subRegion = sr.subRegion,
-          label = DebriefUiMapper.subRegionLabel(sr.subRegion),
+          label = sr.subRegion.displayName,
           beforePct = beforePct,
           afterPct = srAfter,
           usedDeltaPct = (beforePct - srAfter).coerceAtLeast(0),

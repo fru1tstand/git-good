@@ -126,7 +126,6 @@ internal object FitNotesSectionBuilder {
             effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
             perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
             attributes = SetAttributes(warmup = indexed.rowKey in warmupRowKeys),
-            note = r.comment,
             completedAtUtc = completedAtUtc + setIdx,
             setStimulus = 0.0,
             prFlags = PrFlags(),

@@ -207,12 +207,21 @@ private fun baseDebriefContent(
     TrainedMuscleBadgeUi(
       MajorMuscleGroup.CHEST, 13, 28, "+82 XP", "78", 54f, 0.82f, true, true,
       seasonalLevelBefore = 12, lifetimeLevelBefore = 28, beforeProgressFraction = 0.56f,
-      subAreaShifts = listOf(SkillSubAreaShiftUi("Mid Chest", 42, 45, "+3%", true), SkillSubAreaShiftUi("Upper Chest", 31, 30, "−1%", false)),
+      subAreaShifts = listOf(
+        SkillSubAreaShiftUi("Mid Chest", 42, 45, "+3%", true, deltaPct = 3),
+        SkillSubAreaShiftUi("Upper Chest", 31, 30, "−1%", false, deltaPct = -1),
+        SkillSubAreaShiftUi("Lower Chest", 27, 25, "−2%", false, deltaPct = -2),
+      ),
     ),
     TrainedMuscleBadgeUi(
       MajorMuscleGroup.BACK, 12, 26, "+64 XP", "74", 60f, 0.68f,
       seasonalLevelBefore = 12, beforeProgressFraction = 0.46f,
-      subAreaShifts = listOf(SkillSubAreaShiftUi("Lats", 36, 40, "+4%", true)),
+      subAreaShifts = listOf(
+        SkillSubAreaShiftUi("Lats", 36, 40, "+4%", true, deltaPct = 4),
+        SkillSubAreaShiftUi("Upper Back", 30, 29, "−1%", false, deltaPct = -1),
+        SkillSubAreaShiftUi("Traps", 20, 19, "−1%", false, deltaPct = -1),
+        SkillSubAreaShiftUi("Lower Back", 14, 12, "−2%", false, deltaPct = -2),
+      ),
     ),
     TrainedMuscleBadgeUi(MajorMuscleGroup.TRICEPS, 10, 21, "+32 XP", "66", 70f, 0.55f, false, false, 10, 21, 0.39f),
   ),

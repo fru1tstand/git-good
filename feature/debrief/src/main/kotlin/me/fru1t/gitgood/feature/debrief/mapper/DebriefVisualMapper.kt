@@ -11,9 +11,9 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
+import me.fru1t.gitgood.core.ui.displayName
 import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleStaminaUsageUi
-import me.fru1t.gitgood.feature.debrief.contract.SkillSubAreaShiftUi
 import me.fru1t.gitgood.feature.debrief.contract.SubRegionStaminaUi
 import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffKind
 import me.fru1t.gitgood.feature.debrief.contract.TemplateDiffLineUi
@@ -165,25 +165,10 @@ internal object DebriefVisualMapper {
       val progressAfter = sProg?.afterFraction ?: ((pctExpected ?: (65f + (xpGain / 4f))) / 120f).coerceIn(0.18f, 1f)
       val progressBefore = sProg?.beforeFraction ?: (progressAfter - 0.24f).coerceIn(0.08f, 0.90f)
       val readiness = staminaByMuscle[muscle]?.afterReadinessPct ?: (92f - (pctExpected ?: 75f) * 0.42f).coerceIn(18f, 84f)
-      val subAreaShifts = shiftsByMuscle[muscle].orEmpty()
-        .filter { it.afterShare > 0.0 || it.beforeShare > 0.0 }
-        .sortedByDescending { it.afterShare }
-        .take(2)
-        .map { item ->
-          val diffPct = ((item.afterShare - item.beforeShare) * 100.0).roundToInt()
-          val delta = when {
-            diffPct > 0 -> "+$diffPct%"
-            diffPct < 0 -> "−${abs(diffPct)}%"
-            else -> "0%"
-          }
-          SkillSubAreaShiftUi(
-            name = DebriefUiMapper.subRegionLabel(item.subRegion),
-            beforePct = (item.beforeShare * 100.0).roundToInt().coerceIn(0, 100),
-            afterPct = (item.afterShare * 100.0).roundToInt().coerceIn(0, 100),
-            deltaLabel = delta,
-            isPositive = diffPct >= 0,
-          )
-        }
+      val subAreaShifts = DebriefSubAreaMapper.buildSubAreaShifts(
+        muscle = muscle,
+        items = shiftsByMuscle[muscle].orEmpty(),
+      )
       TrainedMuscleBadgeUi(
         muscleId = muscle,
         seasonalLevel = seasonalAfter,
@@ -225,7 +210,7 @@ internal object DebriefVisualMapper {
           subRegions = item.subRegions.map { sr ->
             val srB = sr.beforeReadinessPct.roundToInt().coerceIn(0, 100)
             val srA = sr.afterReadinessPct.roundToInt().coerceIn(0, 100)
-            SubRegionStaminaUi(sr.subRegion, DebriefUiMapper.subRegionLabel(sr.subRegion), srB, srA, (srB - srA).coerceAtLeast(0))
+            SubRegionStaminaUi(sr.subRegion, sr.subRegion.displayName, srB, srA, (srB - srA).coerceAtLeast(0))
           },
         )
       }
@@ -240,7 +225,7 @@ internal object DebriefVisualMapper {
         .take(3)
         .map { sr ->
           val srAfter = (afterPct - ((sr.afterShare - sr.beforeShare) * 40.0).roundToInt()).coerceIn(12, beforePct)
-          SubRegionStaminaUi(sr.subRegion, DebriefUiMapper.subRegionLabel(sr.subRegion), beforePct, srAfter, (beforePct - srAfter).coerceAtLeast(0))
+          SubRegionStaminaUi(sr.subRegion, sr.subRegion.displayName, beforePct, srAfter, (beforePct - srAfter).coerceAtLeast(0))
         }
       MuscleStaminaUsageUi(load.muscleId, beforePct, afterPct, (beforePct - afterPct).coerceAtLeast(0), load.isCapacityHigh, subRegions)
     }

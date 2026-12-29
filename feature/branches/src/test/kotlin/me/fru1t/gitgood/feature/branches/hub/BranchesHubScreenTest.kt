@@ -98,6 +98,9 @@ class BranchesHubScreenTest {
       events.contains(BranchesHubUiEvent.RequestResetCycle("c_1", "Upper / Lower")),
     )
 
+    val cardBounds = composeRule.onNodeWithTag("hub_active_tpl_card_t_upper").fetchSemanticsNode().boundsInRoot
+    val triggerBounds = composeRule.onNodeWithTag("hub_active_tpl_t_upper_overflow_trigger").fetchSemanticsNode().boundsInRoot
+    assertTrue(triggerBounds.right < cardBounds.right)
     composeRule.onNodeWithTag("hub_active_tpl_t_upper_overflow_trigger").performClick()
     composeRule.onNodeWithTag("hub_active_tpl_t_upper_overflow_skip").performClick()
     assertTrue(events.contains(BranchesHubUiEvent.SkipTemplateClicked("c_1", "t_upper")))

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -59,7 +58,7 @@ fun ActiveWorkoutSetRow(
   isCurrentSet: Boolean,
   canMoveUp: Boolean,
   canMoveDown: Boolean,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   showTier0Hint: Boolean = false,
@@ -69,6 +68,8 @@ fun ActiveWorkoutSetRow(
   isDeleteRevealed: Boolean = false,
   onDeleteRevealChanged: (Boolean) -> Unit = {},
   targetPropagationPrompt: TargetPropagationPromptUi? = null,
+  enableDragReorder: Boolean = true,
+  tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -110,7 +111,13 @@ fun ActiveWorkoutSetRow(
     isCurrentSet -> BorderStroke(1.dp, colors.xp.copy(alpha = 0.65f))
     else -> BorderStroke(1.dp, colors.border)
   }
-  val talkBackActions = buildSetRowTalkBackActions(sectionId, set, canMoveUp, canMoveDown, onEvent)
+  val talkBackActions = buildSetRowTalkBackActions(
+    sectionId = sectionId,
+    set = set,
+    canMoveUp = enableDragReorder && canMoveUp,
+    canMoveDown = enableDragReorder && canMoveDown,
+    callbacks = callbacks,
+  )
   val showZoneBadge = (set.targetZone ?: exercise.targetZone) != null
   val showLrBadge = exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit
 
@@ -119,15 +126,16 @@ fun ActiveWorkoutSetRow(
       .fillMaxWidth()
       .zIndex(if (isBursting) 30f else 0f)
       .semantics { customActions = talkBackActions }
-      .testTag(if (isDraggedOverlay) "workout_set_${set.setId}_drag_overlay" else "workout_set_${set.setId}"),
+      .testTag(if (isDraggedOverlay) "${tagPrefix}_${set.setId}_drag_overlay" else "${tagPrefix}_${set.setId}"),
   ) {
     SetRowSwipeRevealBox(
       setId = set.setId,
       enabled = isSwipeDeleteEnabled && !isDraggedOverlay,
       isRevealed = isDeleteRevealed && !isDraggedOverlay,
       onRevealChanged = onDeleteRevealChanged,
-      onDeleteClick = { onEvent(ActiveWorkoutUiEvent.DeleteSet(set.setId)) },
+      onDeleteClick = { callbacks.onDeleteSet(set.setId) },
       shape = rowShape,
+      tagPrefix = tagPrefix,
     ) {
       Box(
         modifier = Modifier
@@ -179,7 +187,7 @@ fun ActiveWorkoutSetRow(
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               if (isSupersetGroup || isPrAnticipation || set.wasSwapped || showZoneBadge || showLrBadge) {
-                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation, exercise)
+                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation, exercise, tagPrefix = tagPrefix)
               }
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -189,17 +197,19 @@ fun ActiveWorkoutSetRow(
                 SetRowMetricsRow(
                   set = set,
                   exercise = exercise,
-                  onEvent = onEvent,
+                  callbacks = callbacks,
                   unitSystem = unitSystem,
+                  tagPrefix = tagPrefix,
                   modifier = Modifier.weight(1f),
                 )
                 SetInlineAttributePills(
                   set = set,
-                  onClick = { onEvent(ActiveWorkoutUiEvent.OpenAttributesPopover(set.setId)) },
+                  onClick = { callbacks.onOpenAttributes(set.setId) },
+                  tagPrefix = tagPrefix,
                 )
                 HoldFillButton(
-                  onHoldComplete = { onEvent(ActiveWorkoutUiEvent.CompleteSetAsPlanned(set.setId)) },
-                  onShortTap = { onEvent(ActiveWorkoutUiEvent.OpenCustomAchievedEntry(set.setId)) },
+                  onHoldComplete = { callbacks.onCompleteAsPlanned(set.setId) },
+                  onShortTap = { callbacks.onOpenCustomAchieved(set.setId) },
                   holdDurationMs = 450L,
                   resetFillOnComplete = false,
                   containerColor = when {
@@ -217,7 +227,7 @@ fun ActiveWorkoutSetRow(
                   cornerRadius = GitGoodRadii.sm,
                   holdActionLabel = "Complete set as planned",
                   shortTapActionLabel = "Custom achieved entry",
-                  modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("workout_set_${set.setId}_complete_box"),
+                  modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("${tagPrefix}_${set.setId}_complete_box"),
                 ) {
                   Text(
                     text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise),
@@ -231,36 +241,31 @@ fun ActiveWorkoutSetRow(
                   text = "No baseline yet — log Set 1 to calibrate",
                   style = typography.labelSm,
                   color = colors.inkSecondary,
-                  modifier = Modifier.testTag("workout_set_${set.setId}_tier0_hint"),
+                  modifier = Modifier.testTag("${tagPrefix}_${set.setId}_tier0_hint"),
                 )
               }
               val chip = set.liveAdjustmentChip
               if (chip != null && !set.isCompleted) {
-                SetRowLiveAdjustmentChip(set.setId, chip, exercise, set, onEvent, unitSystem = unitSystem)
+                SetRowLiveAdjustmentChip(
+                  setId = set.setId,
+                  chip = chip,
+                  exercise = exercise,
+                  set = set,
+                  onApply = { callbacks.onApplyLiveAdjustment(set.setId) },
+                  onDismiss = { callbacks.onDismissLiveAdjustment(set.setId) },
+                  unitSystem = unitSystem,
+                  tagPrefix = tagPrefix,
+                )
               }
             }
           }
         }
         if (isCurrentSet && !set.isCompleted && !isDraggedOverlay) {
-          Surface(
-            shape = RoundedCornerShape(GitGoodRadii.xs),
-            color = colors.xp,
-            border = BorderStroke(1.dp, Color(0xCCBAE6FD)),
-            shadowElevation = 6.dp,
+          CurrentSetRibbon(
             modifier = Modifier
               .align(Alignment.TopEnd)
-              .offset(x = 6.dp, y = (-8).dp)
-              .zIndex(20f)
-              .graphicsLayer { rotationZ = 5f }
-              .testTag("workout_set_${set.setId}_current_ribbon"),
-          ) {
-            Text(
-              text = "CURRENT",
-              style = typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
-              color = colors.inkInverse,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.5.dp),
-            )
-          }
+              .testTag("${tagPrefix}_${set.setId}_current_ribbon"),
+          )
         }
         if (isBursting) {
           PrCompletionBurstPill(
@@ -275,8 +280,9 @@ fun ActiveWorkoutSetRow(
       setId = set.setId,
       prompt = targetPropagationPrompt,
       visible = targetPropagationPrompt != null && !isDraggedOverlay,
-      onApply = { onEvent(ActiveWorkoutUiEvent.ApplyTargetPropagation) },
-      onClose = { onEvent(ActiveWorkoutUiEvent.DismissTargetPropagation) },
+      onApply = callbacks.onApplyTargetPropagation,
+      onClose = callbacks.onDismissTargetPropagation,
+      tagPrefix = tagPrefix,
     )
   }
 }

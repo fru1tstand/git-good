@@ -88,16 +88,22 @@ fun NonagonRadar(
     label = "nonagon_outer_ring_deg",
   )
 
-  val animatedShares = muscles.map { muscle ->
-    val rawAfter = (shares[muscle] ?: 0f).coerceIn(0f, 1f)
-    val rawBefore = (beforeShares?.get(muscle) ?: rawAfter).coerceIn(0f, 1f)
-    val target = if (beforeShares != null) rawBefore + (rawAfter - rawBefore) * clampedMorph else rawAfter
-    val animated by animateFloatAsState(
-      targetValue = target,
-      animationSpec = tween(durationMillis = 360),
-      label = "nonagon_${muscle.name}",
-    )
-    animated
+  val animatedShares = if (beforeShares != null) {
+    muscles.map { muscle ->
+      val rawAfter = (shares[muscle] ?: 0f).coerceIn(0f, 1f)
+      val rawBefore = (beforeShares[muscle] ?: rawAfter).coerceIn(0f, 1f)
+      rawBefore + (rawAfter - rawBefore) * clampedMorph
+    }
+  } else {
+    muscles.map { muscle ->
+      val rawAfter = (shares[muscle] ?: 0f).coerceIn(0f, 1f)
+      val animated by animateFloatAsState(
+        targetValue = rawAfter,
+        animationSpec = tween(durationMillis = 360),
+        label = "nonagon_${muscle.name}",
+      )
+      animated
+    }
   }
 
   Column(

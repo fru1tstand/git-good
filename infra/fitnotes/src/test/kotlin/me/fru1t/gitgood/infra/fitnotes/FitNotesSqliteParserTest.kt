@@ -73,7 +73,6 @@ class FitNotesSqliteParserTest {
     assertEquals(80.0, row1.rawWeight!!, 1e-6)
     assertEquals(WeightUnit.KG, row1.weightUnit)
     assertEquals(5, row1.reps)
-    assertEquals("Strong opener", row1.comment)
     assertEquals("10", row1.workoutGroupId)
     assertEquals(0, row1.orderInWorkout)
 

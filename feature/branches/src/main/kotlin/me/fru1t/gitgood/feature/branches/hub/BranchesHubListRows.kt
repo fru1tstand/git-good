@@ -39,7 +39,7 @@ internal fun InactiveBranchRowCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(12.dp),
+        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -71,6 +71,8 @@ internal fun InactiveBranchRowCard(
             }
           },
           tagPrefix = "hub_branch_${branch.branchId}",
+          compact = true,
+          compactHorizontalPadding = 4.dp,
         )
       }
     }
@@ -100,7 +102,7 @@ internal fun StandaloneTemplateRowCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(12.dp),
+        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -124,6 +126,8 @@ internal fun StandaloneTemplateRowCard(
           }
         },
         tagPrefix = "hub_tpl_${template.templateId}",
+        compact = true,
+        compactHorizontalPadding = 4.dp,
       )
     }
   }

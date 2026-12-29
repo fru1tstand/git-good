@@ -43,7 +43,6 @@ internal class FitNotesCsvParser {
     val distanceIdx = colIndex["distance"]
     val distanceUnitIdx = colIndex["distance unit"] ?: colIndex["distanceunit"]
     val timeIdx = colIndex["time"]
-    val commentIdx = colIndex["comment"] ?: colIndex["comments"] ?: colIndex["notes"]
 
     val workoutRows = mutableListOf<FitNotesWorkoutRow>()
     val seenExercises = linkedMapOf<String, String?>()
@@ -105,7 +104,6 @@ internal class FitNotesCsvParser {
           )
       }
 
-      val comment = commentIdx?.let { cells.getOrNull(it)?.trim()?.takeIf(String::isNotEmpty) }
       val order = perDateOrder.getOrDefault(localDate, 0)
       perDateOrder[localDate] = order + 1
 
@@ -121,7 +119,6 @@ internal class FitNotesCsvParser {
           distance = kmDistance,
           distanceUnit = kmDistance?.let { DistanceUnit.KM },
           durationSeconds = durationSeconds,
-          comment = comment,
           orderInWorkout = order,
         ),
       )

@@ -59,7 +59,6 @@ internal fun buildCommitAmendDraft(
                   rightText = set.actualReactiveRight?.toString().orEmpty(),
                   stationSnapshot = set.stationSnapshot,
                   attributes = set.attributes,
-                  note = set.note.orEmpty(),
                   completedAtUtc = set.completedAtUtc,
                 )
               },

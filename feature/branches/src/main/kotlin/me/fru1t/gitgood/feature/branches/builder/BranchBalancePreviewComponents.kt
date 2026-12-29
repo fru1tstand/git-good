@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
+import me.fru1t.gitgood.core.ui.components.FloatingGeometricBackdrop
 import me.fru1t.gitgood.core.ui.components.HolographicBackdrop
 import me.fru1t.gitgood.core.ui.components.HudCornerReticles
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
@@ -42,6 +43,7 @@ internal fun BranchBalancePreviewSection(
   onSuggestionClick: (BalanceSuggestion) -> Unit,
   modifier: Modifier = Modifier,
   initialShowSubRegions: Boolean = false,
+  scrollOffsetPx: () -> Float = { 0f },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -111,6 +113,12 @@ internal fun BranchBalancePreviewSection(
               shape = hudShape,
             ),
         ) {
+          FloatingGeometricBackdrop(
+            cornerRadius = GitGoodRadii.lg,
+            shapeCount = 7,
+            scrollOffsetPx = scrollOffsetPx,
+            modifier = Modifier.matchParentSize(),
+          )
           HudCornerReticles(
             color = colors.xp.copy(alpha = 0.55f),
             modifier = Modifier.matchParentSize(),

@@ -1,5 +1,7 @@
 package me.fru1t.gitgood.feature.workout.entry
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,12 +82,15 @@ internal fun UnilateralSideCard(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val sideFocusRequester = remember { FocusRequester() }
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val tapInteraction = remember { MutableInteractionSource() }
   ObsidianCard(
     modifier = modifier,
     containerColor = colors.card,
     borderColor = colors.border,
     borderWidth = 1.dp,
-    contentPadding = PaddingValues(10.dp),
+    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(
@@ -98,7 +106,6 @@ internal fun UnilateralSideCard(
         StepperSquareButton(
           label = "−$fineLabel",
           onClick = { onStep(-fineDelta) },
-          compact = true,
           modifier = Modifier.testTag(stepMinusTag),
         )
         Box(
@@ -107,21 +114,35 @@ internal fun UnilateralSideCard(
             .padding(horizontal = 2.dp),
           contentAlignment = Alignment.Center,
         ) {
-          InlineMetricNumericField(
-            value = valueText,
-            onValueChange = onTextChange,
-            keyboardType = KeyboardType.Number,
-            allowColonTime = isDuration,
-            textStyle = typography.monoTitleLg.copy(fontWeight = FontWeight.ExtraBold),
-            modifier = Modifier
-              .widthIn(min = 38.dp, max = if (isDuration) 68.dp else 52.dp)
-              .testTag(fieldTag),
-          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.clickable(
+              interactionSource = tapInteraction,
+              indication = null,
+            ) {
+              sideFocusRequester.requestFocus()
+              keyboardController?.show()
+            },
+          ) {
+            InlineMetricNumericField(
+              value = valueText,
+              onValueChange = onTextChange,
+              keyboardType = KeyboardType.Number,
+              allowColonTime = isDuration,
+              textStyle = typography.monoTitleLg.copy(
+                fontSize = if (valueText.length >= 5) 18.sp else typography.monoTitleLg.fontSize,
+                fontWeight = FontWeight.ExtraBold,
+              ),
+              focusRequester = sideFocusRequester,
+              modifier = Modifier
+                .widthIn(min = 32.dp, max = 48.dp)
+                .testTag(fieldTag),
+            )
+          }
         }
         StepperSquareButton(
           label = "+$fineLabel",
           onClick = { onStep(fineDelta) },
-          compact = true,
           modifier = Modifier.testTag(stepPlusTag),
         )
       }

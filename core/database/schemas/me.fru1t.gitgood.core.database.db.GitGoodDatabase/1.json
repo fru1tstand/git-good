@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "90c86f14ec36bec61a0611ec6ebc06b0",
+    "identityHash": "f3d4d457e0d735932d0d49240b813948",
     "entities": [
       {
         "tableName": "station_presets",
@@ -1258,7 +1258,7 @@
       },
       {
         "tableName": "draft_sets",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `draft_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `planned_anchor` REAL, `planned_reactive` INTEGER, `actual_anchor` REAL, `actual_reactive` INTEGER, `is_completed` INTEGER NOT NULL, `completed_at_utc` INTEGER, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `auto_failure_triggered` INTEGER NOT NULL, `was_swapped` INTEGER NOT NULL, `prediction_tier` INTEGER NOT NULL, `note` TEXT, `is_anchor_pinned` INTEGER NOT NULL DEFAULT 0, `is_reactive_pinned` INTEGER NOT NULL DEFAULT 0, `base_planned_anchor` REAL, `base_planned_reactive` INTEGER, `planned_reactive_left` INTEGER, `planned_reactive_right` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`draft_exercise_id`) REFERENCES `draft_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `draft_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `planned_anchor` REAL, `planned_reactive` INTEGER, `actual_anchor` REAL, `actual_reactive` INTEGER, `is_completed` INTEGER NOT NULL, `completed_at_utc` INTEGER, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `auto_failure_triggered` INTEGER NOT NULL, `was_swapped` INTEGER NOT NULL, `prediction_tier` INTEGER NOT NULL, `is_anchor_pinned` INTEGER NOT NULL DEFAULT 0, `is_reactive_pinned` INTEGER NOT NULL DEFAULT 0, `base_planned_anchor` REAL, `base_planned_reactive` INTEGER, `planned_reactive_left` INTEGER, `planned_reactive_right` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`draft_exercise_id`) REFERENCES `draft_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -1377,11 +1377,6 @@
             "columnName": "prediction_tier",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "note",
-            "columnName": "note",
-            "affinity": "TEXT"
           },
           {
             "fieldPath": "isAnchorPinned",
@@ -1932,7 +1927,7 @@
       },
       {
         "tableName": "commit_sets",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `commit_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `raw_anchor` REAL NOT NULL, `raw_reactive` INTEGER NOT NULL, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `effective_load_si` REAL NOT NULL, `per_side_effective_load_si` REAL NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `note` TEXT, `completed_at_utc` INTEGER NOT NULL, `set_stimulus` REAL NOT NULL, `pr_flags_json` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`commit_exercise_id`) REFERENCES `commit_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `commit_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `raw_anchor` REAL NOT NULL, `raw_reactive` INTEGER NOT NULL, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `effective_load_si` REAL NOT NULL, `per_side_effective_load_si` REAL NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `completed_at_utc` INTEGER NOT NULL, `set_stimulus` REAL NOT NULL, `pr_flags_json` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`commit_exercise_id`) REFERENCES `commit_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -2026,11 +2021,6 @@
             "columnName": "attributes_json",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "note",
-            "columnName": "note",
-            "affinity": "TEXT"
           },
           {
             "fieldPath": "completedAtUtc",
@@ -3149,7 +3139,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '90c86f14ec36bec61a0611ec6ebc06b0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3d4d457e0d735932d0d49240b813948')"
     ]
   }
 }

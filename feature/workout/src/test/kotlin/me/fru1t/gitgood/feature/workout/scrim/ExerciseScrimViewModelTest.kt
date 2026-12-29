@@ -15,13 +15,18 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
 import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
+import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPill
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.ScrimCalibrationCard
 import me.fru1t.gitgood.core.contracts.workout.ScrimHistoryDay
 import me.fru1t.gitgood.core.contracts.workout.ScrimHistorySetItem
 import me.fru1t.gitgood.core.contracts.workout.ScrimProjectionPoint
+import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
@@ -301,7 +306,7 @@ class ExerciseScrimViewModelTest {
   }
 
   @Test
-  fun setEntryOverlays_openAndSaveNoteAndMetricsCleanly() = runTest {
+  fun setEntryOverlays_openAttributesAndMetricsCleanly() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val mutateDraft = FakeMutateDraftUseCase()
     val vm = ExerciseScrimViewModel(
@@ -316,15 +321,77 @@ class ExerciseScrimViewModelTest {
     )
     advanceUntilIdle()
 
-    vm.onEvent(ExerciseScrimUiEvent.OpenNoteEditor("set_1"))
-    val noteContent = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertTrue(noteContent.activeSetOverlay is SetEntryOverlayState.NoteEditor)
+    vm.onEvent(ExerciseScrimUiEvent.OpenAttributesPopover("set_1"))
+    val attrContent = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(attrContent.activeSetOverlay is SetEntryOverlayState.AttributesPopover)
 
-    vm.onEvent(ExerciseScrimUiEvent.SetEntry(SetEntryUiEvent.SaveNote("set_1", "Pause at bottom")))
+    vm.onEvent(ExerciseScrimUiEvent.SetEntry(SetEntryUiEvent.ToggleAttribute("set_1", SetAttribute.FAILURE)))
     advanceUntilIdle()
-    val afterSave = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertEquals(SetEntryOverlayState.None, afterSave.activeSetOverlay)
-    assertTrue(mutateDraft.recordedCalls.contains("setSetNote(set_1, Pause at bottom)"))
+    assertTrue(mutateDraft.recordedCalls.contains("toggleSetAttribute(set_1, FAILURE)"))
+
+    vm.onEvent(ExerciseScrimUiEvent.OpenMetricEditor("set_1", focusAnchor = true, isCustomAchievedCompletion = false))
+    val metricContent = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertTrue(metricContent.activeSetOverlay is SetEntryOverlayState.MetricEditor)
+
+    vm.onEvent(
+      ExerciseScrimUiEvent.SetEntry(
+        SetEntryUiEvent.SaveMetrics("set_1", false, 145.0, 8, null, null, null),
+      ),
+    )
+    advanceUntilIdle()
+    assertEquals(SetEntryOverlayState.None, (vm.uiState.value.loadState as UiLoadState.Success).data.activeSetOverlay)
+  }
+
+  @Test
+  fun quickAddClicked_forwardsSelectedPinnedTupleKeyAndFormatsBwAndTier0Pills() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val mutateDraft = FakeMutateDraftUseCase()
+    val ctx = sampleContext().copy(selectedPinnedTupleKey = "tempo_s=3")
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(ctx),
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = FakeExerciseStore(),
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ExerciseScrimUiEvent.QuickAddClicked(QuickAddPillType.WARMUP_SINGLE))
+    advanceUntilIdle()
+    assertTrue(
+      mutateDraft.recordedCalls.contains("addPlannedSets(dex_1, QuickAdd(pillType=WARMUP_SINGLE, pinnedTupleKey=tempo_s=3))"),
+    )
+
+    val bwPill = ScrimInputAndPreviewMapper.mapQuickAddPill(
+      pill = QuickAddPill(
+        type = QuickAddPillType.WARMUP_SINGLE,
+        label = "Warmup (1×8)",
+        previewSets = listOf(PredictedSetTarget(predictedAnchor = 0.0, predictedReactive = 8)),
+        enabled = true,
+      ),
+      profile = MeasurementProfile.P01,
+      inputUnit = InputUnit.LB,
+      unitSystem = UnitSystem.IMPERIAL,
+      bodyweightFraction = 1.0,
+    )
+    assertEquals("BW × 8r", bwPill.previewSummary)
+
+    val tier0Pill = ScrimInputAndPreviewMapper.mapQuickAddPill(
+      pill = QuickAddPill(
+        type = QuickAddPillType.STRENGTH,
+        label = "Strength (1×5)",
+        previewSets = listOf(PredictedSetTarget(predictedAnchor = null, predictedReactive = 5)),
+        enabled = true,
+      ),
+      profile = MeasurementProfile.P01,
+      inputUnit = InputUnit.LB,
+      unitSystem = UnitSystem.IMPERIAL,
+      bodyweightFraction = 0.0,
+    )
+    assertEquals("5r", tier0Pill.previewSummary)
   }
 
   @Test

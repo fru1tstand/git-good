@@ -83,7 +83,6 @@ internal object CommitDetailAmendMutator {
         inputUnit = defaultUnit,
       ),
       attributes = template?.attributes?.copy(failure = false) ?: me.fru1t.gitgood.core.model.SetAttributes(),
-      note = "",
       completedAtUtc = template?.completedAtUtc,
     )
     ex.copy(sets = ex.sets + newSet)
@@ -246,7 +245,6 @@ internal object CommitDetailAmendMutator {
               actualReactiveRight = right,
               stationSnapshot = set.stationSnapshot,
               attributes = set.attributes,
-              note = set.note.trim().ifBlank { null },
               completedAtUtc = set.completedAtUtc,
             )
           }

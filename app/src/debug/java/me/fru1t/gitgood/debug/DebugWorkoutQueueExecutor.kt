@@ -142,10 +142,6 @@ internal class DebugWorkoutQueueExecutor(
         )
         if (addRes is AppResult.Err) return addRes
         val setId = (addRes as AppResult.Ok).value.single()
-        if (step.note != null) {
-          val noteRes = mutateDraft.setSetNote(setId, step.note)
-          if (noteRes is AppResult.Err) return noteRes
-        }
         stagedSetIds += setId
       }
 
@@ -257,7 +253,6 @@ internal class DebugWorkoutQueueExecutor(
       (addRes as AppResult.Ok).value.single()
     }
 
-    step.note?.let { mutateDraft.setSetNote(setId, it) }
     val completionRes = completeSet.completeWithCustom(setId, actualAnchor = metrics.anchor, actualReactive = metrics.reactive)
     if (completionRes is AppResult.Err) return completionRes
     val receipt = (completionRes as AppResult.Ok).value

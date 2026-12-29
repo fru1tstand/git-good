@@ -83,7 +83,6 @@ class ImportFitNotesAndPortabilityTest {
           rawWeight = 100.0,
           weightUnit = WeightUnit.KG,
           reps = 5,
-          comment = "Smooth reps",
           orderInWorkout = 1,
         ),
         // Active-season day: 100 kg x 5 (duplicate) + 105 kg x 5 (new)

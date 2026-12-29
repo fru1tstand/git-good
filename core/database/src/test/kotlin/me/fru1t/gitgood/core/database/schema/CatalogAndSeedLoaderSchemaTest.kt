@@ -259,7 +259,7 @@ class CatalogAndSeedLoaderSchemaTest {
         DraftExerciseEntity("de_1", "ds_1", "ex_src", "ex_src_v1", 0, null, null, StationSnapshot(), null, false, null, null),
       ),
       sets = listOf(
-        DraftSetEntity("dset_1", "de_1", 0, "ex_src_v1", "", emptyMap(), 80.0, 8, null, null, false, null, false, null, null, StationSnapshot(), null, SetAttributes(), false, false, 0, null),
+        DraftSetEntity("dset_1", "de_1", 0, "ex_src_v1", "", emptyMap(), 80.0, 8, null, null, false, null, false, null, null, StationSnapshot(), null, SetAttributes(), false, false, 0),
       ),
     )
 

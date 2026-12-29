@@ -238,7 +238,6 @@ internal object SimSnapshotExporter {
           isWarmup = key in warmupKeys,
           isFailure = false,
           supersetGroupId = row.workoutGroupId,
-          note = row.comment,
         )
         flatSets += built
         built

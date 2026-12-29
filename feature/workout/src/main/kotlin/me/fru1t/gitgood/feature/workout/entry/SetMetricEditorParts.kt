@@ -1,7 +1,10 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -29,8 +32,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.EffectiveLoad
+import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.ui.NumpadMode
+import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.PaceUnit
+import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -46,7 +55,6 @@ internal fun MetricLoadStepperCard(
   onStep: (Double) -> Unit,
   onAnchorTextChange: (String) -> Unit,
   onToggleAnchorSign: () -> Unit = {},
-  onOpenNumpad: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -73,13 +81,39 @@ internal fun MetricLoadStepperCard(
   } else {
     state.anchorUnitLabel
   }
+  val liveEffLabel = if (state.isBodyweightRelative &&
+    state.bwEffKg != null &&
+    state.anchorDimension == AnchorDimension.WEIGHT
+  ) {
+    val parsedAnchor = when {
+      anchorText.isBlank() -> 0.0
+      else -> (NumpadValidator.validate(
+        rawText = anchorText,
+        mode = NumpadMode.ANCHOR_DECIMAL,
+        allowNegativeLoad = state.allowNegativeAnchor,
+      ) as? NumpadValidationResult.Valid)?.value
+    }
+    parsedAnchor?.let { raw ->
+      val effKg = EffectiveLoad.computeTotal(
+        rawInputSi = SiConversions.inputToSi(raw, state.stationSnapshot.inputUnit),
+        pulleyRatio = state.stationSnapshot.pulleyRatio,
+        implementCount = state.stationSnapshot.implementCount,
+        baseWeightSi = state.stationSnapshot.baseWeightSi,
+        bodyweightFraction = state.bodyweightFraction,
+        bwEffKg = state.bwEffKg,
+      )
+      "Eff: ${UnitFormatters.formatWeight(effKg, state.unitSystem)}"
+    }
+  } else {
+    null
+  }
 
   ObsidianCard(
     modifier = modifier.fillMaxWidth(),
     containerColor = colors.card,
     borderColor = colors.border,
     borderWidth = 1.dp,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
@@ -106,16 +140,12 @@ internal fun MetricLoadStepperCard(
           }
           if (state.allowNegativeAnchor) {
             SmallChipButton(
-              label = "±",
+              icon = GitGoodIconType.PLUS_MINUS,
+              contentDescription = "Toggle sign",
               onClick = onToggleAnchorSign,
               modifier = Modifier.testTag("entry_load_sign_toggle"),
             )
           }
-          SmallChipButton(
-            label = if (isTimeAnchor) "Pad" else "Keypad",
-            onClick = onOpenNumpad,
-            modifier = Modifier.testTag("entry_open_numpad_anchor"),
-          )
         }
       }
 
@@ -152,7 +182,7 @@ internal fun MetricLoadStepperCard(
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (largeStep != null && largeStep != fineStep) {
@@ -160,7 +190,6 @@ internal fun MetricLoadStepperCard(
           StepperSquareButton(
             label = "−$lgLabel",
             onClick = { onStep(-largeStep) },
-            compact = true,
             modifier = Modifier.testTag("entry_load_large_minus"),
           )
         }
@@ -169,32 +198,56 @@ internal fun MetricLoadStepperCard(
           onClick = { onStep(-fineStep) },
           modifier = Modifier.testTag("entry_load_minus"),
         )
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          modifier = Modifier
-            .weight(1f)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        Box(
+          modifier = Modifier.weight(1f),
+          contentAlignment = Alignment.Center,
         ) {
-          InlineMetricNumericField(
-            value = anchorText,
-            onValueChange = onAnchorTextChange,
-            keyboardType = KeyboardType.Decimal,
-            allowNegative = state.allowNegativeAnchor,
-            allowColonTime = isTimeAnchor,
-            textStyle = typography.monoDisplayLg.copy(
-              fontSize = 30.sp,
-              fontWeight = FontWeight.ExtraBold,
-            ),
-            focusRequester = anchorFocusRequester,
-            modifier = Modifier
-              .widthIn(min = 56.dp, max = if (isTimeAnchor) 104.dp else 88.dp)
-              .testTag("entry_field_anchor"),
-          )
-          Text(
-            text = unitDisplay,
-            style = typography.labelSm,
-            color = colors.inkSecondary,
-          )
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val tapInteraction = remember { MutableInteractionSource() }
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              modifier = Modifier
+                .padding(horizontal = 2.dp, vertical = 2.dp)
+                .clickable(
+                  interactionSource = tapInteraction,
+                  indication = null,
+                ) {
+                  anchorFocusRequester.requestFocus()
+                  keyboardController?.show()
+                },
+            ) {
+              InlineMetricNumericField(
+                value = anchorText,
+                onValueChange = onAnchorTextChange,
+                keyboardType = KeyboardType.Decimal,
+                allowNegative = state.allowNegativeAnchor,
+                allowColonTime = isTimeAnchor,
+                textStyle = typography.monoDisplayLg.copy(
+                  fontSize = if (anchorText.length >= 5) 26.sp else 30.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                ),
+                focusRequester = anchorFocusRequester,
+                modifier = Modifier
+                  .widthIn(min = 56.dp, max = if (isTimeAnchor) 104.dp else 88.dp)
+                  .testTag("entry_field_anchor"),
+              )
+              Text(
+                text = unitDisplay,
+                style = typography.labelSm,
+                color = colors.inkSecondary,
+              )
+            }
+            liveEffLabel?.let { eff ->
+              Text(
+                text = eff,
+                style = typography.monoMicro,
+                color = colors.inkMuted,
+                modifier = Modifier
+                  .padding(top = 2.dp)
+                  .testTag("entry_bw_eff_hint"),
+              )
+            }
+          }
         }
         StepperSquareButton(
           label = "+$stepLabel",
@@ -206,7 +259,6 @@ internal fun MetricLoadStepperCard(
           StepperSquareButton(
             label = "+$lgLabel",
             onClick = { onStep(largeStep) },
-            compact = true,
             modifier = Modifier.testTag("entry_load_large_plus"),
           )
         }

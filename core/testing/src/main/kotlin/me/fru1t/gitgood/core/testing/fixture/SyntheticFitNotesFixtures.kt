@@ -29,7 +29,6 @@ internal fun buildSyntheticFitNotesBundle(
         rawWeight = 95.0,
         weightUnit = WeightUnit.LB,
         reps = 10,
-        comment = "Synthetic warmup set",
         orderInWorkout = 0,
       ),
       FitNotesWorkoutRow(

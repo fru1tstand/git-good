@@ -228,8 +228,6 @@ data class CommitSetEntity(
   val targetZone: CardioZone? = null,
   @ColumnInfo(name = "attributes_json")
   val attributes: SetAttributes,
-  @ColumnInfo(name = "note")
-  val note: String?,
   @ColumnInfo(name = "completed_at_utc")
   val completedAtUtc: Long,
   @ColumnInfo(name = "set_stimulus")

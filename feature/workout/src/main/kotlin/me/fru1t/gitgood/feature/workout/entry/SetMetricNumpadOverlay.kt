@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,78 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.ui.PaceUnit
-import me.fru1t.gitgood.core.ui.SweatyThumbNumpad
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-
-@Composable
-internal fun MetricNumpadHost(
-  target: ActiveNumpadTarget,
-  state: SetEntryOverlayState.MetricEditor,
-  anchorText: String,
-  reactiveText: String,
-  leftText: String,
-  rightText: String,
-  paceUnit: PaceUnit,
-  onPaceUnitChanged: (PaceUnit) -> Unit,
-  onDismiss: () -> Unit,
-  onValueConfirmed: (ActiveNumpadTarget, Double) -> Unit,
-) {
-  val isAnchor = target == ActiveNumpadTarget.ANCHOR
-  val mode = if (isAnchor) {
-    SetEntryValidator.anchorNumpadMode(state.anchorDimension)
-  } else {
-    SetEntryValidator.reactiveNumpadMode(state.reactiveDimension)
-  }
-  val initial = when (target) {
-    ActiveNumpadTarget.ANCHOR -> anchorText
-    ActiveNumpadTarget.REACTIVE -> reactiveText
-    ActiveNumpadTarget.LEFT_REACTIVE -> leftText
-    ActiveNumpadTarget.RIGHT_REACTIVE -> rightText
-  }
-  val step = if (isAnchor) {
-    when (state.anchorDimension) {
-      AnchorDimension.SPEED -> 5.0
-      AnchorDimension.DURATION -> 15.0
-      else -> state.incrementStep
-    }
-  } else if (state.reactiveDimension == ReactiveDimension.DURATION) {
-    15.0
-  } else {
-    1.0
-  }
-  val largeStep = if (isAnchor) {
-    when (state.anchorDimension) {
-      AnchorDimension.SPEED -> 30.0
-      AnchorDimension.DURATION -> 60.0
-      else -> state.largeIncrementStep
-    }
-  } else if (state.reactiveDimension == ReactiveDimension.DURATION) {
-    60.0
-  } else {
-    null
-  }
-  SweatyThumbNumpad(
-    mode = mode,
-    initialText = initial,
-    incrementStep = step,
-    largeIncrementStep = largeStep,
-    allowNegativeLoad = isAnchor && state.allowNegativeAnchor,
-    unitLabel = if (isAnchor && state.anchorDimension != AnchorDimension.SPEED) state.anchorUnitLabel else null,
-    initialPaceUnit = paceUnit,
-    onPaceUnitChanged = onPaceUnitChanged,
-    onDismiss = onDismiss,
-    onConfirm = { value -> onValueConfirmed(target, value) },
-    modifier = Modifier.testTag("entry_metric_numpad"),
-  )
-}
 
 @Composable
 internal fun CardioTargetZoneRow(
@@ -194,6 +131,43 @@ internal fun SmallChipButton(
 }
 
 @Composable
+internal fun SmallChipButton(
+  icon: GitGoodIconType,
+  contentDescription: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = GitGoodTheme.colors
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
+      shape = RoundedCornerShape(GitGoodRadii.xs),
+      color = colors.interactive,
+      border = BorderStroke(1.dp, colors.borderStrong),
+      modifier = modifier.heightIn(min = 26.dp),
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+      ) {
+        GitGoodIcon(
+          icon = icon,
+          contentDescription = contentDescription,
+          tint = colors.inkPrimary,
+          size = 14.dp,
+        )
+      }
+    }
+  }
+}
+
+@Composable
 internal fun SetMetricEditorFooter(
   isCompleted: Boolean,
   isShortfall: Boolean,
@@ -268,31 +242,33 @@ internal fun StepperSquareButton(
   label: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  compact: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
-  val dim = if (compact) 38.dp else 48.dp
-  OutlinedButton(
-    onClick = {
-      focusManager.clearFocus()
-      keyboardController?.hide()
-      onClick()
-    },
-    shape = RoundedCornerShape(GitGoodRadii.md),
-    border = BorderStroke(1.dp, colors.borderStrong),
-    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
-    contentPadding = PaddingValues(0.dp),
-    modifier = modifier.size(dim),
-  ) {
-    Text(
-      text = label,
-      style = GitGoodTheme.typography.monoTitleMd.copy(
-        fontSize = if (compact) 13.sp else 17.sp,
-        fontWeight = FontWeight.ExtraBold,
-      ),
-      maxLines = 1,
-    )
+  val isSingleSymbol = label == "−" || label == "+"
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    OutlinedButton(
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
+      shape = RoundedCornerShape(GitGoodRadii.md),
+      border = BorderStroke(1.dp, colors.borderStrong),
+      colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
+      contentPadding = PaddingValues(horizontal = 2.dp),
+      modifier = modifier.size(44.dp),
+    ) {
+      Text(
+        text = label,
+        style = GitGoodTheme.typography.monoTitleMd.copy(
+          fontSize = if (isSingleSymbol) 16.sp else 13.sp,
+          fontWeight = FontWeight.ExtraBold,
+        ),
+        maxLines = 1,
+        softWrap = false,
+      )
+    }
   }
 }

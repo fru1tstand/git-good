@@ -5,12 +5,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -125,5 +128,62 @@ class CommitDetailSsoTTest {
     assertEquals(LoadMode.INDEPENDENT_PER_SIDE, addedSet.stationSnapshot.loadMode)
     assertEquals(2, addedSet.stationSnapshot.implementCount)
     assertEquals(2.5, addedSet.stationSnapshot.incrementStep, 0.001)
+  }
+
+  @Test
+  fun commitDetailSetMapper_formatsBodyweightInvolvedLoadsWithoutParens() {
+    val (pullupEx, pullupVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_pullup",
+      canonicalName = "Synthetic Pull-Up",
+      bodyweightFraction = 1.0,
+    )
+    val exDetail = ExerciseWithActiveVersion(
+      exercise = pullupEx,
+      activeVersion = pullupVer,
+      family = SyntheticFixtures.exerciseFamily(),
+    )
+
+    fun mapBw(rawAnchor: Double, fraction: Double): CommitSetDisplayUi {
+      val set = CommitSet(
+        id = "cs_bw",
+        commitExerciseId = "ce_bw",
+        sequenceIndex = 0,
+        exerciseVersionId = pullupVer.id,
+        rawAnchor = rawAnchor,
+        rawReactive = 8,
+        stationSnapshot = StationSnapshot(
+          bodyweightFraction = fraction,
+          inputUnit = InputUnit.LB,
+        ),
+        effectiveLoadSi = 80.0,
+        completedAtUtc = SyntheticFixtures.DEFAULT_UTC_MILLIS,
+      )
+      return CommitDetailSetMapper.mapSet(
+        set = set,
+        setNumber = 1,
+        unitSystem = UnitSystem.IMPERIAL,
+        exDetail = exDetail,
+      )
+    }
+
+    val plainBw = mapBw(rawAnchor = 0.0, fraction = 1.0)
+    assertEquals("BW", plainBw.anchorValueLabel)
+    assertEquals("", plainBw.anchorUnitLabel)
+    assertEquals("BW", plainBw.rawLabel)
+
+    val addedBw = mapBw(rawAnchor = 25.0, fraction = 1.0)
+    assertEquals("BW + 25", addedBw.anchorValueLabel)
+    assertEquals("lb", addedBw.anchorUnitLabel)
+    assertEquals("BW + 25 lb", addedBw.rawLabel)
+
+    val assistedBw = mapBw(rawAnchor = -30.0, fraction = 1.0)
+    assertEquals("BW - 30", assistedBw.anchorValueLabel)
+    assertEquals("lb", assistedBw.anchorUnitLabel)
+    assertEquals("BW - 30 lb", assistedBw.rawLabel)
+
+    val fractionalBw = mapBw(rawAnchor = 0.0, fraction = 0.65)
+    assertEquals("65% BW", fractionalBw.anchorValueLabel)
+    assertEquals("", fractionalBw.anchorUnitLabel)
+    assertEquals("65% BW", fractionalBw.rawLabel)
   }
 }

@@ -64,12 +64,30 @@ private fun ActiveWorkoutPrReadyFoldedPreview() {
 @Composable
 private fun SetMetricEditorModalPreview() {
   val benchEx = sampleExercise("dx_bench", "ex_bench", "Barbell Bench Press", restSec = 120)
-  val benchSet = sampleSet("s2", benchEx, 1, false, 83.9, 8)
+  val benchSet = sampleSet("s2", benchEx, 1, false, 83.9, 8, attrs = SetAttributes(warmup = true))
   val modalState = SetEntryUiMapper.buildMetricEditor(
     set = benchSet,
     exercise = benchEx.copy(sets = listOf(benchSet)),
     isCustomAchievedCompletion = false,
     initialField = me.fru1t.gitgood.feature.workout.entry.MetricTargetField.REACTIVE,
+  )
+  GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
+}
+
+@Preview(name = "Set Metric Editor BW Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun SetMetricEditorBwFoldedPreview() {
+  val station = StationSnapshot(incrementStep = 5.0, largeIncrementStep = 45.0)
+  val dipEx = sampleExercise("dx_dip", "ex_dip", "Weighted Dip", restSec = 120, bwRelative = true)
+    .copy(stationSnapshot = station)
+  val dipSet = sampleSet("d5", dipEx, 0, false, 135.5, 8, attrs = SetAttributes(dropSet = true))
+    .copy(stationSnapshot = station, largeIncrementStep = 45.0)
+  val modalState = SetEntryUiMapper.buildMetricEditor(
+    set = dipSet,
+    exercise = dipEx.copy(sets = listOf(dipSet)),
+    isCustomAchievedCompletion = false,
+    initialField = me.fru1t.gitgood.feature.workout.entry.MetricTargetField.ANCHOR,
+    bwEffKg = 80.0,
   )
   GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
 }

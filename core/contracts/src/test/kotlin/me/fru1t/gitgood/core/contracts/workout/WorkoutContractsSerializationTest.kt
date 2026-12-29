@@ -62,6 +62,7 @@ class WorkoutContractsSerializationTest {
   fun addSetsAndStaleResolutionRoundTrip() {
     val requests: List<AddSetsRequest> = listOf(
       AddSetsRequest.QuickAdd(QuickAddPillType.WARMUP_RAMP),
+      AddSetsRequest.QuickAdd(QuickAddPillType.WARMUP_SINGLE, pinnedTupleKey = "incline=15"),
       AddSetsRequest.Manual(
         anchor = 60.0,
         reactive = 8,

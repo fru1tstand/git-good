@@ -162,7 +162,6 @@ data class DraftSet(
   val autoFailureTriggered: Boolean = false,
   val wasSwapped: Boolean = false,
   val predictionTier: Int = 0,
-  val note: String? = null,
   val isAnchorPinned: Boolean = false,
   val isReactivePinned: Boolean = false,
   val basePlannedAnchor: Double? = null,

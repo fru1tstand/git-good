@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -83,6 +84,7 @@ fun ModalScrimScaffold(
   showDismissButton: Boolean = true,
   dragHandleHint: String? = dismissBehavior.defaultDragHandleHint,
   dismissSignal: Int = 0,
+  bodyScrollState: ScrollState = rememberScrollState(),
   header: @Composable () -> Unit,
   footer: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
@@ -242,7 +244,7 @@ fun ModalScrimScaffold(
           modifier = Modifier
             .fillMaxWidth()
             .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(bodyScrollState)
             .testTag("scrim_body"),
           verticalArrangement = Arrangement.spacedBy(10.dp),
           content = content,
@@ -268,6 +270,7 @@ fun ModalScrimScaffold(
   showDismissButton: Boolean = true,
   dragHandleHint: String? = dismissBehavior.defaultDragHandleHint,
   dismissSignal: Int = 0,
+  bodyScrollState: ScrollState = rememberScrollState(),
   footer: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -280,6 +283,7 @@ fun ModalScrimScaffold(
     showDismissButton = showDismissButton,
     dragHandleHint = dragHandleHint,
     dismissSignal = dismissSignal,
+    bodyScrollState = bodyScrollState,
     header = {
       Text(title, style = GitGoodTheme.typography.titleMd.copy(fontWeight = FontWeight.Bold), color = GitGoodTheme.colors.inkPrimary)
     },

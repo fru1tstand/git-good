@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,13 +152,13 @@ internal fun PlannedSetDragRowItem(
     isCurrentSet = isCurrentSet,
     canMoveUp = rowIndex > 0,
     canMoveDown = rowIndex < section.plannedSets.lastIndex,
+    callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
     unitSystem = unitSystem,
     showTier0Hint = rowIndex == 0 && set.predictionTier == 0 && set.plannedAnchor == null,
     isSwipeDeleteEnabled = isSwipeDeleteEnabled,
     isDeleteRevealed = isDeleteRevealed,
     onDeleteRevealChanged = onDeleteRevealChanged,
     targetPropagationPrompt = targetPropagationPrompt,
-    onEvent = onEvent,
     modifier = modifier
       .then(rowDragModifier)
       .graphicsLayer {

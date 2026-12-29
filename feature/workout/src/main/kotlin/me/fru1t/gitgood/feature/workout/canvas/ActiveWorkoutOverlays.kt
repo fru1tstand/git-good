@@ -22,7 +22,6 @@ import me.fru1t.gitgood.feature.workout.entry.SetAttributesPopover
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.entry.SetMetricEditorModal
-import me.fru1t.gitgood.feature.workout.entry.SetNoteModal
 import me.fru1t.gitgood.feature.workout.footer.ActiveSessionFooterDrawer
 import me.fru1t.gitgood.feature.workout.footer.BackPauseConfirmationDialog
 import me.fru1t.gitgood.feature.workout.footer.DiscardWorkoutConfirmationDialog
@@ -93,7 +92,7 @@ internal fun WorkoutStatusBanner(
   }
 }
 
-/** Hosts View 6 (Drawer / Back Pause / Discard Dialogs) and View 7 (Metric / Attributes / Note) overlays. */
+/** Hosts View 6 (Drawer / Back Pause / Discard Dialogs) and View 7 (Metric / Attributes) overlays. */
 @Composable
 internal fun ActiveWorkoutOverlayHost(
   state: ActiveWorkoutUiState,
@@ -106,10 +105,6 @@ internal fun ActiveWorkoutOverlayHost(
       onEvent = { onEvent(ActiveWorkoutUiEvent.Entry(it)) },
     )
     is SetEntryOverlayState.AttributesPopover -> SetAttributesPopover(
-      state = overlay,
-      onEvent = { onEvent(ActiveWorkoutUiEvent.Entry(it)) },
-    )
-    is SetEntryOverlayState.NoteEditor -> SetNoteModal(
       state = overlay,
       onEvent = { onEvent(ActiveWorkoutUiEvent.Entry(it)) },
     )

@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.FloatingGeometricBackdrop
 import me.fru1t.gitgood.core.ui.components.HudCornerReticles
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -77,6 +78,7 @@ internal fun RotationBalanceTabContent(
   content: TemplateBuilderContent,
   showSubRegions: Boolean,
   onToggleSubRegions: () -> Unit,
+  scrollOffsetPx: () -> Float = { 0f },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -116,6 +118,13 @@ internal fun RotationBalanceTabContent(
       .background(Brush.linearGradient(listOf(colors.elevated.copy(alpha = 0.94f), colors.canvas.copy(alpha = 0.97f))))
       .border(1.dp, colors.xp.copy(alpha = 0.45f), hudShape),
   ) {
+    FloatingGeometricBackdrop(
+      cornerRadius = GitGoodRadii.lg,
+      shapeCount = 7,
+      seed = 64,
+      scrollOffsetPx = scrollOffsetPx,
+      modifier = Modifier.matchParentSize(),
+    )
     HudCornerReticles(color = colors.xp.copy(alpha = 0.55f), modifier = Modifier.matchParentSize())
     Box(
       modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),

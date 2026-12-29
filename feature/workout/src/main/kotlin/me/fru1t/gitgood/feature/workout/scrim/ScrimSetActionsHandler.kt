@@ -31,8 +31,11 @@ internal class ScrimSetActionsHandler(
 ) {
 
   fun toggleSetComplete(setId: String) {
-    val setUi = currentContent()?.todaySets?.firstOrNull { it.setId == setId } ?: return
-    if (setUi.isCompleted) uncompleteSet(setId) else completeSetAsPlanned(setId)
+    val content = currentContent() ?: return
+    val isCompleted = content.todayDraftSets.firstOrNull { it.setId == setId }?.isCompleted
+      ?: content.todaySets.firstOrNull { it.setId == setId }?.isCompleted
+      ?: return
+    if (isCompleted) uncompleteSet(setId) else completeSetAsPlanned(setId)
   }
 
   fun completeSetAsPlanned(setId: String) {
@@ -71,10 +74,6 @@ internal class ScrimSetActionsHandler(
     setOverlayTarget(ScrimOverlayTarget.AttributesPopover(setId))
   }
 
-  fun openNoteEditor(setId: String) {
-    setOverlayTarget(ScrimOverlayTarget.NoteEditor(setId))
-  }
-
   fun toggleUnilateralSplit(setId: String) {
     val set = latestContext()?.todaySets?.firstOrNull { it.setId == setId } ?: return
     val nextEnabled = !set.isUnilateralSplit
@@ -106,10 +105,6 @@ internal class ScrimSetActionsHandler(
       is SetEntryUiEvent.ToggleAttribute -> toggleSetAttribute(event.setId, event.attribute)
       is SetEntryUiEvent.ToggleCutShort -> runMutation {
         mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort)
-      }
-      is SetEntryUiEvent.SaveNote -> {
-        setOverlayTarget(null)
-        runMutation { mutateDraftUseCase.setSetNote(event.setId, event.note) }
       }
     }
   }

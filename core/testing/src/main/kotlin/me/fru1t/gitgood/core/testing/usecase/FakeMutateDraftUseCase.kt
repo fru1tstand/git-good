@@ -55,11 +55,6 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
     return nextUnitResult
   }
 
-  override suspend fun setSetNote(setId: String, note: String?): AppResult<Unit> {
-    recordedCalls.add("setSetNote($setId, $note)")
-    return nextUnitResult
-  }
-
   override suspend fun splitUnilateral(setId: String, split: UnilateralSplitPatch): AppResult<Unit> {
     recordedCalls.add("splitUnilateral($setId, $split)")
     return nextUnitResult

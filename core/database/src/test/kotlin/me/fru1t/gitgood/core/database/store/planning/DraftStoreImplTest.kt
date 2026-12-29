@@ -125,7 +125,6 @@ class DraftStoreImplTest {
                   autoFailureTriggered = false,
                   wasSwapped = true,
                   predictionTier = 2,
-                  note = "Slow eccentric",
                   isAnchorPinned = true,
                   isReactivePinned = true,
                   basePlannedAnchor = 12.5,
@@ -208,7 +207,6 @@ class DraftStoreImplTest {
     assertEquals(10, setB2.actualReactiveLeft)
     assertEquals(CardioZone.ZONE_3_4, setB2.targetZone)
     assertEquals(mapOf(MetricDimension.DURATION to 30.0), setB2.pinnedValues)
-    assertEquals("Slow eccentric", setB2.note)
     assertTrue(setB2.wasSwapped)
     assertEquals(2, setB2.predictionTier)
     assertTrue(setB2.isAnchorPinned)

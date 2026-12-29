@@ -49,10 +49,6 @@ internal class FitNotesSqliteParser {
       val exercisesById = readExercises(db, categories, settingsMetric)
         ?: return AppResult.Err(AppError.StorageCorrupt("Invalid FitNotes exercise table schema"))
 
-      val setCommentsByLogId = mutableMapOf<Long, String>()
-      val exerciseDateComments = mutableMapOf<Pair<LocalDate, Long>, String>()
-      readComments(db, setCommentsByLogId, exerciseDateComments)
-
       val supersetLookup = mutableMapOf<Pair<LocalDate, Long>, String>()
       val exerciseNamesById = exercisesById.mapValues { it.value.metadata.name }
       val supersetGroups = FitNotesSqliteExtraReaders.readSupersets(
@@ -64,8 +60,6 @@ internal class FitNotesSqliteParser {
       val workoutRows = readTrainingLogs(
         db = db,
         exercisesById = exercisesById,
-        setCommentsByLogId = setCommentsByLogId,
-        exerciseDateComments = exerciseDateComments,
         supersetLookup = supersetLookup,
       ) ?: return AppResult.Err(AppError.StorageCorrupt("Invalid FitNotes training_log table schema"))
 
@@ -174,47 +168,13 @@ internal class FitNotesSqliteParser {
     return result
   }
 
-  private fun readComments(
-    db: SQLiteDatabase,
-    setCommentsByLogId: MutableMap<Long, String>,
-    exerciseDateComments: MutableMap<Pair<LocalDate, Long>, String>,
-  ) {
-    if (!FitNotesSqliteExtraReaders.tableExists(db, "Comment")) return
-    db.rawQuery("SELECT * FROM Comment ORDER BY _id ASC", null).use { cursor ->
-      val dateIdx = cursor.getColumnIndex("date")
-      val ownerTypeIdx = cursor.getColumnIndex("owner_type_id")
-      val ownerIdIdx = cursor.getColumnIndex("owner_id")
-      val commentIdx = cursor.getColumnIndex("comment")
-      if (ownerTypeIdx < 0 || ownerIdIdx < 0 || commentIdx < 0) return
-
-      while (cursor.moveToNext()) {
-        val ownerType = cursor.getIntOrNull(ownerTypeIdx) ?: continue
-        val ownerId = cursor.getLongOrNull(ownerIdIdx) ?: continue
-        val comment = cursor.getStringOrNull(commentIdx)?.trim().orEmpty()
-        if (comment.isEmpty()) continue
-        if (ownerType == 1) {
-          val existing = setCommentsByLogId[ownerId]
-          setCommentsByLogId[ownerId] = if (existing == null) comment else "$existing\n$comment"
-        } else {
-          val date = FitNotesParseHelpers.parseLocalDate(cursor.getStringOrNull(dateIdx)) ?: continue
-          val key = date to ownerId
-          val existing = exerciseDateComments[key]
-          exerciseDateComments[key] = if (existing == null) comment else "$existing\n$comment"
-        }
-      }
-    }
-  }
-
   private fun readTrainingLogs(
     db: SQLiteDatabase,
     exercisesById: Map<Long, ExerciseRow>,
-    setCommentsByLogId: Map<Long, String>,
-    exerciseDateComments: Map<Pair<LocalDate, Long>, String>,
     supersetLookup: Map<Pair<LocalDate, Long>, String>,
   ): List<FitNotesWorkoutRow>? {
     val rows = mutableListOf<FitNotesWorkoutRow>()
     val perDateOrder = mutableMapOf<LocalDate, Int>()
-    val consumedExerciseDateComments = mutableSetOf<Pair<LocalDate, Long>>()
 
     db.rawQuery("SELECT * FROM training_log ORDER BY date ASC, _id ASC", null).use { cursor ->
       val idIdx = cursor.getColumnIndex("_id")
@@ -249,16 +209,6 @@ internal class FitNotesSqliteParser {
         )
 
         val dateExerciseKey = localDate to exerciseId
-        val setComment = setCommentsByLogId[logId]
-        val fallbackExComment = if (consumedExerciseDateComments.add(dateExerciseKey)) {
-          exerciseDateComments[dateExerciseKey]
-        } else {
-          null
-        }
-        val combinedComment = listOfNotNull(setComment, fallbackExComment)
-          .joinToString("\n")
-          .takeIf { it.isNotBlank() }
-
         val order = perDateOrder.getOrDefault(localDate, 0)
         perDateOrder[localDate] = order + 1
 
@@ -275,7 +225,6 @@ internal class FitNotesSqliteParser {
             distance = resolved.distance,
             distanceUnit = resolved.distanceUnit,
             durationSeconds = resolved.durationSeconds,
-            comment = combinedComment,
             workoutGroupId = supersetLookup[dateExerciseKey],
             orderInWorkout = order,
           ),

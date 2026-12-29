@@ -109,9 +109,11 @@ internal fun CharacterBodyStage(
       label = "hud_right_tx",
     )
 
+    val bodyShiftFraction = if (maxWidth < 340.dp) 0.39f else 0.36f
+    val statsPanelWidthFraction = if (maxWidth < 340.dp) 0.78f else 0.72f
     val bodyTx by animateFloatAsState(
       targetValue = when {
-        isSkillOpen -> if (isLeftSide) stageWidthPx * 0.35f else -stageWidthPx * 0.35f
+        isSkillOpen -> if (isLeftSide) stageWidthPx * bodyShiftFraction else -stageWidthPx * bodyShiftFraction
         else -> 0f
       },
       animationSpec = tween(HUD_DURATION_MS, easing = HUD_EASE),
@@ -275,7 +277,7 @@ internal fun CharacterBodyStage(
         onBackClick = onResetOverview,
         modifier = Modifier
           .align(if (isLeftSide) Alignment.CenterStart else Alignment.CenterEnd)
-          .fillMaxWidth(0.68f)
+          .fillMaxWidth(statsPanelWidthFraction)
           .fillMaxHeight()
           .graphicsLayer {
             translationX = statsTx

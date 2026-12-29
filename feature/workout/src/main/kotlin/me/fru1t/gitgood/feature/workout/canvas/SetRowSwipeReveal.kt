@@ -50,6 +50,7 @@ internal fun SetRowSwipeRevealBox(
   onDeleteClick: () -> Unit,
   shape: RoundedCornerShape,
   modifier: Modifier = Modifier,
+  tagPrefix: String = "workout_set",
   content: @Composable () -> Unit,
 ) {
   SwipeRevealDeleteBox(
@@ -59,8 +60,8 @@ internal fun SetRowSwipeRevealBox(
     onRevealChanged = onRevealChanged,
     onDeleteClick = onDeleteClick,
     shape = shape,
-    deleteButtonTestTag = "workout_set_${setId}_delete_button",
-    dismissScrimTestTag = "workout_set_${setId}_swipe_dismiss_scrim",
+    deleteButtonTestTag = "${tagPrefix}_${setId}_delete_button",
+    dismissScrimTestTag = "${tagPrefix}_${setId}_swipe_dismiss_scrim",
     modifier = modifier,
     content = content,
   )
@@ -74,6 +75,7 @@ internal fun SetRowTargetPropagationDrawer(
   visible: Boolean,
   onApply: () -> Unit,
   onClose: () -> Unit,
+  tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -95,7 +97,7 @@ internal fun SetRowTargetPropagationDrawer(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 4.dp)
-        .testTag("workout_set_${setId}_propagate_drawer"),
+        .testTag("${tagPrefix}_${setId}_propagate_drawer"),
     ) {
       Column(
         modifier = Modifier
@@ -125,7 +127,7 @@ internal fun SetRowTargetPropagationDrawer(
             modifier = Modifier
               .weight(1f)
               .heightIn(min = 38.dp)
-              .testTag("workout_set_${setId}_propagate_apply"),
+              .testTag("${tagPrefix}_${setId}_propagate_apply"),
           ) {
             Text(
               text = "Apply to remaining sets",
@@ -138,7 +140,7 @@ internal fun SetRowTargetPropagationDrawer(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             modifier = Modifier
               .heightIn(min = 38.dp)
-              .testTag("workout_set_${setId}_propagate_close"),
+              .testTag("${tagPrefix}_${setId}_propagate_close"),
           ) {
             Text(
               text = "Close",

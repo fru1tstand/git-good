@@ -64,9 +64,6 @@ internal fun applyRetroBuilderEvent(
   is RetroactiveLoggerUiEvent.SetAttributeToggled -> updateSet(content, event.exerciseKey, event.setKey) { s ->
     RetroactiveLoggerUiMapper.toggleAttribute(s, event.attribute)
   }
-  is RetroactiveLoggerUiEvent.SetNoteChanged -> updateSet(content, event.exerciseKey, event.setKey) {
-    it.copy(note = event.note)
-  }
   RetroactiveLoggerUiEvent.DismissDiscardDialog -> content.copy(showDiscardDialog = false)
   RetroactiveLoggerUiEvent.DismissError -> content.copy(saveError = null)
   else -> null

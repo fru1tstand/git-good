@@ -60,9 +60,6 @@ class MutateDraftUseCaseImpl @Inject constructor(
   override suspend fun toggleSetAttribute(setId: String, attribute: SetAttribute): AppResult<Unit> =
     withContext(dispatcherProvider.io) { setActions.toggleSetAttribute(setId, attribute) }
 
-  override suspend fun setSetNote(setId: String, note: String?): AppResult<Unit> =
-    withContext(dispatcherProvider.io) { setActions.setSetNote(setId, note) }
-
   override suspend fun splitUnilateral(setId: String, split: UnilateralSplitPatch): AppResult<Unit> =
     withContext(dispatcherProvider.io) { setActions.splitUnilateral(setId, split) }
 

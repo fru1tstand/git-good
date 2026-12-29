@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import me.fru1t.gitgood.core.model.SiConversions
 
-/** Input grammar mode for [SweatyThumbNumpad] and [NumpadValidator]. */
+/** Input grammar mode for numeric set entry and [NumpadValidator]. */
 enum class NumpadMode {
   /** Non-negative integer input (`0`, `1..30`, `31`, `100+`). Rejects negatives and decimals. */
   REACTIVE_INTEGER,
@@ -47,7 +47,7 @@ sealed interface NumpadValidationResult {
   data class Invalid(val reason: String) : NumpadValidationResult
 }
 
-/** Pure input editing, stepping, and validation helper for [SweatyThumbNumpad]. */
+/** Pure input editing, stepping, and validation helper for numeric set entry. */
 object NumpadValidator {
   private val decimalRegex = Regex("^-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)$")
 

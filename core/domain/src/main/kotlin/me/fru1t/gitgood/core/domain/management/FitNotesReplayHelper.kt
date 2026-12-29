@@ -234,8 +234,7 @@ internal object FitNotesReplayHelper {
     return DayReplayOutcome(
       updatedCalibration = calibUpdate.updatedSnapshot,
       setsCount = dayRows.size,
-      commentsCount = dayRows.count { !it.first.row.comment.isNullOrBlank() } +
-        if (workoutComment != null) 1 else 0,
+      commentsCount = if (workoutComment != null) 1 else 0,
       hadTimedSession = dayTime != null,
     )
   }

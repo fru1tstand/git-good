@@ -88,12 +88,6 @@ sealed interface CommitDetailUiEvent {
     val setKey: String,
     val attribute: AmendSetAttribute,
   ) : CommitDetailUiEvent
-  data class AmendSetNoteChanged(
-    val segmentId: String,
-    val exerciseKey: String,
-    val setKey: String,
-    val note: String,
-  ) : CommitDetailUiEvent
   data class AmendRequestAddExercise(val segmentId: String) : CommitDetailUiEvent
   data class OnExerciseSelected(val exerciseId: String) : CommitDetailUiEvent
   data class AmendRemoveExercise(val segmentId: String, val exerciseKey: String) : CommitDetailUiEvent

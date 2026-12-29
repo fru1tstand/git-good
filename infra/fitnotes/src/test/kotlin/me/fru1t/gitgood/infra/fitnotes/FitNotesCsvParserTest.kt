@@ -81,7 +81,6 @@ class FitNotesCsvParserTest {
     assertEquals(SiConversions.lbToKg(225.0), press.rawWeight!!, 1e-4)
     assertEquals(WeightUnit.KG, press.weightUnit)
     assertEquals(5, press.reps)
-    assertEquals("Line 1\nLine 2 with \"quotes\"", press.comment)
 
     val run = bundle.workoutRows[1]
     assertEquals(DistanceUnit.KM, run.distanceUnit)

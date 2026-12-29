@@ -85,6 +85,7 @@ class BranchBuilderScreenTest {
       .performScrollToNode(hasTestTag("branch_builder_balance_preview"))
     composeRule.onNodeWithTag("branch_builder_balance_title").assertTextEquals("Muscle Balance")
     composeRule.onNodeWithTag("branch_builder_holo_backdrop", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithTag("floating_geometric_backdrop", useUnmergedTree = true).assertExists()
     composeRule.onNodeWithTag("branch_builder_nonagon_canvas", useUnmergedTree = true)
       .assertIsDisplayed()
     composeRule.onNodeWithTag("branch_builder_nonagon_LEGS", useUnmergedTree = true).assertExists()
@@ -202,6 +203,9 @@ class BranchBuilderScreenTest {
 
     composeRule.onNodeWithTag("branch_builder_list")
       .performScrollToNode(hasTestTag("branch_builder_tpl_tpl_1_overflow_trigger"))
+    val cardBounds = composeRule.onNodeWithTag("branch_builder_tpl_tpl_1").fetchSemanticsNode().boundsInRoot
+    val overflowBounds = composeRule.onNodeWithTag("branch_builder_tpl_tpl_1_overflow_trigger").fetchSemanticsNode().boundsInRoot
+    assertTrue(overflowBounds.right < cardBounds.right && overflowBounds.width <= 36f * composeRule.density.density)
     composeRule.onNodeWithTag("branch_builder_tpl_tpl_1_overflow_trigger").performClick()
     composeRule.onNodeWithTag("branch_builder_tpl_tpl_1_overflow_move_down").performClick()
     assertTrue(events.contains(BranchBuilderUiEvent.MoveTemplateDown("tpl_1")))

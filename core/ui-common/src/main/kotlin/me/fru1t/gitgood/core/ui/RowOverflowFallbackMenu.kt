@@ -49,6 +49,7 @@ fun RowOverflowFallbackMenu(
   modifier: Modifier = Modifier,
   triggerContentDescription: String = "More actions",
   compact: Boolean = false,
+  compactHorizontalPadding: Dp = 6.dp,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -62,7 +63,7 @@ fun RowOverflowFallbackMenu(
           modifier = Modifier
             .clip(RoundedCornerShape(GitGoodRadii.sm))
             .clickable { expanded = true }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = compactHorizontalPadding, vertical = 4.dp)
             .testTag("${tagPrefix}_overflow_trigger")
             .semantics { contentDescription = triggerContentDescription },
         ) {

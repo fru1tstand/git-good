@@ -18,10 +18,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.AttributeOption
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import org.junit.Assert.assertEquals
@@ -47,73 +55,104 @@ class ExerciseScrimScreenTest {
     isAddEnabled: Boolean = false,
     allCompleted: Boolean = false,
     activeOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
-  ): ExerciseScrimContent = ExerciseScrimContent(
-    draftExerciseId = "dex_1",
-    exerciseId = "ex_1",
-    title = "Synthetic Pull-Up",
-    customSectionTitle = null,
-    draftRestSeconds = 90,
-    restLabel = "01:30",
-    stationLabel = "Standard · Total · 1x · LB",
-    stationSnapshot = StationSnapshot(),
-    setupNotesInput = "Full ROM",
-    isCutShort = false,
-    isBodyweightRelative = missingBw,
-    missingBodyweight = missingBw,
-    bwEffLabel = null,
-    todaySets = listOf(
-      ScrimTodaySetUi(
-        setId = "set_1",
-        displayNumber = 1,
-        isCompleted = allCompleted,
-        anchorLabel = "135 lb",
-        reactiveLabel = "8 reps",
-        anchorValueText = "135",
-        anchorUnitText = "lb",
-        reactiveValueText = "8",
-        reactiveUnitText = "reps",
-        achievedBoxLabel = if (allCompleted) "✓ 8" else "8",
-        effectiveLoadLabel = "135 lb",
-        rawAnchorValue = 135.0,
-        rawReactiveValue = 8,
-        isUnilateralSplit = false,
-        leftReactive = null,
-        rightReactive = null,
-        tagsLabel = "",
-        note = null,
-        liveAdjustmentLabel = null,
-        liveAdjustmentReason = null,
+  ): ExerciseScrimContent {
+    val station = StationSnapshot()
+    val draftSet = ActiveDraftSetItem(
+      setId = "set_1",
+      draftExerciseId = "dex_1",
+      exerciseId = "ex_1",
+      exerciseCanonicalName = "Synthetic Pull-Up",
+      exerciseVersionId = "ex_1_v1",
+      sequenceIndex = 0,
+      isCompleted = allCompleted,
+      plannedAnchor = 135.0,
+      plannedReactive = 8,
+      actualAnchor = if (allCompleted) 135.0 else null,
+      actualReactive = if (allCompleted) 8 else null,
+      stationSnapshot = station,
+      effectiveLoadPreviewSi = 61.2,
+    )
+    val exerciseItem = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_1",
+      exerciseId = "ex_1",
+      exerciseVersionId = "ex_1_v1",
+      canonicalName = "Synthetic Pull-Up",
+      restSecondsEffective = 90,
+      stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P01,
+      bodyweightFraction = if (missingBw) 1.0 else 0.0,
+      sets = listOf(draftSet),
+    )
+    return ExerciseScrimContent(
+      draftExerciseId = "dex_1",
+      exerciseId = "ex_1",
+      title = "Synthetic Pull-Up",
+      customSectionTitle = null,
+      draftRestSeconds = 90,
+      restLabel = "01:30",
+      stationLabel = "Standard · Total · 1x · LB",
+      stationSnapshot = station,
+      setupNotesInput = "Full ROM",
+      isCutShort = false,
+      isBodyweightRelative = missingBw,
+      missingBodyweight = missingBw,
+      bwEffLabel = null,
+      exerciseItem = exerciseItem,
+      unitSystem = UnitSystem.IMPERIAL,
+      todayDraftSets = listOf(draftSet),
+      todaySets = listOf(
+        ScrimTodaySetUi(
+          setId = "set_1",
+          displayNumber = 1,
+          isCompleted = allCompleted,
+          anchorLabel = "135 lb",
+          reactiveLabel = "8 reps",
+          anchorValueText = "135",
+          anchorUnitText = "lb",
+          reactiveValueText = "8",
+          reactiveUnitText = "reps",
+          achievedBoxLabel = if (allCompleted) "✓ 8" else "8",
+          effectiveLoadLabel = "135 lb",
+          rawAnchorValue = 135.0,
+          rawReactiveValue = 8,
+          isUnilateralSplit = false,
+          leftReactive = null,
+          rightReactive = null,
+          tagsLabel = "",
+          liveAdjustmentLabel = null,
+          liveAdjustmentReason = null,
+        ),
       ),
-    ),
-    quickAddPills = listOf(
-      ScrimQuickAddPillUi(QuickAddPillType.WARMUP_SINGLE, "Warmup", "95 lb × 8", enabled = true, visible = true),
-      ScrimQuickAddPillUi(QuickAddPillType.LAST_SET, "Last Set", "—", enabled = false, visible = false),
-    ),
-    showTier0Notice = tier0,
-    isAddSetEnabled = isAddEnabled,
-    ghostPreview = ScrimGhostPreviewUi(
-      suggestedTargetLabel = if (isInfinity) "45 lb × ∞" else "135 lb × 8 reps",
-      overloadDeltaLabel = "+2.5%",
-      isReactiveInfinity = isInfinity,
-    ),
-    availablePinnedTuples = listOf(ScrimPinnedTupleOption("", "Default (No Pinned)")),
-    selectedPinnedTupleKey = "",
-    projectionCurve = listOf(ScrimProjectionRowUi(1, "180 lb"), ScrimProjectionRowUi(8, "135 lb")),
-    todayScatterPoints = emptyList(),
-    multiDayHistory = listOf(
-      ScrimHistoryDayUi(
-        commitId = "c_1",
-        dateLabel = "2026-01-10",
-        sets = listOf(ScrimHistorySetUi(0, "135 lb × 8 reps", "135 lb", "", null)),
+      quickAddPills = listOf(
+        ScrimQuickAddPillUi(QuickAddPillType.WARMUP_SINGLE, "Warmup", "95 lb × 8r", enabled = true, visible = true),
+        ScrimQuickAddPillUi(QuickAddPillType.LAST_SET, "Last Set", "—", enabled = false, visible = false),
       ),
-    ),
-    prTable = listOf(ScrimPrRowUi("35reps (Exact)", "45 lb", "45 lb", "2026-01-05")),
-    est1RmTrend = emptyList(),
-    volumeTrend = emptyList(),
-    calibrationCard = ScrimCalibrationUi("1.020", "CHEST: 1.020", "0.210", "CHEST: 200 lb", "Tier 2", 6, "±5%"),
-    versionHistory = listOf(ScrimVersionUi("v1", 1, 1.0, "CHEST (1.00)", 1000L)),
-    activeSetOverlay = activeOverlay,
-  )
+      showTier0Notice = tier0,
+      isAddSetEnabled = isAddEnabled,
+      ghostPreview = ScrimGhostPreviewUi(
+        suggestedTargetLabel = if (isInfinity) "45 lb × ∞" else "135 lb × 8 reps",
+        overloadDeltaLabel = "+2.5%",
+        isReactiveInfinity = isInfinity,
+      ),
+      availablePinnedTuples = listOf(ScrimPinnedTupleOption("", "Default (No Pinned)")),
+      selectedPinnedTupleKey = "",
+      projectionCurve = listOf(ScrimProjectionRowUi(1, "180 lb"), ScrimProjectionRowUi(8, "135 lb")),
+      todayScatterPoints = emptyList(),
+      multiDayHistory = listOf(
+        ScrimHistoryDayUi(
+          commitId = "c_1",
+          dateLabel = "2026-01-10",
+          sets = listOf(ScrimHistorySetUi(0, "135 lb × 8 reps", "135 lb", "")),
+        ),
+      ),
+      prTable = listOf(ScrimPrRowUi("35reps (Exact)", "45 lb", "45 lb", "2026-01-05")),
+      est1RmTrend = emptyList(),
+      volumeTrend = emptyList(),
+      calibrationCard = ScrimCalibrationUi("1.020", "CHEST: 1.020", "0.210", "CHEST: 200 lb", "Tier 2", 6, "±5%"),
+      versionHistory = listOf(ScrimVersionUi("v1", 1, 1.0, "CHEST (1.00)", 1000L)),
+      activeSetOverlay = activeOverlay,
+    )
+  }
 
   @Test
   fun loadingAndErrorStates_renderAndTriggerRetry() {
@@ -163,13 +202,19 @@ class ExerciseScrimScreenTest {
     composeRule.onNodeWithTag("scrim_ghost_summary").performScrollTo().assertTextContains("∞", substring = true)
     composeRule.onNodeWithTag("scrim_add_set_button").performScrollTo().assertIsEnabled()
 
-    // Today set row has zero ⋮ overflow menu, TalkBack customActions, and inline Delete + Note
+    // Unified ActiveWorkoutSetRow: zero ⋮ overflow menu, TalkBack customActions, swipe-left delete
     composeRule.onNodeWithTag("scrim_set_set_1_overflow_trigger").assertDoesNotExist()
-    val setRowSemantics = composeRule.onNodeWithTag("scrim_set_row_set_1").fetchSemanticsNode().config
+    val setRowSemantics = composeRule.onNodeWithTag("scrim_set_set_1").performScrollTo().fetchSemanticsNode().config
     val customActionLabels = setRowSemantics[SemanticsActions.CustomActions].map { it.label }
-    assertTrue(customActionLabels.containsAll(listOf("Edit set metrics", "Edit attributes", "Edit note", "Toggle L/R split", "Complete set", "Delete set")))
+    assertTrue(
+      customActionLabels.containsAll(
+        listOf("Complete set as planned", "Edit metrics", "Attributes", "Split L/R", "Delete set"),
+      ),
+    )
 
-    composeRule.onNodeWithTag("scrim_set_set_1_delete").performScrollTo().performClick()
+    composeRule.onNodeWithTag("scrim_set_set_1").performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("scrim_set_set_1_delete_button").performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.DeleteSet("set_1")))
 
     // Curve tab renders Canvas curve
@@ -191,10 +236,21 @@ class ExerciseScrimScreenTest {
   fun backHandler_closesOverlayFirstThenDismissesScrim_andReplaceDisabledWhenAllCompleted() {
     val events = mutableListOf<ExerciseScrimUiEvent>()
     var overlay by mutableStateOf<SetEntryOverlayState>(
-      SetEntryOverlayState.NoteEditor(
+      SetEntryOverlayState.AttributesPopover(
         setId = "set_1",
+        draftExerciseId = "dex_1",
         exerciseName = "Synthetic Pull-Up",
-        initialNote = "Keep tight",
+        attributes = SetAttributes(),
+        isCutShort = false,
+        options = listOf(
+          AttributeOption(
+            attribute = me.fru1t.gitgood.core.contracts.workout.SetAttribute.WARMUP,
+            code = "[W]",
+            title = "Warmup",
+            effectSummary = "Excluded from PR",
+            checked = false,
+          ),
+        ),
       ),
     )
     var backDispatcher: OnBackPressedDispatcher? = null
@@ -215,9 +271,9 @@ class ExerciseScrimScreenTest {
     }
 
     composeRule.onNodeWithTag("scrim_replace_button").assertIsNotEnabled()
-    composeRule.onNodeWithTag("entry_note_modal").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_attributes_popover").assertIsDisplayed()
 
-    // First Back closes only the inner NoteEditor overlay
+    // First Back closes only the inner AttributesPopover overlay
     composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
     composeRule.waitForIdle()
     assertEquals(ExerciseScrimUiEvent.SetEntry(SetEntryUiEvent.Dismiss), events.last())

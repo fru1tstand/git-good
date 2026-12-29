@@ -155,7 +155,6 @@ private fun CommitSetReadRow(
         val metaFooter = buildList {
           add("Stim ${set.stimulusLabel}")
           set.effectiveLoadHint?.let { add(it) }
-          set.note?.takeIf { it.isNotBlank() }?.let { add(it) }
         }.joinToString(" · ")
         Text(
           text = metaFooter,

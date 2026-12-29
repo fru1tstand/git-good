@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +52,6 @@ internal fun MetricReactiveStepperCard(
   onLeftTextChange: (String) -> Unit,
   onRightTextChange: (String) -> Unit,
   onToggleLrSplit: () -> Unit = {},
-  onOpenNumpad: (ActiveNumpadTarget) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -154,23 +155,17 @@ internal fun MetricReactiveStepperCard(
               modifier = Modifier.testTag("entry_lr_split_toggle"),
             )
           }
-          SmallChipButton(
-            label = if (isDuration) "Time Pad" else "Keypad",
-            onClick = { onOpenNumpad(ActiveNumpadTarget.REACTIVE) },
-            modifier = Modifier.testTag("entry_open_numpad_reactive"),
-          )
         }
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (isDuration) {
           StepperSquareButton(
             label = "−1m",
             onClick = { onStepSingle(-60) },
-            compact = true,
             modifier = Modifier.testTag("entry_reps_large_minus"),
           )
         }
@@ -179,36 +174,51 @@ internal fun MetricReactiveStepperCard(
           onClick = { onStepSingle(-fineDelta) },
           modifier = Modifier.testTag("entry_reps_minus"),
         )
-        Row(
-          verticalAlignment = Alignment.Bottom,
-          horizontalArrangement = Arrangement.Center,
-          modifier = Modifier
-            .weight(1f)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        Box(
+          modifier = Modifier.weight(1f),
+          contentAlignment = Alignment.Center,
         ) {
-          InlineMetricNumericField(
-            value = reactiveText,
-            onValueChange = onReactiveTextChange,
-            keyboardType = KeyboardType.Number,
-            allowColonTime = isDuration,
-            textStyle = typography.monoDisplayLg.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
-            focusRequester = reactiveFocusRequester,
+          val tapInteraction = remember { MutableInteractionSource() }
+          Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Center,
             modifier = Modifier
-              .widthIn(min = 48.dp, max = if (isDuration) 92.dp else 68.dp)
-              .testTag("entry_field_reactive"),
-          )
-          if (state.plannedReactive != null) {
-            val plannedFormatted = if (isDuration) {
-              UnitFormatters.formatDurationMmSs(state.plannedReactive)
-            } else {
-              state.plannedReactive.toString()
-            }
-            Text(
-              text = "/ $plannedFormatted",
-              style = typography.monoBodyMd,
-              color = colors.inkMuted,
-              modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+              .padding(horizontal = 2.dp, vertical = 2.dp)
+              .clickable(
+                interactionSource = tapInteraction,
+                indication = null,
+              ) {
+                reactiveFocusRequester.requestFocus()
+                keyboardController?.show()
+              },
+          ) {
+            InlineMetricNumericField(
+              value = reactiveText,
+              onValueChange = onReactiveTextChange,
+              keyboardType = KeyboardType.Number,
+              allowColonTime = isDuration,
+              textStyle = typography.monoDisplayLg.copy(
+                fontSize = if (reactiveText.length >= 5) 26.sp else 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+              ),
+              focusRequester = reactiveFocusRequester,
+              modifier = Modifier
+                .widthIn(min = 48.dp, max = if (isDuration) 92.dp else 68.dp)
+                .testTag("entry_field_reactive"),
             )
+            if (state.plannedReactive != null) {
+              val plannedFormatted = if (isDuration) {
+                UnitFormatters.formatDurationMmSs(state.plannedReactive)
+              } else {
+                state.plannedReactive.toString()
+              }
+              Text(
+                text = "/ $plannedFormatted",
+                style = typography.monoBodyMd,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+              )
+            }
           }
         }
         StepperSquareButton(
@@ -220,7 +230,6 @@ internal fun MetricReactiveStepperCard(
           StepperSquareButton(
             label = "+1m",
             onClick = { onStepSingle(60) },
-            compact = true,
             modifier = Modifier.testTag("entry_reps_large_plus"),
           )
         }

@@ -1,5 +1,9 @@
 package me.fru1t.gitgood.feature.debrief.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +28,9 @@ import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.debrief.components.DebriefMuscleStaminaCard
+import me.fru1t.gitgood.feature.debrief.components.DebriefPredictionEngineCard
+import me.fru1t.gitgood.feature.debrief.components.SKILL_EASE
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 
@@ -151,4 +159,44 @@ private fun resolveHeaderTitle(content: DebriefContent): String = when {
   content.finalizationStatus == FinalizationStatus.PENDING_DEBRIEF -> "Post-Workout Debrief"
   content.launchMode == DebriefLaunchMode.PENDING_LOOTBOX -> "Pending Loot Chest"
   else -> "XP Loot Chest & Receipt"
+}
+
+/** Staggered post-lootbox sections revealed without further auto-scrolling. */
+@Composable
+internal fun DebriefPostLootboxSections(
+  content: DebriefContent,
+  intro: DebriefIntroState,
+  onEvent: (DebriefUiEvent) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+
+  AnimatedVisibility(
+    visible = intro.predictionCardVisible,
+    enter = expandVertically(tween(240, easing = SKILL_EASE), expandFrom = Alignment.Top) +
+      fadeIn(tween(240, easing = SKILL_EASE)),
+  ) {
+    DebriefPredictionEngineCard(content = content, onEvent = onEvent)
+  }
+
+  AnimatedVisibility(
+    visible = intro.staminaCardVisible,
+    enter = expandVertically(tween(240, easing = SKILL_EASE), expandFrom = Alignment.Top) +
+      fadeIn(tween(240, easing = SKILL_EASE)),
+  ) {
+    DebriefMuscleStaminaCard(content = content, onEvent = onEvent)
+  }
+
+  AnimatedVisibility(
+    visible = intro.footerVisible,
+    enter = expandVertically(tween(220, easing = SKILL_EASE), expandFrom = Alignment.Top) +
+      fadeIn(tween(220, easing = SKILL_EASE)),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      HorizontalDivider(color = colors.border)
+      FinalizedActionsFooter(content = content, onEvent = onEvent)
+    }
+  }
 }

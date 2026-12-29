@@ -273,6 +273,19 @@ object UnitFormatters {
       "${formatDistance(progress.currentSiProgress, unitSystem, decimals = 1)} / ${formatDistance(progress.nextSiTarget, unitSystem, decimals = 0)}"
   }
 
+  /** Formats bodyweight-involved anchor loads without parens (`BW`, `BW + 25`, `65% BW`). */
+  fun formatBodyweightAnchorValue(
+    rawAnchor: Double,
+    bodyweightFraction: Double,
+  ): String? = BodyweightAnchorFormatters.formatValue(rawAnchor, bodyweightFraction)
+
+  /** Formats bodyweight-involved anchor loads with [inputUnit] when non-zero (`BW`, `BW + 25 lb`). */
+  fun formatBodyweightAnchorFull(
+    rawAnchor: Double,
+    bodyweightFraction: Double,
+    inputUnit: InputUnit,
+  ): String? = BodyweightAnchorFormatters.formatFull(rawAnchor, bodyweightFraction, inputUnit)
+
   private fun formatDecimal(value: Double, decimals: Int): String {
     if (!value.isFinite()) return "0"
     val scaled = BigDecimal.valueOf(value)

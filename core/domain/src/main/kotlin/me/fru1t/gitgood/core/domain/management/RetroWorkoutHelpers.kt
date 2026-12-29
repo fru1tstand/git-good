@@ -91,7 +91,6 @@ internal object RetroWorkoutHelpers {
             effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
             perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
             attributes = setDraft.attributes,
-            note = setDraft.note,
             completedAtUtc = completedAtUtc,
             setStimulus = 0.0,
             prFlags = PrFlags(),

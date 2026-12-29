@@ -98,9 +98,6 @@ internal object SimWorkoutDayReplayer {
         val currentDraft = harness.draftStore.getActiveDraft()!!
         val preSet = currentDraft.sections.flatMap { it.exercises }.flatMap { it.sets }.first { it.id == setId }
         val chip = harness.liveAdjustmentCache.chipsFlow.value[setId]
-        if (!row.comment.isNullOrBlank()) {
-          harness.mutateDraftUseCase.setSetNote(setId, row.comment).requireOk("setSetNote($exName)")
-        }
 
         val receipt = harness.completeSetUseCase.completeWithCustom(
           setId = setId,
@@ -134,7 +131,6 @@ internal object SimWorkoutDayReplayer {
             autoFailureTriggered = receipt.triggeredAutoFailure,
             stimulus = 0.0,
             supersetGroupId = row.workoutGroupId,
-            note = row.comment,
           )
         }
         globalOrder++

@@ -139,7 +139,6 @@ data class SetTraceEntry(
   val autoFailureTriggered: Boolean,
   val stimulus: Double,
   val supersetGroupId: String?,
-  val note: String?,
 )
 
 /** A/B diff report emitted by `diff --db <path> --config <override.json> --out <dir>`. */
@@ -203,5 +202,4 @@ data class DayWorkoutSet(
   val isWarmup: Boolean = false,
   val isFailure: Boolean = false,
   val supersetGroupId: String? = null,
-  val note: String? = null,
 )

@@ -4,11 +4,14 @@ import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
@@ -42,7 +45,10 @@ data class ExerciseScrimContent(
   val isBodyweightRelative: Boolean,
   val missingBodyweight: Boolean,
   val bwEffLabel: String?,
-  val todaySets: List<ScrimTodaySetUi>,
+  val exerciseItem: ActiveDraftExerciseItem? = null,
+  val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  val todayDraftSets: List<ActiveDraftSetItem> = emptyList(),
+  val todaySets: List<ScrimTodaySetUi> = emptyList(),
   val quickAddPills: List<ScrimQuickAddPillUi>,
   val showTier0Notice: Boolean,
   val manualAnchorInput: String = "",
@@ -70,7 +76,8 @@ data class ExerciseScrimContent(
   val bannerMessage: String? = null,
 ) {
   val firstIncompleteSetId: String?
-    get() = todaySets.firstOrNull { !it.isCompleted }?.setId
+    get() = todayDraftSets.firstOrNull { !it.isCompleted }?.setId
+      ?: todaySets.firstOrNull { !it.isCompleted }?.setId
 }
 
 @Immutable
@@ -98,7 +105,6 @@ data class ScrimTodaySetUi(
   val rightReactive: Int?,
   val tagsLabel: String,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String?,
   val liveAdjustmentLabel: String?,
   val liveAdjustmentReason: String?,
 )
@@ -157,7 +163,6 @@ data class ScrimHistorySetUi(
   val summaryLabel: String,
   val effectiveLoadLabel: String,
   val tagsLabel: String,
-  val note: String?,
 )
 
 @Immutable
@@ -203,7 +208,6 @@ internal sealed interface ScrimOverlayTarget {
   ) : ScrimOverlayTarget
 
   data class AttributesPopover(val setId: String) : ScrimOverlayTarget
-  data class NoteEditor(val setId: String) : ScrimOverlayTarget
 }
 
 /** All user & lifecycle events handled by [ExerciseScrimViewModel]. */
@@ -236,7 +240,6 @@ sealed interface ExerciseScrimUiEvent {
   ) : ExerciseScrimUiEvent
 
   data class OpenAttributesPopover(val setId: String) : ExerciseScrimUiEvent
-  data class OpenNoteEditor(val setId: String) : ExerciseScrimUiEvent
   data class ToggleUnilateralSplit(val setId: String) : ExerciseScrimUiEvent
   data class SetEntry(val event: SetEntryUiEvent) : ExerciseScrimUiEvent
   data class ToggleSetAttribute(val setId: String, val attribute: SetAttribute) : ExerciseScrimUiEvent

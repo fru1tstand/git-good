@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.feature.history.detail
 
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.AnchorDimension
@@ -28,17 +29,35 @@ internal object CommitDetailSetMapper {
     val is500mErg = equipmentType?.is500mErgDefault() == true
     val anchorDim = profile?.anchorDimension ?: AnchorDimension.WEIGHT
     val reactiveDim = profile?.reactiveDimension ?: ReactiveDimension.REPS
-    val anchorValueLabel = when (anchorDim) {
-      AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(set.rawAnchor, unitSystem, is500mErg = is500mErg)
-      AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(set.rawAnchor.roundToInt())
+    val bwFraction = if (anchorDim == AnchorDimension.WEIGHT) {
+      set.stationSnapshot.bodyweightFraction.takeIf { it > 0.0 }
+        ?: exDetail?.exercise?.bodyweightFraction?.takeIf { it > 0.0 }
+        ?: 0.0
+    } else {
+      0.0
+    }
+    val bwValueLabel = if (bwFraction > 0.0) {
+      UnitFormatters.formatBodyweightAnchorValue(set.rawAnchor, bwFraction)
+    } else {
+      null
+    }
+    val anchorValueLabel = when {
+      bwValueLabel != null -> bwValueLabel
+      anchorDim == AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(set.rawAnchor, unitSystem, is500mErg = is500mErg)
+      anchorDim == AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(set.rawAnchor.roundToInt())
       else -> NumpadValidator.formatNumber(set.rawAnchor)
     }
-    val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
+    val rawAnchorUnitLabel = UnitFormatters.anchorUnitLabel(
       dimension = anchorDim,
       inputUnit = set.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
       is500mErg = is500mErg,
     )
+    val anchorUnitLabel = if (bwValueLabel != null && abs(set.rawAnchor) < 0.005) {
+      ""
+    } else {
+      rawAnchorUnitLabel
+    }
     val isSplit = set.isUnilateralSplit &&
       set.actualReactiveLeft != null &&
       set.actualReactiveRight != null
@@ -62,16 +81,21 @@ internal object CommitDetailSetMapper {
       }
       else -> "${set.rawReactive}" to UnitFormatters.reactiveUnitLabel(reactiveDim, unitSystem)
     }
-    val rawLabel = if (profile != null) {
-      UnitFormatters.formatAnchorValue(
+    val bwFullLabel = if (bwFraction > 0.0) {
+      UnitFormatters.formatBodyweightAnchorFull(set.rawAnchor, bwFraction, set.stationSnapshot.inputUnit)
+    } else {
+      null
+    }
+    val rawLabel = when {
+      bwFullLabel != null -> bwFullLabel
+      profile != null -> UnitFormatters.formatAnchorValue(
         rawAnchor = set.rawAnchor,
         profile = profile,
         inputUnit = set.stationSnapshot.inputUnit,
         unitSystem = unitSystem,
         equipmentType = equipmentType,
       )
-    } else {
-      UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
+      else -> UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
     }
     val effectiveLabel = UnitFormatters.formatWeight(set.effectiveLoadSi, unitSystem)
     val reactiveLabel = if (isSplit) {
@@ -106,7 +130,6 @@ internal object CommitDetailSetMapper {
       attributeTags = buildAttributeTags(set.attributes),
       prTypes = set.prFlags.types,
       stimulusLabel = String.format(Locale.US, "%.1f", set.setStimulus),
-      note = set.note,
       attributes = set.attributes,
       anchorValueLabel = anchorValueLabel,
       anchorUnitLabel = anchorUnitLabel,

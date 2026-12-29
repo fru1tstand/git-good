@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,7 +159,9 @@ fun BranchBuilderScreenContent(
         .fillMaxWidth(),
       onRetry = { onEvent(BranchBuilderUiEvent.RetryLoad) },
     ) { content ->
+        val listState = rememberLazyListState()
         LazyColumn(
+          state = listState,
           modifier = Modifier
             .fillMaxSize()
             .testTag("branch_builder_list"),
@@ -224,6 +227,9 @@ fun BranchBuilderScreenContent(
               preview = content.balancePreview,
               onSuggestionClick = { suggestion ->
                 onEvent(BranchBuilderUiEvent.SuggestionClicked(suggestion))
+              },
+              scrollOffsetPx = {
+                listState.firstVisibleItemIndex * 220f + listState.firstVisibleItemScrollOffset
               },
             )
           }

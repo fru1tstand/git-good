@@ -51,7 +51,6 @@ internal object ScrimAnalyticsBuilder {
             rawReactive = s.rawReactive,
             effectiveLoadSi = s.effectiveLoadSi,
             attributes = s.attributes,
-            note = s.note,
             stationSnapshot = s.stationSnapshot,
             prFlags = s.prFlags,
           )
@@ -260,7 +259,6 @@ internal object ScrimAnalyticsBuilder {
         attributes = dSet.attributes,
         autoFailureTriggered = dSet.autoFailureTriggered,
         wasSwapped = dSet.wasSwapped,
-        note = dSet.note,
         isPrFlagged = isPr,
         predictionTier = dSet.predictionTier,
         liveAdjustmentChip = if (!dSet.isCompleted) chips[dSet.id] else null,

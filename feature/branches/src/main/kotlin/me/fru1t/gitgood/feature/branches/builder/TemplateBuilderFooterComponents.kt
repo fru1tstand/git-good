@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -113,6 +114,7 @@ internal fun TemplateBuilderFooterDrawer(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   var showSubRegions by rememberSaveable(initialShowSubRegions) { mutableStateOf(initialShowSubRegions) }
+  val drawerScrollState = rememberScrollState()
   val nameFocusRequester = remember { FocusRequester() }
   var nameFieldValue by remember {
     mutableStateOf(
@@ -147,6 +149,7 @@ internal fun TemplateBuilderFooterDrawer(
     title = "Workout Settings",
     onDismiss = { onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer) },
     dismissBehavior = ScrimDismissBehavior.SAVE,
+    bodyScrollState = drawerScrollState,
     modifier = modifier.testTag("template_builder_settings_drawer"),
     footer = null,
   ) {
@@ -217,6 +220,7 @@ internal fun TemplateBuilderFooterDrawer(
         content = content,
         showSubRegions = showSubRegions,
         onToggleSubRegions = { showSubRegions = !showSubRegions },
+        scrollOffsetPx = { drawerScrollState.value.toFloat() },
       )
     }
   }

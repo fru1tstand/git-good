@@ -8,18 +8,12 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.PaceUnit
 
 /** Metric field focus hint passed when opening View 7 Metric Editor. */
 enum class MetricTargetField {
-  ANCHOR,
-  REACTIVE,
-  LEFT_REACTIVE,
-  RIGHT_REACTIVE,
-}
-
-/** Which field is currently open in the optional `SweatyThumbNumpad` sub-sheet inside View 7. */
-enum class ActiveNumpadTarget {
   ANCHOR,
   REACTIVE,
   LEFT_REACTIVE,
@@ -47,10 +41,14 @@ sealed interface SetEntryOverlayState {
     val setNumber: Int = 1,
     val isCustomAchievedCompletion: Boolean,
     val isCompleted: Boolean,
-    val isWarmup: Boolean = false,
-    val isDropSet: Boolean = false,
+    val attributes: SetAttributes = SetAttributes(),
+    val isWarmup: Boolean = attributes.warmup,
+    val isDropSet: Boolean = attributes.dropSet,
     val isBodyweightRelative: Boolean,
     val bodyweightFraction: Double = if (isBodyweightRelative) 1.0 else 0.0,
+    val bwEffKg: Double? = null,
+    val stationSnapshot: StationSnapshot = StationSnapshot(),
+    val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
     val loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
     val supportsLrSplit: Boolean = loadMode.supportsLrSplit,
     val allowNegativeAnchor: Boolean,
@@ -87,15 +85,9 @@ sealed interface SetEntryOverlayState {
     val isCutShort: Boolean,
     val options: List<AttributeOption>,
   ) : SetEntryOverlayState
-
-  data class NoteEditor(
-    val setId: String,
-    val exerciseName: String,
-    val initialNote: String,
-  ) : SetEntryOverlayState
 }
 
-/** User events dispatched by View 7 overlays (Metric Editor, Attributes Popover, Note Modal). */
+/** User events dispatched by View 7 overlays (Metric Editor and Attributes Popover). */
 sealed interface SetEntryUiEvent {
   data object Dismiss : SetEntryUiEvent
 
@@ -137,10 +129,5 @@ sealed interface SetEntryUiEvent {
   data class ToggleCutShort(
     val draftExerciseId: String,
     val cutShort: Boolean,
-  ) : SetEntryUiEvent
-
-  data class SaveNote(
-    val setId: String,
-    val note: String?,
   ) : SetEntryUiEvent
 }

@@ -98,6 +98,7 @@ data class SkillSubAreaShiftUi(
   val afterPct: Int,
   val deltaLabel: String,
   val isPositive: Boolean,
+  val deltaPct: Int = afterPct - beforePct,
 )
 
 /** Pre- and post-workout readiness readout for one trained sub-region. */

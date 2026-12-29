@@ -194,7 +194,6 @@ internal object RetroactiveLoggerUiMapper {
           actualReactiveRight = right,
           stationSnapshot = set.stationSnapshot,
           attributes = set.attributes,
-          note = set.note.trim().ifBlank { null },
         )
       }
       RetroExerciseDraft(

@@ -77,8 +77,8 @@ internal fun DebriefLootChestCard(
 
   AnimatedVisibility(
     visible = portalHatchOpen || !showRevealControls,
-    enter = expandVertically(tween(480, easing = SKILL_EASE), expandFrom = Alignment.Top) +
-      fadeIn(tween(360)),
+    enter = expandVertically(tween(340, easing = SKILL_EASE), expandFrom = Alignment.Top) +
+      fadeIn(tween(260, easing = SKILL_EASE)),
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(

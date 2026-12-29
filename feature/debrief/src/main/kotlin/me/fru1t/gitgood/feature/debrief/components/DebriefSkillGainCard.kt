@@ -87,17 +87,17 @@ internal fun DebriefSkillGainCard(
 
   val cardAlpha by animateFloatAsState(
     targetValue = if (isPreEnter) 0f else 1f,
-    animationSpec = tween(320, easing = SKILL_EASE),
+    animationSpec = tween(200, easing = SKILL_EASE),
     label = "skill_card_alpha_${badge.muscleId}",
   )
   val cardOffsetY by animateFloatAsState(
     targetValue = if (isPreEnter) with(density) { 12.dp.toPx() } else 0f,
-    animationSpec = tween(360, easing = SKILL_EASE),
+    animationSpec = tween(200, easing = SKILL_EASE),
     label = "skill_card_ty_${badge.muscleId}",
   )
   val cardScale by animateFloatAsState(
     targetValue = if (isPreEnter) 0.96f else 1f,
-    animationSpec = tween(360, easing = SKILL_EASE),
+    animationSpec = tween(200, easing = SKILL_EASE),
     label = "skill_card_scale_${badge.muscleId}",
   )
 
@@ -111,7 +111,7 @@ internal fun DebriefSkillGainCard(
   }
   val animatedBarWidth by animateFloatAsState(
     targetValue = targetBarWidth,
-    animationSpec = tween(420, easing = SKILL_EASE),
+    animationSpec = tween(240, easing = SKILL_EASE),
     label = "skill_bar_${badge.muscleId}",
   )
 
@@ -125,24 +125,24 @@ internal fun DebriefSkillGainCard(
     if (stage == SkillCardAnimStage.EXPLODING) {
       launch {
         lvScale.snapTo(1f)
-        lvScale.animateTo(1.85f, tween(130, easing = SKILL_EASE))
-        lvScale.animateTo(1.65f, tween(120))
-        lvScale.animateTo(1.12f, tween(340, easing = SKILL_EASE))
+        lvScale.animateTo(1.85f, tween(110, easing = SKILL_EASE))
+        lvScale.animateTo(1.65f, tween(100))
+        lvScale.animateTo(1.12f, tween(260, easing = SKILL_EASE))
       }
       launch {
         lvRot.snapTo(0f)
-        lvRot.animateTo(-7f, tween(90))
-        lvRot.animateTo(7f, tween(90))
-        lvRot.animateTo(-4f, tween(90))
-        lvRot.animateTo(0f, tween(140))
+        lvRot.animateTo(-7f, tween(80))
+        lvRot.animateTo(7f, tween(80))
+        lvRot.animateTo(-4f, tween(80))
+        lvRot.animateTo(0f, tween(120))
       }
       launch {
         shardProgress.snapTo(0f)
-        shardProgress.animateTo(1f, tween(600, easing = SKILL_EASE))
+        shardProgress.animateTo(1f, tween(480, easing = SKILL_EASE))
       }
     } else if (stage == SkillCardAnimStage.REPLACED) {
       barSlideInX.snapTo(-1f)
-      barSlideInX.animateTo(0f, tween(420, easing = SKILL_EASE))
+      barSlideInX.animateTo(0f, tween(260, easing = SKILL_EASE))
     } else if (stage == SkillCardAnimStage.FINAL) {
       lvScale.snapTo(1f)
       lvRot.snapTo(0f)
@@ -167,15 +167,15 @@ internal fun DebriefSkillGainCard(
         xpChipTx.snapTo(0f)
         xpChipTy.snapTo(0f)
         xpChipRot.snapTo(-6f)
-        launch { xpChipAlpha.animateTo(1f, tween(160)) }
-        launch { xpChipScale.animateTo(1f, tween(320, easing = SLAM_EASE)) }
-        launch { xpChipRot.animateTo(0f, tween(300, easing = SLAM_EASE)) }
+        launch { xpChipAlpha.animateTo(1f, tween(120)) }
+        launch { xpChipScale.animateTo(1f, tween(200, easing = SLAM_EASE)) }
+        launch { xpChipRot.animateTo(0f, tween(200, easing = SLAM_EASE)) }
       }
       SkillCardAnimStage.SUCKING -> {
-        launch { xpChipTx.animateTo(suckDx, tween(320, easing = CubicBezierEasing(0.55f, 0.06f, 0.92f, 0.48f))) }
-        launch { xpChipTy.animateTo(suckDy, tween(320)) }
-        launch { xpChipScale.animateTo(0.24f, tween(320)) }
-        launch { xpChipAlpha.animateTo(0f, tween(320)) }
+        launch { xpChipTx.animateTo(suckDx, tween(220, easing = CubicBezierEasing(0.55f, 0.06f, 0.92f, 0.48f))) }
+        launch { xpChipTy.animateTo(suckDy, tween(220)) }
+        launch { xpChipScale.animateTo(0.24f, tween(220)) }
+        launch { xpChipAlpha.animateTo(0f, tween(220)) }
       }
       else -> Unit
     }
@@ -183,7 +183,7 @@ internal fun DebriefSkillGainCard(
 
   val animatedXpCount by animateIntAsState(
     targetValue = if (hasAbsorbedXp) parsedXp else 0,
-    animationSpec = tween(420, easing = SKILL_EASE),
+    animationSpec = tween(260, easing = SKILL_EASE),
     label = "skill_xp_count_${badge.muscleId}",
   )
 

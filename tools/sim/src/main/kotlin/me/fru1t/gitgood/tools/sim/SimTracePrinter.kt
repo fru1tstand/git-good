@@ -84,7 +84,6 @@ internal object SimTracePrinter {
           "stim=${fmt(s.stimulus)} | $flags",
       )
       s.liveAdjustmentChip?.let { appendLine("       Live Adjust: $it") }
-      s.note?.let { appendLine("       Note: $it") }
     }
     appendLine()
     appendLine(

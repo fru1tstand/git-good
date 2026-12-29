@@ -188,7 +188,7 @@ private fun ActiveCycleTemplateRow(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(10.dp),
+        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -213,6 +213,8 @@ private fun ActiveCycleTemplateRow(
           }
         },
         tagPrefix = "hub_active_tpl_${template.templateId}",
+        compact = true,
+        compactHorizontalPadding = 4.dp,
       )
     }
   }

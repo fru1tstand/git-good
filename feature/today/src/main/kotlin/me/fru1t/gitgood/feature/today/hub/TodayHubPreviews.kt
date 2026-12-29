@@ -66,13 +66,15 @@ private fun TodayCharacterHoloCardPhonePreview() = TodayCharacterCardPreviewShel
 private fun TodayCharacterHoloCardUnfoldedPreview() = TodayCharacterCardPreviewShell(level = 19, balance = 91, cardio = 88, includeNeglect = true, todayCheckinLogged = false)
 
 @Composable
-private fun TodayCharacterCardPreviewShell(
+internal fun TodayCharacterCardPreviewShell(
   level: Int,
   balance: Int,
   cardio: Int,
   includeNeglect: Boolean = false,
   peakFresh: Boolean = false,
   todayCheckinLogged: Boolean = true,
+  initialHudMode: HudFocusMode = HudFocusMode.OVERVIEW,
+  initialSelection: HudSelection = HudSelection.Single(MajorMuscleGroup.CHEST),
 ) {
   GitGoodTheme {
     Box(modifier = Modifier.padding(12.dp)) {
@@ -82,6 +84,8 @@ private fun TodayCharacterCardPreviewShell(
         onBodyweightClick = {},
         onHeaderClick = {},
         onMuscleClick = {},
+        initialHudMode = initialHudMode,
+        initialSelection = initialSelection,
       )
     }
   }

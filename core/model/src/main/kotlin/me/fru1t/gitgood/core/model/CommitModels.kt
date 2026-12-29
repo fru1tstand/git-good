@@ -171,7 +171,6 @@ data class CommitSet(
     effectiveLoadSi / stationSnapshot.loadMode.activeLimbDivisor,
   val targetZone: CardioZone? = null,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String? = null,
   val completedAtUtc: Long,
   val setStimulus: Double = 0.0,
   val prFlags: PrFlags = PrFlags(),

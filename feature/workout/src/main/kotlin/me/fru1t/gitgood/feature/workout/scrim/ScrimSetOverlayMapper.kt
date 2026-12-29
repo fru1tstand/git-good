@@ -12,14 +12,34 @@ import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.feature.workout.canvas.WorkoutSetRowCallbacks
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 
 /**
  * Scrim-local mapper adapting [ExerciseScrimContext] + [ActiveDraftSetItem] to View 7 overlays
- * (`SetMetricEditorModal`, `SetAttributesPopover`, `SetNoteModal`) and `WorkoutSetMetricPair` text.
+ * (`SetMetricEditorModal`, `SetAttributesPopover`) and unified set-row callbacks.
  */
 internal object ScrimSetOverlayMapper {
+
+  fun buildSetRowCallbacks(onEvent: (ExerciseScrimUiEvent) -> Unit): WorkoutSetRowCallbacks =
+    WorkoutSetRowCallbacks(
+      onCompleteAsPlanned = { onEvent(ExerciseScrimUiEvent.CompleteSetAsPlanned(it)) },
+      onUncomplete = { onEvent(ExerciseScrimUiEvent.UncompleteSet(it)) },
+      onOpenCustomAchieved = {
+        onEvent(ExerciseScrimUiEvent.OpenMetricEditor(it, focusAnchor = false, isCustomAchievedCompletion = true))
+      },
+      onOpenInlineMetricEditor = { setId, focusAnchor ->
+        onEvent(ExerciseScrimUiEvent.OpenMetricEditor(setId, focusAnchor = focusAnchor, isCustomAchievedCompletion = false))
+      },
+      onOpenAttributes = { onEvent(ExerciseScrimUiEvent.OpenAttributesPopover(it)) },
+      onToggleUnilateralSplit = { onEvent(ExerciseScrimUiEvent.ToggleUnilateralSplit(it)) },
+      onDeleteSet = { onEvent(ExerciseScrimUiEvent.DeleteSet(it)) },
+      onApplyLiveAdjustment = { onEvent(ExerciseScrimUiEvent.ApplyLiveAdjustment(it)) },
+      onDismissLiveAdjustment = { onEvent(ExerciseScrimUiEvent.DismissLiveAdjustment(it)) },
+      onMoveSet = null,
+      onExerciseHeaderClick = null,
+    )
 
   fun resolveOverlay(
     context: ExerciseScrimContext,
@@ -30,7 +50,6 @@ internal object ScrimSetOverlayMapper {
     val setId = when (target) {
       is ScrimOverlayTarget.MetricEditor -> target.setId
       is ScrimOverlayTarget.AttributesPopover -> target.setId
-      is ScrimOverlayTarget.NoteEditor -> target.setId
     }
     val set = context.todaySets.firstOrNull { it.setId == setId } ?: return SetEntryOverlayState.None
     val exerciseItem = toDraftExerciseItem(context)
@@ -41,9 +60,9 @@ internal object ScrimSetOverlayMapper {
         isCustomAchievedCompletion = target.isCustomAchievedCompletion,
         initialField = target.initialField,
         unitSystem = unitSystem,
+        bwEffKg = context.bwEffKg,
       )
       is ScrimOverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exerciseItem)
-      is ScrimOverlayTarget.NoteEditor -> SetEntryUiMapper.buildNoteEditor(set, exerciseItem)
     }
   }
 
@@ -123,7 +142,6 @@ internal object ScrimSetOverlayMapper {
       rightReactive = item.actualReactiveRight,
       tagsLabel = ExerciseScrimContextMapper.buildTagsLabel(item.attributes, item.isPrFlagged, item.wasSwapped),
       attributes = item.attributes,
-      note = item.note,
       liveAdjustmentLabel = item.liveAdjustmentChip?.let { chip ->
         val adjAnchor = UnitFormatters.formatAnchorValue(
           chip.suggestedAnchor,

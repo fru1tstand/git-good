@@ -181,8 +181,6 @@ data class DraftSetEntity(
   val wasSwapped: Boolean,
   @ColumnInfo(name = "prediction_tier")
   val predictionTier: Int,
-  @ColumnInfo(name = "note")
-  val note: String?,
   @ColumnInfo(name = "is_anchor_pinned", defaultValue = "0")
   val isAnchorPinned: Boolean = false,
   @ColumnInfo(name = "is_reactive_pinned", defaultValue = "0")

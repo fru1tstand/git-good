@@ -12,15 +12,23 @@ import me.fru1t.gitgood.core.contracts.workout.GhostOverloadInput
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.contracts.workout.SwapFilters
 import me.fru1t.gitgood.core.contracts.workout.SwapScope
+import me.fru1t.gitgood.core.model.BodyweightRecord
+import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.Commit
 import me.fru1t.gitgood.core.model.CommitExercise
 import me.fru1t.gitgood.core.model.CommitSection
 import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,5 +148,157 @@ class ScrimAndSwapUseCaseTest {
     )
     assertEquals(1, ghost.predictionTier)
     assertNotNull(ghost.overloadDeltaPct)
+  }
+
+  @Test
+  fun quickAddWithPinnedTupleKeyPrependsWarmupsInSupersetPopulatesUnilateralAndExposesBwEffKg() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    val today = harness.clock.currentLocalDate()
+    harness.bodyweightStore.upsertRecord(
+      BodyweightRecord(
+        id = "bw_today",
+        timestampUtc = harness.clock.nowUtcMillis(),
+        createdAtUtc = harness.clock.nowUtcMillis(),
+        utcOffsetMinutes = 0,
+        ianaZoneId = "UTC",
+        localDate = today,
+        rawValue = 80.0,
+        unit = WeightUnit.KG,
+      ),
+    )
+
+    val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_uni_row",
+      canonicalName = "Synthetic Unilateral Row",
+      equipmentType = EquipmentType.DUMBBELL,
+      defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+      familyId = "fam_row_1",
+    )
+    harness.exerciseStore.upsertExerciseAndVersion(uniEx, uniVer)
+
+    val pinnedMap = mapOf(MetricDimension.INCLINE to 15.0)
+    val tupleKey = PinnedTupleKey.format(pinnedMap)
+    val station = SyntheticFixtures.stationSnapshot(loadMode = LoadMode.INDEPENDENT_PER_SIDE)
+    val histDay = today.minusDays(3)
+    val commit = CommitAggregate(
+      commit = Commit(
+        id = "c_tuple_hist",
+        localDate = histDay,
+        timestampUtc = 1000L,
+        createdAtUtc = 1000L,
+        utcOffsetMinutes = 0,
+        ianaZoneId = "UTC",
+        seasonId = SeasonId.fromLocalDate(histDay),
+      ),
+      segments = listOf(
+        CommitSegmentAggregate(
+          segment = CommitSegment(
+            id = "seg_th",
+            commitId = "c_tuple_hist",
+            segmentIndex = 0,
+            originType = OriginType.BLANK,
+            effortSlider = 5,
+            startedAtUtc = 1000L,
+            finishedAtUtc = 2000L,
+            elapsedDurationMs = 1000L,
+            templateCompletionStatus = TemplateCompletionStatus.NOT_APPLICABLE,
+            finalizationStatus = FinalizationStatus.FINALIZED,
+          ),
+          sections = listOf(
+            CommitSectionAggregate(
+              section = CommitSection("sec_th", "seg_th", 0),
+              exercises = listOf(
+                CommitExerciseAggregate(
+                  exercise = CommitExercise("cex_th", "sec_th", "ex_uni_row", uniVer.id, uniEx.canonicalName, sortOrder = 0, restSecondsUsed = 90),
+                  sets = listOf(
+                    CommitSet(
+                      id = "cs_th_1",
+                      commitExerciseId = "cex_th",
+                      sequenceIndex = 0,
+                      exerciseVersionId = uniVer.id,
+                      pinnedTupleKey = tupleKey,
+                      pinnedValues = pinnedMap,
+                      rawAnchor = 60.0,
+                      rawReactive = 8,
+                      isUnilateralSplit = true,
+                      actualReactiveLeft = 8,
+                      actualReactiveRight = 8,
+                      stationSnapshot = station,
+                      effectiveLoadSi = SiConversions.inputToSi(60.0, station.inputUnit),
+                      completedAtUtc = 1500L,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    harness.commitStore.upsertCommitAggregate(commit)
+
+    val (secA, secB) = harness.startBlankAndAddExercises("ex_press_1", "ex_uni_row")
+    val draft0 = harness.draftStore.getActiveDraft()!!
+    val dexA = draft0.sections[0].exercises.single().exercise.id
+    val dexB = draft0.sections[1].exercises.single().exercise.id
+
+    // Add 1 working set to A and 1 working set to B, then merge into a superset
+    harness.mutateDraftUseCase.addPlannedSets(dexA, AddSetsRequest.Manual(135.0, 8, count = 1))
+    harness.mutateDraftUseCase.addPlannedSets(dexB, AddSetsRequest.Manual(50.0, 8, count = 1, pinnedValues = pinnedMap))
+    harness.mutateDraftUseCase.mergeSuperset(sourceSectionId = secB, targetSectionId = secA)
+
+    val withZone = harness.draftStore.getActiveDraft()!!.let { d ->
+      d.copy(
+        sections = d.sections.map { sec ->
+          sec.copy(
+            exercises = sec.exercises.map { exAgg ->
+              if (exAgg.exercise.id == dexB) {
+                exAgg.copy(exercise = exAgg.exercise.copy(targetZone = CardioZone.ZONE_2))
+              } else {
+                exAgg
+              }
+            },
+          )
+        },
+      )
+    }
+    harness.draftStore.upsertDraft(withZone)
+
+    val addWarmupResult = harness.mutateDraftUseCase.addPlannedSets(
+      dexB,
+      AddSetsRequest.QuickAdd(QuickAddPillType.WARMUP_SINGLE, pinnedTupleKey = tupleKey),
+    )
+    assertTrue(addWarmupResult is AppResult.Ok)
+    val warmupId = (addWarmupResult as AppResult.Ok).value.single()
+
+    val activeState = harness.observeActiveDraftUseCase.observe().first()!!
+    assertEquals(80.0, activeState.bwEffKg!!, 1e-6)
+
+    val superset = activeState.sections.single()
+    // Warmup added to Exercise B must land at index 0 of incomplete sets, before Exercise A's set
+    assertEquals(warmupId, superset.plannedSets.first().setId)
+    val warmupSet = superset.plannedSets.first()
+    assertTrue(warmupSet.attributes.warmup)
+    assertEquals(tupleKey, warmupSet.pinnedTupleKey)
+    assertEquals(pinnedMap, warmupSet.pinnedValues)
+    assertEquals(30.0, warmupSet.plannedAnchor!!, 1e-6)
+    assertEquals(8, warmupSet.plannedReactive)
+    assertTrue(warmupSet.isUnilateralSplit)
+    assertEquals(8, warmupSet.plannedReactiveLeft)
+    assertEquals(8, warmupSet.plannedReactiveRight)
+    assertEquals(CardioZone.ZONE_2, warmupSet.targetZone)
+
+    // Tier-0 bodyweight STRENGTH quick-add succeeds with 0.0 anchor and 5 reps
+    harness.mutateDraftUseCase.addExerciseSection("ex_pullup_bw")
+    val bwDexId = harness.draftStore.getActiveDraft()!!.sections.last().exercises.single().exercise.id
+    val bwAdd = harness.mutateDraftUseCase.addPlannedSets(
+      bwDexId,
+      AddSetsRequest.QuickAdd(QuickAddPillType.STRENGTH),
+    )
+    assertTrue(bwAdd is AppResult.Ok)
+    val bwAddedId = (bwAdd as AppResult.Ok).value.single()
+    val bwSet = harness.draftStore.getActiveDraft()!!.sections.last().exercises.single().sets.first { it.id == bwAddedId }
+    assertEquals(0.0, bwSet.plannedAnchor!!, 1e-6)
+    assertEquals(5, bwSet.plannedReactive)
   }
 }

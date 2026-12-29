@@ -16,7 +16,7 @@ import me.fru1t.gitgood.core.ui.PaceUnit
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.is500mErgDefault
 
-/** Pure mapping and validation helpers for View 7 (Metric Editor, Attributes Popover, Note Modal). */
+/** Pure mapping and validation helpers for View 7 (Metric Editor and Attributes Popover). */
 object SetEntryUiMapper {
 
   fun buildMetricEditor(
@@ -26,6 +26,7 @@ object SetEntryUiMapper {
     initialField: MetricTargetField,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
     equipmentType: EquipmentType? = null,
+    bwEffKg: Double? = null,
   ): SetEntryOverlayState.MetricEditor {
     val profile = exercise.measurementProfile
     val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem, equipmentType)
@@ -76,10 +77,14 @@ object SetEntryUiMapper {
       setNumber = setNumber,
       isCustomAchievedCompletion = isCustomAchievedCompletion,
       isCompleted = set.isCompleted,
+      attributes = set.attributes,
       isWarmup = set.attributes.warmup,
       isDropSet = set.attributes.dropSet,
       isBodyweightRelative = bwFraction > 0.0,
       bodyweightFraction = bwFraction,
+      bwEffKg = bwEffKg,
+      stationSnapshot = set.stationSnapshot,
+      unitSystem = unitSystem,
       loadMode = exercise.defaultLoadMode,
       supportsLrSplit = exercise.defaultLoadMode.supportsLrSplit || set.isUnilateralSplit,
       allowNegativeAnchor = bwFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT,
@@ -147,15 +152,6 @@ object SetEntryUiMapper {
     attributes = set.attributes,
     isCutShort = exercise.isCutShort,
     options = buildAttributeOptions(set.attributes),
-  )
-
-  fun buildNoteEditor(
-    set: ActiveDraftSetItem,
-    exercise: ActiveDraftExerciseItem,
-  ): SetEntryOverlayState.NoteEditor = SetEntryOverlayState.NoteEditor(
-    setId = set.setId,
-    exerciseName = exercise.customSectionTitle ?: exercise.canonicalName,
-    initialNote = set.note.orEmpty(),
   )
 
   fun buildAttributeOptions(attributes: SetAttributes): List<AttributeOption> = listOf(

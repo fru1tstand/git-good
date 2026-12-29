@@ -207,7 +207,7 @@ internal fun PlannedExerciseRowCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(10.dp),
+        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -237,6 +237,8 @@ internal fun PlannedExerciseRowCard(
             }
           },
           tagPrefix = tagPrefix,
+          compact = true,
+          compactHorizontalPadding = 4.dp,
         )
       }
     }

@@ -8,21 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,71 +140,5 @@ private fun AttributeToggleRow(
         modifier = Modifier.testTag("${tag}_switch"),
       )
     }
-  }
-}
-
-/**
- * View 7 — Obsidian Forge Per-Set Freeform Note Modal with Clear and Save actions.
- */
-@Composable
-fun SetNoteModal(
-  state: SetEntryOverlayState.NoteEditor,
-  onEvent: (SetEntryUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  var noteText by remember(state.setId, state.initialNote) {
-    mutableStateOf(state.initialNote)
-  }
-
-  ModalScrimScaffold(
-    title = "Set Note — ${state.exerciseName}",
-    onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
-    dismissBehavior = ScrimDismissBehavior.CANCEL,
-    modifier = modifier.testTag("entry_note_modal"),
-    footer = {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedButton(
-          onClick = { noteText = "" },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.borderStrong),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkSecondary,
-          ),
-          modifier = Modifier.weight(1f).testTag("entry_note_clear"),
-        ) { Text("Clear", style = typography.labelSm) }
-        TextButton(
-          onClick = { onEvent(SetEntryUiEvent.Dismiss) },
-          modifier = Modifier.weight(1f).testTag("entry_note_cancel"),
-        ) { Text("Cancel", style = typography.labelSm, color = colors.inkSecondary) }
-        Button(
-          onClick = {
-            onEvent(SetEntryUiEvent.SaveNote(state.setId, noteText.trim().ifEmpty { null }))
-          },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = colors.xp,
-            contentColor = colors.inkInverse,
-          ),
-          modifier = Modifier.weight(1f).testTag("entry_note_save"),
-        ) { Text("Save", style = typography.labelSm) }
-      }
-    },
-  ) {
-    OutlinedTextField(
-      value = noteText,
-      onValueChange = { noteText = it },
-      label = { Text("Per-set note") },
-      placeholder = { Text("Add form cues, pain notes, or station details...") },
-      minLines = 3,
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("entry_note_input"),
-    )
   }
 }

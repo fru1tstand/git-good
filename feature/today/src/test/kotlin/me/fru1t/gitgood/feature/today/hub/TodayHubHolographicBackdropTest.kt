@@ -104,11 +104,13 @@ class TodayHubHolographicBackdropTest {
 
     composeRule.onNodeWithTag("today_character_card").assertIsDisplayed()
     composeRule.onNodeWithTag("today_character_holo_backdrop", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_geometric_backdrop", useUnmergedTree = true).assertIsDisplayed()
 
     // Expand Nonagon and verify backdrop resizes cleanly alongside card content
     composeRule.onNodeWithTag("today_muscle_balance_card").performClick()
     composeRule.onNodeWithTag("today_nonagon_expanded").assertIsDisplayed()
     composeRule.onNodeWithTag("today_character_holo_backdrop", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_geometric_backdrop", useUnmergedTree = true).assertIsDisplayed()
 
     // Collapse Nonagon and open Chest skill detail HUD
     composeRule.onNodeWithTag("today_muscle_balance_card").performClick()

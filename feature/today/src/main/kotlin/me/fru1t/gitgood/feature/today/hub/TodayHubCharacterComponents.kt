@@ -57,13 +57,16 @@ internal fun UnifiedCharacterCard(
   onMuscleClick: (MajorMuscleGroup) -> Unit,
   heldXpBaseline: XpBaselineSnapshot? = null,
   xpFlashAlpha: Float = 0f,
+  scrollOffsetPx: () -> Float = { 0f },
+  initialHudMode: HudFocusMode = HudFocusMode.OVERVIEW,
+  initialSelection: HudSelection = HudSelection.Single(MajorMuscleGroup.CHEST),
   onBadgeAnchorPositioned: (Offset) -> Unit = {},
   onXpCardPositioned: (Offset) -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
-  var hudMode by remember { mutableStateOf(HudFocusMode.OVERVIEW) }
+  var hudMode by remember { mutableStateOf(initialHudMode) }
   var activeSelection by remember {
-    mutableStateOf<HudSelection>(HudSelection.Single(MajorMuscleGroup.CHEST))
+    mutableStateOf<HudSelection>(initialSelection)
   }
 
   val isSkillOpen = hudMode == HudFocusMode.SKILL
@@ -150,6 +153,7 @@ internal fun UnifiedCharacterCard(
             neglectedMuscles = neglectedSet,
             expanded = isNonagonOpen,
             dimmedForSkill = isSkillOpen,
+            scrollOffsetPx = scrollOffsetPx,
             onToggle = {
               hudMode = if (isNonagonOpen) HudFocusMode.OVERVIEW else HudFocusMode.NONAGON
             },

@@ -258,16 +258,12 @@ private fun ScrimHistorySection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = "${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim(),
-                    style = typography.monoBodyMd,
-                    color = colors.inkPrimary,
-                  )
-                  set.note?.let {
-                    Text("Note: $it", style = typography.bodyMd, color = colors.inkSecondary)
-                  }
-                }
+                Text(
+                  text = "${set.summaryLabel} (${set.effectiveLoadLabel}) ${set.tagsLabel}".trim(),
+                  style = typography.monoBodyMd,
+                  color = colors.inkPrimary,
+                  modifier = Modifier.weight(1f),
+                )
                 RowOverflowFallbackMenu(
                   actions = listOf(OverflowMenuAction("copy_set", "Copy Set to Today")),
                   onActionClick = { onEvent(ExerciseScrimUiEvent.CopyHistorySet(day.commitId, set.indexInDay)) },

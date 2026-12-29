@@ -12,7 +12,6 @@ import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.SiConversions
@@ -45,6 +44,9 @@ internal class QuickAddCalculator(
     bwEffKg: Double?,
   ): QuickAddPill {
     val profile = activeVersion.measurementProfile
+    val fallbackAnchor by lazy(LazyThreadSafetyMode.NONE) {
+      QuickAddFallbackHelper.resolveFallbackWorkingAnchor(pinnedTupleKey, todaySets)
+    }
 
     fun predictForBlocks(blocks: Int): PredictedSetTarget {
       val rawReactive = if (ReactiveScaling.usesTenUnitBlocks(profile)) {
@@ -76,6 +78,7 @@ internal class QuickAddCalculator(
       QuickAddPillType.WARMUP_RAMP -> computeWarmupPill(
         pillType = pillType,
         set1Working = predictForBlocks(DEFAULT_WORKING_REPS),
+        fallbackAnchor = fallbackAnchor,
         exercise = exercise,
         unitClass = profile.anchorUnitClass,
         isFirstExerciseOfFreshMajorMuscle = isFirstExerciseOfFreshMajorMuscle,
@@ -87,15 +90,19 @@ internal class QuickAddCalculator(
         pillType = QuickAddPillType.STRENGTH,
         label = "Strength (1×${config.strengthQuickAddReps})",
         target = predictForBlocks(config.strengthQuickAddReps),
+        fallbackAnchor = fallbackAnchor,
+        isBodyweightRelative = exercise.isBodyweightRelative,
       )
 
       QuickAddPillType.ENDURANCE -> computeRepTargetPill(
         pillType = QuickAddPillType.ENDURANCE,
         label = "Endurance (1×${config.enduranceQuickAddReps})",
         target = predictForBlocks(config.enduranceQuickAddReps),
+        fallbackAnchor = fallbackAnchor,
+        isBodyweightRelative = exercise.isBodyweightRelative,
       )
 
-      QuickAddPillType.LAST_SET -> computeLastSetPill(
+      QuickAddPillType.LAST_SET -> QuickAddFallbackHelper.computeLastSetPill(
         pinnedTupleKey = pinnedTupleKey,
         profile = profile,
         history = history,
@@ -109,23 +116,32 @@ internal class QuickAddCalculator(
   private fun computeWarmupPill(
     pillType: QuickAddPillType,
     set1Working: PredictedSetTarget,
+    fallbackAnchor: Double?,
     exercise: Exercise,
     unitClass: AnchorUnitClass,
     isFirstExerciseOfFreshMajorMuscle: Boolean,
     stationSnapshot: StationSnapshot,
     bwEffKg: Double?,
   ): QuickAddPill {
-    val workingAnchor = set1Working.predictedAnchor
-    if (set1Working.predictionTier <= 0 || workingAnchor == null || workingAnchor <= 0.0) {
-      val label = if (pillType == QuickAddPillType.WARMUP_SINGLE) "Warmup (1×8)" else "Warmup Ramp"
-      return QuickAddPill(type = pillType, label = label, previewSets = emptyList(), enabled = false)
-    }
+    val predictedWorking = set1Working.predictedAnchor?.takeIf { set1Working.predictionTier > 0 }
+    val positiveWorkingAnchor = predictedWorking?.takeIf { it > 0.0 }
+      ?: fallbackAnchor?.takeIf { it > 0.0 }
 
     if (pillType == QuickAddPillType.WARMUP_SINGLE) {
-      val warmupAnchor = PredictionMath.roundToIncrement(
-        value = workingAnchor * config.warmupQuickAddPercent,
-        incrementStep = stationSnapshot.incrementStep,
-      )
+      val warmupAnchor = when {
+        positiveWorkingAnchor != null -> PredictionMath.roundToIncrement(
+          value = positiveWorkingAnchor * config.warmupQuickAddPercent,
+          incrementStep = stationSnapshot.incrementStep,
+        )
+        exercise.isBodyweightRelative || fallbackAnchor == 0.0 || predictedWorking == 0.0 -> 0.0
+        else -> null
+      }
+      val tier = if (predictedWorking != null && predictedWorking > 0.0) set1Working.predictionTier else 0
+      val rationale = when {
+        positiveWorkingAnchor != null -> "50% of Set 1 working anchor [W]"
+        warmupAnchor == 0.0 -> "Bodyweight warmup set [W]"
+        else -> "Unweighted warmup target [W]"
+      }
       return QuickAddPill(
         type = QuickAddPillType.WARMUP_SINGLE,
         label = "Warmup (1×${config.warmupQuickAddReps})",
@@ -133,17 +149,26 @@ internal class QuickAddCalculator(
           PredictedSetTarget(
             predictedAnchor = warmupAnchor,
             predictedReactive = config.warmupQuickAddReps,
-            predictionTier = set1Working.predictionTier,
-            rationale = "50% of Set 1 working anchor [W]",
+            predictionTier = tier,
+            rationale = rationale,
           ),
         ),
         enabled = true,
       )
     }
 
+    if (positiveWorkingAnchor == null) {
+      return QuickAddPill(
+        type = QuickAddPillType.WARMUP_RAMP,
+        label = "Warmup Ramp",
+        previewSets = emptyList(),
+        enabled = false,
+      )
+    }
+
     val workingTotalKg = if (unitClass == AnchorUnitClass.MASS_KG) {
       EffectiveLoad.computeTotal(
-        rawInputSi = SiConversions.inputToSi(workingAnchor, stationSnapshot.inputUnit),
+        rawInputSi = SiConversions.inputToSi(positiveWorkingAnchor, stationSnapshot.inputUnit),
         pulleyRatio = stationSnapshot.pulleyRatio,
         implementCount = stationSnapshot.implementCount,
         baseWeightSi = stationSnapshot.baseWeightSi,
@@ -151,19 +176,20 @@ internal class QuickAddCalculator(
         bwEffKg = bwEffKg,
       )
     } else {
-      workingAnchor
+      positiveWorkingAnchor
     }
     val scheme = if (workingTotalKg < config.warmupRampLightThresholdKg) {
       LIGHT_RAMP_SCHEME
     } else {
       STANDARD_RAMP_SCHEME
     }
+    val tier = if (predictedWorking != null && predictedWorking > 0.0) set1Working.predictionTier else 0
     val preview = scheme.map { (pct, reps) ->
-      val anchor = PredictionMath.roundToIncrement(workingAnchor * pct, stationSnapshot.incrementStep)
+      val anchor = PredictionMath.roundToIncrement(positiveWorkingAnchor * pct, stationSnapshot.incrementStep)
       PredictedSetTarget(
         predictedAnchor = anchor,
         predictedReactive = reps,
-        predictionTier = set1Working.predictionTier,
+        predictionTier = tier,
         rationale = "${(pct * 100).toInt()}% × $reps [W]",
       )
     }
@@ -180,102 +206,22 @@ internal class QuickAddCalculator(
     pillType: QuickAddPillType,
     label: String,
     target: PredictedSetTarget,
+    fallbackAnchor: Double?,
+    isBodyweightRelative: Boolean,
   ): QuickAddPill {
-    val enabled = target.predictionTier > 0 && target.predictedAnchor != null
+    val resolvedTarget = if (target.predictionTier > 0 && target.predictedAnchor != null) {
+      target
+    } else {
+      val resolvedAnchor = fallbackAnchor ?: if (isBodyweightRelative) 0.0 else null
+      target.copy(
+        predictedAnchor = resolvedAnchor,
+        rationale = if (resolvedAnchor != null) "Session/bodyweight fallback target" else target.rationale,
+      )
+    }
     return QuickAddPill(
       type = pillType,
       label = label,
-      previewSets = if (enabled) listOf(target) else emptyList(),
-      enabled = enabled,
-    )
-  }
-
-  private fun computeLastSetPill(
-    pinnedTupleKey: String,
-    profile: MeasurementProfile,
-    history: List<CommitSet>,
-    todaySets: List<DraftSet>,
-    stationSnapshot: StationSnapshot,
-    allowNegative: Boolean,
-  ): QuickAddPill {
-    val todayWorking = todaySets
-      .filter {
-        it.isCompleted &&
-          !it.attributes.warmup &&
-          it.actualAnchor != null &&
-          it.actualReactive != null &&
-          it.pinnedTupleKey == pinnedTupleKey
-      }
-      .sortedWith(compareBy<DraftSet> { it.completedAtUtc ?: 0L }.thenBy { it.sequenceIndex })
-      .lastOrNull()
-
-    if (todayWorking != null) {
-      return buildLastSetClone(
-        rawAnchor = todayWorking.actualAnchor!!,
-        rawReactive = todayWorking.actualReactive!!,
-        profile = profile,
-        sourceStation = todayWorking.stationSnapshot,
-        targetStation = stationSnapshot,
-        allowNegative = allowNegative,
-      )
-    }
-
-    val historyWorking = history
-      .filter { !it.attributes.warmup && it.pinnedTupleKey == pinnedTupleKey }
-      .sortedWith(compareBy<CommitSet> { it.completedAtUtc }.thenBy { it.sequenceIndex })
-      .lastOrNull()
-
-    if (historyWorking != null) {
-      return buildLastSetClone(
-        rawAnchor = historyWorking.rawAnchor,
-        rawReactive = historyWorking.rawReactive,
-        profile = profile,
-        sourceStation = historyWorking.stationSnapshot,
-        targetStation = stationSnapshot,
-        allowNegative = allowNegative,
-      )
-    }
-
-    return QuickAddPill(
-      type = QuickAddPillType.LAST_SET,
-      label = "Last Set",
-      previewSets = emptyList(),
-      enabled = false,
-    )
-  }
-
-  private fun buildLastSetClone(
-    rawAnchor: Double,
-    rawReactive: Int,
-    profile: MeasurementProfile,
-    sourceStation: StationSnapshot,
-    targetStation: StationSnapshot,
-    allowNegative: Boolean,
-  ): QuickAddPill {
-    val convertedAnchor = if (sourceStation.inputUnit == targetStation.inputUnit) {
-      rawAnchor
-    } else {
-      val si = SiConversions.inputToSi(rawAnchor, sourceStation.inputUnit)
-      PredictionMath.roundToIncrement(
-        value = SiConversions.siToInput(si, targetStation.inputUnit),
-        incrementStep = targetStation.incrementStep,
-        allowNegative = allowNegative,
-      )
-    }
-    val isInfinity = ReactiveScaling.isReactiveInfinity(rawReactive, profile)
-    val clampedReactive = PredictionMath.clampRawReactiveForProfile(rawReactive, profile)
-    return QuickAddPill(
-      type = QuickAddPillType.LAST_SET,
-      label = "Last Set",
-      previewSets = listOf(
-        PredictedSetTarget(
-          predictedAnchor = convertedAnchor,
-          predictedReactive = clampedReactive,
-          isReactiveInfinity = isInfinity,
-          predictionTier = 1,
-          rationale = "Exact clone of prior working set",
-        ),
-      ),
+      previewSets = listOf(resolvedTarget),
       enabled = true,
     )
   }

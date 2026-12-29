@@ -177,7 +177,7 @@ class ActiveWorkoutTactilePolishScreenTest {
             isCurrentSet = true,
             canMoveUp = false,
             canMoveDown = false,
-            onEvent = {},
+            callbacks = activeWorkoutSetRowCallbacks {},
           )
         }
       }

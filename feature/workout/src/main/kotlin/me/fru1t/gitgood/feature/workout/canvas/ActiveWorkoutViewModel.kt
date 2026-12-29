@@ -32,7 +32,7 @@ import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 
-/** ViewModel coordinating View 5 (Canvas), View 6 (Footer/Drawer/Back Dialog), and View 7 (Entry/Attributes/Note). */
+/** ViewModel coordinating View 5 (Canvas), View 6 (Footer/Drawer/Back Dialog), and View 7 (Entry/Attributes). */
 @HiltViewModel
 class ActiveWorkoutViewModel @Inject constructor(
   private val observeActiveDraftUseCase: ObserveActiveDraftUseCase,
@@ -124,7 +124,6 @@ class ActiveWorkoutViewModel @Inject constructor(
       is ActiveWorkoutUiEvent.OpenCustomAchievedEntry -> openMetricEditor(event.setId, customCompletion = true, focusAnchor = false)
       is ActiveWorkoutUiEvent.OpenInlineMetricEditor -> openMetricEditor(event.setId, customCompletion = false, focusAnchor = event.focusAnchor)
       is ActiveWorkoutUiEvent.OpenAttributesPopover -> flagsFlow.update { it.copy(overlayTarget = OverlayTarget.AttributesPopover(event.setId)) }
-      is ActiveWorkoutUiEvent.OpenNoteEditor -> flagsFlow.update { it.copy(overlayTarget = OverlayTarget.NoteEditor(event.setId)) }
       is ActiveWorkoutUiEvent.ToggleUnilateralSplit -> toggleUnilateralSplit(event.setId)
       is ActiveWorkoutUiEvent.DeleteSet -> commands.deleteSet(event.setId)
       ActiveWorkoutUiEvent.UndoDeleteSet -> commands.undoDeleteSet()

@@ -177,6 +177,7 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
     composeRule.onNodeWithTag("template_builder_rotation_name").assertTextContains("PPL", substring = true)
     composeRule.onNodeWithTag("template_builder_rotation_nonagon").assertExists()
+    composeRule.onNodeWithTag("floating_geometric_backdrop", useUnmergedTree = true).assertExists()
     composeRule.onNodeWithTag("branch_builder_nonagon_LEGS").assertExists()
   }
 

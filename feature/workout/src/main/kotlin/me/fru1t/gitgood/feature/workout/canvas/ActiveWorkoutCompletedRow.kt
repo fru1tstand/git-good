@@ -40,11 +40,13 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 @Composable
 fun CompletedWorkoutSetRow(
   row: CompletedCanvasSetRow,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   isPrBursting: Boolean = false,
   onPrBurstFinished: () -> Unit = {},
+  showExerciseTitle: Boolean = true,
+  tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -57,15 +59,15 @@ fun CompletedWorkoutSetRow(
   )
   val talkBackActions = listOf(
     CustomAccessibilityAction("Un-complete set") {
-      onEvent(ActiveWorkoutUiEvent.UncompleteSet(set.setId))
+      callbacks.onUncomplete(set.setId)
       true
     },
     CustomAccessibilityAction("Edit metrics") {
-      onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = false))
+      callbacks.onOpenInlineMetricEditor(set.setId, false)
       true
     },
     CustomAccessibilityAction("Attributes") {
-      onEvent(ActiveWorkoutUiEvent.OpenAttributesPopover(set.setId))
+      callbacks.onOpenAttributes(set.setId)
       true
     },
   )
@@ -89,7 +91,7 @@ fun CompletedWorkoutSetRow(
           cornerRadius = GitGoodRadii.sm,
           highlightColor = colors.legendaryHi,
         )
-        .testTag("workout_set_${set.setId}"),
+        .testTag("${tagPrefix}_${set.setId}"),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -101,7 +103,7 @@ fun CompletedWorkoutSetRow(
               .width(3.dp)
               .fillMaxHeight()
               .background(supersetAccent)
-              .testTag("workout_set_${set.setId}_superset_rail"),
+              .testTag("${tagPrefix}_${set.setId}_superset_rail"),
           )
         }
         Column(
@@ -110,41 +112,47 @@ fun CompletedWorkoutSetRow(
             .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = row.exercise.customSectionTitle ?: set.exerciseCanonicalName,
-              style = typography.labelSm.copy(fontWeight = FontWeight.SemiBold),
-              color = colors.inkSecondary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .weight(1f, fill = false)
-                .clickable { onEvent(ActiveWorkoutUiEvent.ExerciseHeaderClicked(row.exercise.draftExerciseId)) },
-            )
-            if (effectiveZone != null) {
-              SetStatusTagPill(
-                label = effectiveZone.shortLabel(),
-                accent = colors.cardio,
-                modifier = Modifier
-                  .semantics(mergeDescendants = true) {}
-                  .testTag("workout_set_${set.setId}_zone_badge"),
-              )
-            }
-            if (row.isAutoSuperset) {
-              SetStatusTagPill(
-                label = "SUPERSET",
-                accent = supersetAccent,
-                modifier = Modifier.testTag("workout_set_${set.setId}_superset_pill"),
-              )
-            }
-            if (set.isPrFlagged) {
-              SetPrBadge(
-                label = "PR",
-                modifier = Modifier.testTag("workout_set_${set.setId}_pr_badge"),
-              )
+          if (showExerciseTitle || effectiveZone != null || row.isAutoSuperset || set.isPrFlagged) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (showExerciseTitle) {
+                Text(
+                  text = row.exercise.customSectionTitle ?: set.exerciseCanonicalName,
+                  style = typography.labelSm.copy(fontWeight = FontWeight.SemiBold),
+                  color = colors.inkSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clickable(enabled = callbacks.onExerciseHeaderClick != null) {
+                      callbacks.onExerciseHeaderClick?.invoke(row.exercise.draftExerciseId)
+                    },
+                )
+              }
+              if (effectiveZone != null) {
+                SetStatusTagPill(
+                  label = effectiveZone.shortLabel(),
+                  accent = colors.cardio,
+                  modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("${tagPrefix}_${set.setId}_zone_badge"),
+                )
+              }
+              if (row.isAutoSuperset) {
+                SetStatusTagPill(
+                  label = "SUPERSET",
+                  accent = supersetAccent,
+                  modifier = Modifier.testTag("${tagPrefix}_${set.setId}_superset_pill"),
+                )
+              }
+              if (set.isPrFlagged) {
+                SetPrBadge(
+                  label = "PR",
+                  modifier = Modifier.testTag("${tagPrefix}_${set.setId}_pr_badge"),
+                )
+              }
             }
           }
 
@@ -156,7 +164,7 @@ fun CompletedWorkoutSetRow(
             Row(
               modifier = Modifier
                 .weight(1f)
-                .clickable { onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = false)) },
+                .clickable { callbacks.onOpenInlineMetricEditor(set.setId, false) },
               horizontalArrangement = Arrangement.spacedBy(6.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -164,26 +172,27 @@ fun CompletedWorkoutSetRow(
                 text = ActiveWorkoutUiMapper.formatAnchorText(set, row.exercise, unitSystem),
                 style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
                 color = colors.inkSecondary,
-                modifier = Modifier.testTag("workout_set_${set.setId}_anchor_metric"),
+                modifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_metric"),
               )
               Text(text = "×", style = typography.monoMicro, color = colors.inkMuted)
               Text(
                 text = ActiveWorkoutUiMapper.formatReactiveText(set, row.exercise),
                 style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
                 color = colors.inkSecondary,
-                modifier = Modifier.testTag("workout_set_${set.setId}_reactive_metric"),
+                modifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_metric"),
               )
             }
 
             SetInlineAttributePills(
               set = set,
               compact = true,
-              onClick = { onEvent(ActiveWorkoutUiEvent.OpenAttributesPopover(set.setId)) },
+              onClick = { callbacks.onOpenAttributes(set.setId) },
+              tagPrefix = tagPrefix,
             )
 
             HoldFillButton(
-              onHoldComplete = { onEvent(ActiveWorkoutUiEvent.UncompleteSet(set.setId)) },
-              onShortTap = { onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = false)) },
+              onHoldComplete = { callbacks.onUncomplete(set.setId) },
+              onShortTap = { callbacks.onOpenInlineMetricEditor(set.setId, false) },
               holdDurationMs = 450L,
               resetFillOnComplete = false,
               containerColor = if (set.isPrFlagged) colors.legendarySoftFill else colors.commitSoftFill,
@@ -196,7 +205,7 @@ fun CompletedWorkoutSetRow(
               modifier = Modifier
                 .widthIn(min = 42.dp)
                 .height(28.dp)
-                .testTag("workout_set_${set.setId}_complete_box"),
+                .testTag("${tagPrefix}_${set.setId}_complete_box"),
             ) {
               Text(
                 text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, row.exercise),

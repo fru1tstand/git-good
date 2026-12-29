@@ -18,13 +18,11 @@ import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
-import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PinnedTupleKey
-import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.engine.prediction.PredictionMath
@@ -48,6 +46,7 @@ class MutateDraftTargetHelpers @Inject constructor(
   ): List<DraftSet> {
     val draftEx = exAgg.exercise
     val isUnilateral = draftEx.stationSnapshot.loadMode == LoadMode.INDEPENDENT_PER_SIDE
+    val appendBaseSeq = (exAgg.sets.maxOfOrNull { it.sequenceIndex } ?: -1) + 1
     return when (request) {
       is AddSetsRequest.Manual -> {
         val tupleKey = PinnedTupleKey.format(request.pinnedValues)
@@ -55,7 +54,7 @@ class MutateDraftTargetHelpers @Inject constructor(
           DraftSet(
             id = "dset_${UUID.randomUUID()}",
             draftExerciseId = draftEx.id,
-            sequenceIndex = exAgg.sets.size + offset,
+            sequenceIndex = appendBaseSeq + offset,
             exerciseVersionId = draftEx.exerciseVersionId,
             pinnedTupleKey = tupleKey,
             pinnedValues = request.pinnedValues,
@@ -75,7 +74,7 @@ class MutateDraftTargetHelpers @Inject constructor(
         DraftSet(
           id = "dset_${UUID.randomUUID()}",
           draftExerciseId = draftEx.id,
-          sequenceIndex = exAgg.sets.size + offset,
+          sequenceIndex = appendBaseSeq + offset,
           exerciseVersionId = draftEx.exerciseVersionId,
           pinnedTupleKey = cSet.pinnedTupleKey,
           pinnedValues = cSet.pinnedValues,
@@ -84,7 +83,6 @@ class MutateDraftTargetHelpers @Inject constructor(
           isUnilateralSplit = cSet.isUnilateralSplit || isUnilateral,
           stationSnapshot = draftEx.stationSnapshot,
           attributes = cSet.attributes.copy(failure = false),
-          note = cSet.note,
         )
       }
 
@@ -92,36 +90,27 @@ class MutateDraftTargetHelpers @Inject constructor(
         val ctx = loadTargetContext(draftAgg.draft.originLocalDate)
         val exInfo = ctx.catalog[draftEx.exerciseId] ?: return emptyList()
         val intraFatigue = computeIntraFatigue(draftAgg, draftEx.exerciseId, ctx)
-        val pill = predictionEngine.computeQuickAddSets(
-          pillType = request.pillType,
-          exercise = exInfo.exercise,
-          activeVersion = exInfo.activeVersion,
-          pinnedTupleKey = "",
-          history = WorkoutAnalyticsHelpers.extractHistorySets(ctx.commits, draftEx.exerciseId, ""),
-          todaySets = exAgg.sets,
-          exerciseCalibration = ctx.calibFor(draftEx.exerciseId, ""),
-          muscleScales = ctx.scalesFor(draftEx.exerciseId, ""),
-          muscleStrengthIndices = ctx.calib.muscleStrengthIndices,
-          muscleFreshness = ctx.freshness,
-          intraSessionFatigue = intraFatigue,
-          effortSlider = draftAgg.draft.effortSlider,
-          isFirstExerciseOfFreshMajorMuscle = isFirstExerciseOfFreshPrimaryMuscle(
-            draftAgg, draftEx.exerciseId, exInfo.activeVersion.majorSubregionRatios.primaryMuscles(), ctx.freshness, ctx.catalog,
-          ),
-          deloadActive = ctx.deloadActive,
-          stationSnapshot = draftEx.stationSnapshot,
-          bwEffKg = ctx.bwEffKg,
+        val isFirstFresh = isFirstExerciseOfFreshPrimaryMuscle(
+          draftAgg,
+          draftEx.exerciseId,
+          exInfo.activeVersion.majorSubregionRatios.primaryMuscles(),
+          ctx.freshness,
+          ctx.catalog,
         )
-        val isWarmup = request.pillType == QuickAddPillType.WARMUP_SINGLE || request.pillType == QuickAddPillType.WARMUP_RAMP
-        pill.previewSets.mapIndexed { offset, target ->
-          DraftSet(
-            id = "dset_${UUID.randomUUID()}", draftExerciseId = draftEx.id,
-            sequenceIndex = exAgg.sets.size + offset, exerciseVersionId = draftEx.exerciseVersionId,
-            plannedAnchor = target.predictedAnchor, plannedReactive = target.predictedReactive,
-            isUnilateralSplit = isUnilateral, stationSnapshot = draftEx.stationSnapshot,
-            attributes = SetAttributes(warmup = isWarmup), predictionTier = target.predictionTier,
-          )
-        }
+        MutateDraftQuickAddHelper.buildQuickAddSets(
+          draftAgg = draftAgg,
+          exAgg = exAgg,
+          request = request,
+          exInfo = exInfo,
+          calib = ctx.calib,
+          commits = ctx.commits,
+          freshness = ctx.freshness,
+          deloadActive = ctx.deloadActive,
+          bwEffKg = ctx.bwEffKg,
+          intraFatigue = intraFatigue,
+          isFirstFreshPrimaryMuscle = isFirstFresh,
+          predictionEngine = predictionEngine,
+        )
       }
     }
   }

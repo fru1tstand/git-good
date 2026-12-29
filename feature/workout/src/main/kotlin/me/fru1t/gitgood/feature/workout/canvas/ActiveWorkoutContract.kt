@@ -109,7 +109,6 @@ sealed interface ActiveWorkoutUiEvent {
     val focusAnchor: Boolean = true,
   ) : ActiveWorkoutUiEvent
   data class OpenAttributesPopover(val setId: String) : ActiveWorkoutUiEvent
-  data class OpenNoteEditor(val setId: String) : ActiveWorkoutUiEvent
   data class ToggleUnilateralSplit(val setId: String) : ActiveWorkoutUiEvent
   data class DeleteSet(val setId: String) : ActiveWorkoutUiEvent
   data object UndoDeleteSet : ActiveWorkoutUiEvent

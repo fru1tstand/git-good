@@ -430,4 +430,65 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_set_set_run_1_zone_badge")
       .assertTextContains("Z2")
   }
+
+  @Test
+  fun bodyweightRelativeSetsFormatPlainBwOffsetAndExplicitFractionWithoutParens() {
+    val station = StationSnapshot()
+    val pullSet0 = ActiveDraftSetItem(
+      setId = "bw_0", draftExerciseId = "dex_pull", exerciseId = "ex_pull",
+      exerciseCanonicalName = "Pull-Up", exerciseVersionId = "ex_pull_v1",
+      sequenceIndex = 0, isCompleted = true, completedAtUtc = 1_000L,
+      plannedAnchor = 0.0, plannedReactive = 8, actualAnchor = 0.0, actualReactive = 8,
+      stationSnapshot = station,
+    )
+    val pullSetPlus = ActiveDraftSetItem(
+      setId = "bw_plus", draftExerciseId = "dex_pull", exerciseId = "ex_pull",
+      exerciseCanonicalName = "Pull-Up", exerciseVersionId = "ex_pull_v1",
+      sequenceIndex = 1, isCompleted = false, plannedAnchor = 25.0, plannedReactive = 6,
+      stationSnapshot = station,
+    )
+    val pushSetFrac = ActiveDraftSetItem(
+      setId = "bw_frac", draftExerciseId = "dex_push", exerciseId = "ex_push",
+      exerciseCanonicalName = "Push-Up", exerciseVersionId = "ex_push_v1",
+      sequenceIndex = 0, isCompleted = false, plannedAnchor = 0.0, plannedReactive = 15,
+      stationSnapshot = station,
+    )
+    val pullEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_pull", exerciseId = "ex_pull", exerciseVersionId = "ex_pull_v1",
+      canonicalName = "Pull-Up", restSecondsEffective = 90, stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P01, bodyweightFraction = 1.0,
+      sets = listOf(pullSet0, pullSetPlus),
+    )
+    val pushEx = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_push", exerciseId = "ex_push", exerciseVersionId = "ex_push_v1",
+      canonicalName = "Push-Up", restSecondsEffective = 60, stationSnapshot = station,
+      measurementProfile = MeasurementProfile.P01, bodyweightFraction = 0.65,
+      sets = listOf(pushSetFrac),
+    )
+    val draft = ActiveDraftState(
+      draftId = "draft_bw_fmt",
+      state = DraftState.ACTIVE,
+      originType = OriginType.TEMPLATE,
+      originLocalDate = LocalDate.of(2026, 1, 15),
+      effortSlider = 5,
+      completedSetRowsCount = 1,
+      totalSetRowsCount = 3,
+      totalCompletedExercises = 0,
+      totalCompletedReps = 8,
+      sections = listOf(
+        ActiveDraftSectionItem("sec_pull", 0, false, listOf(pullEx), listOf(pullSet0), listOf(pullSetPlus)),
+        ActiveDraftSectionItem("sec_push", 1, false, listOf(pushEx), emptyList(), listOf(pushSetFrac)),
+      ),
+    )
+    val state = ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
+    composeRule.setContent { ActiveWorkoutContent(state = state, onEvent = {}) }
+
+    composeRule.onNodeWithTag("workout_set_bw_0_anchor_metric", useUnmergedTree = true).assertTextContains("BW")
+    composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_bw_plus"))
+    composeRule.onNodeWithTag("workout_set_bw_plus_anchor_metric").assertTextContains("BW + 25")
+    composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_bw_frac"))
+    composeRule.onNodeWithTag("workout_set_bw_frac_anchor_metric").assertTextContains("65% BW")
+    assertEquals("", ActiveWorkoutUiMapper.formatAnchorUnitOnly(pushSetFrac, pushEx, UnitSystem.IMPERIAL))
+    assertEquals("lb", ActiveWorkoutUiMapper.formatAnchorUnitOnly(pullSetPlus, pullEx, UnitSystem.IMPERIAL))
+  }
 }

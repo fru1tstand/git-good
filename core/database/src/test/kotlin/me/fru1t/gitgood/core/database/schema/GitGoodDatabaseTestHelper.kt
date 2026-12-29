@@ -194,7 +194,6 @@ internal object GitGoodDatabaseTestHelper {
     effectiveLoadSi = 100.0,
     perSideEffectiveLoadSi = 50.0,
     attributes = SetAttributes(),
-    note = null,
     completedAtUtc = completedAtUtc,
     setStimulus = 42.0,
     prFlags = PrFlags(),

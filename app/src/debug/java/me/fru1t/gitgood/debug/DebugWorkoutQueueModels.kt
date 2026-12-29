@@ -67,7 +67,6 @@ internal data class DebugQueuedSetPayload(
   val isRestPause: Boolean = false,
   val isFinisher: Boolean = false,
   val supersetGroupId: String? = null,
-  val note: String? = null,
   val restSeconds: Int? = null,
 )
 
@@ -83,7 +82,6 @@ internal data class DebugQueuedSet(
   val isCardio: Boolean = false,
   val supersetGroupId: String? = null,
   val attributes: SetAttributes,
-  val note: String?,
   val restSeconds: Int?,
 ) {
   val displayLabel: String
@@ -197,7 +195,6 @@ internal object DebugWorkoutQueueParser {
       finisher = isFinisher,
       restPause = isRestPause,
     ),
-    note = note?.takeIf { it.isNotBlank() },
     restSeconds = restSeconds ?: fallbackRestSeconds,
   )
 }

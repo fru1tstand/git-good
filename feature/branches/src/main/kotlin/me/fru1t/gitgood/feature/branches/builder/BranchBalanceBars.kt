@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.CompactSubRegionBarRow
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 

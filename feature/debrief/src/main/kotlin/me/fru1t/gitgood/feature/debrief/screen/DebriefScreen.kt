@@ -1,14 +1,10 @@
 package me.fru1t.gitgood.feature.debrief.screen
 
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,10 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -42,8 +37,6 @@ import me.fru1t.gitgood.feature.debrief.components.DebriefBodySection
 import me.fru1t.gitgood.feature.debrief.components.DebriefInputPhase
 import me.fru1t.gitgood.feature.debrief.components.DebriefLootChestCard
 import me.fru1t.gitgood.feature.debrief.components.DebriefLootRoomOverlay
-import me.fru1t.gitgood.feature.debrief.components.DebriefMuscleStaminaCard
-import me.fru1t.gitgood.feature.debrief.components.DebriefPredictionEngineCard
 import me.fru1t.gitgood.feature.debrief.components.DebriefSummarySection
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEffect
@@ -127,7 +120,6 @@ private fun DebriefSuccessHost(
   onEvent: (DebriefUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
-  val density = LocalDensity.current
   val scrollState = rememberScrollState()
 
   val isFinalized = content.finalizationStatus != FinalizationStatus.PENDING_DEBRIEF
@@ -149,24 +141,19 @@ private fun DebriefSuccessHost(
     prevRevealExpanded = content.lootRevealExpanded
   }
 
+  val scrollAnchors = remember(content.segmentId) { DebriefScrollAnchors() }
   val intro = rememberDebriefIntroState(
     content = content,
     isFinalized = isFinalized,
     replayKey = replayKey,
     replayUnopenedChest = replayUnopenedChest,
     scrollState = scrollState,
+    scrollAnchors = scrollAnchors,
   )
 
-  val belowAlpha by animateFloatAsState(
-    targetValue = if (intro.belowCardsVisible) 1f else 0f,
-    animationSpec = tween(440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-    label = "debrief_below_alpha",
-  )
-  val belowTy by animateFloatAsState(
-    targetValue = if (intro.belowCardsVisible) 0f else with(density) { 14.dp.toPx() },
-    animationSpec = tween(440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-    label = "debrief_below_ty",
-  )
+  ObserveManualScrollDrag(scrollState = scrollState, replayKey = replayKey) {
+    intro.autoScrollCancelled = true
+  }
 
   Box(
     modifier = Modifier
@@ -175,71 +162,77 @@ private fun DebriefSuccessHost(
         hostOriginInRoot = coords.positionInRoot()
       },
   ) {
-    Column(
+    Box(
       modifier = Modifier
         .fillMaxSize()
-        .verticalScroll(scrollState)
-        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 14.dp)
-        .testTag("debrief_success_body"),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+        .onSizeChanged { size -> scrollAnchors.viewportHeightPx = size.height }
+        .onGloballyPositioned { coords -> scrollAnchors.viewportCoords = coords }
+        .cancelAutoScrollOnPointerTouch(replayKey, intro),
     ) {
-      DebriefHeaderRow(
-        content = content,
-        isFinalized = isFinalized,
-        showIntroSkip = !intro.belowCardsVisible && !intro.introSkipped,
-        onSkipIntro = { intro.introSkipped = true },
-        onReplay = {
-          replayUnopenedChest = true
-          lootRoomOpen = false
-          lootRoomClosing = false
-          intro.introSkipped = false
-          replayKey++
-        },
-      )
-
-      HorizontalDivider(color = colors.border)
-
-      if (!isFinalized) {
-        DebriefInputPhase(content = content, onEvent = onEvent)
-      } else {
-        DebriefSummarySection(content = content, onEvent = onEvent)
-
-        DebriefBodySection(
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .verticalScroll(scrollState)
+          .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 14.dp)
+          .testTag("debrief_success_body"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        DebriefHeaderRow(
           content = content,
-          onEvent = onEvent,
-          bodyVisible = intro.bodyVisible,
-          nonagonMorphProgress = intro.nonagonMorph.value,
-          skillStages = intro.skillStages,
-        )
-
-        DebriefLootChestCard(
-          content = content,
-          onEvent = onEvent,
-          portalHatchOpen = intro.portalHatchOpen,
-          forceUnopenedForReplay = replayUnopenedChest,
-          hideReceiptCardsForNestle = lootRoomClosing,
-          onPortalBoundsChanged = { bounds -> portalBoundsInRoot = bounds },
-          onSummaryCardsBoundsChanged = { bounds -> summaryCardsBoundsInRoot = bounds },
-          onLaunchLootRoom = {
-            replayUnopenedChest = false
+          isFinalized = isFinalized,
+          showIntroSkip = !intro.footerVisible && !intro.introSkipped,
+          onSkipIntro = { intro.introSkipped = true },
+          onReplay = {
+            replayUnopenedChest = true
+            lootRoomOpen = false
             lootRoomClosing = false
-            lootRoomOpen = true
+            intro.introSkipped = false
+            intro.autoScrollCancelled = false
+            replayKey++
           },
         )
 
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-              alpha = belowAlpha
-              translationY = belowTy
+        HorizontalDivider(color = colors.border)
+
+        if (!isFinalized) {
+          DebriefInputPhase(content = content, onEvent = onEvent)
+        } else {
+          DebriefSummarySection(content = content, onEvent = onEvent)
+
+          DebriefBodySection(
+            content = content,
+            onEvent = onEvent,
+            bodyVisible = intro.bodyVisible,
+            nonagonMorphProgress = intro.nonagonMorph.value,
+            capacityHighVisible = intro.capacityHighVisible,
+            skillStages = intro.skillStages,
+            subRegionSummaryVisible = intro.subRegionSummaryVisible,
+            scrollOffsetPx = { scrollState.value.toFloat() },
+            scrollAnchors = scrollAnchors,
+            scrollValue = { scrollState.value },
+          )
+
+          DebriefLootChestCard(
+            content = content,
+            onEvent = onEvent,
+            portalHatchOpen = intro.portalHatchOpen,
+            forceUnopenedForReplay = replayUnopenedChest,
+            hideReceiptCardsForNestle = lootRoomClosing,
+            onPortalBoundsChanged = { bounds -> portalBoundsInRoot = bounds },
+            onSummaryCardsBoundsChanged = { bounds -> summaryCardsBoundsInRoot = bounds },
+            onLaunchLootRoom = {
+              replayUnopenedChest = false
+              lootRoomClosing = false
+              lootRoomOpen = true
             },
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          DebriefPredictionEngineCard(content = content, onEvent = onEvent)
-          DebriefMuscleStaminaCard(content = content, onEvent = onEvent)
-          HorizontalDivider(color = colors.border)
-          FinalizedActionsFooter(content = content, onEvent = onEvent)
+            modifier = Modifier.debriefScrollAnchor("lootbox", scrollAnchors) { scrollState.value },
+          )
+
+          DebriefPostLootboxSections(
+            content = content,
+            intro = intro,
+            onEvent = onEvent,
+          )
         }
       }
     }

@@ -91,7 +91,6 @@ internal object AmendCommitPatchHelper {
             effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
             perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
             attributes = setDraft.attributes,
-            note = setDraft.note,
             completedAtUtc = setDraft.completedAtUtc ?: fallbackUtc,
             setStimulus = 0.0,
             prFlags = PrFlags(),

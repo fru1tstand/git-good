@@ -23,7 +23,6 @@ data class RetroSetDraft(
   val actualReactiveRight: Int? = null,
   val stationSnapshot: StationSnapshot,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String? = null,
 )
 
 /** Staged exercise entry inside a [RetroDraft]. */

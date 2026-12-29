@@ -150,7 +150,6 @@ class CommitCopyHelper @Inject constructor(
               autoFailureTriggered = false,
               wasSwapped = false,
               predictionTier = 1,
-              note = cSet.note,
             )
           }
           DraftExerciseAggregate(

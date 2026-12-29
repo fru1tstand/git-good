@@ -88,9 +88,6 @@ internal fun applyAmendMutationEvent(
   is CommitDetailUiEvent.AmendSetAttributeToggled -> CommitDetailAmendMutator.updateSet(
     draft, event.segmentId, event.exerciseKey, event.setKey,
   ) { CommitDetailAmendMutator.toggleAttribute(it, event.attribute) }
-  is CommitDetailUiEvent.AmendSetNoteChanged -> CommitDetailAmendMutator.updateSet(
-    draft, event.segmentId, event.exerciseKey, event.setKey,
-  ) { it.copy(note = event.note) }
   is CommitDetailUiEvent.AmendRemoveExercise -> CommitDetailAmendMutator.removeExercise(
     draft, event.segmentId, event.exerciseKey,
   )

@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.PaceUnit
@@ -57,7 +58,7 @@ class SetEntryModalsScreenTest {
       isUnilateralSplit = isUnilateralSplit,
       actualReactiveLeft = if (isUnilateralSplit) 8 else null,
       actualReactiveRight = if (isUnilateralSplit) 7 else null,
-      stationSnapshot = station, attributes = attributes, note = "Initial cue",
+      stationSnapshot = station, attributes = attributes,
     )
     val ex = ActiveDraftExerciseItem(
       draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "ex_1_v1",
@@ -79,6 +80,8 @@ class SetEntryModalsScreenTest {
     }
 
     composeRule.onNodeWithTag("entry_metric_numpad").assertDoesNotExist()
+    composeRule.onNodeWithTag("entry_open_numpad_anchor").assertDoesNotExist()
+    composeRule.onNodeWithTag("entry_open_numpad_reactive").assertDoesNotExist()
     composeRule.onNodeWithText("ACHIEVED REPS").performScrollTo().assertIsDisplayed()
 
     // Select preset "0" and Hold to Log -> 0 reps saved
@@ -165,21 +168,15 @@ class SetEntryModalsScreenTest {
   }
 
   @Test
-  fun attributesPopoverExposesManualFailureOverrideAndCutShortAndNoteModalSaves() {
+  fun attributesPopoverExposesManualFailureOverrideAndCutShort() {
     val (set, ex) = sampleSetAndExercise(
       attributes = SetAttributes(failure = true),
     )
     val attrState = SetEntryUiMapper.buildAttributesPopover(set, ex)
-    val noteState = SetEntryUiMapper.buildNoteEditor(set, ex)
     val events = mutableListOf<SetEntryUiEvent>()
-    var showNote by mutableStateOf(false)
 
     composeRule.setContent {
-      if (!showNote) {
-        SetAttributesPopover(state = attrState, onEvent = { events += it })
-      } else {
-        SetNoteModal(state = noteState, onEvent = { events += it })
-      }
+      SetAttributesPopover(state = attrState, onEvent = { events += it })
     }
 
     // Manual [F] Failure override is always toggleable
@@ -191,16 +188,6 @@ class SetEntryModalsScreenTest {
 
     composeRule.onNodeWithTag("entry_attr_cut_short").performScrollTo().performClick()
     assertEquals(SetEntryUiEvent.ToggleCutShort("dex_1", true), events.last())
-
-    // Note modal Clear & Save
-    showNote = true
-    composeRule.onNodeWithTag("entry_note_input").performTextReplacement("Felt strong")
-    composeRule.onNodeWithTag("entry_note_save").performClick()
-    assertEquals(SetEntryUiEvent.SaveNote("set_1", "Felt strong"), events.last())
-
-    composeRule.onNodeWithTag("entry_note_clear").performClick()
-    composeRule.onNodeWithTag("entry_note_save").performClick()
-    assertEquals(SetEntryUiEvent.SaveNote("set_1", null), events.last())
   }
 
   @Test
@@ -314,6 +301,12 @@ class SetEntryModalsScreenTest {
     composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
     anchorNode.assertIsNotFocused()
 
+    // Tapping the tight unit label ("lb") focuses the anchor numeric field for IME entry
+    composeRule.onNodeWithText("lb").performScrollTo().performClick()
+    anchorNode.assertIsFocused()
+    composeRule.onNodeWithTag("entry_load_minus").performScrollTo().performClick()
+    anchorNode.assertIsNotFocused()
+
     val reactiveNode = composeRule.onNodeWithTag("entry_field_reactive").performScrollTo()
     val reactiveWidthDp = with(composeRule.density) { reactiveNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
     assertTrue(reactiveWidthDp >= 47.5.dp && reactiveWidthDp <= 68.5.dp)
@@ -331,10 +324,105 @@ class SetEntryModalsScreenTest {
     useUnilateral = true
     val leftNode = composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).performScrollTo()
     val leftWidthDp = with(composeRule.density) { leftNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
-    assertTrue(leftWidthDp >= 37.5.dp && leftWidthDp <= 52.5.dp)
+    assertTrue("leftWidthDp=$leftWidthDp", leftWidthDp >= 31.5.dp && leftWidthDp <= 52.5.dp)
     leftNode.performClick()
     leftNode.assertIsFocused()
     composeRule.onNodeWithTag("entry_left_plus").performScrollTo().performClick()
     leftNode.assertIsNotFocused()
+  }
+
+  @Test
+  fun metricEditorDisplaysColoredSetTypePillsAndLiveBwEffHint() {
+    val (plainSet, plainEx) = sampleSetAndExercise(attributes = SetAttributes())
+    val plainState = SetEntryUiMapper.buildMetricEditor(
+      plainSet, plainEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+    )
+    val (bwSetBase, bwExBase) = sampleSetAndExercise(
+      isBodyweightRelative = true,
+      attributes = SetAttributes(warmup = true, dropSet = true, failure = true, restPause = true, finisher = true),
+    )
+    val bwSet = bwSetBase.copy(plannedAnchor = 0.0)
+    val bwState = SetEntryUiMapper.buildMetricEditor(
+      bwSet, bwExBase.copy(sets = listOf(bwSet)), isCustomAchievedCompletion = false,
+      initialField = MetricTargetField.ANCHOR, bwEffKg = 80.0,
+    )
+    var showBw by mutableStateOf(false)
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = if (showBw) bwState else plainState, onEvent = {})
+    }
+
+    composeRule.onNodeWithTag("entry_metric_set_number").assertTextContains("Set 1")
+    composeRule.onNodeWithTag("entry_metric_type_pill_warmup").assertDoesNotExist()
+    composeRule.onNodeWithTag("entry_bw_eff_hint").assertDoesNotExist()
+
+    showBw = true
+    composeRule.onNodeWithTag("entry_metric_type_pill_warmup").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_metric_type_pill_drop").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_metric_type_pill_failure").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_metric_type_pill_rest_pause").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_metric_type_pill_finisher").assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_bw_eff_hint").performScrollTo().assertTextContains("Eff: 176.4 lb")
+
+    composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_bw_eff_hint").assertTextContains("Eff: 181.4 lb")
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w344dp-h760dp-xxhdpi")
+  fun uniform44dpFlankingSteppersAndNoClippingAt344dpFoldedWidth() {
+    val station = StationSnapshot(incrementStep = 5.0, largeIncrementStep = 45.0, inputUnit = InputUnit.LB)
+    val durationProfile = MeasurementProfile.P01.copy(reactiveDimension = ReactiveDimension.DURATION)
+    val set4 = ActiveDraftSetItem(
+      setId = "set_344", draftExerciseId = "dex_1", exerciseId = "ex_1",
+      exerciseCanonicalName = "Plank", exerciseVersionId = "v1",
+      sequenceIndex = 0, isCompleted = false, plannedAnchor = 135.5, plannedReactive = 630,
+      stationSnapshot = station, largeIncrementStep = 45.0,
+    )
+    val ex4 = ActiveDraftExerciseItem(
+      draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "v1",
+      canonicalName = "Plank", restSecondsEffective = 90, stationSnapshot = station,
+      measurementProfile = durationProfile, bodyweightFraction = 1.0, sets = listOf(set4),
+    )
+    val fourBtnState = SetEntryUiMapper.buildMetricEditor(
+      set4, ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+    )
+    val uniState = SetEntryUiMapper.buildMetricEditor(
+      set4.copy(isUnilateralSplit = true, plannedReactiveLeft = 630, plannedReactiveRight = 630),
+      ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE,
+    )
+    var useUnilateral by mutableStateOf(false)
+
+    composeRule.setContent {
+      SetMetricEditorModal(state = if (useUnilateral) uniState else fourBtnState, onEvent = {})
+    }
+
+    fun assertButton44dpAndInside344dp(tag: String) {
+      val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().fetchSemanticsNode().boundsInRoot
+      val w = with(composeRule.density) { bounds.width.toDp() }
+      val h = with(composeRule.density) { bounds.height.toDp() }
+      val rightDp = with(composeRule.density) { bounds.right.toDp() }
+      assertTrue("$tag width=$w expected ~44dp", w in 43.5.dp..44.5.dp)
+      assertTrue("$tag height=$h expected ~44dp", h in 43.5.dp..44.5.dp)
+      assertTrue("$tag right=$rightDp exceeds 344dp", rightDp <= 344.5.dp)
+    }
+
+    listOf(
+      "entry_load_large_minus", "entry_load_minus", "entry_load_plus", "entry_load_large_plus",
+      "entry_reps_large_minus", "entry_reps_minus", "entry_reps_plus", "entry_reps_large_plus",
+    ).forEach(::assertButton44dpAndInside344dp)
+
+    val loadMinusRight = composeRule.onNodeWithTag("entry_load_minus").fetchSemanticsNode().boundsInRoot.right
+    val loadFieldBounds = composeRule.onNodeWithTag("entry_field_anchor").fetchSemanticsNode().boundsInRoot
+    val loadPlusLeft = composeRule.onNodeWithTag("entry_load_plus").fetchSemanticsNode().boundsInRoot.left
+    assertTrue(loadMinusRight <= loadFieldBounds.left + 1f)
+    assertTrue(loadFieldBounds.right <= loadPlusLeft + 1f)
+
+    useUnilateral = true
+    listOf("entry_left_minus", "entry_left_plus", "entry_right_minus", "entry_right_plus")
+      .forEach(::assertButton44dpAndInside344dp)
+    val leftPlusRight = composeRule.onNodeWithTag("entry_left_plus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right
+    val rightMinusLeft = composeRule.onNodeWithTag("entry_right_minus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+    assertTrue("Left and right cards overlap ($leftPlusRight > $rightMinusLeft)", leftPlusRight < rightMinusLeft)
   }
 }

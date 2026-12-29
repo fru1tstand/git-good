@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.ui.components.FloatingGeometricBackdrop
 import me.fru1t.gitgood.core.ui.components.HudCornerReticles
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -54,6 +55,7 @@ internal fun MuscleBalanceExpandableStrip(
   dimmedForSkill: Boolean,
   onToggle: () -> Unit,
   onAxisClick: (MajorMuscleGroup) -> Unit,
+  scrollOffsetPx: () -> Float = { 0f },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -92,6 +94,13 @@ internal fun MuscleBalanceExpandableStrip(
         shape = shape,
       ),
   ) {
+    FloatingGeometricBackdrop(
+      cornerRadius = GitGoodRadii.lg,
+      shapeCount = 6,
+      seed = 108,
+      scrollOffsetPx = scrollOffsetPx,
+      modifier = Modifier.matchParentSize(),
+    )
     HudCornerReticles(
       color = colors.xp.copy(alpha = 0.55f),
       modifier = Modifier.matchParentSize(),

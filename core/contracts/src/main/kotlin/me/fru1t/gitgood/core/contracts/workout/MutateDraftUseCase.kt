@@ -28,6 +28,7 @@ sealed interface AddSetsRequest {
   @Serializable
   data class QuickAdd(
     val pillType: QuickAddPillType,
+    val pinnedTupleKey: String = "",
   ) : AddSetsRequest
 
   @Serializable
@@ -98,11 +99,6 @@ interface MutateDraftUseCase {
   suspend fun toggleSetAttribute(
     setId: String,
     attribute: SetAttribute,
-  ): AppResult<Unit>
-
-  suspend fun setSetNote(
-    setId: String,
-    note: String?,
   ): AppResult<Unit>
 
   suspend fun splitUnilateral(

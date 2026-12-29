@@ -14,9 +14,10 @@ import me.fru1t.gitgood.core.ui.components.WorkoutSetMetricPair
 internal fun SetRowMetricsRow(
   set: ActiveDraftSetItem,
   exercise: ActiveDraftExerciseItem,
-  onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  tagPrefix: String = "workout_set",
 ) {
   val isTooLight = !set.isCompleted &&
     set.plannedReactive?.let { ReactiveScaling.isReactiveInfinity(it, exercise.measurementProfile) } == true
@@ -30,18 +31,12 @@ internal fun SetRowMetricsRow(
     isReactivePinned = set.isReactivePinned,
     isUnilateralSplit = set.isUnilateralSplit,
     isTooLightReactive = isTooLight,
-    anchorModifier = Modifier.testTag("workout_set_${set.setId}_anchor_metric"),
-    reactiveModifier = Modifier.testTag("workout_set_${set.setId}_reactive_metric"),
-    anchorPinDotModifier = Modifier.testTag("workout_set_${set.setId}_anchor_pin_dot"),
-    reactivePinDotModifier = Modifier.testTag("workout_set_${set.setId}_reactive_pin_dot"),
-    onAnchorClick = {
-      onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = true))
-    },
-    onReactiveClick = {
-      onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor(set.setId, focusAnchor = false))
-    },
-    onReactiveLongClick = {
-      onEvent(ActiveWorkoutUiEvent.ToggleUnilateralSplit(set.setId))
-    },
+    anchorModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_metric"),
+    reactiveModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_metric"),
+    anchorPinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_pin_dot"),
+    reactivePinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_pin_dot"),
+    onAnchorClick = { callbacks.onOpenInlineMetricEditor(set.setId, true) },
+    onReactiveClick = { callbacks.onOpenInlineMetricEditor(set.setId, false) },
+    onReactiveLongClick = { callbacks.onToggleUnilateralSplit(set.setId) },
   )
 }

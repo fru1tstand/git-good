@@ -29,7 +29,6 @@ data class ScrimHistorySetItem(
   val rawReactive: Int,
   val effectiveLoadSi: Double,
   val attributes: SetAttributes,
-  val note: String? = null,
   val stationSnapshot: StationSnapshot,
   val prFlags: PrFlags = PrFlags(),
 )

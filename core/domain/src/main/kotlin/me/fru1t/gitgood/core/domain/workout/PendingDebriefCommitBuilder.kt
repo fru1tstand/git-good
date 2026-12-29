@@ -153,7 +153,6 @@ class PendingDebriefCommitBuilder @Inject constructor(
             perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
             targetZone = dSet.targetZone ?: exAgg.exercise.targetZone,
             attributes = dSet.attributes,
-            note = dSet.note,
             completedAtUtc = dSet.completedAtUtc ?: fallbackCompletedAtUtc,
             setStimulus = 0.0,
           )

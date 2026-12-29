@@ -43,16 +43,10 @@ class FitNotesJvmSqliteReaderTest {
     assertEquals(2.5, benchMeta.weightIncrement!!, 1e-6)
     assertEquals(WeightUnit.LB, benchMeta.weightUnit)
 
-    // Set comment (owner_type_id = 1)
+    // Superset group attached across both exercises
     val set2 = bundle.workoutRows.first { it.sourceRowId == 2L }
-    assertEquals("Crisp bar speed", set2.comment)
     assertEquals("10", set2.workoutGroupId)
-
-    // Exercise-date comment (owner_type_id = 2) attached only once to first matching row
     val rowSet1 = bundle.workoutRows.first { it.sourceRowId == 4L }
-    val rowSet2 = bundle.workoutRows.first { it.sourceRowId == 5L }
-    assertEquals("Controlled eccentric", rowSet1.comment)
-    assertNull(rowSet2.comment)
     assertEquals("10", rowSet1.workoutGroupId)
 
     // Cardio row normalized from miles (unit=3) -> km

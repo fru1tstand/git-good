@@ -30,7 +30,6 @@ data class CommitSetDisplayUi(
   val attributeTags: List<String>,
   val prTypes: Set<PrType>,
   val stimulusLabel: String,
-  val note: String? = null,
   val attributes: SetAttributes = SetAttributes(),
   val anchorValueLabel: String = rawLabel,
   val anchorUnitLabel: String = "",
@@ -126,7 +125,6 @@ data class AmendSetEditUi(
   val rightText: String = "",
   val stationSnapshot: StationSnapshot,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String = "",
   val completedAtUtc: Long? = null,
 )
 

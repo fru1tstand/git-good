@@ -182,7 +182,7 @@ internal fun BranchBuilderTemplateRowCard(
     containerColor = colors.elevated,
     borderColor = colors.border,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     modifier = modifier
       .fillMaxWidth()
       .testTag("branch_builder_tpl_${row.templateId}"),
@@ -222,6 +222,8 @@ internal fun BranchBuilderTemplateRowCard(
           }
         },
         tagPrefix = "branch_builder_tpl_${row.templateId}",
+        compact = true,
+        compactHorizontalPadding = 4.dp,
       )
     }
   }

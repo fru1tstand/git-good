@@ -21,6 +21,15 @@ internal object ActiveWorkoutFormatters {
   ): String {
     val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
     if (raw == null) return "—"
+    if (exercise.bodyweightFraction > 0.0 &&
+      exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+    ) {
+      UnitFormatters.formatBodyweightAnchorFull(
+        rawAnchor = raw,
+        bodyweightFraction = exercise.bodyweightFraction,
+        inputUnit = set.stationSnapshot.inputUnit,
+      )?.let { return it }
+    }
     return UnitFormatters.formatAnchorValue(
       rawAnchor = raw,
       profile = exercise.measurementProfile,
@@ -66,6 +75,15 @@ internal object ActiveWorkoutFormatters {
   ): String {
     val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
     if (raw == null) return "—"
+    if (exercise != null &&
+      exercise.bodyweightFraction > 0.0 &&
+      exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+    ) {
+      UnitFormatters.formatBodyweightAnchorValue(
+        rawAnchor = raw,
+        bodyweightFraction = exercise.bodyweightFraction,
+      )?.let { return it }
+    }
     return when (exercise?.measurementProfile?.anchorDimension) {
       AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(raw, unitSystem)
       AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(raw.roundToInt())

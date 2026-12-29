@@ -168,7 +168,6 @@ private fun sampleReadContent(): CommitDetailContent = CommitDetailContent(
                   attributeTags = listOf("F"),
                   prTypes = setOf(PrType.ESTIMATED_MAX),
                   stimulusLabel = "15.2",
-                  note = "Paused bottom rep",
                   attributes = SetAttributes(failure = true),
                   anchorValueLabel = "185",
                   anchorUnitLabel = "lb",

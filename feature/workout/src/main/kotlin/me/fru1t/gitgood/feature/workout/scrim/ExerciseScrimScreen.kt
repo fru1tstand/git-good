@@ -45,7 +45,6 @@ import me.fru1t.gitgood.feature.workout.entry.SetAttributesPopover
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.entry.SetMetricEditorModal
-import me.fru1t.gitgood.feature.workout.entry.SetNoteModal
 
 @Composable
 fun ExerciseScrimRoute(
@@ -213,10 +212,6 @@ fun ExerciseScrimScreenContent(
         onEvent = { onEvent(ExerciseScrimUiEvent.SetEntry(it)) },
       )
       is SetEntryOverlayState.AttributesPopover -> SetAttributesPopover(
-        state = overlay,
-        onEvent = { onEvent(ExerciseScrimUiEvent.SetEntry(it)) },
-      )
-      is SetEntryOverlayState.NoteEditor -> SetNoteModal(
         state = overlay,
         onEvent = { onEvent(ExerciseScrimUiEvent.SetEntry(it)) },
       )

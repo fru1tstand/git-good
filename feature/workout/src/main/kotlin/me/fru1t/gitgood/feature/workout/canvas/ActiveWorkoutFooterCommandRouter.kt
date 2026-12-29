@@ -78,9 +78,5 @@ internal fun handleActiveWorkoutEntryEvent(
     }
     is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
     is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
-    is SetEntryUiEvent.SaveNote -> {
-      flagsFlow.update { it.copy(overlayTarget = null) }
-      runMutation { mutateDraftUseCase.setSetNote(event.setId, event.note) }
-    }
   }
 }

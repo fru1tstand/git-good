@@ -151,7 +151,6 @@ class ExerciseScrimViewModel @Inject constructor(
       )
 
       is ExerciseScrimUiEvent.OpenAttributesPopover -> setActions.openAttributesPopover(event.setId)
-      is ExerciseScrimUiEvent.OpenNoteEditor -> setActions.openNoteEditor(event.setId)
       is ExerciseScrimUiEvent.ToggleUnilateralSplit -> setActions.toggleUnilateralSplit(event.setId)
       is ExerciseScrimUiEvent.SetEntry -> setActions.handleSetEntryEvent(event.event)
       is ExerciseScrimUiEvent.ToggleSetAttribute -> setActions.toggleSetAttribute(event.setId, event.attribute)

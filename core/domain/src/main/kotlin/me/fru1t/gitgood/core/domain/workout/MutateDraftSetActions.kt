@@ -20,7 +20,7 @@ import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 
-/** Set-level inline metric, attribute, note, L/R split, and undo-delete mutations. */
+/** Set-level inline metric, attribute, L/R split, and undo-delete mutations. */
 class MutateDraftSetActions @Inject constructor(
   private val draftStore: DraftStore,
   private val exerciseStore: ExerciseStore,
@@ -149,16 +149,6 @@ class MutateDraftSetActions @Inject constructor(
       set.copy(attributes = nextAttrs, autoFailureTriggered = nextAutoTriggered)
     }
     persistDraft(updated)
-    return AppResult.Ok(Unit)
-  }
-
-  suspend fun setSetNote(setId: String, note: String?): AppResult<Unit> {
-    val draftAgg = draftStore.getActiveDraft()
-      ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
-    if (DraftTransformHelpers.findSetLocation(draftAgg, setId) == null) {
-      return AppResult.Err(AppError.NotFound("DraftSet", setId))
-    }
-    persistDraft(DraftTransformHelpers.updateSetInDraft(draftAgg, setId) { it.copy(note = note?.takeIf { s -> s.isNotEmpty() }) })
     return AppResult.Ok(Unit)
   }
 

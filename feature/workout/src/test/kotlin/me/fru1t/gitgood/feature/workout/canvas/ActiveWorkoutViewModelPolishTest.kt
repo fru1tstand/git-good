@@ -282,4 +282,44 @@ class ActiveWorkoutViewModelPolishTest {
     advanceUntilIdle()
     assertNull(successOf(vm).targetPropagationPrompt)
   }
+
+  @Test
+  fun uncompleteOptimisticallyMovesSetToTopOfIncompleteImmediately() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val observe = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = true))
+    val uncompleteGate = CompletableDeferred<AppResult<Unit>>()
+    val controlledComplete = object : CompleteSetUseCase {
+      override suspend fun completeAsPlanned(setId: String): AppResult<SetCompletionReceipt> =
+        AppResult.Ok(SetCompletionReceipt(setId))
+      override suspend fun completeWithCustom(
+        setId: String, actualAnchor: Double?, actualReactive: Int?, actualReactiveLeft: Int?, actualReactiveRight: Int?,
+      ): AppResult<SetCompletionReceipt> = AppResult.Ok(SetCompletionReceipt(setId))
+      override suspend fun uncomplete(setId: String): AppResult<Unit> = uncompleteGate.await()
+    }
+    val vm = ActiveWorkoutViewModel(
+      observeActiveDraftUseCase = observe,
+      completeSetUseCase = controlledComplete,
+      mutateDraftUseCase = FakeMutateDraftUseCase(),
+      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+      timerServiceController = FakeTimerServiceController(),
+      preferencesStore = FakePreferencesStore(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+    assertEquals("set_2", successOf(vm).nextUncompletedSetId)
+    assertEquals(listOf("set_2"), successOf(vm).sections.first().plannedSets.map { it.setId })
+
+    // Uncomplete set_1 while DB round-trip is still pending -> immediately moves to top (index 0 / CURRENT)
+    vm.onEvent(ActiveWorkoutUiEvent.UncompleteSet("set_1"))
+    runCurrent()
+    assertEquals(listOf("set_1", "set_2"), successOf(vm).sections.first().plannedSets.map { it.setId })
+    assertEquals("set_1", successOf(vm).nextUncompletedSetId)
+    assertTrue(successOf(vm).unifiedCompletedSets.isEmpty())
+
+    uncompleteGate.complete(AppResult.Ok(Unit))
+    observe.stateFlow.value = twoSetDraft(firstCompleted = false)
+    advanceUntilIdle()
+    assertEquals(listOf("set_1", "set_2"), successOf(vm).sections.first().plannedSets.map { it.setId })
+    assertEquals("set_1", successOf(vm).nextUncompletedSetId)
+  }
 }

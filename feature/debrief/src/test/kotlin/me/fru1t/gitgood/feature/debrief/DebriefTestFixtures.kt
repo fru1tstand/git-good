@@ -287,7 +287,11 @@ internal object DebriefTestFixtures {
         MajorMuscleGroup.CHEST, 3, xpGainLabel = "+140 XP", scoreLabel = "Cap High",
         readinessPct = 43f, progressFraction = 0.85f, isCapacityHigh = true, leveledUp = true,
         seasonalLevelBefore = 2, beforeProgressFraction = 0.55f,
-        subAreaShifts = listOf(SkillSubAreaShiftUi("Mid Chest", 42, 45, "+3%", true)),
+        subAreaShifts = listOf(
+          SkillSubAreaShiftUi("Mid Chest", 42, 45, "+3%", true, deltaPct = 3),
+          SkillSubAreaShiftUi("Upper Chest", 32, 30, "−2%", false, deltaPct = -2),
+          SkillSubAreaShiftUi("Lower Chest", 26, 25, "−1%", false, deltaPct = -1),
+        ),
       ),
     ),
   )

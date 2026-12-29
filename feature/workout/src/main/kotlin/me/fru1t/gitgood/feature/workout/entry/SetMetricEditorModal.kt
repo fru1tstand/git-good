@@ -2,6 +2,8 @@ package me.fru1t.gitgood.feature.workout.entry
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -12,14 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
-import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
@@ -27,11 +28,13 @@ import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
+import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
  * View 7 — Obsidian Forge Inline Entry & Custom Achieved modal.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetMetricEditorModal(
   state: SetEntryOverlayState.MetricEditor,
@@ -48,7 +51,6 @@ fun SetMetricEditorModal(
   var rightText by remember(state.setId, state.initialReactiveRightText) { mutableStateOf(state.initialReactiveRightText) }
   var paceUnit by remember(state.setId, state.defaultPaceUnit) { mutableStateOf(state.defaultPaceUnit) }
   var selectedZone by remember(state.setId, state.targetZone) { mutableStateOf(state.targetZone) }
-  var activeNumpadTarget by remember(state.setId) { mutableStateOf<ActiveNumpadTarget?>(null) }
   var touchedAnchor by remember(state.setId) { mutableStateOf(false) }
   var touchedReactive by remember(state.setId) { mutableStateOf(false) }
   val pinnedTexts = remember(state.setId, state.initialPinnedValues) {
@@ -130,19 +132,62 @@ fun SetMetricEditorModal(
     dismissLabel = "Cancel",
     modifier = modifier.testTag("entry_metric_editor"),
     header = {
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           text = state.exerciseName,
           style = typography.titleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
           color = colors.inkPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.testTag("entry_metric_exercise_name"),
         )
-        Text(
-          text = "Set ${state.setNumber}" + if (state.isCompleted) " · Completed" else "",
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.SemiBold),
-          color = colors.inkSecondary,
-          modifier = Modifier.testTag("entry_metric_set_number"),
-        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+          itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Set ${state.setNumber}" + if (state.isCompleted) " · Completed" else "",
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.inkSecondary,
+            modifier = Modifier.testTag("entry_metric_set_number"),
+          )
+          if (state.attributes.warmup) {
+            SetStatusTagPill(
+              label = "Warmup",
+              accent = colors.warmup,
+              modifier = Modifier.testTag("entry_metric_type_pill_warmup"),
+            )
+          }
+          if (state.attributes.dropSet) {
+            SetStatusTagPill(
+              label = "Drop",
+              accent = colors.dropset,
+              modifier = Modifier.testTag("entry_metric_type_pill_drop"),
+            )
+          }
+          if (state.attributes.failure) {
+            SetStatusTagPill(
+              label = "Failure",
+              accent = colors.failure,
+              modifier = Modifier.testTag("entry_metric_type_pill_failure"),
+            )
+          }
+          if (state.attributes.restPause) {
+            SetStatusTagPill(
+              label = "Rest-Pause",
+              accent = colors.modifier,
+              modifier = Modifier.testTag("entry_metric_type_pill_rest_pause"),
+            )
+          }
+          if (state.attributes.finisher) {
+            SetStatusTagPill(
+              label = "Finisher",
+              accent = colors.modifier,
+              modifier = Modifier.testTag("entry_metric_type_pill_finisher"),
+            )
+          }
+        }
       }
     },
     footer = {
@@ -176,9 +221,6 @@ fun SetMetricEditorModal(
         localError = null
         anchorText = NumpadValidator.toggleSign(anchorText, NumpadMode.ANCHOR_DECIMAL, currentState.allowNegativeAnchor)
       },
-      onOpenNumpad = {
-        activeNumpadTarget = if (activeNumpadTarget == ActiveNumpadTarget.ANCHOR) null else ActiveNumpadTarget.ANCHOR
-      },
     )
 
     MetricReactiveStepperCard(
@@ -195,9 +237,6 @@ fun SetMetricEditorModal(
       onLeftTextChange = { touchedReactive = true; localError = null; leftText = it },
       onRightTextChange = { touchedReactive = true; localError = null; rightText = it },
       onToggleLrSplit = { onEvent(SetEntryUiEvent.ToggleLrSplit(state.setId)) },
-      onOpenNumpad = { target ->
-        activeNumpadTarget = if (activeNumpadTarget == target) null else target
-      },
     )
 
     if (state.showTargetZoneSelector) {
@@ -206,46 +245,6 @@ fun SetMetricEditorModal(
         onSelectZone = { nextZone ->
           selectedZone = nextZone
           onEvent(SetEntryUiEvent.UpdateTargetZone(state.setId, nextZone))
-        },
-      )
-    }
-
-    activeNumpadTarget?.let { target ->
-      MetricNumpadHost(
-        target = target,
-        state = state,
-        anchorText = anchorText,
-        reactiveText = reactiveText,
-        leftText = leftText,
-        rightText = rightText,
-        paceUnit = paceUnit,
-        onPaceUnitChanged = { paceUnit = it },
-        onDismiss = { activeNumpadTarget = null },
-        onValueConfirmed = { t, confirmed ->
-          localError = null
-          when (t) {
-            ActiveNumpadTarget.ANCHOR -> {
-              touchedAnchor = true
-              anchorText = when (state.anchorDimension) {
-                AnchorDimension.SPEED -> NumpadValidator.paceInputFromSpeedMps(confirmed, paceUnit)
-                AnchorDimension.DURATION -> NumpadValidator.durationInputFromSeconds(confirmed.roundToInt())
-                else -> NumpadValidator.formatNumber(confirmed)
-              }
-            }
-            ActiveNumpadTarget.REACTIVE -> {
-              touchedReactive = true
-              reactiveText = formatReactiveForInput(confirmed.roundToLong().toInt())
-            }
-            ActiveNumpadTarget.LEFT_REACTIVE -> {
-              touchedReactive = true
-              leftText = formatReactiveForInput(confirmed.roundToLong().toInt())
-            }
-            ActiveNumpadTarget.RIGHT_REACTIVE -> {
-              touchedReactive = true
-              rightText = formatReactiveForInput(confirmed.roundToLong().toInt())
-            }
-          }
-          activeNumpadTarget = null
         },
       )
     }

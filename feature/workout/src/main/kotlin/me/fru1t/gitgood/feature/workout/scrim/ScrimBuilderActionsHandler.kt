@@ -137,8 +137,14 @@ internal class ScrimBuilderActionsHandler(
   }
 
   fun addQuickSets(pillType: QuickAddPillType) {
-    val id = currentContent()?.draftExerciseId ?: return
-    runMutation { mutateDraftUseCase.addPlannedSets(id, AddSetsRequest.QuickAdd(pillType)) }
+    val content = currentContent() ?: return
+    val tupleKey = latestContext()?.selectedPinnedTupleKey ?: content.selectedPinnedTupleKey
+    runMutation {
+      mutateDraftUseCase.addPlannedSets(
+        content.draftExerciseId,
+        AddSetsRequest.QuickAdd(pillType = pillType, pinnedTupleKey = tupleKey),
+      )
+    }
   }
 
   fun onManualInputChanged(anchor: String? = null, reactive: String? = null) {

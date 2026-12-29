@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
@@ -114,7 +115,6 @@ object ActiveWorkoutUiMapper {
     val pair = when (target) {
       is OverlayTarget.MetricEditor -> findSetAndExercise(draft, target.setId)
       is OverlayTarget.AttributesPopover -> findSetAndExercise(draft, target.setId)
-      is OverlayTarget.NoteEditor -> findSetAndExercise(draft, target.setId)
     } ?: return SetEntryOverlayState.None
 
     val (set, exercise) = pair
@@ -125,9 +125,9 @@ object ActiveWorkoutUiMapper {
         isCustomAchievedCompletion = target.isCustomAchievedCompletion,
         initialField = target.initialField,
         unitSystem = unitSystem,
+        bwEffKg = draft.bwEffKg,
       )
       is OverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exercise)
-      is OverlayTarget.NoteEditor -> SetEntryUiMapper.buildNoteEditor(set, exercise)
     }
   }
 
@@ -165,11 +165,19 @@ object ActiveWorkoutUiMapper {
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-  ): String = SetEntryUiMapper.anchorUnitLabel(
-    dimension = exercise.measurementProfile.anchorDimension,
-    inputUnit = set.stationSnapshot.inputUnit,
-    unitSystem = unitSystem,
-  )
+  ): String {
+    if (exercise.bodyweightFraction > 0.0 &&
+      exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+    ) {
+      val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
+      if (raw != null && abs(raw) < 0.005) return ""
+    }
+    return SetEntryUiMapper.anchorUnitLabel(
+      dimension = exercise.measurementProfile.anchorDimension,
+      inputUnit = set.stationSnapshot.inputUnit,
+      unitSystem = unitSystem,
+    )
+  }
 
   fun formatReactiveValueOnly(
     set: ActiveDraftSetItem,

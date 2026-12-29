@@ -64,7 +64,7 @@ internal fun LazyListScope.unifiedCompletedBlockItems(
     val isBursting = row.set.setId in burstingPrSetIdsState.value
     CompletedWorkoutSetRow(
       row = row,
-      onEvent = onEvent,
+      callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
       unitSystem = unitSystem,
       isPrBursting = isBursting,
       onPrBurstFinished = {

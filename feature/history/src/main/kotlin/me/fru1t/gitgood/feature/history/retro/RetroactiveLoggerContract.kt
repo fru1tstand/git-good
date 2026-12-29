@@ -26,7 +26,6 @@ data class RetroSetUi(
   val rightText: String = "",
   val stationSnapshot: StationSnapshot,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String = "",
 )
 
 /** Editable exercise block inside the Retroactive Workout Logger (`View 23`). */
@@ -158,11 +157,6 @@ sealed interface RetroactiveLoggerUiEvent {
     val exerciseKey: String,
     val setKey: String,
     val attribute: RetroSetAttribute,
-  ) : RetroactiveLoggerUiEvent
-  data class SetNoteChanged(
-    val exerciseKey: String,
-    val setKey: String,
-    val note: String,
   ) : RetroactiveLoggerUiEvent
 
   data object SaveClicked : RetroactiveLoggerUiEvent

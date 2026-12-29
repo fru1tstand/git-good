@@ -1,8 +1,10 @@
 package me.fru1t.gitgood.feature.today.hub
 
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.shortLabel
+import me.fru1t.gitgood.core.ui.displayName
 
 internal enum class HudFocusMode {
   OVERVIEW,
@@ -43,55 +45,63 @@ internal fun HudSelection.reticleAnchor(): MajorMuscleGroup = when (this) {
 }
 
 internal data class HudSubRegionEstimate(
-  val name: String,
+  val subRegion: MuscleSubRegion,
   val targetPct: Int,
   val actualPct: Int,
   val isGap: Boolean = false,
-)
+) {
+  val name: String get() = subRegion.displayName
+  val isBonusOnly: Boolean get() = targetPct <= 0
+}
 
 internal fun subRegionEstimatesFor(group: MajorMuscleGroup): List<HudSubRegionEstimate> = when (group) {
   MajorMuscleGroup.CHEST -> listOf(
-    HudSubRegionEstimate("Mid / Sternal", 50, 54),
-    HudSubRegionEstimate("Upper Chest", 35, 28, isGap = true),
-    HudSubRegionEstimate("Lower Chest", 15, 18),
+    HudSubRegionEstimate(MuscleSubRegion.MID_CHEST, 45, 51),
+    HudSubRegionEstimate(MuscleSubRegion.UPPER_CHEST, 40, 31, isGap = true),
+    HudSubRegionEstimate(MuscleSubRegion.LOWER_CHEST, 15, 18),
   )
   MajorMuscleGroup.BACK -> listOf(
-    HudSubRegionEstimate("Lats", 45, 48),
-    HudSubRegionEstimate("Mid-Back", 35, 34),
-    HudSubRegionEstimate("Upper Traps", 20, 18),
+    HudSubRegionEstimate(MuscleSubRegion.LATS, 40, 44),
+    HudSubRegionEstimate(MuscleSubRegion.UPPER_BACK, 30, 29),
+    HudSubRegionEstimate(MuscleSubRegion.TRAPS, 15, 14),
+    HudSubRegionEstimate(MuscleSubRegion.LOWER_BACK, 15, 13),
   )
   MajorMuscleGroup.SHOULDERS -> listOf(
-    HudSubRegionEstimate("Side Delts", 45, 37, isGap = true),
-    HudSubRegionEstimate("Front Delts", 25, 38),
-    HudSubRegionEstimate("Rear Delts", 30, 25),
+    HudSubRegionEstimate(MuscleSubRegion.SIDE_DELT, 45, 37, isGap = true),
+    HudSubRegionEstimate(MuscleSubRegion.REAR_DELT, 35, 29),
+    HudSubRegionEstimate(MuscleSubRegion.FRONT_DELT, 20, 34),
   )
   MajorMuscleGroup.LEGS -> listOf(
-    HudSubRegionEstimate("Quads", 45, 47),
-    HudSubRegionEstimate("Hamstrings", 30, 26, isGap = true),
-    HudSubRegionEstimate("Glutes / Calves", 25, 27),
+    HudSubRegionEstimate(MuscleSubRegion.QUADS, 35, 38),
+    HudSubRegionEstimate(MuscleSubRegion.HAMSTRINGS, 25, 20, isGap = true),
+    HudSubRegionEstimate(MuscleSubRegion.GLUTES, 25, 25),
+    HudSubRegionEstimate(MuscleSubRegion.CALVES, 10, 9),
+    HudSubRegionEstimate(MuscleSubRegion.ADDUCTORS, 5, 5),
+    HudSubRegionEstimate(MuscleSubRegion.ABDUCTORS, 0, 3),
   )
   MajorMuscleGroup.BICEPS -> listOf(
-    HudSubRegionEstimate("Long Head", 45, 46),
-    HudSubRegionEstimate("Short Head", 35, 34),
-    HudSubRegionEstimate("Brachialis", 20, 20),
+    HudSubRegionEstimate(MuscleSubRegion.LONG_HEAD_BICEPS, 40, 42),
+    HudSubRegionEstimate(MuscleSubRegion.SHORT_HEAD_BICEPS, 35, 34),
+    HudSubRegionEstimate(MuscleSubRegion.BRACHIALIS, 25, 24),
   )
   MajorMuscleGroup.TRICEPS -> listOf(
-    HudSubRegionEstimate("Long Head", 45, 40, isGap = true),
-    HudSubRegionEstimate("Lateral Head", 35, 39),
-    HudSubRegionEstimate("Medial Head", 20, 21),
+    HudSubRegionEstimate(MuscleSubRegion.LONG_HEAD, 45, 40, isGap = true),
+    HudSubRegionEstimate(MuscleSubRegion.LATERAL_HEAD, 35, 39),
+    HudSubRegionEstimate(MuscleSubRegion.MEDIAL_HEAD, 20, 21),
   )
   MajorMuscleGroup.CORE -> listOf(
-    HudSubRegionEstimate("Upper Abs", 45, 48),
-    HudSubRegionEstimate("Lower Abs", 35, 31, isGap = true),
-    HudSubRegionEstimate("Obliques", 20, 21),
+    HudSubRegionEstimate(MuscleSubRegion.UPPER_ABS, 40, 44),
+    HudSubRegionEstimate(MuscleSubRegion.LOWER_ABS, 30, 26, isGap = true),
+    HudSubRegionEstimate(MuscleSubRegion.OBLIQUES, 30, 30),
   )
   MajorMuscleGroup.FOREARMS -> listOf(
-    HudSubRegionEstimate("Flexors", 55, 58),
-    HudSubRegionEstimate("Extensors", 45, 42),
+    HudSubRegionEstimate(MuscleSubRegion.BRACHIORADIALIS, 40, 42),
+    HudSubRegionEstimate(MuscleSubRegion.WRIST_FLEXORS_GRIP, 40, 39),
+    HudSubRegionEstimate(MuscleSubRegion.WRIST_EXTENSORS, 20, 19),
   )
   MajorMuscleGroup.CARDIO -> listOf(
-    HudSubRegionEstimate("Zone 2 Base", 65, 68),
-    HudSubRegionEstimate("Threshold Z4", 25, 22),
-    HudSubRegionEstimate("VO2 Max Z5", 10, 10),
+    HudSubRegionEstimate(MuscleSubRegion.ZONE_2, 65, 68),
+    HudSubRegionEstimate(MuscleSubRegion.ZONE_3_4, 25, 22),
+    HudSubRegionEstimate(MuscleSubRegion.ZONE_5, 10, 10),
   )
 }

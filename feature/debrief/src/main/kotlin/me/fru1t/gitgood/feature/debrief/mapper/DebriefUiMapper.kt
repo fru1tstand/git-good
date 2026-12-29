@@ -9,7 +9,6 @@ import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -230,11 +229,6 @@ internal object DebriefUiMapper {
     MajorMuscleGroup.BICEPS -> "Biceps"
     MajorMuscleGroup.FOREARMS -> "Forearms"
   }
-
-  fun subRegionLabel(subRegion: MuscleSubRegion): String =
-    subRegion.name.lowercase(Locale.US)
-      .split('_')
-      .joinToString(" ") { part -> part.replaceFirstChar { it.titlecase(Locale.US) } }
 
   fun levelTrackLabel(track: LevelTrack): String = when (track) {
     LevelTrack.SEASONAL_MUSCLE -> "Seasonal Muscle"

@@ -66,7 +66,7 @@ internal fun ArchitectProposalPreviewSection(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Row(
@@ -88,6 +88,8 @@ internal fun ArchitectProposalPreviewSection(
                 }
               },
               tagPrefix = tagPrefix,
+              compact = true,
+              compactHorizontalPadding = 4.dp,
             )
           }
           tpl.itemSummaries.forEach { summary ->

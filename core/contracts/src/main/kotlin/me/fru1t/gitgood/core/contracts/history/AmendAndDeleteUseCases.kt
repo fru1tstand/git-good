@@ -26,7 +26,6 @@ data class AmendSetDraft(
   val actualReactiveRight: Int? = null,
   val stationSnapshot: StationSnapshot,
   val attributes: SetAttributes = SetAttributes(),
-  val note: String? = null,
   val completedAtUtc: Long? = null,
 )
 

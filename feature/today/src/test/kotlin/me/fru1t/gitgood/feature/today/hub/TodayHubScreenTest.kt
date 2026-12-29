@@ -223,6 +223,11 @@ class TodayHubScreenTest {
 
     composeRule.onNodeWithTag("today_muscle_CHEST").performClick()
     composeRule.onNodeWithTag("today_muscle_detail_panel").assertIsDisplayed()
+    composeRule.onNodeWithTag("today_hud_subregion_MID_CHEST", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithTag("today_hud_subregion_UPPER_CHEST", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithTag("today_hud_subregion_LOWER_CHEST", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithText("Mid Chest", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("Mid / Sternal", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("today_muscle_detail_open").performClick()
     assertTrue(events.contains(TodayHubUiEvent.MuscleNodeClicked(MajorMuscleGroup.CHEST)))
 

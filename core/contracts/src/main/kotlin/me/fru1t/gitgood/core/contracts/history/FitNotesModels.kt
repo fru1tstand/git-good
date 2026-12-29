@@ -44,7 +44,6 @@ data class FitNotesWorkoutRow(
   val distance: Double? = null,
   val distanceUnit: DistanceUnit? = null,
   val durationSeconds: Int? = null,
-  val comment: String? = null,
   val workoutGroupId: String? = null,
   val orderInWorkout: Int = 0,
 )

@@ -43,7 +43,6 @@ internal object ExerciseScrimContextMapper {
           summaryLabel = "$anchorStr × $reactiveStr",
           effectiveLoadLabel = UnitFormatters.formatWeight(s.effectiveLoadSi, unitSystem),
           tagsLabel = buildTagsLabel(s.attributes, s.prFlags.hasAnyPr, wasSwapped = false),
-          note = s.note,
         )
       },
     )

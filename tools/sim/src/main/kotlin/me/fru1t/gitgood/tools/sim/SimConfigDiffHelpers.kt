@@ -129,7 +129,6 @@ internal object SimConfigDiffHelpers {
           effectiveLoadSi = dualLoad.totalEffectiveLoadSi,
           perSideEffectiveLoadSi = dualLoad.perSideEffectiveLoadSi,
           attributes = SetAttributes(warmup = SimReplayRunner.warmupRowKey(item.index, r) in warmupKeys),
-          note = r.comment,
           completedAtUtc = finishedUtc + setIdx,
         )
       }

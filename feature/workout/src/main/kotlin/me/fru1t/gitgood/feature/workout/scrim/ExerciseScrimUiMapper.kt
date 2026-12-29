@@ -92,11 +92,20 @@ internal object ExerciseScrimUiMapper {
       isBodyweightRelative = context.isBodyweightRelative,
       missingBodyweight = context.isBodyweightRelative && context.bwEffKg == null,
       bwEffLabel = context.bwEffKg?.let { UnitFormatters.formatWeight(it, unitSystem) },
+      exerciseItem = ScrimSetOverlayMapper.toDraftExerciseItem(context),
+      unitSystem = unitSystem,
+      todayDraftSets = context.todaySets,
       todaySets = context.todaySets.mapIndexed { idx, item ->
         ScrimSetOverlayMapper.mapTodaySet(item, idx + 1, context, unitSystem)
       },
       quickAddPills = context.quickAddPills.map {
-        ScrimInputAndPreviewMapper.mapQuickAddPill(it, profile, context.stationSnapshot.inputUnit, unitSystem)
+        ScrimInputAndPreviewMapper.mapQuickAddPill(
+          pill = it,
+          profile = profile,
+          inputUnit = context.stationSnapshot.inputUnit,
+          unitSystem = unitSystem,
+          bodyweightFraction = context.bodyweightFraction,
+        )
       },
       showTier0Notice = context.calibrationCard.predictionTier == 0 && context.multiDayHistory.isEmpty(),
       manualAnchorInput = anchorInput,
@@ -172,7 +181,6 @@ internal object ExerciseScrimUiMapper {
     stationSnapshot = item.stationSnapshot,
     effectiveLoadSi = item.effectiveLoadSi,
     attributes = item.attributes,
-    note = item.note,
     completedAtUtc = 0L,
     prFlags = item.prFlags,
   )

@@ -4,6 +4,7 @@ import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
+import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -22,8 +23,6 @@ sealed interface OverlayTarget {
   ) : OverlayTarget
 
   data class AttributesPopover(val setId: String) : OverlayTarget
-
-  data class NoteEditor(val setId: String) : OverlayTarget
 }
 
 /** Pending inline target-propagation prompt anchored to an edited planned set card. */
@@ -79,16 +78,14 @@ internal object ActiveWorkoutOptimisticHelper {
       val orderedCompleted = allSetsById.values
         .filter { it.isCompleted }
         .sortedWith(compareBy<ActiveDraftSetItem>({ it.completedAtUtc ?: Long.MAX_VALUE }, { it.sequenceIndex }))
-      val keptPlanned = section.plannedSets.mapNotNull { p -> allSetsById[p.setId]?.takeIf { !it.isCompleted } }
-      val keptPlannedIds = keptPlanned.mapTo(HashSet()) { it.setId }
-      val newlyUncompleted = allSetsById.values
-        .filter { !it.isCompleted && it.setId !in keptPlannedIds }
-        .sortedBy { it.sequenceIndex }
+      val orderedPlanned = allSetsById.values
+        .filter { !it.isCompleted }
+        .sortedWith(compareBy<ActiveDraftSetItem> { it.sequenceIndex }.thenBy { it.setId })
 
       section.copy(
         exercises = updatedExercises,
         completedSets = orderedCompleted,
-        plannedSets = keptPlanned + newlyUncompleted,
+        plannedSets = orderedPlanned,
       )
     }
 
@@ -258,8 +255,19 @@ internal object ActiveWorkoutOptimisticHelper {
     remainingCount: Int,
   ): String {
     val anchorPart = if (effectivePinAnchor) {
-      UnitFormatters.formatAnchorValue(
-        rawAnchor = pending.anchorValue!!,
+      val anchorVal = pending.anchorValue!!
+      if (exercise.bodyweightFraction > 0.0 &&
+        exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+      ) {
+        UnitFormatters.formatBodyweightAnchorFull(
+          rawAnchor = anchorVal,
+          bodyweightFraction = exercise.bodyweightFraction,
+          inputUnit = source.stationSnapshot.inputUnit,
+        )
+      } else {
+        null
+      } ?: UnitFormatters.formatAnchorValue(
+        rawAnchor = anchorVal,
         profile = exercise.measurementProfile,
         inputUnit = source.stationSnapshot.inputUnit,
       )

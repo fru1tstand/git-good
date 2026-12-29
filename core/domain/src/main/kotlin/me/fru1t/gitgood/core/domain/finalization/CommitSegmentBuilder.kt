@@ -135,7 +135,6 @@ internal object CommitSegmentBuilder {
       perSideEffectiveLoadSi = perSideEffectiveLoadSi,
       targetZone = draftSet.targetZone ?: exerciseTargetZone,
       attributes = draftSet.attributes,
-      note = draftSet.note,
       completedAtUtc = draftSet.completedAtUtc ?: fallbackCompletedAtUtc,
       setStimulus = 0.0,
       prFlags = PrFlags(),

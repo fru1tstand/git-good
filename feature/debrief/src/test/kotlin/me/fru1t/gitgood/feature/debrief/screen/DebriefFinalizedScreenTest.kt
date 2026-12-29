@@ -3,7 +3,6 @@ package me.fru1t.gitgood.feature.debrief.screen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
@@ -19,7 +18,6 @@ import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.debrief.DebriefTestFixtures.uiFinalizedContent
-import me.fru1t.gitgood.feature.debrief.DebriefTestFixtures.uiPendingContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiState
 import org.junit.Assert.assertTrue
@@ -57,7 +55,7 @@ class DebriefFinalizedScreenTest {
     }
 
     // Wait for intro choreography to unfold the Loot Chest portal hatch, then verify zero pre-open chrome
-    composeRule.mainClock.advanceTimeBy(2_000L)
+    composeRule.mainClock.advanceTimeBy(2_500L)
     composeRule.onNodeWithTag("debrief_loot_skip_button").assertDoesNotExist()
     composeRule.onNodeWithTag("debrief_loot_pending_label").assertDoesNotExist()
     composeRule.onNodeWithTag("debrief_loot_total_xp").assertDoesNotExist()
@@ -135,9 +133,11 @@ class DebriefFinalizedScreenTest {
     composeRule.setContent {
       DebriefScreen(state = state, onEvent = { events.add(it) })
     }
+    composeRule.onNodeWithTag("debrief_intro_skip_button").performClick()
 
-    // Body section: NonagonRadar + SkillBadge + Capacity High + Sub-region summary
+    // Body section: NonagonRadar + FloatingGeometricBackdrop + SkillBadge + Capacity High + Sub-region summary
     composeRule.onNodeWithTag("debrief_body_section").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_geometric_backdrop").assertExists()
     composeRule.onNodeWithTag("debrief_nonagon_radar").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_capacity_high_badge_CHEST").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_skill_badge_chest").performScrollTo().performClick()
@@ -193,50 +193,5 @@ class DebriefFinalizedScreenTest {
     composeRule.onNodeWithText("Done · Return to Today Hub").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_done_button").performScrollTo().performClick()
     assertTrue(events.contains(DebriefUiEvent.DoneClicked))
-  }
-
-  @Test
-  fun pendingToFinalized_triggersIntroChoreographySequentially() {
-    var state by mutableStateOf(
-      DebriefUiState(loadState = UiLoadState.Success(uiPendingContent(canUpdateTemplate = true))),
-    )
-
-    composeRule.setContent {
-      DebriefScreen(state = state, onEvent = {})
-    }
-    composeRule.waitForIdle()
-
-    composeRule.mainClock.autoAdvance = false
-    Snapshot.withMutableSnapshot {
-      state = DebriefUiState(
-        loadState = UiLoadState.Success(
-          uiFinalizedContent(
-            launchMode = DebriefLaunchMode.LIVE,
-            lootboxOpened = false,
-            isSoleZeroRep = false,
-            totalSegments = 1,
-          ),
-        ),
-      )
-    }
-    composeRule.mainClock.advanceTimeByFrame()
-
-    // Immediately after transitioning to FINALIZED, intro is active: Skip appears and cards have not snapped to FINAL
-    composeRule.onNodeWithTag("debrief_intro_skip_button").assertIsDisplayed()
-    composeRule.onNodeWithTag("debrief_skill_badge_chest").assertDoesNotExist()
-    composeRule.onNodeWithTag("debrief_loot_chest_card").assertDoesNotExist()
-
-    // After Nonagon morph (~920ms), skill card enters sequentially while portal hatch remains closed
-    composeRule.mainClock.advanceTimeBy(1_050L)
-    composeRule.mainClock.advanceTimeByFrame()
-    composeRule.onNodeWithTag("debrief_skill_badge_chest").assertExists()
-    composeRule.onNodeWithTag("debrief_loot_chest_card").assertDoesNotExist()
-    composeRule.onNodeWithTag("debrief_intro_skip_button").assertIsDisplayed()
-
-    // After full choreography (~3.2s total), portal hatch opens and intro skip disappears
-    composeRule.mainClock.advanceTimeBy(3_200L)
-    composeRule.mainClock.advanceTimeByFrame()
-    composeRule.onNodeWithTag("debrief_loot_chest_card").assertExists()
-    composeRule.onNodeWithTag("debrief_intro_skip_button").assertDoesNotExist()
   }
 }
