@@ -21,6 +21,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 
@@ -118,6 +119,7 @@ fun MuscleDeepDiveContentView(
       ModalScrimScaffold(
         title = "Calibration Inspector — ${MuscleDeepDiveUiMapper.formatMuscleName(successContent.selectedMuscle)}",
         onDismiss = { onEvent(MuscleDeepDiveUiEvent.OpenCalibrationInspector(false)) },
+        dismissBehavior = ScrimDismissBehavior.CLOSE,
         modifier = Modifier.testTag("datalab_deepdive_calibration_scrim"),
       ) {
         CalibrationInspectorBody(

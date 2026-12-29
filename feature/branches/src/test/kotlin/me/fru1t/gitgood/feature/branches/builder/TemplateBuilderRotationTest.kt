@@ -216,4 +216,47 @@ class TemplateBuilderRotationTest {
     assertEquals("New Push Pull", content.rotationContextName)
     assertNotNull(content.rotationBalancePreview)
   }
+
+  @Test
+  fun directSetWarmupRestEvents_andHeaderFocusDrawerEvent_updateStateCleanly() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion(id = "ex_press_1", canonicalName = "Bench")
+    val fam = SyntheticFixtures.exerciseFamily()
+    val vm = TemplateBuilderViewModel(
+      branchTemplateStore = FakeBranchTemplateStore(),
+      exerciseStore = FakeExerciseStore(listOf(ex), listOf(ver), listOf(fam)),
+      preferencesStore = FakePreferencesStore(),
+      manageBranchCycleUseCase = FakeManageBranchCycleUseCase(),
+      savedStateHandle = SavedStateHandle(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(TemplateBuilderUiEvent.ExercisePicked("ex_press_1"))
+    advanceUntilIdle()
+    var content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    val itemId = content.items.single().localId
+
+    vm.onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName)
+    assertTrue(vm.uiState.value.isSettingsDrawerOpen)
+    assertTrue(vm.uiState.value.focusNameOnDrawerOpen)
+    vm.onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer)
+    assertFalse(vm.uiState.value.isSettingsDrawerOpen)
+    assertFalse(vm.uiState.value.focusNameOnDrawerOpen)
+
+    vm.onEvent(TemplateBuilderUiEvent.ItemSetCountSet(itemId, 5))
+    vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountSet(itemId, 2))
+    vm.onEvent(TemplateBuilderUiEvent.ItemRestOverrideSet(itemId, 95))
+    advanceUntilIdle()
+
+    content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(5, content.items.single().targetSetCount)
+    assertEquals(2, content.items.single().warmupSetCount)
+    assertEquals(95, content.items.single().restSecondsOverride)
+    assertEquals(95, content.items.single().effectiveRestSeconds)
+
+    vm.onEvent(TemplateBuilderUiEvent.ItemRestOverrideCleared(itemId))
+    content = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertNull(content.items.single().restSecondsOverride)
+  }
 }

@@ -51,6 +51,7 @@ sealed interface QuickBodyweightUiEffect {
   data class SaveCompleted(
     val resultKey: String = NavResultKeys.RESULT_BODYWEIGHT_SAVED,
     val recordId: String,
+    val awardedCheckinXp: Int = 0,
   ) : QuickBodyweightUiEffect
 
   data class Dismissed(val callerContext: BodyweightCallerContext) : QuickBodyweightUiEffect

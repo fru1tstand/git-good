@@ -25,6 +25,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -129,11 +131,22 @@ private fun StaleDraftBody(
         cornerRadius = GitGoodRadii.md,
         contentPadding = PaddingValues(12.dp),
       ) {
-        Text(
-          text = "⚠ $error",
-          style = typography.labelSm,
-          color = colors.legendaryHi,
-        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.WARNING,
+            contentDescription = null,
+            tint = colors.legendaryHi,
+            size = 14.dp,
+          )
+          Text(
+            text = error,
+            style = typography.labelSm,
+            color = colors.legendaryHi,
+          )
+        }
       }
     }
 

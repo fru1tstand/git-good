@@ -32,8 +32,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.SubRegionWindow
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.NonagonRadar
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -120,8 +123,9 @@ internal fun DebriefBodySection(
       }
 
       if (content.nonagonAfterScores.isNotEmpty()) {
-        val beforePct = computeBalancePct(content.nonagonBeforeScores)
-        val afterPct = computeBalancePct(content.nonagonAfterScores)
+        val resolvedTargets = content.nonagonTargetShares.ifEmpty { defaultNonagonTargetShares() }
+        val beforePct = computeBalancePct(content.nonagonBeforeScores, resolvedTargets)
+        val afterPct = computeBalancePct(content.nonagonAfterScores, resolvedTargets)
         val livePct = (beforePct + (afterPct - beforePct) * nonagonMorphProgress).roundToInt()
         val deltaPct = afterPct - beforePct
 
@@ -155,8 +159,9 @@ internal fun DebriefBodySection(
           }
 
           NonagonRadar(
-            scores = content.nonagonAfterScores,
-            beforeScores = content.nonagonBeforeScores.takeIf { it.isNotEmpty() },
+            shares = content.nonagonAfterScores,
+            targetShares = resolvedTargets,
+            beforeShares = content.nonagonBeforeScores.takeIf { it.isNotEmpty() },
             readinessByMuscle = readinessMap,
             highlightedMuscles = trainedSet,
             morphProgress = nonagonMorphProgress,
@@ -182,12 +187,23 @@ internal fun DebriefBodySection(
               border = BorderStroke(1.dp, colors.legendarySoftBorder),
               modifier = Modifier.testTag("debrief_capacity_high_badge_${muscle.name}"),
             ) {
-              Text(
-                text = "★ Capacity High · ${muscle.displayName}",
-                style = typography.monoMicro,
-                color = colors.legendaryHi,
+              Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-              )
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                GitGoodIcon(
+                  icon = GitGoodIconType.STAR,
+                  contentDescription = null,
+                  tint = colors.legendaryHi,
+                  size = 11.dp,
+                )
+                Text(
+                  text = "Capacity High · ${muscle.displayName}",
+                  style = typography.monoMicro,
+                  color = colors.legendaryHi,
+                )
+              }
             }
           }
         }
@@ -266,11 +282,17 @@ internal fun DebriefBodySection(
   }
 }
 
-private fun computeBalancePct(scores: Map<MajorMuscleGroup, Float>): Int {
-  if (scores.isEmpty()) return 0
-  val avg = scores.values.map { raw ->
-    val s = raw.coerceIn(0f, 2f)
+private fun computeBalancePct(
+  shares: Map<MajorMuscleGroup, Float>,
+  targetShares: Map<MajorMuscleGroup, Float>,
+): Int {
+  if (shares.isEmpty()) return 0
+  val ratios = shares.mapNotNull { (muscle, share) ->
+    val target = targetShares[muscle] ?: muscle.defaultNonagonShare.toFloat()
+    if (target <= 0f) return@mapNotNull null
+    val s = (share / target).coerceIn(0f, 2f)
     if (s <= 1f) s else (1f / s)
-  }.average()
-  return (avg * 100.0).roundToInt().coerceIn(0, 100)
+  }
+  if (ratios.isEmpty()) return 0
+  return (ratios.average() * 100.0).roundToInt().coerceIn(0, 100)
 }

@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,15 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -40,28 +36,30 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 /**
- * 9-axis Nonagon radar plotting normalized muscle scores (`0.0..2.0x`) against the dashed
- * `1.0x` target ring, with optional [beforeScores] ghost polygon for Debrief comparisons.
+ * 9-axis Nonagon radar plotting raw 42-day muscle capacity shares (`0%..100%`) on a fixed
+ * logarithmic scale (`22% -> 75% radius`) against the asymmetric [targetShares] polygon, with
+ * optional [beforeShares] ghost polygon for Debrief comparisons.
  *
  * Supports both compact `34.dp` mini preview mode and interactive `~210.dp` full mode.
  */
 @Composable
 fun NonagonRadar(
-  scores: Map<MajorMuscleGroup, Float>,
+  shares: Map<MajorMuscleGroup, Float>,
   modifier: Modifier = Modifier,
-  beforeScores: Map<MajorMuscleGroup, Float>? = null,
+  targetShares: Map<MajorMuscleGroup, Float> = defaultNonagonTargetShares(),
+  beforeShares: Map<MajorMuscleGroup, Float>? = null,
   readinessByMuscle: Map<MajorMuscleGroup, Float> = emptyMap(),
   neglectedMuscles: Set<MajorMuscleGroup> = emptySet(),
   highlightedMuscles: Set<MajorMuscleGroup> = emptySet(),
@@ -75,11 +73,12 @@ fun NonagonRadar(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val density = LocalDensity.current
   val muscles = MajorMuscleGroup.entries
   val clampedMorph = morphProgress.coerceIn(0f, 1f)
 
   val spinTransition = rememberInfiniteTransition(label = "nonagon_hud_spin")
-  val outerRingDeg by spinTransition.animateFloat(
+  val outerRingDegState = spinTransition.animateFloat(
     initialValue = 0f,
     targetValue = 360f,
     animationSpec = infiniteRepeatable(
@@ -89,14 +88,10 @@ fun NonagonRadar(
     label = "nonagon_outer_ring_deg",
   )
 
-  val animatedScores = muscles.map { muscle ->
-    val rawAfter = (scores[muscle] ?: 0f).coerceIn(0f, NONAGON_MAX_SCORE)
-    val rawBefore = (beforeScores?.get(muscle) ?: rawAfter).coerceIn(0f, NONAGON_MAX_SCORE)
-    val target = if (beforeScores != null) {
-      rawBefore + (rawAfter - rawBefore) * clampedMorph
-    } else {
-      rawAfter
-    }
+  val animatedShares = muscles.map { muscle ->
+    val rawAfter = (shares[muscle] ?: 0f).coerceIn(0f, 1f)
+    val rawBefore = (beforeShares?.get(muscle) ?: rawAfter).coerceIn(0f, 1f)
+    val target = if (beforeShares != null) rawBefore + (rawAfter - rawBefore) * clampedMorph else rawAfter
     val animated by animateFloatAsState(
       targetValue = target,
       animationSpec = tween(durationMillis = 360),
@@ -110,152 +105,118 @@ fun NonagonRadar(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Box(
-      modifier = Modifier
-        .size(size)
-        .semantics { contentDescription = "9-Muscle Balance Nonagon Radar" },
-      contentAlignment = Alignment.Center,
-    ) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val cx = this.size.width / 2f
-        val cy = this.size.height / 2f
-        val maxR = if (mini) this.size.minDimension * 0.42f else this.size.minDimension * 0.31f
-        val targetR = maxR * NONAGON_TARGET_RING_RATIO
-
-        val outerPath = polygonPath(cx, cy, muscles.size) { maxR }
-        if (!mini) {
-          rotate(degrees = outerRingDeg, pivot = Offset(cx, cy)) {
-            drawCircle(
-              color = colors.xp.copy(alpha = 0.22f),
-              radius = maxR + 6.dp.toPx(),
-              center = Offset(cx, cy),
-              style = Stroke(
-                width = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)),
-              ),
-            )
-          }
-        }
-        drawPath(outerPath, color = Color(0xFF090D16))
-        drawPath(
-          path = outerPath,
-          color = if (mini) colors.borderStrong else Color(0xFF263348),
-          style = Stroke(width = if (mini) 1.dp.toPx() else 1.2.dp.toPx()),
+    if (mini) {
+      Canvas(
+        modifier = Modifier
+          .size(size)
+          .semantics { contentDescription = "9-Muscle Balance Nonagon Radar" },
+      ) {
+        drawNonagonRadarCanvas(
+          muscles = muscles,
+          maxR = this.size.minDimension * 0.38f,
+          colors = colors,
+          mini = true,
+          outerRingDegState = outerRingDegState,
+          targetShares = targetShares,
+          beforeShares = beforeShares,
+          animatedShares = animatedShares,
+          readinessByMuscle = readinessByMuscle,
+          neglectedMuscles = neglectedMuscles,
+          highlightedMuscles = highlightedMuscles,
+          clampedMorph = clampedMorph,
         )
-
-        if (!mini) {
-          muscles.indices.forEach { i ->
-            val end = vertexOffset(cx, cy, maxR, i, muscles.size)
-            drawLine(
-              color = Color(0xFF1B2537),
-              start = Offset(cx, cy),
-              end = end,
-              strokeWidth = 1.dp.toPx(),
-            )
-          }
-        }
-
-        val targetPath = polygonPath(cx, cy, muscles.size) { targetR }
-        drawPath(
-          path = targetPath,
-          color = colors.xp.copy(alpha = 0.45f),
-          style = Stroke(
-            width = if (mini) 0.8.dp.toPx() else 1.2.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(
-              if (mini) floatArrayOf(3f, 3f) else floatArrayOf(6f, 6f),
-            ),
-          ),
-        )
-
-        if (beforeScores != null) {
-          val beforePath = polygonPath(cx, cy, muscles.size) { i ->
-            val raw = (beforeScores[muscles[i]] ?: 0f).coerceIn(0f, NONAGON_MAX_SCORE)
-            scoreToRadius(raw, maxR)
-          }
-          drawPath(beforePath, color = colors.inkMuted.copy(alpha = 0.14f))
-          drawPath(
-            path = beforePath,
-            color = colors.inkSecondary.copy(alpha = 0.65f),
-            style = Stroke(
-              width = 1.3.dp.toPx(),
-              join = StrokeJoin.Round,
-              pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f)),
-            ),
-          )
-        }
-
-        val actualPath = polygonPath(cx, cy, muscles.size) { i ->
-          scoreToRadius(animatedScores[i], maxR)
-        }
-        drawPath(actualPath, color = colors.xp.copy(alpha = if (mini) 0.34f else 0.22f))
-        drawPath(
-          path = actualPath,
-          color = colors.xp,
-          style = Stroke(
-            width = if (mini) 1.4.dp.toPx() else 2.dp.toPx(),
-            join = StrokeJoin.Round,
-          ),
-        )
-
-        if (!mini) {
-          muscles.forEachIndexed { i, muscle ->
-            val r = scoreToRadius(animatedScores[i], maxR)
-            val pt = vertexOffset(cx, cy, r, i, muscles.size)
-            val style = ReadinessStyle.from(
-              readinessPct = readinessByMuscle[muscle] ?: 100f,
-              isNeglected = muscle in neglectedMuscles,
-            )
-            val isHighlighted = muscle in highlightedMuscles
-            if (isHighlighted && clampedMorph > 0.2f) {
-              drawCircle(
-                color = style.stroke.copy(alpha = 0.28f),
-                radius = 7.dp.toPx(),
-                center = pt,
-              )
-            }
-            drawCircle(
-              color = style.stroke,
-              radius = if (isHighlighted) 4.4.dp.toPx() else 3.8.dp.toPx(),
-              center = pt,
-            )
-            drawCircle(
-              color = colors.canvas,
-              radius = if (isHighlighted) 4.4.dp.toPx() else 3.8.dp.toPx(),
-              center = pt,
-              style = Stroke(width = 1.2.dp.toPx()),
-            )
-          }
-        }
       }
+    } else {
+      val layoutRadiusHolder = remember { object { var maxR = 0f } }
+      val gapPx = remember(density) { with(density) { 6.dp.toPx() } }
+      val fallbackSizePx = remember(density, size) { with(density) { size.roundToPx() } }
 
-      if (!mini) {
-        val density = LocalDensity.current
-        val labelRadiusPx = with(density) { (size * 0.43f).toPx() }
-        muscles.forEachIndexed { i, muscle ->
-          val angle = (2.0 * PI * i) / muscles.size - PI / 2.0
-          val dx = (labelRadiusPx * cos(angle)).roundToInt()
-          val dy = (labelRadiusPx * sin(angle)).roundToInt()
-          val isNeglected = muscle in neglectedMuscles
-          val labelModifier = Modifier
-            .offset { IntOffset(dx, dy) }
-            .clip(RoundedCornerShape(GitGoodRadii.xs))
-            .then(
-              if (onAxisClick != null) {
-                Modifier.clickable(role = Role.Button) { onAxisClick(muscle) }
-              } else {
-                Modifier
-              },
+      Layout(
+        modifier = Modifier
+          .size(size)
+          .semantics { contentDescription = "9-Muscle Balance Nonagon Radar" }
+          .drawBehind {
+            drawNonagonRadarCanvas(
+              muscles = muscles,
+              maxR = layoutRadiusHolder.maxR,
+              colors = colors,
+              mini = false,
+              outerRingDegState = outerRingDegState,
+              targetShares = targetShares,
+              beforeShares = beforeShares,
+              animatedShares = animatedShares,
+              readinessByMuscle = readinessByMuscle,
+              neglectedMuscles = neglectedMuscles,
+              highlightedMuscles = highlightedMuscles,
+              clampedMorph = clampedMorph,
             )
-            .padding(horizontal = 3.dp, vertical = 1.dp)
-            .testTag("${tagPrefix}_axis_${muscle.name.lowercase()}")
+          },
+        content = {
+          muscles.forEach { muscle ->
+            val isNeglected = muscle in neglectedMuscles
+            Text(
+              text = muscle.shortLabel,
+              style = typography.monoMicro,
+              color = if (isNeglected) colors.neglectedInk else colors.roughDayInk,
+              textAlign = TextAlign.Center,
+              modifier = Modifier
+                .clip(RoundedCornerShape(GitGoodRadii.xs))
+                .then(
+                  if (onAxisClick != null) {
+                    Modifier.clickable(role = Role.Button) { onAxisClick(muscle) }
+                  } else {
+                    Modifier
+                  },
+                )
+                .padding(horizontal = 3.dp, vertical = 1.dp)
+                .testTag("${tagPrefix}_axis_${muscle.name.lowercase()}"),
+            )
+          }
+        },
+      ) { measurables, constraints ->
+        val boxW = if (constraints.hasBoundedWidth) constraints.maxWidth else fallbackSizePx
+        val boxH = if (constraints.hasBoundedHeight) constraints.maxHeight else fallbackSizePx
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val cx = boxW / 2f
+        val cy = boxH / 2f
 
-          Text(
-            text = muscle.shortLabel,
-            style = typography.monoMicro,
-            color = if (isNeglected) colors.neglectedInk else colors.roughDayInk,
-            textAlign = TextAlign.Center,
-            modifier = labelModifier,
-          )
+        var rText = min(cx, cy)
+        placeables.forEachIndexed { i, p ->
+          val angle = (2.0 * PI * i) / muscles.size - PI / 2.0
+          val cosA = cos(angle).toFloat()
+          val sinA = sin(angle).toFloat()
+          val halfW = p.width / 2f
+          val halfH = p.height / 2f
+          if (abs(cosA) >= 1e-3f) {
+            val availX = if (cosA > 0f) boxW - cx - halfW else cx - halfW
+            rText = min(rText, availX / abs(cosA))
+          }
+          if (abs(sinA) >= 1e-3f) {
+            val availY = if (sinA > 0f) boxH - cy - halfH else cy - halfH
+            rText = min(rText, availY / abs(sinA))
+          }
+        }
+        rText = rText.coerceAtLeast(1f)
+
+        var maxVertexR = rText
+        placeables.forEachIndexed { i, p ->
+          val angle = (2.0 * PI * i) / muscles.size - PI / 2.0
+          val radialHalf = 0.5f * (p.width * abs(cos(angle).toFloat()) + p.height * abs(sin(angle).toFloat()))
+          maxVertexR = min(maxVertexR, rText - radialHalf - gapPx)
+        }
+        layoutRadiusHolder.maxR = (maxVertexR / NONAGON_MAX_OVERFLOW_RATIO).coerceAtLeast(1f)
+
+        layout(boxW, boxH) {
+          placeables.forEachIndexed { i, p ->
+            val angle = (2.0 * PI * i) / muscles.size - PI / 2.0
+            val rawX = (cx + rText * cos(angle).toFloat() - p.width / 2f).roundToInt()
+            val rawY = (cy + rText * sin(angle).toFloat() - p.height / 2f).roundToInt()
+            p.placeRelative(
+              x = rawX.coerceIn(0, (boxW - p.width).coerceAtLeast(0)),
+              y = rawY.coerceIn(0, (boxH - p.height).coerceAtLeast(0)),
+            )
+          }
         }
       }
     }
@@ -266,8 +227,8 @@ fun NonagonRadar(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         LegendSwatch(label = actualLegendLabel, color = colors.xp)
-        LegendSwatch(label = "Target 1.0×", color = colors.xp.copy(alpha = 0.55f))
-        if (beforeScores != null) {
+        LegendSwatch(label = "Target", color = colors.xp.copy(alpha = 0.55f))
+        if (beforeShares != null) {
           LegendSwatch(label = "Before", color = colors.inkSecondary)
         }
       }

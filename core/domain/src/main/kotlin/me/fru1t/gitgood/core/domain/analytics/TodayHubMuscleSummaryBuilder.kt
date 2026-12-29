@@ -55,6 +55,8 @@ internal object TodayHubMuscleSummaryBuilder {
       lifetimeXp = lifetime.xpIntoCurrentLevel,
       lifetimeXpToNext = lifetime.xpToNextLevel,
       readinessPct = ReadinessCalculator.computeReadinessPercent(cap, acute),
+      actualCapacityShare = vertex.actualCapacityShare,
+      targetCapacityShare = vertex.targetCapacityShare,
     )
   }
 }

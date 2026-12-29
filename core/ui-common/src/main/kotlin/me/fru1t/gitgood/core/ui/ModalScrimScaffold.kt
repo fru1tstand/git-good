@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -75,9 +76,11 @@ private const val SHEET_EXIT_MS = 200
 fun ModalScrimScaffold(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
-  dismissLabel: String = "Close",
+  dismissBehavior: ScrimDismissBehavior = ScrimDismissBehavior.CLOSE,
+  dismissLabel: String = dismissBehavior.defaultDismissLabel,
+  dismissAsCloseIcon: Boolean = false,
   showDismissButton: Boolean = true,
-  dragHandleHint: String? = null,
+  dragHandleHint: String? = dismissBehavior.defaultDragHandleHint,
   dismissSignal: Int = 0,
   header: @Composable () -> Unit,
   footer: (@Composable () -> Unit)? = null,
@@ -165,6 +168,7 @@ fun ModalScrimScaffold(
     Surface(
       modifier = Modifier
         .fillMaxWidth()
+        .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
         .onSizeChanged { sheetHeightPx = it.height.toFloat() }
         .graphicsLayer {
           translationY = (1f - sheetProgress.value) * slideSpanPx + dragOffsetY.value
@@ -203,20 +207,19 @@ fun ModalScrimScaffold(
           Box(modifier = Modifier.weight(1f)) { header() }
           if (showDismissButton) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-              val isCross = dismissLabel == "✕"
               Surface(
                 onClick = animatedDismiss,
                 shape = RoundedCornerShape(GitGoodRadii.sm),
-                color = if (isCross) colors.interactive else colors.elevated,
-                modifier = (if (isCross) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
+                color = if (dismissAsCloseIcon) colors.interactive else colors.elevated,
+                modifier = (if (dismissAsCloseIcon) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
                   .testTag("scrim_dismiss")
                   .semantics { contentDescription = dismissLabel },
               ) {
                 Box(
                   contentAlignment = Alignment.Center,
-                  modifier = if (isCross) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  modifier = if (dismissAsCloseIcon) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                  if (isCross) {
+                  if (dismissAsCloseIcon) {
                     GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
                   } else {
                     Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
@@ -251,14 +254,24 @@ fun ModalScrimScaffold(
   title: String,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
-  dismissLabel: String = "Close",
+  dismissBehavior: ScrimDismissBehavior = ScrimDismissBehavior.CLOSE,
+  dismissLabel: String = dismissBehavior.defaultDismissLabel,
+  dismissAsCloseIcon: Boolean = false,
+  showDismissButton: Boolean = true,
+  dragHandleHint: String? = dismissBehavior.defaultDragHandleHint,
+  dismissSignal: Int = 0,
   footer: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   ModalScrimScaffold(
     onDismiss = onDismiss,
     modifier = modifier,
+    dismissBehavior = dismissBehavior,
     dismissLabel = dismissLabel,
+    dismissAsCloseIcon = dismissAsCloseIcon,
+    showDismissButton = showDismissButton,
+    dragHandleHint = dragHandleHint,
+    dismissSignal = dismissSignal,
     header = {
       Text(title, style = GitGoodTheme.typography.titleMd.copy(fontWeight = FontWeight.Bold), color = GitGoodTheme.colors.inkPrimary)
     },

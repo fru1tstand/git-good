@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -25,7 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.PlannedSetCardShell
 import me.fru1t.gitgood.core.ui.components.SwipeRevealDeleteBox
 import me.fru1t.gitgood.core.ui.components.WorkoutSectionHeaderRow
@@ -73,18 +73,29 @@ internal fun TemplateBuilderSectionBlock(
         .testTag("template_builder_section_header_${item.localId}"),
       trailingContent = {
         Surface(
-          onClick = { onEvent(TemplateBuilderUiEvent.ItemRestPickerOpened(item.localId)) },
+          onClick = { onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(item.localId)) },
           shape = RoundedCornerShape(GitGoodRadii.sm),
           color = colors.card,
           border = BorderStroke(1.dp, colors.border),
           modifier = Modifier.testTag("template_builder_rest_pill_${item.localId}"),
         ) {
-          Text(
-            text = "💤 ${item.effectiveRestSeconds}s",
-            style = typography.monoLabelSm,
-            color = colors.inkSecondary,
+          Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-          )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.REST,
+              contentDescription = null,
+              tint = colors.inkSecondary,
+              size = 13.dp,
+            )
+            Text(
+              text = "${item.effectiveRestSeconds}s",
+              style = typography.monoLabelSm,
+              color = colors.inkSecondary,
+            )
+          }
         }
       },
     )
@@ -120,6 +131,29 @@ internal fun TemplateBuilderSectionBlock(
           style = typography.labelSm,
           color = colors.destructive,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+      }
+    }
+
+    Surface(
+      onClick = { onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(item.localId, 1)) },
+      shape = RoundedCornerShape(GitGoodRadii.md),
+      color = colors.card,
+      border = BorderStroke(1.dp, colors.softBorder(colors.warmup, 0.35f)),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("template_builder_add_warmup_${item.localId}"),
+    ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "+ Warmup Set",
+          style = typography.labelSm,
+          color = colors.warmup,
         )
       }
     }
@@ -212,24 +246,6 @@ private fun TemplateBuilderSetRow(
               style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
               color = if (row.isWarmup) colors.warmup else colors.inkPrimary,
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            )
-          }
-        }
-
-        Surface(
-          onClick = { onEvent(TemplateBuilderUiEvent.ItemSetWarmupToggled(item.localId, row.rowIndex)) },
-          shape = RoundedCornerShape(6.dp),
-          color = if (row.isWarmup) colors.softFill(colors.warmup, 0.20f) else colors.canvas.copy(alpha = 0.55f),
-          border = BorderStroke(1.dp, if (row.isWarmup) colors.softBorder(colors.warmup, 0.55f) else colors.border),
-          modifier = Modifier
-            .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
-            .testTag("template_builder_warmup_pill_${item.localId}_${row.rowIndex}"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = "W",
-              style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
-              color = if (row.isWarmup) colors.warmup else colors.inkMuted,
             )
           }
         }

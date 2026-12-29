@@ -45,11 +45,19 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 fun TodayHubRoute(
   onNavigate: (NavRoute) -> Unit,
   modifier: Modifier = Modifier,
+  returnedBodyweightCheckinXp: Int? = null,
+  onConsumeBodyweightCheckinXp: () -> Unit = {},
   viewModel: TodayHubViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   val wormholeController = LocalWormholeTransitionController.current
+
+  LaunchedEffect(returnedBodyweightCheckinXp, viewModel) {
+    val xp = returnedBodyweightCheckinXp ?: return@LaunchedEffect
+    onConsumeBodyweightCheckinXp()
+    viewModel.onEvent(TodayHubUiEvent.BodyweightCheckinXpReturned(xp))
+  }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -198,6 +206,8 @@ fun TodayHubContentView(
           TodayHubBody(
             content = content,
             emptyMessage = emptyState.message,
+            heldXpBaseline = state.heldBodyweightXpBaseline,
+            pendingXpAward = state.pendingBodyweightXpAward,
             onEvent = onEvent,
           )
         } else {
@@ -277,6 +287,8 @@ fun TodayHubContentView(
       TodayHubBody(
         content = content,
         emptyMessage = null,
+        heldXpBaseline = state.heldBodyweightXpBaseline,
+        pendingXpAward = state.pendingBodyweightXpAward,
         onEvent = onEvent,
       )
     }

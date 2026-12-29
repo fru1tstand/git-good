@@ -103,6 +103,7 @@ class NavRouteSerializationTest {
       NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT,
       NavResultKeys.RESULT_PICKED_COMMIT_ID,
       NavResultKeys.RESULT_BODYWEIGHT_SAVED,
+      NavResultKeys.RESULT_BODYWEIGHT_CHECKIN_XP,
       NavResultKeys.RESULT_SAVED_TEMPLATE_ID,
     )
     assertEquals(keys.size, keys.toSet().size)

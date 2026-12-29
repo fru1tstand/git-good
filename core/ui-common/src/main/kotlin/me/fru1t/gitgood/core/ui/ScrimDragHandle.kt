@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +29,16 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val DISMISS_VELOCITY_THRESHOLD_PX_PER_SEC = 900f
+
+/** Semantic dismiss behavior for [ModalScrimScaffold], driving default button label and drag-handle hint. */
+enum class ScrimDismissBehavior(
+  val defaultDismissLabel: String,
+  val defaultDragHandleHint: String,
+) {
+  CLOSE(defaultDismissLabel = "Close", defaultDragHandleHint = "Swipe down to close"),
+  CANCEL(defaultDismissLabel = "Close", defaultDragHandleHint = "Swipe down to cancel"),
+  SAVE(defaultDismissLabel = "Save", defaultDragHandleHint = "Swipe down to save"),
+}
 
 /**
  * Top drag handle for [ModalScrimScaffold] with optional helper [hint] text (e.g.
@@ -44,29 +56,33 @@ internal fun ScrimDragHandle(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val currentThresholdPx by rememberUpdatedState(dismissThresholdPx)
+  val currentIsDismissing by rememberUpdatedState(isDismissing)
+  val currentOnDismiss by rememberUpdatedState(onDismiss)
+  val currentOnSnapBack by rememberUpdatedState(onSnapBack)
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("scrim_drag_handle")
-      .pointerInput(dismissThresholdPx) {
+      .pointerInput(Unit) {
         val velocityTracker = VelocityTracker()
         detectVerticalDragGestures(
           onDragStart = { velocityTracker.resetTracking() },
           onVerticalDrag = { change, dragAmount ->
-            if (isDismissing) return@detectVerticalDragGestures
+            if (currentIsDismissing) return@detectVerticalDragGestures
             velocityTracker.addPosition(change.uptimeMillis, change.position)
             val nextOffset = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
             if (nextOffset > 0f || dragOffsetY.value > 0f) change.consume()
             scope.launch { dragOffsetY.snapTo(nextOffset) }
           },
-          onDragCancel = onSnapBack,
+          onDragCancel = { currentOnSnapBack() },
           onDragEnd = {
-            if (isDismissing) return@detectVerticalDragGestures
+            if (currentIsDismissing) return@detectVerticalDragGestures
             val velocityY = velocityTracker.calculateVelocity().y
-            val shouldDismiss = dragOffsetY.value >= dismissThresholdPx ||
+            val shouldDismiss = dragOffsetY.value >= currentThresholdPx ||
               (velocityY >= DISMISS_VELOCITY_THRESHOLD_PX_PER_SEC && dragOffsetY.value > 12f)
-            if (shouldDismiss) onDismiss() else onSnapBack()
+            if (shouldDismiss) currentOnDismiss() else currentOnSnapBack()
           },
         )
       }
@@ -87,8 +103,8 @@ internal fun ScrimDragHandle(
       if (hint != null) {
         Text(
           text = hint,
-          style = typography.labelSm,
-          color = colors.inkMuted,
+          style = typography.monoMicro,
+          color = colors.inkMuted.copy(alpha = 0.72f),
           modifier = Modifier.testTag("scrim_drag_handle_hint"),
         )
       }

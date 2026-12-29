@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
+import me.fru1t.gitgood.core.ui.components.SetPrBadge
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -140,10 +141,8 @@ fun CompletedWorkoutSetRow(
               )
             }
             if (set.isPrFlagged) {
-              Text(
-                text = "🏆 PR",
-                style = typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
-                color = colors.legendaryHi,
+              SetPrBadge(
+                label = "PR",
                 modifier = Modifier.testTag("workout_set_${set.setId}_pr_badge"),
               )
             }

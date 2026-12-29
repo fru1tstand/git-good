@@ -61,11 +61,19 @@ private fun TemplateBuilderRotationTabPreview() {
   }
 }
 
+@Preview(name = "Exercise Sheet Folded (344dp)", widthDp = 344, heightDp = 800, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TemplateBuilderExerciseSheetFoldedPreview() {
+  GitGoodTheme {
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i1"), onEvent = {})
+  }
+}
+
 @Preview(name = "Muscle Slot Sheet Folded (344dp)", widthDp = 344, heightDp = 800, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
 private fun TemplateBuilderMuscleSlotSheetFoldedPreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
   }
 }
 
@@ -73,7 +81,7 @@ private fun TemplateBuilderMuscleSlotSheetFoldedPreview() {
 @Composable
 private fun TemplateBuilderMuscleSlotSheetPhonePreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
   }
 }
 
@@ -81,7 +89,7 @@ private fun TemplateBuilderMuscleSlotSheetPhonePreview() {
 @Composable
 private fun TemplateBuilderMuscleSlotSheetUnfoldedPreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingSlot = true), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
   }
 }
 
@@ -101,7 +109,7 @@ private fun emptyWorkoutState(): TemplateBuilderUiState = TemplateBuilderUiState
 private fun populatedWorkoutState(
   isDrawerOpen: Boolean = false,
   activeTab: TemplateBalanceTab = TemplateBalanceTab.WORKOUT,
-  editingSlot: Boolean = false,
+  editingItemId: String? = null,
 ): TemplateBuilderUiState {
   val fam = ExerciseFamily("fam_press", "Bench Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
   val ex1 = Exercise(
@@ -201,6 +209,6 @@ private fun populatedWorkoutState(
     loadState = UiLoadState.Success(content),
     isSettingsDrawerOpen = isDrawerOpen,
     activeBalanceTab = activeTab,
-    editingItemLocalId = if (editingSlot) "i3" else null,
+    editingItemLocalId = editingItemId,
   )
 }

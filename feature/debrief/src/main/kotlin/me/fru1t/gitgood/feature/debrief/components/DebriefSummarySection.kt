@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -183,11 +185,22 @@ private fun ZeroRepReceiptCard() {
     contentPadding = PaddingValues(12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(
-        text = "😢 Zero-Rep Commit Receipt",
-        style = typography.labelSm,
-        color = colors.roughDayInk,
-      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        GitGoodIcon(
+          icon = GitGoodIconType.SENTIMENT_DRAINED,
+          contentDescription = null,
+          tint = colors.roughDayInk,
+          size = 14.dp,
+        )
+        Text(
+          text = "Zero-Rep Commit Receipt",
+          style = typography.labelSm,
+          color = colors.roughDayInk,
+        )
+      }
       Text(
         text = "0 Stimulus · 0 XP · No Streak Credit · No Template Completion",
         style = typography.monoMicro,
@@ -254,11 +267,22 @@ private fun TemplateCompletionCard(result: TemplateCompletionResult) {
       }
 
       if (result.cycleCompletionBonusAwarded) {
-        Text(
-          text = "★ Cycle Completion Bonus Awarded",
-          style = typography.monoLabelSm,
-          color = colors.legendaryHi,
-        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.STAR,
+            contentDescription = null,
+            tint = colors.legendaryHi,
+            size = 12.dp,
+          )
+          Text(
+            text = "Cycle Completion Bonus Awarded",
+            style = typography.monoLabelSm,
+            color = colors.legendaryHi,
+          )
+        }
       }
     }
   }

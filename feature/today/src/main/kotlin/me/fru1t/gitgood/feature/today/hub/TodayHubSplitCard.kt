@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -63,12 +65,23 @@ internal fun TodaySplitCard(
         color = colors.commitSoftFill,
         border = BorderStroke(1.dp, colors.commitSoftBorder),
       ) {
-        Text(
-          text = "🔥 $streakLabel",
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-          color = colors.commitHi,
+        Row(
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.FLAME,
+            contentDescription = null,
+            tint = colors.commitHi,
+            size = 13.dp,
+          )
+          Text(
+            text = streakLabel,
+            style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+            color = colors.commitHi,
+          )
+        }
       }
     }
     HorizontalDivider(thickness = 1.dp, color = colors.border)

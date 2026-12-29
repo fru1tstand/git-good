@@ -97,7 +97,8 @@ class WorkoutSetPrimitivesTest {
     }
 
     composeRule.onNodeWithText("Incline Dumbbell Press").assertIsDisplayed()
-    composeRule.onNodeWithText("💤 90s").assertIsDisplayed()
+    composeRule.onNodeWithText("90s").assertIsDisplayed()
+    composeRule.onNodeWithText("💤 90s").assertDoesNotExist()
     composeRule.onNodeWithTag("anchor_dot", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("reactive_dot", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("metric_anchor").performClick()
@@ -110,6 +111,8 @@ class WorkoutSetPrimitivesTest {
 
     composeRule.onNodeWithTag("achieved_pr").assertIsDisplayed()
     composeRule.onNodeWithTag("pr_pill").assertIsDisplayed()
+    composeRule.onNodeWithText("PR", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("🏆 PR", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("status_pill").assertIsDisplayed()
   }
 }

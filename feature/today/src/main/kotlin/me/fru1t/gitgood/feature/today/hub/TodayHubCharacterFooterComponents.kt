@@ -23,8 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -42,32 +46,52 @@ import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 internal fun AthleteXpStrip(
   summary: CharacterSummaryCardUi,
   onClick: () -> Unit,
+  heldBaseline: XpBaselineSnapshot? = null,
+  flashAlpha: Float = 0f,
+  onCardPositioned: (Offset) -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
 
-  val seasonPct = xpPercent(summary.seasonalXp, summary.seasonalXpToNext)
+  val seasonalLevel = heldBaseline?.seasonalLevel ?: summary.seasonalLevel
+  val seasonalXp = heldBaseline?.seasonalXp ?: summary.seasonalXp
+  val seasonalXpToNext = heldBaseline?.seasonalXpToNext ?: summary.seasonalXpToNext
+  val lifetimeLevel = heldBaseline?.lifetimeLevel ?: summary.lifetimeLevel
+  val lifetimeXp = heldBaseline?.lifetimeXp ?: summary.lifetimeXp
+  val lifetimeXpToNext = heldBaseline?.lifetimeXpToNext ?: summary.lifetimeXpToNext
+
+  val seasonPct = xpPercent(seasonalXp, seasonalXpToNext)
   val seasonFraction by animateFloatAsState(
-    targetValue = xpFraction(summary.seasonalXp, summary.seasonalXpToNext),
+    targetValue = xpFraction(seasonalXp, seasonalXpToNext),
     animationSpec = tween(durationMillis = 420),
     label = "athlete_season_xp_fill",
   )
 
-  val lifetimePct = xpPercent(summary.lifetimeXp, summary.lifetimeXpToNext)
+  val lifetimePct = xpPercent(lifetimeXp, lifetimeXpToNext)
   val lifetimeFraction by animateFloatAsState(
-    targetValue = xpFraction(summary.lifetimeXp, summary.lifetimeXpToNext),
+    targetValue = xpFraction(lifetimeXp, lifetimeXpToNext),
     animationSpec = tween(durationMillis = 460),
     label = "athlete_lifetime_xp_fill",
   )
-  val lifetimeProgressLabel = if (summary.lifetimeXp == 0 && summary.lifetimeLevel == 1) {
+  val lifetimeProgressLabel = if (lifetimeXp == 0 && lifetimeLevel == 1) {
     "Lifetime progression"
   } else {
-    "${lifetimePct}% to Lv.${summary.lifetimeLevel + 1}"
+    "${lifetimePct}% to Lv.${lifetimeLevel + 1}"
   }
 
   ObsidianCard(
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("today_character_header"),
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 48.dp)
+      .onGloballyPositioned { coords -> onCardPositioned(coords.boundsInRoot().center) }
+      .drawWithContent {
+        drawContent()
+        if (flashAlpha > 0f) {
+          drawRect(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
+        }
+      }
+      .testTag("today_character_header"),
     containerColor = colors.canvas.copy(alpha = 0.72f),
     borderColor = colors.border,
     cornerRadius = GitGoodRadii.md,
@@ -78,29 +102,30 @@ internal fun AthleteXpStrip(
         title = "Season: ${summary.seasonLabel}",
         titleStyle = typography.titleLg,
         titleColor = colors.inkPrimary,
-        levelText = "Lv.${summary.seasonalLevel}",
+        levelText = "Lv.$seasonalLevel",
         levelStyle = typography.monoTitleLg,
         levelColor = colors.xp,
         fillFraction = seasonFraction,
         barHeight = 9.dp,
         barBrush = Brush.horizontalGradient(listOf(colors.xp, colors.commitHi)),
-        leftMeta = "${seasonPct}% to Lv.${summary.seasonalLevel + 1}",
-        rightMeta = "${formatXp(summary.seasonalXp)} / ${formatXp(summary.seasonalXpToNext)} XP",
+        leftMeta = "${seasonPct}% to Lv.${seasonalLevel + 1}",
+        rightMeta = "${formatXp(seasonalXp)} / ${formatXp(seasonalXpToNext)} XP",
         metaColor = colors.inkSecondary,
+        barTestTag = "today_season_xp_bar",
       )
       AthleteXpTrack(
         title = "Lifetime",
         titleStyle = typography.titleMd.copy(fontWeight = FontWeight.Bold),
         titleColor = colors.inkSecondary,
         badgeText = summary.freeRestLabel.takeIf { it.isNotBlank() },
-        levelText = "Lv.${summary.lifetimeLevel}",
+        levelText = "Lv.$lifetimeLevel",
         levelStyle = typography.monoTitleMd.copy(fontWeight = FontWeight.Bold),
         levelColor = colors.inkPrimary,
         fillFraction = lifetimeFraction,
         barHeight = 8.dp,
         barBrush = Brush.horizontalGradient(listOf(ReadinessStyle.RecoveringColor, colors.xp)),
         leftMeta = lifetimeProgressLabel,
-        rightMeta = "${formatXp(summary.lifetimeXp)} / ${formatXp(summary.lifetimeXpToNext)} XP",
+        rightMeta = "${formatXp(lifetimeXp)} / ${formatXp(lifetimeXpToNext)} XP",
         metaColor = colors.inkMuted,
         barTestTag = "today_lifetime_xp_bar",
       )

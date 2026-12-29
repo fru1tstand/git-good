@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.SetPrBadge
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
@@ -82,13 +83,12 @@ internal fun PredictionExerciseRow(
           )
         }
         exercise.volumeDeltaLabel?.let { delta ->
-          val prefix = if (isRough) "😢 " else ""
           val deltaTint = when {
             isRough -> colors.roughDayInk
             delta.startsWith("+") -> colors.commitHi
             else -> colors.xpHi
           }
-          Text(text = "$prefix$delta", style = typography.monoLabelSm, color = deltaTint)
+          Text(text = delta, style = typography.monoLabelSm, color = deltaTint)
         }
       }
 
@@ -98,19 +98,10 @@ internal fun PredictionExerciseRow(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           exercise.prTypes.forEach { pr ->
-            Surface(
-              shape = RoundedCornerShape(GitGoodRadii.xs),
-              color = colors.legendarySoftFill,
-              border = BorderStroke(1.dp, colors.legendarySoftBorder),
+            SetPrBadge(
+              label = DebriefUiMapper.prLabel(pr),
               modifier = Modifier.testTag("debrief_pr_badge_${exercise.exerciseId}_${pr.name}"),
-            ) {
-              Text(
-                text = "🏆 ${DebriefUiMapper.prLabel(pr)}",
-                style = typography.monoMicro,
-                color = colors.legendaryHi,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-              )
-            }
+            )
           }
         }
       }

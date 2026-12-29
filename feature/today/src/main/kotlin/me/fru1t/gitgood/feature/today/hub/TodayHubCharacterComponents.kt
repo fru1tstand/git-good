@@ -35,12 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -52,6 +55,10 @@ internal fun UnifiedCharacterCard(
   onBodyweightClick: () -> Unit,
   onHeaderClick: () -> Unit,
   onMuscleClick: (MajorMuscleGroup) -> Unit,
+  heldXpBaseline: XpBaselineSnapshot? = null,
+  xpFlashAlpha: Float = 0f,
+  onBadgeAnchorPositioned: (Offset) -> Unit = {},
+  onXpCardPositioned: (Offset) -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   var hudMode by remember { mutableStateOf(HudFocusMode.OVERVIEW) }
@@ -70,7 +77,8 @@ internal fun UnifiedCharacterCard(
     HudSelection.Arms -> armsNode
     is HudSelection.Single -> musclesById[currentSelection.muscle]
   }
-  val scoresMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.nonagonScore } }
+  val sharesMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.actualShare } }
+  val targetSharesMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.targetShare } }
   val readinessMap = remember(summary.muscles) { summary.muscles.associate { it.muscleId to it.freshnessPct } }
   val neglectedSet = remember(summary.muscles) {
     summary.muscles.filter { it.neglectState == NeglectState.NEGLECTED }.map { it.muscleId }.toSet()
@@ -119,6 +127,7 @@ internal fun UnifiedCharacterCard(
               card = bodyweightCard,
               compact = isCompactCard,
               onClick = onBodyweightClick,
+              onBadgeAnchorPositioned = onBadgeAnchorPositioned,
               modifier = Modifier
                 .weight(1f, fill = false)
                 .padding(end = 10.dp),
@@ -135,7 +144,8 @@ internal fun UnifiedCharacterCard(
 
           MuscleBalanceExpandableStrip(
             balancePercent = summary.balancePercent,
-            scores = scoresMap,
+            shares = sharesMap,
+            targetShares = targetSharesMap,
             readinessByMuscle = readinessMap,
             neglectedMuscles = neglectedSet,
             expanded = isNonagonOpen,
@@ -179,7 +189,13 @@ internal fun UnifiedCharacterCard(
 
           HorizontalDivider(color = colors.border)
 
-          AthleteXpStrip(summary = summary, onClick = onHeaderClick)
+          AthleteXpStrip(
+            summary = summary,
+            onClick = onHeaderClick,
+            heldBaseline = heldXpBaseline,
+            flashAlpha = xpFlashAlpha,
+            onCardPositioned = onXpCardPositioned,
+          )
         }
       }
     }
@@ -197,17 +213,13 @@ private fun CardioHpCornerWidget(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val clampedPct = hpPercent.coerceAtLeast(0)
+  val clampedPct = hpPercent.coerceIn(0, 100)
   val visualFraction by animateFloatAsState(
-    targetValue = (clampedPct / 100f).coerceIn(0f, 1f),
+    targetValue = clampedPct / 100f,
     animationSpec = tween(durationMillis = 380),
     label = "today_cardio_hp_fill",
   )
-  val fillBrush = if (clampedPct > 100) {
-    Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio, colors.legendaryHi))
-  } else {
-    Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio))
-  }
+  val fillBrush = Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio))
   val labelStyle = if (compact) typography.monoLabelSm.copy(fontWeight = FontWeight.Bold) else typography.monoBodyMd.copy(fontWeight = FontWeight.Bold)
   val trackShape = RoundedCornerShape(GitGoodRadii.xs)
 
@@ -221,7 +233,18 @@ private fun CardioHpCornerWidget(
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
   ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      Text(text = "♥ HP Lv.$seasonalLevel", style = labelStyle, color = colors.cardio, maxLines = 1, modifier = Modifier.testTag("${tagPrefix}_level"))
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        GitGoodIcon(
+          icon = GitGoodIconType.HEART,
+          contentDescription = null,
+          tint = colors.cardio,
+          size = if (compact) 12.dp else 14.dp,
+        )
+        Text(text = "HP Lv.$seasonalLevel", style = labelStyle, color = colors.cardio, maxLines = 1, modifier = Modifier.testTag("${tagPrefix}_level"))
+      }
       Text(text = "$clampedPct%", style = labelStyle, color = colors.roughDayInk, maxLines = 1, modifier = Modifier.testTag("${tagPrefix}_pct"))
     }
     Box(modifier = Modifier.fillMaxWidth().height(11.dp).clip(trackShape).background(colors.canvas).border(1.dp, colors.cardioSoftBorder, trackShape).padding(1.5.dp)) {

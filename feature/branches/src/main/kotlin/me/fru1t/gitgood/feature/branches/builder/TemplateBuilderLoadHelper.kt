@@ -62,21 +62,25 @@ internal object TemplateBuilderLoadHelper {
       is TemplateBuilderUiEvent.ItemCustomTitleChanged ->
         updateOne(event.localId) { it.copy(customSectionTitle = event.title) } to false
       is TemplateBuilderUiEvent.ItemSetCountChanged ->
-        updateOne(event.localId) { TemplateBuilderItemMutator.adjustSetCount(it, event.delta) } to true
+        updateOne(event.localId) { TemplateBuilderSetMutator.adjustSetCount(it, event.delta) } to true
+      is TemplateBuilderUiEvent.ItemSetCountSet ->
+        updateOne(event.localId) { TemplateBuilderSetMutator.setSetCount(it, event.count) } to true
       is TemplateBuilderUiEvent.ItemAddSetClicked ->
-        updateOne(event.localId) { TemplateBuilderItemMutator.adjustSetCount(it, 1) } to true
+        updateOne(event.localId) { TemplateBuilderSetMutator.adjustSetCount(it, 1) } to true
       is TemplateBuilderUiEvent.ItemSetRowDeleted ->
-        TemplateBuilderItemMutator.removeSetRow(items, event.localId, event.rowIndex) to true
+        TemplateBuilderSetMutator.removeSetRow(items, event.localId, event.rowIndex) to true
       is TemplateBuilderUiEvent.ItemWarmupCountChanged ->
-        updateOne(event.localId) { TemplateBuilderItemMutator.adjustWarmupCount(it, event.delta) } to true
-      is TemplateBuilderUiEvent.ItemSetWarmupToggled ->
-        updateOne(event.localId) { TemplateBuilderItemMutator.toggleWarmupFlag(it, event.rowIndex) } to true
+        updateOne(event.localId) { TemplateBuilderSetMutator.adjustWarmupCount(it, event.delta) } to true
+      is TemplateBuilderUiEvent.ItemWarmupCountSet ->
+        updateOne(event.localId) { TemplateBuilderSetMutator.setWarmupCount(it, event.count) } to true
       is TemplateBuilderUiEvent.ItemReactiveMinChanged ->
         updateOne(event.localId) { it.copy(reactiveGoalMinText = event.text) } to true
       is TemplateBuilderUiEvent.ItemReactiveMaxChanged ->
         updateOne(event.localId) { it.copy(reactiveGoalMaxText = event.text) } to true
       is TemplateBuilderUiEvent.ItemTargetZoneChanged ->
         updateOne(event.localId) { it.copy(targetZone = event.zone) } to true
+      is TemplateBuilderUiEvent.ItemRestOverrideSet ->
+        updateOne(event.localId) { it.copy(restSecondsOverride = event.seconds.coerceIn(0, 3600)) } to false
       is TemplateBuilderUiEvent.ItemRestOverrideCleared ->
         updateOne(event.localId) { it.copy(restSecondsOverride = null) } to false
       is TemplateBuilderUiEvent.ItemToggleSupersetWithNext ->

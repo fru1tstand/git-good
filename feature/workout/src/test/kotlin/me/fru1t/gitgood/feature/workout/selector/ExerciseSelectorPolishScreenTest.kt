@@ -165,6 +165,18 @@ class ExerciseSelectorPolishScreenTest {
     }
 
     composeRule.onNodeWithTag("selector_focus_header_PRIMARY").assertIsDisplayed()
+    val leadingHrBounds = composeRule
+      .onNodeWithTag("selector_focus_header_PRIMARY_leading_hr", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    val primaryTextBounds = composeRule
+      .onNodeWithText("PRIMARY", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Expected PRIMARY text (${primaryTextBounds.left}) right of leading HR (${leadingHrBounds.right})",
+      primaryTextBounds.left > leadingHrBounds.right,
+    )
     composeRule.onNodeWithTag("selector_focus_header_STABILIZER").assertIsDisplayed()
     composeRule.onNodeWithTag("selector_focus_header_SYNERGIST").assertDoesNotExist()
     assertEquals(0, composeRule.onAllNodesWithText("MATCH").fetchSemanticsNodes().size)
@@ -223,13 +235,21 @@ class ExerciseSelectorPolishScreenTest {
     composeRule.onNodeWithTag("selector_row_ex_bb_log_count", useUnmergedTree = true).assertTextContains("2")
     assertEquals(0, composeRule.onAllNodesWithText("logs", substring = true).fetchSemanticsNodes().size)
 
-    // 2-line reveal chip ("+2" / "hidden") matches sibling variant chip height within 2dp
+    // 2-line reveal chip ("+2" / "hidden") matches sibling variant chip height & top alignment
     composeRule.onNodeWithText("+2").assertIsDisplayed()
     composeRule.onNodeWithText("hidden").assertIsDisplayed()
-    val variantHeight = composeRule.onNodeWithTag("selector_row_ex_bb_chip").fetchSemanticsNode().boundsInRoot.height
-    val revealHeight = composeRule.onNodeWithTag("selector_family_fam_1_reveal_hidden").fetchSemanticsNode().boundsInRoot.height
+    val variantBounds = composeRule.onNodeWithTag("selector_row_ex_bb_chip").fetchSemanticsNode().boundsInRoot
+    val revealBounds = composeRule.onNodeWithTag("selector_family_fam_1_reveal_hidden").fetchSemanticsNode().boundsInRoot
     val twoDpPx = with(composeRule.density) { 2.dp.toPx() }
-    assertTrue("Expected reveal height ($revealHeight) within 2dp of variant chip ($variantHeight)", abs(revealHeight - variantHeight) <= twoDpPx)
+    val fourDpPx = with(composeRule.density) { 4.dp.toPx() }
+    assertTrue(
+      "Expected reveal height (${revealBounds.height}) within 2dp of variant chip (${variantBounds.height})",
+      abs(revealBounds.height - variantBounds.height) <= twoDpPx,
+    )
+    assertTrue(
+      "Expected reveal top (${revealBounds.top}) within 4dp of variant chip (${variantBounds.top})",
+      abs(revealBounds.top - variantBounds.top) <= fourDpPx,
+    )
 
     // Search bar container matches 48dp "+" button height
     composeRule.onNodeWithTag("selector_search_container").assertHeightIsEqualTo(48.dp)

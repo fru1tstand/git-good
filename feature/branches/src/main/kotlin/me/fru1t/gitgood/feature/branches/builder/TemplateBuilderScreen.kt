@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
-import me.fru1t.gitgood.core.ui.DurationPickerDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.AddExerciseMuscleCard
@@ -98,9 +97,6 @@ fun TemplateBuilderScreenContent(
   BackHandler(enabled = state.editingItemLocalId != null) {
     onEvent(TemplateBuilderUiEvent.CloseItemConfigSheet)
   }
-  BackHandler(enabled = state.restPickerItemLocalId != null) {
-    onEvent(TemplateBuilderUiEvent.ItemRestPickerDismissed)
-  }
   BackHandler(enabled = state.showDiscardConfirmation) {
     onEvent(TemplateBuilderUiEvent.DismissDiscard)
   }
@@ -119,6 +115,7 @@ fun TemplateBuilderScreenContent(
           onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
           backButtonTestTag = "template_builder_back_button",
           titleTestTag = "template_builder_header_title",
+          onTitleClick = { onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName) },
           actions = {
             BuilderHeaderSaveButton(
               enabled = successContent?.isSaveEnabled == true,
@@ -205,7 +202,6 @@ fun TemplateBuilderScreenContent(
                 AddExerciseMuscleCard(
                   onMuscleClick = { onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(it)) },
                   onSearchAllClick = { onEvent(TemplateBuilderUiEvent.AddExerciseOrSlotClicked) },
-                  highlightedMuscles = content.targetedMuscles.toSet(),
                   tagPrefix = "template_builder_add_exercise_card",
                   modifier = templateBuilderAnimateItem(),
                 )
@@ -226,6 +222,7 @@ fun TemplateBuilderScreenContent(
       TemplateBuilderFooterDrawer(
         content = successContent,
         activeTab = state.activeBalanceTab,
+        focusAndSelectName = state.focusNameOnDrawerOpen,
         onEvent = onEvent,
       )
     }
@@ -242,16 +239,6 @@ fun TemplateBuilderScreenContent(
         index = editingIndex,
         totalCount = successContent.items.size,
         onEvent = onEvent,
-      )
-    }
-
-    if (state.restPickerItemLocalId != null) {
-      DurationPickerDialog(
-        initialSeconds = state.restPickerInitialSeconds,
-        title = "Item Rest Override",
-        tagPrefix = "template_builder_rest_dialog",
-        onConfirm = { seconds -> onEvent(TemplateBuilderUiEvent.ItemRestOverrideConfirmed(seconds)) },
-        onDismiss = { onEvent(TemplateBuilderUiEvent.ItemRestPickerDismissed) },
       )
     }
 

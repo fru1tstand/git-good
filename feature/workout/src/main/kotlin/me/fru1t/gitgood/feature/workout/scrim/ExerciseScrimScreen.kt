@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -108,8 +109,8 @@ fun ExerciseScrimScreenContent(
 
   Box(modifier = modifier.fillMaxSize()) {
     ModalScrimScaffold(
+      dismissBehavior = ScrimDismissBehavior.SAVE,
       showDismissButton = false,
-      dragHandleHint = "Swipe down to save",
       dismissSignal = dismissSignal,
       onDismiss = { onEvent(ExerciseScrimUiEvent.DismissScrimClicked) },
       modifier = Modifier.testTag("exercise_scrim_root"),

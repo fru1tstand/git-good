@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.model.XpEconomyConfig
+import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
 import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleStaminaUsageUi
 import me.fru1t.gitgood.feature.debrief.contract.SkillSubAreaShiftUi
@@ -80,36 +81,54 @@ internal object DebriefVisualMapper {
     return lines
   }
 
+  fun buildNonagonTargetShares(snapshot: DebriefSnapshot): Map<MajorMuscleGroup, Float> =
+    if (snapshot.nonagonTargetShares.isNotEmpty()) {
+      snapshot.nonagonTargetShares.mapValues { (_, share) -> share.toFloat().coerceIn(0f, 1f) }
+    } else {
+      defaultNonagonTargetShares()
+    }
+
   fun buildNonagonBeforeAfter(
     snapshot: DebriefSnapshot,
   ): Pair<Map<MajorMuscleGroup, Float>, Map<MajorMuscleGroup, Float>> {
+    if (snapshot.nonagonAfterShares.isNotEmpty()) {
+      return snapshot.nonagonBeforeShares.mapValues { (_, s) -> s.toFloat().coerceIn(0f, 1f) } to
+        snapshot.nonagonAfterShares.mapValues { (_, s) -> s.toFloat().coerceIn(0f, 1f) }
+    }
     val loadByMuscle = snapshot.muscleLoadPercents.associateBy { it.muscleId }
     val diffByMuscle = snapshot.workoutDiff?.muscleDiffs.orEmpty().associateBy { it.muscleId }
     val xpByMuscle = bucketAXpByMuscle(snapshot)
-    val beforeMap = LinkedHashMap<MajorMuscleGroup, Float>(MajorMuscleGroup.entries.size)
-    val afterMap = LinkedHashMap<MajorMuscleGroup, Float>(MajorMuscleGroup.entries.size)
+    val targets = buildNonagonTargetShares(snapshot)
+    val rawBefore = LinkedHashMap<MajorMuscleGroup, Float>(MajorMuscleGroup.entries.size)
+    val rawAfter = LinkedHashMap<MajorMuscleGroup, Float>(MajorMuscleGroup.entries.size)
     MajorMuscleGroup.entries.forEach { muscle ->
+      val target = targets[muscle] ?: muscle.defaultNonagonShare.toFloat()
       val load = loadByMuscle[muscle]
       val diff = diffByMuscle[muscle]
       val xp = xpByMuscle[muscle] ?: 0
+      val pctExpected = load?.percentOfExpected
       if ((load == null && diff == null && xp <= 0) || snapshot.isSoleZeroRepCommit) {
-        beforeMap[muscle] = BASELINE_UNTRAINED_SCORE
-        afterMap[muscle] = BASELINE_UNTRAINED_SCORE
+        rawBefore[muscle] = BASELINE_UNTRAINED_SCORE * target
+        rawAfter[muscle] = BASELINE_UNTRAINED_SCORE * target
       } else {
-        val percentOfExpected = load?.percentOfExpected
         val ratio = when {
-          percentOfExpected != null -> (percentOfExpected / 100.0).toFloat()
+          pctExpected != null -> (pctExpected / 100.0).toFloat()
           load != null -> (load.sessionLoad / 1.1).toFloat()
           diff != null -> (diff.currentLoad / 1.1).toFloat()
           else -> (0.85f + xp / 250f)
         }.coerceIn(0.45f, 1.75f)
         val delta = (0.14f + (xp / 420f)).coerceIn(0.10f, 0.36f)
         val after = (0.72f + ratio * 0.42f).coerceIn(0.55f, 1.85f)
-        beforeMap[muscle] = (after - delta).coerceAtLeast(0.32f)
-        afterMap[muscle] = after
+        rawBefore[muscle] = (after - delta).coerceAtLeast(0.32f) * target
+        rawAfter[muscle] = after * target
       }
     }
-    return beforeMap to afterMap
+    return normalizeShareMap(rawBefore) to normalizeShareMap(rawAfter)
+  }
+
+  private fun normalizeShareMap(raw: Map<MajorMuscleGroup, Float>): Map<MajorMuscleGroup, Float> {
+    val total = raw.values.sum().takeIf { it > 0f } ?: return emptyMap()
+    return raw.mapValues { (_, weight) -> (weight / total).coerceIn(0f, 1f) }
   }
 
   fun buildTrainedMuscleBadges(snapshot: DebriefSnapshot): List<TrainedMuscleBadgeUi> {

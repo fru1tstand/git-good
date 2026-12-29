@@ -255,6 +255,8 @@ private fun sampleMuscles(
     else -> NeglectState.NONE
   }
   val sLv = if (coldStart) 1 else 6 + (idx % 7)
+  val targetShare = group.defaultNonagonShare.toFloat()
+  val actualShare = if (coldStart) 0f else (targetShare * (0.75f + (idx % 4) * 0.14f)).coerceIn(0f, 1f)
   MuscleNodeUi(
     muscleId = group,
     label = group.name.lowercase().replaceFirstChar { it.uppercase() },
@@ -270,6 +272,8 @@ private fun sampleMuscles(
     seasonalXpToNext = if (coldStart) 120 else 280 + idx * 20,
     lifetimeXp = if (coldStart) 0 else 210 + idx * 45,
     lifetimeXpToNext = if (coldStart) 150 else 500 + idx * 30,
+    actualShare = actualShare,
+    targetShare = targetShare,
   )
 }
 

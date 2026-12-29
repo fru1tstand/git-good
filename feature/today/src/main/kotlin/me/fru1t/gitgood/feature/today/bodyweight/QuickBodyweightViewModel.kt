@@ -246,13 +246,14 @@ class QuickBodyweightViewModel @Inject constructor(
         is AppResult.Ok -> {
           val receipt = result.value
           updateSuccess { it.copy(isSaving = false) }
-          if (receipt.awardedCheckinXp > 0) {
+          if (receipt.awardedCheckinXp > 0 && current.callerContext != BodyweightCallerContext.TODAY_HUB) {
             _effects.tryEmit(QuickBodyweightUiEffect.ShowCheckinXpToast(receipt.awardedCheckinXp))
           }
           _effects.tryEmit(
             QuickBodyweightUiEffect.SaveCompleted(
               resultKey = NavResultKeys.RESULT_BODYWEIGHT_SAVED,
               recordId = receipt.record.id,
+              awardedCheckinXp = receipt.awardedCheckinXp,
             ),
           )
         }

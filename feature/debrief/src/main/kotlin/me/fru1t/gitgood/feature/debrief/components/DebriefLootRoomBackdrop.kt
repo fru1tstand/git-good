@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
@@ -99,22 +100,33 @@ internal fun DebriefLootRoomBackdrop(
       }
 
       AMBIENT_GLYPHS.forEach { g ->
-        Text(
-          text = g.text,
-          style = GitGoodTheme.typography.monoMicro.copy(fontSize = 10.sp),
-          color = g.color,
-          modifier = Modifier.graphicsLayer {
-            val t = (particleClockState.value + g.phase) % 1f
-            alpha = when {
-              t < 0.15f -> (t / 0.15f) * 0.45f
-              t > 0.85f -> ((1f - t) / 0.15f) * 0.45f
-              else -> 0.45f
-            }
-            translationX = widthPx * g.xFrac
-            translationY = heightPx * (0.90f - t * 0.72f)
-            rotationZ = t * 28f
-          },
-        )
+        val animMod = Modifier.graphicsLayer {
+          val t = (particleClockState.value + g.phase) % 1f
+          alpha = when {
+            t < 0.15f -> (t / 0.15f) * 0.45f
+            t > 0.85f -> ((1f - t) / 0.15f) * 0.45f
+            else -> 0.45f
+          }
+          translationX = widthPx * g.xFrac
+          translationY = heightPx * (0.90f - t * 0.72f)
+          rotationZ = t * 28f
+        }
+        if (g.icon != null) {
+          GitGoodIcon(
+            icon = g.icon,
+            contentDescription = null,
+            tint = g.color,
+            size = 12.dp,
+            modifier = animMod,
+          )
+        } else {
+          Text(
+            text = g.text.orEmpty(),
+            style = GitGoodTheme.typography.monoMicro.copy(fontSize = 10.sp),
+            color = g.color,
+            modifier = animMod,
+          )
+        }
       }
     }
 

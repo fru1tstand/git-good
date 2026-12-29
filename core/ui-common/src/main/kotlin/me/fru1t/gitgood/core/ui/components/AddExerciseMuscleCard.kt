@@ -78,8 +78,8 @@ fun AddExerciseMuscleCard(
           Surface(
             onClick = onSearchAllClick,
             shape = RoundedCornerShape(GitGoodRadii.sm),
-            color = colors.xpSoftFill.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, colors.xpSoftBorder.copy(alpha = 0.65f)),
+            color = colors.card.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, colors.border.copy(alpha = 0.75f)),
             modifier = Modifier.testTag("${tagPrefix}_search"),
           ) {
             Row(
@@ -90,35 +90,23 @@ fun AddExerciseMuscleCard(
               GitGoodIcon(
                 icon = GitGoodIconType.PLAYER,
                 contentDescription = null,
-                tint = colors.xpHi.copy(alpha = 0.85f),
+                tint = colors.xp.copy(alpha = 0.72f),
                 size = 15.dp,
               )
               Text(
                 text = searchLabel,
                 style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                color = colors.xpHi.copy(alpha = 0.85f),
+                color = colors.inkSecondary,
               )
             }
           }
 
           muscles.forEach { muscle ->
-            val highlighted = muscle in highlightedMuscles
             Surface(
               onClick = { onMuscleClick(muscle) },
               shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (highlighted) {
-                colors.xpSoftFill.copy(alpha = 0.70f)
-              } else {
-                colors.card.copy(alpha = 0.85f)
-              },
-              border = BorderStroke(
-                width = 1.dp,
-                color = if (highlighted) {
-                  colors.xpSoftBorder.copy(alpha = 0.75f)
-                } else {
-                  colors.border.copy(alpha = 0.75f)
-                },
-              ),
+              color = colors.card.copy(alpha = 0.85f),
+              border = BorderStroke(1.dp, colors.border.copy(alpha = 0.75f)),
               modifier = Modifier.testTag("${tagPrefix}_muscle_${muscle.name.lowercase()}"),
             ) {
               Row(
@@ -128,21 +116,13 @@ fun AddExerciseMuscleCard(
               ) {
                 MuscleIcon(
                   muscle = muscle,
-                  tint = if (highlighted) {
-                    colors.xpHi.copy(alpha = 0.90f)
-                  } else {
-                    colors.xp.copy(alpha = 0.72f)
-                  },
+                  tint = colors.xp.copy(alpha = 0.72f),
                   size = 15.dp,
                 )
                 Text(
                   text = muscle.displayName,
                   style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                  color = if (highlighted) {
-                    colors.xpHi.copy(alpha = 0.90f)
-                  } else {
-                    colors.inkSecondary
-                  },
+                  color = colors.inkSecondary,
                 )
               }
             }

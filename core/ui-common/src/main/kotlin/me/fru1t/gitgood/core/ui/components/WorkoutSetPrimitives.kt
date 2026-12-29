@@ -100,7 +100,7 @@ private fun AttributeCodePill(
 
 /**
  * Shared Obsidian Forge exercise section header with optional superset left rail, subtitle,
- * rest pill (`💤 Ns`), or custom trailing badge slot.
+ * rest pill (`Ns`), or custom trailing badge slot.
  */
 @Composable
 fun WorkoutSectionHeaderRow(
@@ -161,12 +161,23 @@ fun WorkoutSectionHeaderRow(
         color = colors.card,
         border = BorderStroke(1.dp, colors.border),
       ) {
-        Text(
-          text = "💤 ${restSeconds}s",
-          style = typography.monoLabelSm,
-          color = colors.inkSecondary,
+        Row(
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.REST,
+            contentDescription = null,
+            tint = colors.inkSecondary,
+            size = 13.dp,
+          )
+          Text(
+            text = "${restSeconds}s",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+          )
+        }
       }
     }
   }
@@ -204,8 +215,9 @@ fun SetAchievedBadge(
 /** Legendary gold PR pill shared across workout rows and commit history cards. */
 @Composable
 fun SetPrBadge(
-  label: String = "🏆 PR",
+  label: String = "PR",
   modifier: Modifier = Modifier,
+  icon: GitGoodIconType? = GitGoodIconType.TROPHY,
 ) {
   val colors = GitGoodTheme.colors
   Surface(
@@ -214,12 +226,25 @@ fun SetPrBadge(
     border = BorderStroke(1.dp, colors.legendarySoftBorder),
     modifier = modifier,
   ) {
-    Text(
-      text = label,
-      style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
-      color = colors.legendaryHi,
+    Row(
       modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (icon != null) {
+        GitGoodIcon(
+          icon = icon,
+          contentDescription = null,
+          tint = colors.legendaryHi,
+          size = 12.dp,
+        )
+      }
+      Text(
+        text = label,
+        style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
+        color = colors.legendaryHi,
+      )
+    }
   }
 }
 
@@ -229,6 +254,7 @@ fun SetStatusTagPill(
   label: String,
   accent: Color,
   modifier: Modifier = Modifier,
+  leadingIcon: GitGoodIconType? = null,
 ) {
   val colors = GitGoodTheme.colors
   Surface(
@@ -237,11 +263,24 @@ fun SetStatusTagPill(
     border = BorderStroke(1.dp, colors.softBorder(accent, alpha = 0.45f)),
     modifier = modifier,
   ) {
-    Text(
-      text = label,
-      style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.Bold),
-      color = accent,
+    Row(
       modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (leadingIcon != null) {
+        GitGoodIcon(
+          icon = leadingIcon,
+          contentDescription = null,
+          tint = accent,
+          size = 11.dp,
+        )
+      }
+      Text(
+        text = label,
+        style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.Bold),
+        color = accent,
+      )
+    }
   }
 }

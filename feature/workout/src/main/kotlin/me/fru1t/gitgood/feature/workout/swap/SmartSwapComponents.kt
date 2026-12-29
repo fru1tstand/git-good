@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.displayLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -257,12 +259,23 @@ internal fun SmartSwapCandidateCard(
             border = BorderStroke(1.dp, colors.legendarySoftBorder),
             modifier = Modifier.testTag("swap_candidate_${candidate.exerciseId}_injury_flag"),
           ) {
-            Text(
-              text = "⚠ Injury Flag",
-              style = typography.monoMicro,
-              color = colors.injury,
+            Row(
               modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              GitGoodIcon(
+                icon = GitGoodIconType.WARNING,
+                contentDescription = null,
+                tint = colors.injury,
+                size = 11.dp,
+              )
+              Text(
+                text = "Injury Flag",
+                style = typography.monoMicro,
+                color = colors.injury,
+              )
+            }
           }
         }
         if (candidate.activeInjurySwapRecommended) {

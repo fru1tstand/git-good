@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
@@ -242,5 +245,42 @@ private fun FiltersToggleIconButton(
         Text(text = "$activeCount", style = typography.monoMicro, color = colors.inkInverse)
       }
     }
+  }
+}
+
+@Composable
+internal fun ExerciseSelectorFocusHeader(
+  section: ExerciseFocusSectionUi,
+  modifier: Modifier = Modifier,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(top = 8.dp, bottom = 2.dp)
+      .testTag("selector_focus_header_${section.tier.name}"),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    HorizontalDivider(
+      color = colors.borderStrong.copy(alpha = 0.7f),
+      modifier = Modifier
+        .width(16.dp)
+        .testTag("selector_focus_header_${section.tier.name}_leading_hr"),
+    )
+    Text(
+      text = section.label.uppercase(),
+      style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+      color = when (section.tier) {
+        MuscleCreditTier.PRIMARY -> colors.commitHi
+        MuscleCreditTier.SYNERGIST -> colors.xpHi
+        MuscleCreditTier.STABILIZER -> colors.inkSecondary
+      },
+    )
+    HorizontalDivider(
+      color = colors.borderStrong.copy(alpha = 0.7f),
+      modifier = Modifier.weight(1f),
+    )
   }
 }

@@ -197,8 +197,12 @@ private fun baseDebriefContent(
   workoutTemplateName = "Upper A",
   dataLabFact = "Moved ~18.4 grand pianos worth of effective tonnage.",
   dataLabFacts = listOf("Moved ~18.4 grand pianos worth of effective tonnage.", "Upper-body balance tightened by 4.0% across 42 days."),
-  nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { 0.62f },
-  nonagonAfterScores = MajorMuscleGroup.entries.associateWith { m -> if (m == MajorMuscleGroup.CHEST || m == MajorMuscleGroup.BACK) 0.78f else 0.64f },
+  nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() },
+  nonagonAfterScores = MajorMuscleGroup.entries.associateWith { m ->
+    if (m == MajorMuscleGroup.CHEST || m == MajorMuscleGroup.BACK) (m.defaultNonagonShare.toFloat() * 1.25f)
+    else m.defaultNonagonShare.toFloat()
+  },
+  nonagonTargetShares = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() },
   trainedMuscleBadges = listOf(
     TrainedMuscleBadgeUi(
       MajorMuscleGroup.CHEST, 13, 28, "+82 XP", "78", 54f, 0.82f, true, true,

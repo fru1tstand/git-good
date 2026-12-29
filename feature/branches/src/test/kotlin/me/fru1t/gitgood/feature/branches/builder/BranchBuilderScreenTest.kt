@@ -2,7 +2,9 @@ package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import me.fru1t.gitgood.core.contracts.branches.BalancePreview
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestion
 import me.fru1t.gitgood.core.contracts.branches.BalanceSuggestionSeverity
@@ -232,5 +236,37 @@ class BranchBuilderScreenTest {
     assertFalse(isWithinTargetTolerance(actual = 0.079f, target = 0.10f))
     assertFalse(isWithinTargetTolerance(actual = 0.121f, target = 0.10f))
     assertFalse(isWithinTargetTolerance(actual = 0.08f, target = 0f))
+  }
+
+  @Test
+  fun tappingOutsideNameInput_clearsFocus() {
+    val tpl1 = SyntheticFixtures.workoutTemplate(id = "tpl_1", name = "Upper A")
+    val content = BranchBuilderUiMapper.mapContent(
+      name = "My Rotation",
+      orderedTemplateIds = listOf("tpl_1"),
+      templatesById = mapOf("tpl_1" to tpl1),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      isEditingActiveBranch = false,
+      balancePreview = null,
+      isComputingPreview = false,
+      hasUnsavedChanges = false,
+      isSubmitting = false,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        BranchBuilderScreenContent(
+          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("branch_builder_name_input").performClick()
+    composeRule.onNodeWithTag("branch_builder_name_input").assertIsFocused()
+
+    composeRule.onNodeWithTag("branch_builder_header_title").performTouchInput { click() }
+    composeRule.onNodeWithTag("branch_builder_name_input").assertIsNotFocused()
   }
 }

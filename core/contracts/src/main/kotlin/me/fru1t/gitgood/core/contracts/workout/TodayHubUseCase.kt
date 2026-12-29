@@ -73,6 +73,8 @@ data class MuscleHubSummary(
   val lifetimeXp: Int = 0,
   val lifetimeXpToNext: Int = 150,
   val readinessPct: Float? = null,
+  val actualCapacityShare: Double = 0.0,
+  val targetCapacityShare: Double = muscleId.defaultNonagonShare,
 )
 
 /** Athlete level, streak, and 9-muscle summary displayed on Today Hub (`View 1`). */

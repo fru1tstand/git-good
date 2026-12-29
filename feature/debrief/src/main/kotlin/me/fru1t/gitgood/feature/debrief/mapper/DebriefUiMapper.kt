@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
@@ -116,6 +117,7 @@ internal object DebriefUiMapper {
 
     val dataLabFacts = DebriefVisualMapper.buildDataLabFacts(snapshot, unitSystem)
     val (beforeScores, afterScores) = DebriefVisualMapper.buildNonagonBeforeAfter(snapshot)
+    val nonagonTargets = DebriefVisualMapper.buildNonagonTargetShares(snapshot)
     val trainedBadges = DebriefVisualMapper.buildTrainedMuscleBadges(snapshot)
     val seasonTrackProgress = snapshot.lootChestItems?.seasonAthleteProgress?.toUi()
     val lifetimeTrackProgress = snapshot.lootChestItems?.lifetimeAthleteProgress?.toUi()
@@ -166,6 +168,7 @@ internal object DebriefUiMapper {
       templateDiffPreviewLines = DebriefVisualMapper.buildTemplateDiffPreview(snapshot),
       nonagonBeforeScores = beforeScores,
       nonagonAfterScores = afterScores,
+      nonagonTargetShares = nonagonTargets,
       trainedMuscleBadges = trainedBadges,
       seasonXpProgressBefore = seasonBefore,
       seasonXpProgressAfter = seasonAfter,
@@ -208,12 +211,12 @@ internal object DebriefUiMapper {
     WorkoutSentiment.GREAT -> "Dialed"
   }
 
-  fun sentimentEmoji(sentiment: WorkoutSentiment): String = when (sentiment) {
-    WorkoutSentiment.DRAINED -> "😢"
-    WorkoutSentiment.ROUGH -> "😮‍💨"
-    WorkoutSentiment.NEUTRAL -> "😐"
-    WorkoutSentiment.GOOD -> "💪"
-    WorkoutSentiment.GREAT -> "🔥"
+  fun sentimentIcon(sentiment: WorkoutSentiment): GitGoodIconType = when (sentiment) {
+    WorkoutSentiment.DRAINED -> GitGoodIconType.SENTIMENT_DRAINED
+    WorkoutSentiment.ROUGH -> GitGoodIconType.SENTIMENT_ROUGH
+    WorkoutSentiment.NEUTRAL -> GitGoodIconType.SENTIMENT_NEUTRAL
+    WorkoutSentiment.GOOD -> GitGoodIconType.SENTIMENT_GOOD
+    WorkoutSentiment.GREAT -> GitGoodIconType.SENTIMENT_GREAT
   }
 
   fun muscleLabel(muscle: MajorMuscleGroup): String = when (muscle) {

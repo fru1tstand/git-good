@@ -66,6 +66,7 @@ data class DebriefContent(
   val templateDiffPreviewLines: List<TemplateDiffLineUi> = emptyList(),
   val nonagonBeforeScores: Map<MajorMuscleGroup, Float> = emptyMap(),
   val nonagonAfterScores: Map<MajorMuscleGroup, Float> = emptyMap(),
+  val nonagonTargetShares: Map<MajorMuscleGroup, Float> = emptyMap(),
   val trainedMuscleBadges: List<TrainedMuscleBadgeUi> = emptyList(),
   val seasonXpProgressBefore: Float = 0.62f,
   val seasonXpProgressAfter: Float = 0.78f,

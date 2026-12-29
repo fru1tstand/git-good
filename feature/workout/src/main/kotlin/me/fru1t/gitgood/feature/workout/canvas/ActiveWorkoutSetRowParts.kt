@@ -29,6 +29,8 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.SetAttributePills
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.shortLabel
@@ -66,12 +68,23 @@ internal fun SetRowHeaderBadges(
         border = BorderStroke(1.dp, colors.legendarySoftBorder),
         modifier = Modifier.testTag("workout_set_${set.setId}_pr_badge"),
       ) {
-        Text(
-          text = "✨ GET READY — PR!",
-          style = typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
-          color = colors.legendaryHi,
+        Row(
           modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+          horizontalArrangement = Arrangement.spacedBy(3.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.SPARKLE,
+            contentDescription = null,
+            tint = colors.legendaryHi,
+            size = 11.dp,
+          )
+          Text(
+            text = "GET READY — PR!",
+            style = typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
+            color = colors.legendaryHi,
+          )
+        }
       }
     }
     if (effectiveZone != null) {
@@ -173,7 +186,12 @@ fun SetRowLiveAdjustmentChip(
       onClick = { onEvent(ActiveWorkoutUiEvent.DismissLiveAdjustmentChip(setId)) },
       modifier = Modifier.testTag("workout_set_${setId}_live_chip_dismiss"),
     ) {
-      Text("✕", style = typography.monoLabelSm, color = colors.inkMuted)
+      GitGoodIcon(
+        icon = GitGoodIconType.CLOSE,
+        contentDescription = "Dismiss",
+        tint = colors.inkMuted,
+        size = 14.dp,
+      )
     }
   }
 }

@@ -35,7 +35,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * RPG HP/Stamina gauge for Cardio/Engine (`♥ HP Lv.X`, `%`, segmented fill bar using
+ * RPG HP/Stamina gauge for Cardio/Engine (`HP Lv.X`, `%`, segmented fill bar using
  * `accent.cardio`). Supports a compact corner mode for the Today Hero card and a full card mode.
  */
 @Composable
@@ -53,17 +53,13 @@ fun CardioHpBar(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val clampedPct = hpPercent.coerceAtLeast(0)
+  val clampedPct = hpPercent.coerceIn(0, 100)
   val visualFraction by animateFloatAsState(
-    targetValue = (clampedPct / 100f).coerceIn(0f, 1f),
+    targetValue = clampedPct / 100f,
     animationSpec = tween(durationMillis = 380),
     label = "cardio_hp_fill",
   )
-  val fillBrush = if (clampedPct > 100) {
-    Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio, colors.legendaryHi))
-  } else {
-    Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio))
-  }
+  val fillBrush = Brush.horizontalGradient(listOf(colors.cardioDeep, colors.cardio))
 
   if (compact) {
     Column(
@@ -78,12 +74,23 @@ fun CardioHpBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "♥ HP Lv.$seasonalLevel",
-          style = typography.monoMicro,
-          color = colors.cardio,
-          modifier = Modifier.testTag("${tagPrefix}_level"),
-        )
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.HEART,
+            contentDescription = null,
+            tint = colors.cardio,
+            size = 11.dp,
+          )
+          Text(
+            text = "HP Lv.$seasonalLevel",
+            style = typography.monoMicro,
+            color = colors.cardio,
+            modifier = Modifier.testTag("${tagPrefix}_level"),
+          )
+        }
         Text(
           text = "$clampedPct%",
           style = typography.monoMicro,
@@ -126,7 +133,12 @@ fun CardioHpBar(
               .border(1.dp, colors.cardioSoftBorder, RoundedCornerShape(GitGoodRadii.sm)),
             contentAlignment = Alignment.Center,
           ) {
-            Text(text = "♥", style = typography.titleMd, color = colors.cardio)
+            GitGoodIcon(
+              icon = GitGoodIconType.HEART,
+              contentDescription = null,
+              tint = colors.cardio,
+              size = 16.dp,
+            )
           }
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(

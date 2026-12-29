@@ -61,7 +61,10 @@ internal fun ScrimSetRowMetaStrip(
         overflow = TextOverflow.Ellipsis,
       )
       if (setUi.isPrFlagged) {
-        SetPrBadge(label = if (isCompleted) "🏆 PR" else "✨ PR")
+        SetPrBadge(
+          label = "PR",
+          icon = if (isCompleted) GitGoodIconType.TROPHY else GitGoodIconType.SPARKLE,
+        )
       }
       if (setUi.wasSwapped) {
         SetStatusTagPill(label = "SWAPPED", accent = colors.xpHi)
@@ -82,12 +85,26 @@ internal fun ScrimSetRowMetaStrip(
             .heightIn(min = 26.dp)
             .testTag("scrim_set_${setUi.setId}_note"),
         ) {
-          Text(
-            text = if (setUi.note != null) "📝 Note" else "📝",
-            style = typography.monoLabelSm,
-            color = if (setUi.note != null) colors.xpHi else colors.inkSecondary,
+          Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-          )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            val noteTint = if (setUi.note != null) colors.xpHi else colors.inkSecondary
+            GitGoodIcon(
+              icon = GitGoodIconType.NOTE,
+              contentDescription = if (setUi.note != null) "Edit note" else "Add note",
+              tint = noteTint,
+              size = 13.dp,
+            )
+            if (setUi.note != null) {
+              Text(
+                text = "Note",
+                style = typography.monoLabelSm,
+                color = noteTint,
+              )
+            }
+          }
         }
         Surface(
           onClick = { onEvent(ExerciseScrimUiEvent.DeleteSet(setUi.setId)) },

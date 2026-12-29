@@ -25,6 +25,8 @@ data class MuscleNodeUi(
   val seasonalXpToNext: Int = 120,
   val lifetimeXp: Int = 0,
   val lifetimeXpToNext: Int = 150,
+  val actualShare: Float = 0f,
+  val targetShare: Float = muscleId.defaultNonagonShare.toFloat(),
 )
 
 /**
@@ -53,6 +55,8 @@ internal object SharedMuscleNodeMapper {
       seasonalXpToNext = m.seasonalXpToNext.coerceAtLeast(1),
       lifetimeXp = m.lifetimeXp.coerceAtLeast(0),
       lifetimeXpToNext = m.lifetimeXpToNext.coerceAtLeast(1),
+      actualShare = m.actualCapacityShare.toFloat(),
+      targetShare = m.targetCapacityShare.toFloat(),
     )
   }
 

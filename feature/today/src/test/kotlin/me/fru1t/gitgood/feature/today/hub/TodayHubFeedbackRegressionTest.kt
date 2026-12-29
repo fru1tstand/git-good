@@ -88,8 +88,39 @@ class TodayHubFeedbackRegressionTest {
     }
 
     composeRule.onNodeWithTag("today_split_card").assertIsDisplayed()
-    composeRule.onNodeWithText("🔥 3d streak", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("3d streak", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("🔥 3d streak", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithText("3.0d streak", substring = true, useUnmergedTree = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun cardioHpWidget_clampsOverflowAbove100PercentAndUsesHeartVector() {
+    val mapped = TodayHubMuscleMapper.mapCharacterSummary(
+      summary = me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary(
+        seasonalLevel = 5, seasonalXp = 100, seasonalXpToNext = 500, lifetimeLevel = 9,
+        effectiveStreakDisplay = 3.0, freeRestAllowed = 1, freeRestRemaining = 1,
+        muscleSummaries = emptyList(), cardioStaminaRatio = 1.46, stickFigureMode = false,
+      ),
+      seasonCode = "S2026Q1",
+    )
+    assertEquals(100, mapped.cardioHpPercent)
+
+    val summary = syntheticCharacterSummary().copy(cardioHpPercent = 146)
+    val cardioLv = summary.muscles.first { it.muscleId == MajorMuscleGroup.CARDIO }.seasonalLevel
+    composeRule.setContent {
+      GitGoodTheme {
+        UnifiedCharacterCard(
+          summary = summary,
+          bodyweightCard = BodyweightCardUi("175.0 lb", "7-day avg", todayCheckinLogged = true),
+          onBodyweightClick = {}, onHeaderClick = {}, onMuscleClick = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("today_cardio_hp_level", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("HP Lv.$cardioLv", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("100%", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("146%", useUnmergedTree = true).assertDoesNotExist()
   }
 
   @Test

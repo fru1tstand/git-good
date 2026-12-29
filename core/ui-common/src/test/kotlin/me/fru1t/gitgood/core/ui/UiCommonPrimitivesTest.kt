@@ -126,17 +126,43 @@ class UiCommonPrimitivesTest {
     composeRule.setContent {
       ModalScrimScaffold(
         title = "Bodyweight",
-        dismissLabel = "✕",
+        dismissBehavior = ScrimDismissBehavior.CANCEL,
+        dismissAsCloseIcon = true,
+        dismissLabel = "Close",
         onDismiss = { dismissCount++ },
       ) {
         Text(text = "Bodyweight Body")
       }
     }
 
-    composeRule.onNodeWithContentDescription("✕").assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_drag_handle_hint").assertTextContains("Swipe down to cancel")
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
     composeRule.waitForIdle()
     assertEquals(1, dismissCount)
+  }
+
+  @Test
+  fun modalScrimScaffold_semanticDismissBehaviorsSetDefaultHintsAndLabels() {
+    var behavior by mutableStateOf(ScrimDismissBehavior.SAVE)
+    composeRule.setContent {
+      GitGoodTheme {
+        ModalScrimScaffold(
+          title = "Semantic",
+          dismissBehavior = behavior,
+          onDismiss = {},
+        ) {
+          Text("Body")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("scrim_dismiss").assertTextContains("Save")
+    composeRule.onNodeWithTag("scrim_drag_handle_hint").assertTextContains("Swipe down to save")
+
+    behavior = ScrimDismissBehavior.CLOSE
+    composeRule.onNodeWithTag("scrim_dismiss").assertTextContains("Close")
+    composeRule.onNodeWithTag("scrim_drag_handle_hint").assertTextContains("Swipe down to close")
   }
 
   @Test
@@ -215,15 +241,15 @@ class UiCommonPrimitivesTest {
       )
     }
 
-    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("01:30")
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("Currently: 01:30")
     composeRule.onNodeWithTag("duration_dialog_preset_180").performClick()
-    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("03:00")
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("Currently: 03:00")
 
     composeRule.onNodeWithTag("duration_dialog_step_minus").performClick()
-    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("02:45")
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("Currently: 02:45")
 
     composeRule.onNodeWithTag("duration_dialog_input").performTextReplacement("75")
-    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("01:15")
+    composeRule.onNodeWithTag("duration_dialog_preview").assertTextContains("Currently: 01:15")
     composeRule.onNodeWithTag("duration_dialog_confirm").performClick()
 
     composeRule.onNodeWithTag("duration_dialog_input").performTextReplacement("9999")

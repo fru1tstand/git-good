@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -77,6 +78,9 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_footer_bar").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.OpenSettingsDrawer))
 
+    composeRule.onNodeWithTag("template_builder_header_title").performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName))
+
     composeRule.onNodeWithTag("template_builder_add_exercise_card_search").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.AddExerciseOrSlotClicked))
   }
@@ -120,6 +124,7 @@ class TemplateBuilderScreenTest {
             isEditMode = true,
             loadState = UiLoadState.Success(content),
             isSettingsDrawerOpen = true,
+            focusNameOnDrawerOpen = true,
             activeBalanceTab = TemplateBalanceTab.WORKOUT,
           ),
           onEvent = {},
@@ -129,6 +134,8 @@ class TemplateBuilderScreenTest {
 
     composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("Edit Workout")
     composeRule.onNodeWithTag("template_builder_settings_drawer").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_name_input").assertIsFocused()
+    composeRule.onNodeWithTag("scrim_drag_handle_hint", useUnmergedTree = true).assertTextEquals("Swipe down to save")
     composeRule.onNodeWithTag("template_builder_save_button").assertIsEnabled()
     composeRule.onNodeWithTag("template_builder_rotation_nonagon").assertDoesNotExist()
     composeRule.onNodeWithTag("branch_builder_nonagon_CHEST").assertExists()
@@ -214,9 +221,9 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_slot_item_slot_1_autofill").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_outlines").assertExists()
     composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_0").assertExists()
-    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_pick")
-      .performScrollTo()
-      .performClick()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_set_2").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_slot_item_slot_1_pick").performScrollTo().performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked("item_slot_1")))
 
     editingId = "item_slot_1"
@@ -224,7 +231,7 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_slot_muscle_item_slot_1_CHEST").assertIsDisplayed()
     composeRule.onNodeWithTag("template_builder_sets_plus_item_slot_1").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_item_custom_title_item_slot_1").assertDoesNotExist()
-    composeRule.onNodeWithTag("template_builder_rest_button_item_slot_1").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_rest_item_slot_1_input").assertDoesNotExist()
 
     editingId = "item_family_cardio"
     composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
@@ -234,14 +241,10 @@ class TemplateBuilderScreenTest {
     val warmupsPlus = composeRule.onNodeWithTag("template_builder_warmups_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot
     assertTrue(setsPlus.right <= sheetBounds.right && warmupsPlus.right <= sheetBounds.right)
 
-    composeRule.onNodeWithTag("template_builder_zone_item_family_cardio_ZONE_5")
-      .performScrollTo()
-      .performClick()
+    composeRule.onNodeWithTag("template_builder_zone_item_family_cardio_ZONE_5").performScrollTo().performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemTargetZoneChanged("item_family_cardio", CardioZone.ZONE_5)))
 
-    composeRule.onNodeWithTag("template_builder_sheet_remove_item_family_cardio")
-      .performScrollTo()
-      .performClick()
+    composeRule.onNodeWithTag("template_builder_sheet_remove_item_family_cardio").performScrollTo().performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("item_family_cardio")))
   }
 
@@ -282,7 +285,11 @@ class TemplateBuilderScreenTest {
       .performScrollToNode(hasTestTag("template_builder_range_error_item_1"))
     composeRule.onNodeWithTag("template_builder_hidden_badge_item_1").assertIsDisplayed()
     composeRule.onNodeWithTag("template_builder_range_error_item_1").assertIsDisplayed()
-    composeRule.onNodeWithText("Min reps (12) cannot exceed max reps (8).", substring = true)
-      .assertIsDisplayed()
+    composeRule.onNodeWithText("Min reps (12) cannot exceed max reps (8).", substring = true).assertIsDisplayed()
+
+    composeRule.onNodeWithTag("template_builder_warmup_pill_item_1_0").assertDoesNotExist()
+    val addWarmupBounds = composeRule.onNodeWithTag("template_builder_add_warmup_item_1").fetchSemanticsNode().boundsInRoot
+    val firstRowBounds = composeRule.onNodeWithTag("template_builder_planned_row_item_1_0").fetchSemanticsNode().boundsInRoot
+    assertTrue(addWarmupBounds.bottom <= firstRowBounds.top)
   }
 }

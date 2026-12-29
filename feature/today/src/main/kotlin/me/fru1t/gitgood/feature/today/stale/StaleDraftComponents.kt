@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -110,7 +112,18 @@ internal fun FastForwardResolutionActions(
               color = colors.inkMuted,
             )
           }
-          Text(text = "✕ >18h", style = typography.monoLabelSm, color = colors.inkMuted)
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.CLOSE,
+              contentDescription = null,
+              tint = colors.inkMuted,
+              size = 12.dp,
+            )
+            Text(text = ">18h", style = typography.monoLabelSm, color = colors.inkMuted)
+          }
         }
         Text(
           text = "Past 18h stale cutoff — drop, stash, or discard instead.",

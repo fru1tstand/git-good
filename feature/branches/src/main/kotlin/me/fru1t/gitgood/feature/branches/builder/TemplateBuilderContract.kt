@@ -22,10 +22,9 @@ data class TemplateBuilderUiState(
   val isEditMode: Boolean = false,
   val loadState: UiLoadState<TemplateBuilderContent> = UiLoadState.Loading,
   val isSettingsDrawerOpen: Boolean = false,
+  val focusNameOnDrawerOpen: Boolean = false,
   val activeBalanceTab: TemplateBalanceTab = TemplateBalanceTab.WORKOUT,
   val editingItemLocalId: String? = null,
-  val restPickerItemLocalId: String? = null,
-  val restPickerInitialSeconds: Int = 120,
   val showDiscardConfirmation: Boolean = false,
   val isSubmitting: Boolean = false,
   val actionError: String? = null,
@@ -94,6 +93,7 @@ sealed interface TemplateBuilderUiEvent {
   data object DismissActionError : TemplateBuilderUiEvent
   data class NameChanged(val name: String) : TemplateBuilderUiEvent
   data object OpenSettingsDrawer : TemplateBuilderUiEvent
+  data object OpenSettingsDrawerFocusName : TemplateBuilderUiEvent
   data object CloseSettingsDrawer : TemplateBuilderUiEvent
   data class SelectBalanceTab(val tab: TemplateBalanceTab) : TemplateBuilderUiEvent
   data class OpenItemConfigSheet(val localId: String) : TemplateBuilderUiEvent
@@ -114,6 +114,11 @@ sealed interface TemplateBuilderUiEvent {
     val delta: Int,
   ) : TemplateBuilderUiEvent
 
+  data class ItemSetCountSet(
+    val localId: String,
+    val count: Int,
+  ) : TemplateBuilderUiEvent
+
   data class ItemAddSetClicked(val localId: String) : TemplateBuilderUiEvent
 
   data class ItemSetRowDeleted(
@@ -126,9 +131,9 @@ sealed interface TemplateBuilderUiEvent {
     val delta: Int,
   ) : TemplateBuilderUiEvent
 
-  data class ItemSetWarmupToggled(
+  data class ItemWarmupCountSet(
     val localId: String,
-    val rowIndex: Int,
+    val count: Int,
   ) : TemplateBuilderUiEvent
 
   data class ItemReactiveMinChanged(
@@ -146,10 +151,12 @@ sealed interface TemplateBuilderUiEvent {
     val zone: CardioZone?,
   ) : TemplateBuilderUiEvent
 
-  data class ItemRestPickerOpened(val localId: String) : TemplateBuilderUiEvent
-  data class ItemRestOverrideConfirmed(val seconds: Int) : TemplateBuilderUiEvent
+  data class ItemRestOverrideSet(
+    val localId: String,
+    val seconds: Int,
+  ) : TemplateBuilderUiEvent
+
   data class ItemRestOverrideCleared(val localId: String) : TemplateBuilderUiEvent
-  data object ItemRestPickerDismissed : TemplateBuilderUiEvent
   data class ItemToggleSupersetWithNext(val localId: String) : TemplateBuilderUiEvent
   data class ItemUngroupSuperset(val localId: String) : TemplateBuilderUiEvent
   data class ItemMoveUp(val localId: String) : TemplateBuilderUiEvent

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -50,7 +51,7 @@ fun SetAttributesPopover(
   ModalScrimScaffold(
     title = "Set Attributes — ${state.exerciseName}",
     onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
-    dismissLabel = "Done",
+    dismissBehavior = ScrimDismissBehavior.SAVE,
     modifier = modifier.testTag("entry_attributes_popover"),
   ) {
     state.options.forEach { option ->
@@ -169,6 +170,7 @@ fun SetNoteModal(
   ModalScrimScaffold(
     title = "Set Note — ${state.exerciseName}",
     onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
+    dismissBehavior = ScrimDismissBehavior.CANCEL,
     modifier = modifier.testTag("entry_note_modal"),
     footer = {
       Row(

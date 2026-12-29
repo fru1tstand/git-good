@@ -169,6 +169,9 @@ data class DebriefSnapshot(
   val calibrationDiff: FrozenCalibrationDiff? = null,
   val seasonId: SeasonId? = null,
   val muscleStaminaUsage: List<MuscleStaminaUsageItem> = emptyList(),
+  val nonagonBeforeShares: Map<MajorMuscleGroup, Double> = emptyMap(),
+  val nonagonAfterShares: Map<MajorMuscleGroup, Double> = emptyMap(),
+  val nonagonTargetShares: Map<MajorMuscleGroup, Double> = emptyMap(),
 )
 
 /** Atomic receipt returned upon finalizing a live segment or retroactive commit. */

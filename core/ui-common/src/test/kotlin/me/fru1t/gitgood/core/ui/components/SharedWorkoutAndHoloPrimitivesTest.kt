@@ -134,6 +134,8 @@ class SharedWorkoutAndHoloPrimitivesTest {
       }
     }
 
+    composeRule.onNodeWithContentDescription("Delete").assertIsDisplayed()
+    composeRule.onNodeWithText("Delete").assertDoesNotExist()
     composeRule.onNodeWithTag("swipe_delete_btn").assertIsDisplayed().performClick()
     assertEquals(1, deleted)
     assertEquals(false, revealed)

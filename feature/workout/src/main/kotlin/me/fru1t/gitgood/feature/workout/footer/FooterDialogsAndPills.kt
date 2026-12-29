@@ -23,17 +23,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 internal fun TimerModePill(
+  icon: GitGoodIconType,
   label: String,
   selected: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
+  val tint = if (selected) colors.inkPrimary else colors.inkSecondary
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(GitGoodRadii.sm),
@@ -41,12 +45,18 @@ internal fun TimerModePill(
     border = BorderStroke(1.dp, if (selected) colors.borderStrong else colors.border),
     modifier = modifier,
   ) {
-    Text(
-      text = label,
-      style = GitGoodTheme.typography.monoLabelSm,
-      color = if (selected) colors.inkPrimary else colors.inkSecondary,
+    Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-    )
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      GitGoodIcon(icon = icon, contentDescription = null, tint = tint, size = 13.dp)
+      Text(
+        text = label,
+        style = GitGoodTheme.typography.monoLabelSm,
+        color = tint,
+      )
+    }
   }
 }
 

@@ -213,6 +213,41 @@ internal object TodayHubUiMapper {
     )
   }
 
+  fun toXpBaseline(summary: CharacterSummaryCardUi): XpBaselineSnapshot = XpBaselineSnapshot(
+    seasonalLevel = summary.seasonalLevel,
+    seasonalXp = summary.seasonalXp,
+    seasonalXpToNext = summary.seasonalXpToNext,
+    lifetimeLevel = summary.lifetimeLevel,
+    lifetimeXp = summary.lifetimeXp,
+    lifetimeXpToNext = summary.lifetimeXpToNext,
+  )
+
+  fun applyBodyweightXpReturn(
+    current: TodayHubUiState,
+    summary: CharacterSummaryCardUi?,
+    xpAwarded: Int,
+    awardId: Int,
+  ): TodayHubUiState {
+    if (xpAwarded <= 0) return current.copy(heldBodyweightXpBaseline = null)
+    val baseline = resolveBodyweightXpBaseline(current.heldBodyweightXpBaseline, summary, xpAwarded)
+      ?: return current.copy(heldBodyweightXpBaseline = null)
+    return current.copy(
+      heldBodyweightXpBaseline = baseline,
+      pendingBodyweightXpAward = PendingBodyweightXpAwardUi(awardId, xpAwarded, baseline),
+    )
+  }
+
+  fun resolveBodyweightXpBaseline(
+    heldBaseline: XpBaselineSnapshot?,
+    summary: CharacterSummaryCardUi?,
+    xpAwarded: Int,
+  ): XpBaselineSnapshot? = heldBaseline ?: summary?.let {
+    toXpBaseline(it).copy(
+      seasonalXp = (it.seasonalXp - xpAwarded).coerceAtLeast(0),
+      lifetimeXp = (it.lifetimeXp - xpAwarded).coerceAtLeast(0),
+    )
+  }
+
   fun formatMuscleName(muscle: MajorMuscleGroup): String =
     muscle.name.lowercase(Locale.US).replaceFirstChar { it.titlecase(Locale.US) }
 

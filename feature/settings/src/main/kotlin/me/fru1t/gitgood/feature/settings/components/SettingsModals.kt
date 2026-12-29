@@ -23,6 +23,7 @@ import java.time.DayOfWeek
 import me.fru1t.gitgood.core.contracts.settings.DataFilePortabilityGateway
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.feature.settings.contract.GeminiModalState
 import me.fru1t.gitgood.feature.settings.contract.PendingRestorePreview
 import me.fru1t.gitgood.feature.settings.contract.SettingsUiEvent
@@ -38,6 +39,7 @@ internal fun GeminiApiKeyModal(
   ModalScrimScaffold(
     title = "Gemini API Key",
     onDismiss = { onEvent(SettingsUiEvent.DismissGeminiModal) },
+    dismissBehavior = ScrimDismissBehavior.CANCEL,
     modifier = modifier.testTag("settings_gemini_modal"),
   ) {
     Text(

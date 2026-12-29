@@ -9,6 +9,8 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -21,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -36,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -239,7 +244,7 @@ internal fun Modifier.prRowCrackEffect(
     )
   }
 
-/** Floating gold `⚡ PR!` celebration pill following the `prFlyBurst` trajectory. */
+/** Floating gold `PR!` celebration pill following the `prFlyBurst` trajectory. */
 @Composable
 internal fun PrCompletionBurstPill(
   setId: String,
@@ -267,12 +272,14 @@ internal fun PrCompletionBurstPill(
       }
       .testTag("workout_set_${setId}_pr_burst"),
   ) {
-    Text(
-      text = "⚡ PR!",
-      style = typography.bodyMd.copy(fontWeight = FontWeight.ExtraBold),
-      color = colors.inkInverse,
+    Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-    )
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      GitGoodIcon(GitGoodIconType.BOLT, contentDescription = null, tint = colors.inkInverse, size = 14.dp)
+      Text("PR!", style = typography.bodyMd.copy(fontWeight = FontWeight.ExtraBold), color = colors.inkInverse)
+    }
   }
 }
 

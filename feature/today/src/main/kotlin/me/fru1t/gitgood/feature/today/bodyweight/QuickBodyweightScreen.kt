@@ -23,6 +23,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -31,7 +32,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun QuickBodyweightRoute(
-  onBodyweightSaved: (recordId: String) -> Unit,
+  onBodyweightSaved: (recordId: String, awardedCheckinXp: Int) -> Unit,
   onDismiss: (BodyweightCallerContext) -> Unit,
   onShowToast: (String) -> Unit,
   modifier: Modifier = Modifier,
@@ -47,7 +48,7 @@ fun QuickBodyweightRoute(
         }
 
         is QuickBodyweightUiEffect.SaveCompleted -> {
-          onBodyweightSaved(effect.recordId)
+          onBodyweightSaved(effect.recordId, effect.awardedCheckinXp)
         }
 
         is QuickBodyweightUiEffect.Dismissed -> {
@@ -76,7 +77,9 @@ fun QuickBodyweightModalContent(
   }
   ModalScrimScaffold(
     title = title,
-    dismissLabel = "✕",
+    dismissBehavior = ScrimDismissBehavior.CANCEL,
+    dismissAsCloseIcon = true,
+    dismissLabel = "Cancel",
     onDismiss = { onEvent(QuickBodyweightUiEvent.DismissClicked) },
     modifier = modifier.testTag("bodyweight_modal"),
   ) {

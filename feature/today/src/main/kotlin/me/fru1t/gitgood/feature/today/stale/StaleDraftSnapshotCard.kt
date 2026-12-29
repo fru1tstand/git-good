@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -72,12 +74,23 @@ internal fun FastForwardSnapshotCard(content: StaleDraftContent) {
           border = BorderStroke(1.dp, colors.borderStrong),
           modifier = Modifier.testTag("stale_draft_halted_badge"),
         ) {
-          Text(
-            text = "⏸ HALTED",
-            style = typography.monoLabelSm,
-            color = colors.inkSecondary,
+          Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-          )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.PAUSE,
+              contentDescription = null,
+              tint = colors.inkSecondary,
+              size = 12.dp,
+            )
+            Text(
+              text = "HALTED",
+              style = typography.monoLabelSm,
+              color = colors.inkSecondary,
+            )
+          }
         }
       }
 

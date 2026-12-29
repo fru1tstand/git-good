@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -149,7 +151,12 @@ private fun MuscleStaminaRow(
           color = colors.inkPrimary,
         )
         if (item.isCapacityHigh) {
-          Text(text = "★", style = typography.monoMicro, color = colors.legendaryHi)
+          GitGoodIcon(
+            icon = GitGoodIconType.STAR,
+            contentDescription = null,
+            tint = colors.legendaryHi,
+            size = 11.dp,
+          )
         }
       }
       Text(

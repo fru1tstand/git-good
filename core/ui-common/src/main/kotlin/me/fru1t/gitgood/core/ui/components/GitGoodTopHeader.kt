@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -39,6 +42,7 @@ fun GitGoodTopHeader(
   subtitle: String? = null,
   subtitleTestTag: String? = null,
   showDivider: Boolean = true,
+  onTitleClick: (() -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
@@ -87,7 +91,17 @@ fun GitGoodTopHeader(
             color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier,
+            modifier = Modifier
+              .then(
+                if (onTitleClick != null) {
+                  Modifier
+                    .clip(RoundedCornerShape(GitGoodRadii.xs))
+                    .clickable(role = Role.Button, onClick = onTitleClick)
+                } else {
+                  Modifier
+                },
+              )
+              .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
           )
           if (subtitle != null) {
             Text(

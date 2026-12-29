@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,11 +38,16 @@ internal fun BodyweightCornerChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   compact: Boolean = false,
+  onBadgeAnchorPositioned: (Offset) -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
 
-  Box(modifier = modifier) {
+  Box(
+    modifier = modifier.onGloballyPositioned { coords ->
+      onBadgeAnchorPositioned(coords.localToRoot(Offset(coords.size.width.toFloat(), 0f)))
+    },
+  ) {
     Surface(
       onClick = onClick,
       shape = RoundedCornerShape(GitGoodRadii.md),

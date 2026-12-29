@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -93,12 +95,23 @@ internal fun LootRoomChromeStage(
           border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
           modifier = Modifier.testTag("debrief_loot_room_skip"),
         ) {
-          Text(
-            text = "Skip ⏭",
-            style = typography.monoMicro,
-            color = colors.inkPrimary,
+          Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-          )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Skip",
+              style = typography.monoMicro,
+              color = colors.inkPrimary,
+            )
+            GitGoodIcon(
+              icon = GitGoodIconType.SKIP_NEXT,
+              contentDescription = null,
+              tint = colors.inkPrimary,
+              size = 12.dp,
+            )
+          }
         }
       }
     }

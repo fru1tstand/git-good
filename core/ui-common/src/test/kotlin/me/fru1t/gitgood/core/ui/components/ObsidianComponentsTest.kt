@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.core.ui.components
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -187,19 +190,19 @@ class ObsidianComponentsTest {
   @Test
   fun nonagonRadar_rendersFullInteractiveAndBeforeAfterAndMiniModes() {
     val clicked = mutableListOf<MajorMuscleGroup>()
-    val scores = MajorMuscleGroup.entries.associateWith { 1.1f }
-    val beforeScores = MajorMuscleGroup.entries.associateWith { 0.8f }
+    val shares = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() * 1.1f }
+    val beforeShares = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() * 0.8f }
 
     composeRule.setContent {
       GitGoodTheme {
         NonagonRadar(
-          scores = scores,
-          beforeScores = beforeScores,
+          shares = shares,
+          beforeShares = beforeShares,
           neglectedMuscles = setOf(MajorMuscleGroup.FOREARMS),
           onAxisClick = { clicked += it },
         )
         NonagonRadar(
-          scores = scores,
+          shares = shares,
           mini = true,
           tagPrefix = "nonagon_mini",
         )
@@ -208,6 +211,8 @@ class ObsidianComponentsTest {
 
     composeRule.onNodeWithTag("nonagon_radar").assertIsDisplayed()
     composeRule.onNodeWithTag("nonagon_mini").assertIsDisplayed()
+    composeRule.onNodeWithText("Target").assertIsDisplayed()
+    composeRule.onNodeWithTag("nonagon_radar_axis_legs").assertIsDisplayed()
     composeRule.onNodeWithTag("nonagon_radar_axis_chest").performClick()
     assertEquals(listOf(MajorMuscleGroup.CHEST), clicked)
   }
@@ -216,7 +221,6 @@ class ObsidianComponentsTest {
   fun skillBadgeCardioHpBarAndMuscleSetChips_renderAndInvokeClicks() {
     var badgeClicks = 0
     val chipClicks = mutableListOf<MajorMuscleGroup>()
-
     composeRule.setContent {
       GitGoodTheme {
         ObsidianCard {
@@ -228,26 +232,10 @@ class ObsidianComponentsTest {
             deltaXpLabel = "+60 XP",
             onClick = { badgeClicks++ },
           )
-          CardioHpBar(
-            seasonalLevel = 9,
-            hpPercent = 108,
-            lifetimeLevel = 54,
-            acuteLoad = 270,
-            weeklyCap = 250,
-            zoneLabel = "Overdrive",
-          )
-          CardioHpBar(
-            seasonalLevel = 9,
-            hpPercent = 76,
-            compact = true,
-            tagPrefix = "cardio_compact",
-          )
+          CardioHpBar(seasonalLevel = 9, hpPercent = 108, lifetimeLevel = 54, acuteLoad = 270, weeklyCap = 250, zoneLabel = "Overdrive")
+          CardioHpBar(seasonalLevel = 9, hpPercent = 76, compact = true, tagPrefix = "cardio_compact")
           MuscleSetChips(
-            counts = listOf(
-              MuscleSetCount(MajorMuscleGroup.CHEST, 6),
-              MuscleSetCount(MajorMuscleGroup.TRICEPS, 4),
-              MuscleSetCount(MajorMuscleGroup.SHOULDERS, 3),
-            ),
+            counts = listOf(MuscleSetCount(MajorMuscleGroup.CHEST, 6), MuscleSetCount(MajorMuscleGroup.TRICEPS, 4), MuscleSetCount(MajorMuscleGroup.SHOULDERS, 3)),
             maxVisible = 2,
             onChipClick = { chipClicks += it },
           )
@@ -255,30 +243,28 @@ class ObsidianComponentsTest {
       }
     }
 
-    composeRule.onNodeWithTag("skill_badge_legs_level", useUnmergedTree = true)
-      .assertTextContains("Lv.12")
-    composeRule.onNodeWithTag("skill_badge_legs_lifetime", useUnmergedTree = true)
-      .assertTextContains("/48")
-    composeRule.onNodeWithTag("skill_badge_legs_status", useUnmergedTree = true)
-      .assertTextContains("Fresh")
-    composeRule.onNodeWithTag("skill_badge_legs_delta", useUnmergedTree = true)
-      .assertTextContains("+60 XP")
+    composeRule.onNodeWithTag("skill_badge_legs_level", useUnmergedTree = true).assertTextContains("Lv.12")
+    composeRule.onNodeWithTag("skill_badge_legs_lifetime", useUnmergedTree = true).assertTextContains("/48")
+    composeRule.onNodeWithTag("skill_badge_legs_status", useUnmergedTree = true).assertTextContains("Fresh")
+    composeRule.onNodeWithTag("skill_badge_legs_delta", useUnmergedTree = true).assertTextContains("+60 XP")
     composeRule.onNodeWithTag("skill_badge_legs").performClick()
     assertEquals(1, badgeClicks)
-
-    composeRule.onNodeWithTag("cardio_hp_bar_pct").assertTextContains("108%")
-    composeRule.onNodeWithTag("cardio_compact_level").assertTextContains("♥ HP Lv.9")
-
+    composeRule.onNodeWithTag("cardio_hp_bar_pct").assertTextContains("100%")
+    composeRule.onNodeWithTag("cardio_compact_level", useUnmergedTree = true).assertTextContains("HP Lv.9")
     composeRule.onNodeWithTag("muscle_set_chip_chest").performClick()
     composeRule.onNodeWithTag("muscle_set_chip_overflow").assertTextContains("+1")
     assertEquals(listOf(MajorMuscleGroup.CHEST), chipClicks)
   }
 
+  @OptIn(ExperimentalLayoutApi::class)
   @Test
   fun gitGoodIcon_rendersAllVectorDrawableTypes() {
     composeRule.setContent {
       GitGoodTheme {
-        Row {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
           GitGoodIconType.entries.forEach { iconType ->
             GitGoodIcon(
               icon = iconType,

@@ -79,6 +79,23 @@ class GitGoodTopHeaderAndLabelsTest {
   }
 
   @Test
+  fun gitGoodTopHeader_titleClickInvokesCallback() {
+    var titleClicks = 0
+    composeRule.setContent {
+      GitGoodTheme {
+        GitGoodTopHeader(
+          title = "Upper Push",
+          titleTestTag = "header_clickable_title",
+          onTitleClick = { titleClicks++ },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("header_clickable_title").assertIsDisplayed().performClick()
+    assertEquals(1, titleClicks)
+  }
+
+  @Test
   fun holographicBackdrop_andHudCornerReticles_renderWithoutBlockingWaitForIdle() {
     composeRule.setContent {
       GitGoodTheme {
@@ -105,13 +122,14 @@ class GitGoodTopHeaderAndLabelsTest {
     composeRule.setContent {
       GitGoodTheme {
         NonagonRadar(
-          scores = MajorMuscleGroup.entries.associateWith { 1.0f },
+          shares = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() },
           actualLegendLabel = "Projected",
         )
       }
     }
 
     composeRule.onNodeWithText("Projected").assertIsDisplayed()
+    composeRule.onNodeWithText("Target").assertIsDisplayed()
     composeRule.onNodeWithText("Actual 42d").assertDoesNotExist()
   }
 

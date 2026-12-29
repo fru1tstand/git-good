@@ -20,6 +20,25 @@ data class TodayHubUiState(
   val emptyContent: TodayHubContent? = null,
   val catchUpErrorMessage: String? = null,
   val actionErrorMessage: String? = null,
+  val heldBodyweightXpBaseline: XpBaselineSnapshot? = null,
+  val pendingBodyweightXpAward: PendingBodyweightXpAwardUi? = null,
+)
+
+@Immutable
+data class XpBaselineSnapshot(
+  val seasonalLevel: Int,
+  val seasonalXp: Int,
+  val seasonalXpToNext: Int,
+  val lifetimeLevel: Int,
+  val lifetimeXp: Int,
+  val lifetimeXpToNext: Int,
+)
+
+@Immutable
+data class PendingBodyweightXpAwardUi(
+  val awardId: Int,
+  val xpAmount: Int,
+  val baseline: XpBaselineSnapshot,
 )
 
 @Immutable
@@ -153,6 +172,8 @@ sealed interface TodayHubUiEvent {
   data object CharacterHeaderClicked : TodayHubUiEvent
   data class MuscleNodeClicked(val muscleId: MajorMuscleGroup) : TodayHubUiEvent
   data object BodyweightCardClicked : TodayHubUiEvent
+  data class BodyweightCheckinXpReturned(val xpAwarded: Int) : TodayHubUiEvent
+  data class BodyweightXpAbsorbed(val awardId: Int) : TodayHubUiEvent
   data class PinnedChartClicked(val chartId: String) : TodayHubUiEvent
   data class PinnedChartUnpinClicked(val chartId: String) : TodayHubUiEvent
   data class PinnedChartMoveUpClicked(val chartId: String) : TodayHubUiEvent

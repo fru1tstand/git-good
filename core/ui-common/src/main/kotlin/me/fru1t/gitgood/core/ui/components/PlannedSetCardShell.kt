@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -39,7 +40,7 @@ fun PlannedSetCardShell(
   val colors = GitGoodTheme.colors
   val resolvedAccent = supersetAccent ?: colors.supersetColor(0)
   val resolvedContainer = containerColor
-    ?: if (isSupersetGroup) colors.softFill(resolvedAccent, alpha = 0.06f) else colors.card
+    ?: if (isSupersetGroup) colors.softFill(resolvedAccent, alpha = 0.06f).compositeOver(colors.card) else colors.card
   val resolvedBorder = borderColor ?: colors.border
 
   Surface(

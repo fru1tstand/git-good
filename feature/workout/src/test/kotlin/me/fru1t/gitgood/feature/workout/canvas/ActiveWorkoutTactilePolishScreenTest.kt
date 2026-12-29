@@ -151,7 +151,7 @@ class ActiveWorkoutTactilePolishScreenTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_set_set_live_pr_burst", useUnmergedTree = true)
       .assertIsDisplayed()
-    composeRule.onNodeWithText("⚡ PR!", useUnmergedTree = true)
+    composeRule.onNodeWithText("PR!", useUnmergedTree = true)
       .assertIsDisplayed()
 
     composeRule.mainClock.advanceTimeBy(1_200L)

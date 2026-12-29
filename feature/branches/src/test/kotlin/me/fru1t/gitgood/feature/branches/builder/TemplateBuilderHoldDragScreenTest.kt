@@ -97,7 +97,7 @@ class TemplateBuilderHoldDragScreenTest {
   }
 
   @Test
-  fun singleItemHoldDragIsNoOp() {
+  fun singleItemHoldDragEngagesOverlayWithoutEmittingReorder() {
     val items = listOf(
       EditableTemplateItem("slot_only", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.CHEST, targetSetCount = 3),
     )
@@ -118,8 +118,7 @@ class TemplateBuilderHoldDragScreenTest {
     composeRule.mainClock.advanceTimeBy(360L)
     composeRule.mainClock.advanceTimeByFrame()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("template_builder_drag_overlay").assertDoesNotExist()
-    composeRule.onNodeWithTag("template_builder_slot_slot_only").performTouchInput {
+    composeRule.onNodeWithTag("template_builder_drag_overlay").assertIsDisplayed().performTouchInput {
       moveBy(Offset(0f, 180f))
       up()
     }

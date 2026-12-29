@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.model.CommitExercise
 import me.fru1t.gitgood.core.model.CommitSection
 import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.CommitSet
+import me.fru1t.gitgood.core.model.DerivedDailySnapshot
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.FrozenLoads
 import me.fru1t.gitgood.core.model.FrozenMuscleLoad
@@ -198,6 +199,34 @@ class ObserveDebriefEnrichmentTest {
     assertTrue(sparseChest.subRegions.any { it.subRegion == MuscleSubRegion.MID_CHEST })
     assertNull(sparseSnap.subRegionShift)
     assertFalse(sparseSnap.muscleStaminaUsage.isEmpty())
+    assertEquals(0.22, sparseSnap.nonagonTargetShares[MajorMuscleGroup.LEGS] ?: 0.0, 1e-6)
+    assertTrue(sparseSnap.nonagonBeforeShares.isEmpty())
+    assertTrue(sparseSnap.nonagonAfterShares.isEmpty())
+  }
+
+  @Test
+  fun populatesNonagonTargetAndBeforeAfterSharesWhenSnapshotsExist() = runTest {
+    val h = FinalizationTestHarness(testScheduler)
+    h.seedDefaultCatalog()
+    val date = LocalDate.of(2026, 3, 15)
+    val priorDay = date.minusDays(1)
+    h.derivedCacheStore.replaceSnapshotsFrom(
+      priorDay,
+      listOf(
+        DerivedDailySnapshot(priorDay, MajorMuscleGroup.LEGS, capacity42d = 6.0),
+        DerivedDailySnapshot(priorDay, MajorMuscleGroup.CHEST, capacity42d = 4.0),
+        DerivedDailySnapshot(date, MajorMuscleGroup.LEGS, capacity42d = 6.0),
+        DerivedDailySnapshot(date, MajorMuscleGroup.CHEST, capacity42d = 6.0),
+      ),
+    )
+    h.commitStore.upsertCommitAggregate(
+      syntheticFinalizedCommit("c_nonagon", "s_nonagon", 0, date, SeasonId.fromLocalDate(date), chestLoad = 2.0),
+    )
+    val snap = h.observeDebriefUseCase.observe("c_nonagon", "s_nonagon").first()!!
+    assertEquals(0.22, snap.nonagonTargetShares[MajorMuscleGroup.LEGS] ?: 0.0, 1e-6)
+    assertEquals(0.6, snap.nonagonBeforeShares[MajorMuscleGroup.LEGS] ?: 0.0, 1e-6)
+    assertEquals(0.5, snap.nonagonAfterShares[MajorMuscleGroup.LEGS] ?: 0.0, 1e-6)
+    assertEquals(0.5, snap.nonagonAfterShares[MajorMuscleGroup.CHEST] ?: 0.0, 1e-6)
   }
 
   private fun syntheticFinalizedCommit(
@@ -213,61 +242,33 @@ class ObserveDebriefEnrichmentTest {
     val sets = if (chestLoad > 0.0) {
       listOf(
         CommitSet(
-          id = "${segmentId}_set_0",
-          commitExerciseId = "${segmentId}_ex_0",
-          sequenceIndex = 0,
-          exerciseVersionId = versionId,
-          rawAnchor = 100.0,
-          rawReactive = 8,
-          stationSnapshot = SyntheticFixtures.stationSnapshot(),
-          effectiveLoadSi = 100.0,
-          completedAtUtc = 1000L,
-          setStimulus = chestLoad,
+          id = "${segmentId}_set_0", commitExerciseId = "${segmentId}_ex_0", sequenceIndex = 0,
+          exerciseVersionId = versionId, rawAnchor = 100.0, rawReactive = 8,
+          stationSnapshot = SyntheticFixtures.stationSnapshot(), effectiveLoadSi = 100.0,
+          completedAtUtc = 1000L, setStimulus = chestLoad,
         ),
       )
-    } else {
-      emptyList()
-    }
+    } else emptyList()
+    val frozen = if (chestLoad > 0.0) FrozenLoads(listOf(FrozenMuscleLoad(MajorMuscleGroup.CHEST, chestLoad))) else FrozenLoads()
+    val exAgg = CommitExerciseAggregate(
+      exercise = CommitExercise(
+        id = "${segmentId}_ex_0", sectionId = "${segmentId}_sec_0", exerciseId = exerciseId,
+        exerciseVersionId = versionId, canonicalNameSnapshot = "Synthetic Press",
+        sortOrder = 0, restSecondsUsed = 90,
+      ),
+      sets = sets,
+    )
     return CommitAggregate(
       commit = Commit(commitId, date, 1000L, 1000L, 0, "UTC", season),
       segments = listOf(
         CommitSegmentAggregate(
           segment = CommitSegment(
-            id = segmentId,
-            commitId = commitId,
-            segmentIndex = segIdx,
-            originType = OriginType.BLANK,
-            effortSlider = 5,
-            startedAtUtc = 500L,
-            finishedAtUtc = 1000L,
-            elapsedDurationMs = 500L,
+            id = segmentId, commitId = commitId, segmentIndex = segIdx, originType = OriginType.BLANK,
+            effortSlider = 5, startedAtUtc = 500L, finishedAtUtc = 1000L, elapsedDurationMs = 500L,
             templateCompletionStatus = TemplateCompletionStatus.NOT_APPLICABLE,
-            finalizationStatus = FinalizationStatus.FINALIZED,
-            frozenLoads = if (chestLoad > 0.0) {
-              FrozenLoads(listOf(FrozenMuscleLoad(MajorMuscleGroup.CHEST, chestLoad)))
-            } else {
-              FrozenLoads()
-            },
+            finalizationStatus = FinalizationStatus.FINALIZED, frozenLoads = frozen,
           ),
-          sections = listOf(
-            CommitSectionAggregate(
-              section = CommitSection("${segmentId}_sec_0", segmentId, 0),
-              exercises = listOf(
-                CommitExerciseAggregate(
-                  exercise = CommitExercise(
-                    id = "${segmentId}_ex_0",
-                    sectionId = "${segmentId}_sec_0",
-                    exerciseId = exerciseId,
-                    exerciseVersionId = versionId,
-                    canonicalNameSnapshot = "Synthetic Press",
-                    sortOrder = 0,
-                    restSecondsUsed = 90,
-                  ),
-                  sets = sets,
-                ),
-              ),
-            ),
-          ),
+          sections = listOf(CommitSectionAggregate(CommitSection("${segmentId}_sec_0", segmentId, 0), listOf(exAgg))),
         ),
       ),
     )

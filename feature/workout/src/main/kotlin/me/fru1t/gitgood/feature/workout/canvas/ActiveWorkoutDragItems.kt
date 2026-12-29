@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -225,12 +227,23 @@ internal fun CollapsedSectionDragCard(
         color = colors.elevated,
         border = BorderStroke(1.dp, colors.border),
       ) {
-        Text(
-          text = "💤 ${primary.restSecondsEffective}s",
-          style = typography.monoLabelSm,
-          color = colors.inkSecondary,
+        Row(
           modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-        )
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.REST,
+            contentDescription = null,
+            tint = colors.inkSecondary,
+            size = 13.dp,
+          )
+          Text(
+            text = "${primary.restSecondsEffective}s",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+          )
+        }
       }
     }
   }

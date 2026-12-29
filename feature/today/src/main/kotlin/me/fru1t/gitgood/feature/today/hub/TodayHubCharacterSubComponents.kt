@@ -46,7 +46,8 @@ internal const val HUD_DURATION_MS = 520
 @Composable
 internal fun MuscleBalanceExpandableStrip(
   balancePercent: Int,
-  scores: Map<MajorMuscleGroup, Float>,
+  shares: Map<MajorMuscleGroup, Float>,
+  targetShares: Map<MajorMuscleGroup, Float>,
   readinessByMuscle: Map<MajorMuscleGroup, Float>,
   neglectedMuscles: Set<MajorMuscleGroup>,
   expanded: Boolean,
@@ -128,7 +129,8 @@ internal fun MuscleBalanceExpandableStrip(
               },
             ) {
               NonagonRadar(
-                scores = scores,
+                shares = shares,
+                targetShares = targetShares,
                 mini = true,
                 size = 40.dp,
                 tagPrefix = "today_nonagon_mini",
@@ -172,7 +174,8 @@ internal fun MuscleBalanceExpandableStrip(
           contentAlignment = Alignment.Center,
         ) {
           NonagonRadar(
-            scores = scores,
+            shares = shares,
+            targetShares = targetShares,
             readinessByMuscle = readinessByMuscle,
             neglectedMuscles = neglectedMuscles,
             mini = false,

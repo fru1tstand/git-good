@@ -8,12 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,11 +27,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 val SWIPE_DELETE_REVEAL_WIDTH = 92.dp
@@ -60,7 +58,6 @@ fun SwipeRevealDeleteBox(
   content: @Composable () -> Unit,
 ) {
   val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
   val revealWidthPx = remember(density) { with(density) { SWIPE_DELETE_REVEAL_WIDTH.toPx() } }
@@ -91,35 +88,32 @@ fun SwipeRevealDeleteBox(
           .matchParentSize()
           .clip(shape)
           .graphicsLayer { alpha = (-offsetX.value / revealWidthPx).coerceIn(0f, 1f) }
-          .background(colors.destructiveSoftFill)
-          .padding(horizontal = 4.dp),
+          .background(colors.destructive),
         contentAlignment = Alignment.CenterEnd,
       ) {
-        Surface(
-          onClick = {
-            if (currentEnabled && isRevealed) {
-              currentOnRevealChanged(false)
-              currentOnDeleteClick()
-            }
-          },
-          enabled = enabled && isRevealed,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          color = colors.destructive,
-          contentColor = colors.inkPrimary,
+        Box(
           modifier = Modifier
-            .width(SWIPE_DELETE_REVEAL_WIDTH - 8.dp)
-            .testTag(deleteButtonTestTag),
-        ) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-          ) {
-            Text(
-              text = "🗑 Delete",
-              style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-              maxLines = 1,
+            .width(SWIPE_DELETE_REVEAL_WIDTH)
+            .fillMaxHeight()
+            .clickable(
+              enabled = enabled && isRevealed,
+              onClick = {
+                if (currentEnabled && isRevealed) {
+                  currentOnRevealChanged(false)
+                  currentOnDeleteClick()
+                }
+              },
             )
-          }
+            .testTag(deleteButtonTestTag)
+            .semantics { contentDescription = "Delete" },
+          contentAlignment = Alignment.Center,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.TRASH,
+            contentDescription = null,
+            tint = colors.inkPrimary,
+            size = 20.dp,
+          )
         }
       }
     }

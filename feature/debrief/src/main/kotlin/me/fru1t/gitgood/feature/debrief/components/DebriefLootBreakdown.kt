@@ -23,6 +23,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.TrackXpProgressUi
@@ -141,12 +143,23 @@ internal fun LootChestItemizedBreakdown(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(
-                  text = "★ $trackLabel$muscleSuffix",
-                  style = typography.labelSm,
-                  color = colors.legendaryHi,
+                Row(
                   modifier = Modifier.weight(1f),
-                )
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  GitGoodIcon(
+                    icon = GitGoodIconType.STAR,
+                    contentDescription = null,
+                    tint = colors.legendaryHi,
+                    size = 12.dp,
+                  )
+                  Text(
+                    text = "$trackLabel$muscleSuffix",
+                    style = typography.labelSm,
+                    color = colors.legendaryHi,
+                  )
+                }
                 Text(
                   text = "Lv ${levelUp.previousLevel} → Lv ${levelUp.newLevel}",
                   style = typography.monoLabelSm,
@@ -170,12 +183,23 @@ internal fun LootChestItemizedBreakdown(
               border = BorderStroke(1.dp, colors.legendarySoftBorder),
               modifier = Modifier.fillMaxWidth(),
             ) {
-              Text(
-                text = "★ ${DebriefUiMapper.achievementTitle(achievementId)}",
-                style = typography.labelSm,
-                color = colors.legendaryHi,
+              Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-              )
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                GitGoodIcon(
+                  icon = GitGoodIconType.STAR,
+                  contentDescription = null,
+                  tint = colors.legendaryHi,
+                  size = 12.dp,
+                )
+                Text(
+                  text = DebriefUiMapper.achievementTitle(achievementId),
+                  style = typography.labelSm,
+                  color = colors.legendaryHi,
+                )
+              }
             }
           }
         }

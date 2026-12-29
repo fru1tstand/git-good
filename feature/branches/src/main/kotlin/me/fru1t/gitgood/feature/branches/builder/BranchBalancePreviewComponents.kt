@@ -121,7 +121,8 @@ internal fun BranchBalancePreviewSection(
             contentAlignment = Alignment.Center,
           ) {
             NonagonRadar(
-              scores = preview.nonagonRows.associate { it.muscle to it.scoreNormalized },
+              shares = preview.nonagonRows.associate { it.muscle to it.projectedShare },
+              targetShares = preview.nonagonRows.associate { it.muscle to it.targetShare },
               mini = false,
               size = 228.dp,
               actualLegendLabel = "Projected",

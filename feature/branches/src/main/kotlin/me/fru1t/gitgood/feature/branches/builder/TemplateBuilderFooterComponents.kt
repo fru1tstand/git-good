@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -14,14 +15,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.HoloDeckTabBar
 import me.fru1t.gitgood.core.ui.components.HoloDeckTabItem
 import me.fru1t.gitgood.core.ui.components.PinnedThreeColumnFooterBar
@@ -70,8 +74,14 @@ internal fun TemplateBuilderFooterBar(
         style = typography.monoBodyMd,
         color = if (content.name.isBlank()) colors.xpHi else colors.inkPrimary,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.testTag("template_builder_footer_name"),
+        modifier = Modifier
+          .basicMarquee(
+            iterations = Int.MAX_VALUE,
+            initialDelayMillis = 3_000,
+            repeatDelayMillis = 3_000,
+            velocity = 30.dp,
+          )
+          .testTag("template_builder_footer_name"),
       )
     },
   )
@@ -95,6 +105,7 @@ internal fun templateBuilderFieldColors() = OutlinedTextFieldDefaults.colors(
 internal fun TemplateBuilderFooterDrawer(
   content: TemplateBuilderContent,
   activeTab: TemplateBalanceTab,
+  focusAndSelectName: Boolean,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -102,22 +113,51 @@ internal fun TemplateBuilderFooterDrawer(
   val typography = GitGoodTheme.typography
   var showSubRegions by rememberSaveable { mutableStateOf(false) }
   val nameFocusRequester = remember { FocusRequester() }
+  var nameFieldValue by remember {
+    mutableStateOf(
+      TextFieldValue(
+        text = content.name,
+        selection = TextRange(content.name.length),
+      ),
+    )
+  }
 
-  LaunchedEffect(Unit) {
-    if (content.name.isBlank()) {
+  LaunchedEffect(content.name) {
+    if (nameFieldValue.text != content.name) {
+      nameFieldValue = TextFieldValue(
+        text = content.name,
+        selection = TextRange(content.name.length),
+      )
+    }
+  }
+
+  LaunchedEffect(focusAndSelectName) {
+    if (focusAndSelectName || content.name.isBlank()) {
       nameFocusRequester.requestFocus()
+      if (focusAndSelectName && nameFieldValue.text.isNotEmpty()) {
+        nameFieldValue = nameFieldValue.copy(selection = TextRange(0, nameFieldValue.text.length))
+        withFrameNanos { }
+        nameFieldValue = nameFieldValue.copy(selection = TextRange(0, nameFieldValue.text.length))
+      }
     }
   }
 
   ModalScrimScaffold(
     title = "Workout Settings",
     onDismiss = { onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer) },
+    dismissBehavior = ScrimDismissBehavior.SAVE,
     modifier = modifier.testTag("template_builder_settings_drawer"),
     footer = null,
   ) {
     OutlinedTextField(
-      value = content.name,
-      onValueChange = { onEvent(TemplateBuilderUiEvent.NameChanged(it)) },
+      value = nameFieldValue,
+      onValueChange = { incoming ->
+        val textChanged = incoming.text != nameFieldValue.text
+        nameFieldValue = incoming
+        if (textChanged) {
+          onEvent(TemplateBuilderUiEvent.NameChanged(incoming.text))
+        }
+      },
       label = { Text(text = "Workout Name") },
       singleLine = true,
       isError = content.nameError != null,

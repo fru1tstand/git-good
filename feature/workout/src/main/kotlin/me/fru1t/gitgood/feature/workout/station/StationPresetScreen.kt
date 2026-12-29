@@ -20,6 +20,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -71,7 +72,7 @@ fun StationPresetScreenContent(
 
   ModalScrimScaffold(
     title = title,
-    dismissLabel = "Close",
+    dismissBehavior = ScrimDismissBehavior.CANCEL,
     onDismiss = { onEvent(StationPresetUiEvent.DismissClicked) },
     modifier = modifier.testTag("station_preset_sheet"),
     footer = {

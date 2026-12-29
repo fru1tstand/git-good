@@ -181,7 +181,7 @@ private fun resolveSetAttributes(set: CommitSetDisplayUi): SetAttributes {
 }
 
 private fun prBadgeLabel(prType: PrType): String = when (prType) {
-  PrType.ANCHOR_AT_REACTIVE -> "🏆 LOAD PR"
-  PrType.REACTIVE_AT_ANCHOR -> "🏆 REP PR"
-  PrType.ESTIMATED_MAX -> "🏆 1RM PR"
+  PrType.ANCHOR_AT_REACTIVE -> "LOAD PR"
+  PrType.REACTIVE_AT_ANCHOR -> "REP PR"
+  PrType.ESTIMATED_MAX -> "1RM PR"
 }

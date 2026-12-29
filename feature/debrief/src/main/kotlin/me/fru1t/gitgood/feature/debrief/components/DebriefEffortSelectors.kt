@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
@@ -195,7 +196,12 @@ internal fun SentimentFiveTierSelector(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
           ) {
-            Text(text = DebriefUiMapper.sentimentEmoji(sentiment), style = typography.titleMd)
+            GitGoodIcon(
+              icon = DebriefUiMapper.sentimentIcon(sentiment),
+              contentDescription = null,
+              tint = fg,
+              size = 20.dp,
+            )
             Text(
               text = DebriefUiMapper.sentimentLabel(sentiment),
               style = typography.monoMicro,

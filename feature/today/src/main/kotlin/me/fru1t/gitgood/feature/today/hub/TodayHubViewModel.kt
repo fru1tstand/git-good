@@ -54,6 +54,7 @@ class TodayHubViewModel @Inject constructor(
   val effects: SharedFlow<TodayHubUiEffect> = _effects.asSharedFlow()
 
   private var observeJob: Job? = null
+  private var nextBodyweightAwardId: Int = 0
 
   init {
     triggerLazyCatchUp()
@@ -102,7 +103,27 @@ class TodayHubViewModel @Inject constructor(
       is TodayHubUiEvent.InjuryCheckinClicked -> emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
       TodayHubUiEvent.CharacterHeaderClicked -> emitNavigate(NavRoute.CharacterSheet)
       is TodayHubUiEvent.MuscleNodeClicked -> emitNavigate(NavRoute.SubRegionOverlay(event.muscleId, SubRegionCallerView.TODAY_HUB))
-      TodayHubUiEvent.BodyweightCardClicked -> emitNavigate(NavRoute.QuickBodyweightModal(null, BodyweightCallerContext.TODAY_HUB))
+      TodayHubUiEvent.BodyweightCardClicked -> {
+        currentContent()?.takeIf { !it.bodyweightCard.todayCheckinLogged }?.let { content ->
+          _uiState.update { it.copy(heldBodyweightXpBaseline = TodayHubUiMapper.toXpBaseline(content.characterSummary)) }
+        }
+        emitNavigate(NavRoute.QuickBodyweightModal(null, BodyweightCallerContext.TODAY_HUB))
+      }
+
+      is TodayHubUiEvent.BodyweightCheckinXpReturned -> _uiState.update { current ->
+        TodayHubUiMapper.applyBodyweightXpReturn(
+          current = current,
+          summary = currentContent()?.characterSummary,
+          xpAwarded = event.xpAwarded,
+          awardId = ++nextBodyweightAwardId,
+        )
+      }
+
+      is TodayHubUiEvent.BodyweightXpAbsorbed -> _uiState.update { current ->
+        if (current.pendingBodyweightXpAward?.awardId == event.awardId) {
+          current.copy(pendingBodyweightXpAward = null, heldBodyweightXpBaseline = null)
+        } else current
+      }
       is TodayHubUiEvent.PinnedChartClicked -> emitNavigate(NavRoute.CustomChartBuilder(chartId = event.chartId))
 
       is TodayHubUiEvent.PinnedChartUnpinClicked -> unpinChart(event.chartId)
@@ -217,13 +238,9 @@ class TodayHubViewModel @Inject constructor(
 
   private fun unpinChart(chartId: String) {
     viewModelScope.launch(dispatchers.io) {
-      when (val result = observeDataLabUseCase.setChartPinned(chartId, pinned = false)) {
-        is AppResult.Ok -> Unit
-        is AppResult.Err -> {
-          _uiState.update {
-            it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error))
-          }
-        }
+      val result = observeDataLabUseCase.setChartPinned(chartId, pinned = false)
+      if (result is AppResult.Err) {
+        _uiState.update { it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error)) }
       }
     }
   }
@@ -231,20 +248,14 @@ class TodayHubViewModel @Inject constructor(
   private fun reorderChart(chartId: String, delta: Int) {
     val charts = currentContent()?.pinnedCharts ?: return
     val currentIndex = charts.indexOfFirst { it.chartId == chartId }
-    if (currentIndex < 0) return
     val targetIndex = currentIndex + delta
-    if (targetIndex !in charts.indices) return
+    if (currentIndex < 0 || targetIndex !in charts.indices) return
     val mutable = charts.map { it.chartId }.toMutableList()
-    val moved = mutable.removeAt(currentIndex)
-    mutable.add(targetIndex, moved)
+    mutable.add(targetIndex, mutable.removeAt(currentIndex))
     viewModelScope.launch(dispatchers.io) {
-      when (val result = observeDataLabUseCase.reorderPinnedCharts(mutable)) {
-        is AppResult.Ok -> Unit
-        is AppResult.Err -> {
-          _uiState.update {
-            it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error))
-          }
-        }
+      val result = observeDataLabUseCase.reorderPinnedCharts(mutable)
+      if (result is AppResult.Err) {
+        _uiState.update { it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error)) }
       }
     }
   }

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,15 +14,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
@@ -89,7 +93,14 @@ internal fun ExerciseFamilyCard(
                 color = colors.legendarySoftFill,
                 border = BorderStroke(1.dp, colors.legendarySoftBorder),
               ) {
-                Text(text = "⚠", style = typography.monoMicro, color = colors.injury, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
+                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                  GitGoodIcon(
+                    icon = GitGoodIconType.WARNING,
+                    contentDescription = "Active injury",
+                    tint = colors.injury,
+                    size = 11.dp,
+                  )
+                }
               }
             }
           }
@@ -154,6 +165,7 @@ internal fun ExerciseFamilyCard(
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
           ) {
             displayedVariants.forEach { variant ->
               ExerciseSelectorVariantChip(
@@ -165,30 +177,35 @@ internal fun ExerciseFamilyCard(
               )
             }
             if (family.hiddenCount > 0) {
-              Surface(
-                onClick = onToggleRevealHidden,
-                shape = RoundedCornerShape(GitGoodRadii.md),
-                color = if (isHiddenRevealed) colors.xpSoftFill else colors.interactive,
-                border = BorderStroke(1.dp, if (isHiddenRevealed) colors.xpSoftBorder else colors.borderStrong),
-                modifier = Modifier.testTag("selector_family_${family.familyId}_reveal_hidden"),
-              ) {
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(1.dp),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Surface(
+                  onClick = onToggleRevealHidden,
+                  shape = RoundedCornerShape(GitGoodRadii.md),
+                  color = if (isHiddenRevealed) colors.xpSoftFill.copy(alpha = 0.30f) else colors.completed,
+                  border = BorderStroke(
+                    1.dp,
+                    if (isHiddenRevealed) colors.xpSoftBorder.copy(alpha = 0.50f) else colors.border.copy(alpha = 0.65f),
+                  ),
+                  modifier = Modifier.testTag("selector_family_${family.familyId}_reveal_hidden"),
                 ) {
-                  Text(
-                    text = if (isHiddenRevealed) "−${family.hiddenCount}" else "+${family.hiddenCount}",
-                    style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isHiddenRevealed) colors.xpHi else colors.inkPrimary,
-                    maxLines = 1,
-                  )
-                  Text(
-                    text = "hidden",
-                    style = typography.monoMicro,
-                    color = if (isHiddenRevealed) colors.xpHi else colors.inkMuted,
-                    maxLines = 1,
-                  )
+                  Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  ) {
+                    Text(
+                      text = if (isHiddenRevealed) "−${family.hiddenCount}" else "+${family.hiddenCount}",
+                      style = typography.bodyMd.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (isHiddenRevealed) colors.inkSecondary else colors.inkMuted,
+                      maxLines = 1,
+                    )
+                    Text(
+                      text = "hidden",
+                      style = typography.monoMicro,
+                      color = if (isHiddenRevealed) colors.inkMuted else colors.inkMuted.copy(alpha = 0.75f),
+                      maxLines = 1,
+                    )
+                  }
                 }
               }
             }

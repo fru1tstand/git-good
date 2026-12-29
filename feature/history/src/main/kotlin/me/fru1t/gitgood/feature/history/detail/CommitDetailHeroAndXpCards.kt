@@ -81,7 +81,11 @@ internal fun CommitMetadataHeroCard(
         SetStatusTagPill(label = content.totalDurationLabel, accent = colors.inkSecondary)
         SetStatusTagPill(label = "${content.totalSetsCount} sets", accent = colors.inkSecondary)
         if (content.totalPrCount > 0) {
-          SetStatusTagPill(label = "🏆 ${content.totalPrCount} PR", accent = colors.legendaryHi)
+          SetStatusTagPill(
+            label = "${content.totalPrCount} PR",
+            accent = colors.legendaryHi,
+            leadingIcon = GitGoodIconType.TROPHY,
+          )
         }
         SetStatusTagPill(label = content.totalXpLabel, accent = colors.commitHi)
       }

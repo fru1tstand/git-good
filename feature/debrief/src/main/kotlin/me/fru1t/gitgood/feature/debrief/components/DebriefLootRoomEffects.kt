@@ -30,10 +30,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.debrief.LootItemCategory
 import me.fru1t.gitgood.core.contracts.debrief.LootLineItem
+import me.fru1t.gitgood.core.ui.components.XP_COIN_FLIGHT_MS
+import me.fru1t.gitgood.core.ui.components.XpCoinFlightEasing
+import me.fru1t.gitgood.core.ui.components.evaluateXpCoinOffset
 import me.fru1t.gitgood.core.ui.theme.GitGoodColors
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-internal const val COIN_FLIGHT_MS = 680
+internal const val COIN_FLIGHT_MS = XP_COIN_FLIGHT_MS
 
 internal data class CoinWaveState(
   val id: Int,
@@ -137,22 +140,7 @@ internal fun evaluateCoinOffset(
   cxPx: Float,
   cyPx: Float,
   dropDistPx: Float,
-): Triple<Float, Float, Float> {
-  val p = progress.coerceIn(0f, 1f)
-  val dx = if (p < 0.40f) cxPx * (p / 0.40f) else cxPx * (1f - (p - 0.40f) / 0.60f)
-  val dy = if (p < 0.16f) {
-    cyPx * (p / 0.16f)
-  } else {
-    val t = (p - 0.16f) / 0.84f
-    cyPx * (1f - t) + dropDistPx * (t * t)
-  }
-  val alpha = when {
-    p < 0.12f -> p / 0.12f
-    p > 0.92f -> ((1f - p) / 0.08f).coerceAtLeast(0f)
-    else -> 1f
-  }
-  return Triple(dx, dy, alpha)
-}
+): Triple<Float, Float, Float> = evaluateXpCoinOffset(progress, cxPx, cyPx, dropDistPx)
 
 @Composable
 internal fun CoinFountainWaveLayer(
@@ -168,7 +156,7 @@ internal fun CoinFountainWaveLayer(
   LaunchedEffect(wave.id) {
     progress.animateTo(
       targetValue = 1f,
-      animationSpec = tween(COIN_FLIGHT_MS, easing = CubicBezierEasing(0.32f, 0.02f, 0.76f, 0.98f)),
+      animationSpec = tween(COIN_FLIGHT_MS, easing = XpCoinFlightEasing),
     )
     currentOnFinished(wave.id)
   }

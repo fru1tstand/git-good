@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val CANVAS_BG = 0xFF0B0E14
@@ -36,8 +37,8 @@ private fun ScrimScaffoldHintPreview() {
   GitGoodTheme {
     ModalScrimScaffold(
       onDismiss = {},
+      dismissBehavior = ScrimDismissBehavior.SAVE,
       showDismissButton = false,
-      dragHandleHint = "Swipe down to save",
       header = {
         Text(
           text = "Barbell Bench Press",
@@ -112,6 +113,8 @@ private fun CoreUiPrimitivesPreviewBody() {
           }
         }
       }
+      CardioHpBar(seasonalLevel = 9, hpPercent = 108, zoneLabel = "Overdrive")
+      NonagonRadar(shares = defaultNonagonTargetShares())
     }
   }
 }

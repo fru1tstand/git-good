@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -191,28 +190,7 @@ fun ExerciseSelectorScreenContent(
           if (state.selectedMuscle != null) {
             focusSections.forEach { section ->
               item(key = "focus_hdr_${section.tier.name}") {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 2.dp)
-                    .testTag("selector_focus_header_${section.tier.name}"),
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(
-                    text = section.label.uppercase(),
-                    style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-                    color = when (section.tier) {
-                      MuscleCreditTier.PRIMARY -> colors.commitHi
-                      MuscleCreditTier.SYNERGIST -> colors.xpHi
-                      MuscleCreditTier.STABILIZER -> colors.inkSecondary
-                    },
-                  )
-                  HorizontalDivider(
-                    color = colors.borderStrong.copy(alpha = 0.7f),
-                    modifier = Modifier.weight(1f),
-                  )
-                }
+                ExerciseSelectorFocusHeader(section = section)
               }
               familyCardItems(
                 families = section.families,

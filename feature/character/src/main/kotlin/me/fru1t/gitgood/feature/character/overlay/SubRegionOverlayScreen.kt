@@ -23,6 +23,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
 import me.fru1t.gitgood.core.model.SubRegionWindow
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.StateHost
 
 @Composable
@@ -58,6 +59,7 @@ fun SubRegionOverlayContentView(
 ) {
   ModalScrimScaffold(
     onDismiss = { onEvent(SubRegionOverlayUiEvent.CloseClicked) },
+    dismissBehavior = ScrimDismissBehavior.CLOSE,
     dismissLabel = "Close",
     modifier = modifier.testTag("subregion_overlay_root"),
     header = {

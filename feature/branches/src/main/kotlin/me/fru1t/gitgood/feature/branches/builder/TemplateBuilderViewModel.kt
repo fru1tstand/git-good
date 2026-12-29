@@ -90,8 +90,12 @@ class TemplateBuilderViewModel @Inject constructor(
       TemplateBuilderUiEvent.RetryLoad -> loadInitial()
       TemplateBuilderUiEvent.DismissActionError -> _uiState.update { it.copy(actionError = null) }
       is TemplateBuilderUiEvent.NameChanged -> { currentName = event.name; republishContent() }
-      TemplateBuilderUiEvent.OpenSettingsDrawer -> _uiState.update { it.copy(isSettingsDrawerOpen = true) }
-      TemplateBuilderUiEvent.CloseSettingsDrawer -> _uiState.update { it.copy(isSettingsDrawerOpen = false) }
+      TemplateBuilderUiEvent.OpenSettingsDrawer ->
+        _uiState.update { it.copy(isSettingsDrawerOpen = true, focusNameOnDrawerOpen = false) }
+      TemplateBuilderUiEvent.OpenSettingsDrawerFocusName ->
+        _uiState.update { it.copy(isSettingsDrawerOpen = true, focusNameOnDrawerOpen = true) }
+      TemplateBuilderUiEvent.CloseSettingsDrawer ->
+        _uiState.update { it.copy(isSettingsDrawerOpen = false, focusNameOnDrawerOpen = false) }
       is TemplateBuilderUiEvent.SelectBalanceTab -> _uiState.update { it.copy(activeBalanceTab = event.tab) }
       is TemplateBuilderUiEvent.OpenItemConfigSheet -> _uiState.update { it.copy(editingItemLocalId = event.localId) }
       TemplateBuilderUiEvent.CloseItemConfigSheet -> _uiState.update { it.copy(editingItemLocalId = null) }
@@ -104,9 +108,6 @@ class TemplateBuilderViewModel @Inject constructor(
       is TemplateBuilderUiEvent.ExercisePicked -> handleExercisePicked(event.exerciseId)
       is TemplateBuilderUiEvent.MuscleSlotPicked -> { pendingReplaceSlotLocalId = null; appendMuscleSlotItem(event.slot) }
       is TemplateBuilderUiEvent.FamilySlotPicked -> { pendingReplaceSlotLocalId = null; appendFamilySlotItem(event.familyId) }
-      is TemplateBuilderUiEvent.ItemRestPickerOpened -> openRestPicker(event.localId)
-      is TemplateBuilderUiEvent.ItemRestOverrideConfirmed -> confirmRestOverride(event.seconds)
-      TemplateBuilderUiEvent.ItemRestPickerDismissed -> _uiState.update { it.copy(restPickerItemLocalId = null) }
       TemplateBuilderUiEvent.SaveClicked -> saveTemplate()
       TemplateBuilderUiEvent.BackClicked -> handleBack()
       TemplateBuilderUiEvent.ConfirmDiscard -> {
@@ -207,18 +208,6 @@ class TemplateBuilderViewModel @Inject constructor(
     }
   }
 
-  private fun openRestPicker(localId: String) {
-    val item = currentItems.firstOrNull { it.localId == localId } ?: return
-    val initial = item.restSecondsOverride ?: item.exerciseId?.let { exercisesById[it]?.exercise?.defaultRestSeconds } ?: defaultRestSeconds
-    _uiState.update { it.copy(restPickerItemLocalId = localId, restPickerInitialSeconds = initial) }
-  }
-
-  private fun confirmRestOverride(seconds: Int) {
-    val targetId = _uiState.value.restPickerItemLocalId ?: return
-    _uiState.update { it.copy(restPickerItemLocalId = null) }
-    applyMutatedItems(currentItems.map { if (it.localId == targetId) it.copy(restSecondsOverride = seconds) else it }, false)
-  }
-
   private fun handleBack() {
     val hasChanges = (_uiState.value.loadState as? UiLoadState.Success)?.data?.hasUnsavedChanges == true
     if (hasChanges) _uiState.update { it.copy(showDiscardConfirmation = true) } else _effects.tryEmit(TemplateBuilderUiEffect.NavigateBack)
@@ -230,7 +219,6 @@ class TemplateBuilderViewModel @Inject constructor(
     _uiState.update {
       it.copy(
         editingItemLocalId = it.editingItemLocalId?.takeIf { id -> id in remaining },
-        restPickerItemLocalId = it.restPickerItemLocalId?.takeIf { id -> id in remaining },
       )
     }
     if (recomputeBalance) republishAndComputePreview() else republishContent()
@@ -254,7 +242,13 @@ class TemplateBuilderViewModel @Inject constructor(
     viewModelScope.launch(dispatchers.io) {
       when (val result = TemplateBuilderLoadHelper.saveTemplateSafely(manageBranchCycleUseCase, draft)) {
         is AppResult.Ok -> {
-          _uiState.update { it.copy(isSubmitting = false, isSettingsDrawerOpen = false) }
+          _uiState.update {
+            it.copy(
+              isSubmitting = false,
+              isSettingsDrawerOpen = false,
+              focusNameOnDrawerOpen = false,
+            )
+          }
           _effects.tryEmit(TemplateBuilderUiEffect.TemplateSaved(result.value))
         }
         is AppResult.Err -> {

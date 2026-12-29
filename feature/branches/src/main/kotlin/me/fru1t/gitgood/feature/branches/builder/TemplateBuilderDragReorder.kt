@@ -95,7 +95,6 @@ internal fun Modifier.templateItemHoldDrag(
     .pointerInput(localId) {
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (currentItems.size <= 1) return@awaitEachGesture
         var fromIdx = 0
         var maxIdx = 0
         var anchorPointerRootY = 0f

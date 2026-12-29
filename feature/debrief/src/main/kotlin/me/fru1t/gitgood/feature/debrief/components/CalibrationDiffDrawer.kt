@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -40,6 +41,7 @@ internal fun CalibrationDiffDrawer(
   ModalScrimScaffold(
     title = "Calibration Diff",
     onDismiss = onDismiss,
+    dismissBehavior = ScrimDismissBehavior.CLOSE,
     modifier = modifier.testTag("debrief_calibration_diff_drawer"),
   ) {
     Surface(

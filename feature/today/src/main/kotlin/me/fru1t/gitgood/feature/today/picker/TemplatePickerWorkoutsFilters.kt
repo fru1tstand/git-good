@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -167,6 +168,7 @@ internal fun RotationChoiceOverlay(
 
   ModalScrimScaffold(
     title = template.name,
+    dismissBehavior = ScrimDismissBehavior.CLOSE,
     onDismiss = onDismiss,
     modifier = Modifier.testTag("picker_rotation_choice_sheet"),
   ) {

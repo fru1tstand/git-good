@@ -98,10 +98,11 @@ internal fun ExerciseSelectorVariantChip(
             modifier = Modifier.testTag("selector_row_${item.exerciseId}_name"),
           )
           if (item.hasActiveInjury) {
-            Text(
-              text = "⚠",
-              style = typography.monoMicro,
-              color = colors.injury,
+            GitGoodIcon(
+              icon = GitGoodIconType.WARNING,
+              contentDescription = "Active injury",
+              tint = colors.injury,
+              size = 12.dp,
               modifier = Modifier.testTag("selector_row_${item.exerciseId}_injury_badge"),
             )
           }

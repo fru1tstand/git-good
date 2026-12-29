@@ -144,68 +144,18 @@ internal object TemplateBuilderItemMutator {
   fun adjustSetCount(
     item: EditableTemplateItem,
     delta: Int,
-  ): EditableTemplateItem {
-    val nextCount = (item.targetSetCount + delta).coerceAtLeast(1)
-    val totalRows = nextCount + item.warmupSetCount
-    val nextFlags = List(totalRows) { idx ->
-      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
-    }
-    return item.copy(targetSetCount = nextCount, warmupFlags = nextFlags)
-  }
+  ): EditableTemplateItem = TemplateBuilderSetMutator.adjustSetCount(item, delta)
 
   fun adjustWarmupCount(
     item: EditableTemplateItem,
     delta: Int,
-  ): EditableTemplateItem {
-    val nextWarmups = (item.warmupSetCount + delta).coerceAtLeast(0)
-    val totalRows = item.targetSetCount + nextWarmups
-    val nextFlags = List(totalRows) { idx -> idx < nextWarmups }
-    return item.copy(warmupSetCount = nextWarmups, warmupFlags = nextFlags)
-  }
-
-  fun toggleWarmupFlag(
-    item: EditableTemplateItem,
-    rowIndex: Int,
-  ): EditableTemplateItem {
-    val totalRows = item.targetSetCount + item.warmupSetCount
-    val flags = MutableList(totalRows) { idx ->
-      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
-    }
-    if (rowIndex in flags.indices) {
-      flags[rowIndex] = !flags[rowIndex]
-    }
-    return item.copy(warmupSetCount = flags.count { it }, warmupFlags = flags)
-  }
+  ): EditableTemplateItem = TemplateBuilderSetMutator.adjustWarmupCount(item, delta)
 
   fun removeSetRow(
     items: List<EditableTemplateItem>,
     localId: String,
     rowIndex: Int,
-  ): List<EditableTemplateItem> {
-    val item = items.firstOrNull { it.localId == localId } ?: return items
-    val flags = List(item.targetSetCount + item.warmupSetCount) { idx ->
-      item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
-    }
-    if (rowIndex !in flags.indices) return items
-    if (flags[rowIndex]) {
-      val nextFlags = flags.toMutableList().apply { removeAt(rowIndex) }
-      val updated = item.copy(
-        warmupSetCount = (item.warmupSetCount - 1).coerceAtLeast(0),
-        warmupFlags = nextFlags,
-      )
-      return items.map { if (it.localId == localId) updated else it }
-    }
-    val nextTargetSetCount = item.targetSetCount - 1
-    if (nextTargetSetCount < 1) {
-      return removeItem(items, localId)
-    }
-    val nextFlags = flags.toMutableList().apply { removeAt(rowIndex) }
-    val updated = item.copy(
-      targetSetCount = nextTargetSetCount,
-      warmupFlags = nextFlags,
-    )
-    return items.map { if (it.localId == localId) updated else it }
-  }
+  ): List<EditableTemplateItem> = TemplateBuilderSetMutator.removeSetRow(items, localId, rowIndex)
 
   fun moveItem(
     items: List<EditableTemplateItem>,

@@ -31,7 +31,9 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -69,6 +71,7 @@ fun ActiveSessionFooterDrawer(
   ModalScrimScaffold(
     title = "Session Controls",
     onDismiss = { onEvent(FooterUiEvent.CloseDrawer) },
+    dismissBehavior = ScrimDismissBehavior.CLOSE,
     modifier = modifier.testTag("workout_footer_drawer"),
   ) {
     Column(
@@ -109,13 +112,15 @@ fun ActiveSessionFooterDrawer(
           ) {
             val restSelected = state.timerMode == TimerMode.REST_COUNTDOWN
             TimerModePill(
-              label = "⏱ Rest Timer",
+              icon = GitGoodIconType.TIMER,
+              label = "Rest Timer",
               selected = restSelected,
               onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.REST_COUNTDOWN)) },
               modifier = Modifier.testTag("footer_drawer_mode_rest"),
             )
             TimerModePill(
-              label = "⏲ Stopwatch",
+              icon = GitGoodIconType.STOPWATCH,
+              label = "Stopwatch",
               selected = !restSelected,
               onClick = { onEvent(FooterUiEvent.SelectTimerMode(TimerMode.STOPWATCH)) },
               modifier = Modifier.testTag("footer_drawer_mode_stopwatch"),

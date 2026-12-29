@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
@@ -64,12 +66,23 @@ internal fun DebriefHeaderRow(
             border = BorderStroke(1.dp, colors.border),
             modifier = Modifier.testTag("debrief_intro_skip_button"),
           ) {
-            Text(
-              text = "Skip ⏭",
-              style = typography.monoMicro,
-              color = colors.inkSecondary,
+            Row(
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            )
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Skip",
+                style = typography.monoMicro,
+                color = colors.inkSecondary,
+              )
+              GitGoodIcon(
+                icon = GitGoodIconType.SKIP_NEXT,
+                contentDescription = null,
+                tint = colors.inkSecondary,
+                size = 12.dp,
+              )
+            }
           }
         }
         if (content.lootChest != null) {

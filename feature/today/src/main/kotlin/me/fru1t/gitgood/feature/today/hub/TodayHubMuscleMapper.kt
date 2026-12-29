@@ -28,6 +28,8 @@ internal object TodayHubMuscleMapper {
       (avgCloseness * 100.0).roundToInt().coerceIn(0, 100)
     }
 
+    val cardioPct = (summary.cardioStaminaRatio * 100).roundToInt().coerceIn(0, 100)
+
     return CharacterSummaryCardUi(
       seasonLabel = seasonCode,
       seasonalLevel = summary.seasonalLevel,
@@ -39,8 +41,8 @@ internal object TodayHubMuscleMapper {
       consecutiveWorkoutDays = summary.consecutiveWorkoutDays,
       streakLabel = "${summary.consecutiveWorkoutDays}d streak",
       freeRestLabel = "${summary.freeRestRemaining}/${summary.freeRestAllowed} free rest",
-      cardioStaminaLabel = "${(summary.cardioStaminaRatio * 100).roundToInt()}% cardio",
-      cardioHpPercent = (summary.cardioStaminaRatio * 100).roundToInt().coerceAtLeast(0),
+      cardioStaminaLabel = "$cardioPct% cardio",
+      cardioHpPercent = cardioPct,
       balancePercent = balancePct,
       stickFigureMode = summary.stickFigureMode,
       muscles = summary.muscleSummaries.map(SharedMuscleNodeMapper::mapSummary),

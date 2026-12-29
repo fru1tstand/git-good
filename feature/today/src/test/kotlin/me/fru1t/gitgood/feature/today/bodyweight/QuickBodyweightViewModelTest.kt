@@ -100,11 +100,48 @@ class QuickBodyweightViewModelTest {
       assertEquals(1, logBw.recordedSaves.size)
       assertEquals(null, logBw.recordedSaves[0].recordId)
       assertEquals(178.0, logBw.recordedSaves[0].rawValue, 0.001)
+      assertEquals(
+        QuickBodyweightUiEffect.SaveCompleted(
+          resultKey = NavResultKeys.RESULT_BODYWEIGHT_SAVED,
+          recordId = "bw_1",
+          awardedCheckinXp = 20,
+        ),
+        awaitItem(),
+      )
+      expectNoEvents()
+    }
+  }
+
+  @Test
+  fun nonTodayHubContext_emitsShowCheckinXpToastAndSaveCompletedWithXp() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val clock = FakeClockProvider()
+    val logBw = FakeLogBodyweightUseCase(
+      initialSummary = BodyweightSummary(
+        latest = SyntheticFixtures.bodyweightRecord(rawValue = 176.4, unit = WeightUnit.LB),
+        todayCheckinLogged = false,
+        preferredWeightUnit = WeightUnit.LB,
+      ),
+    )
+    val vm = createViewModel(
+      logBodyweight = logBw,
+      clock = clock,
+      callerContext = BodyweightCallerContext.ACTIVE_WORKOUT,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      vm.onEvent(QuickBodyweightUiEvent.WeightInputChanged("178.0"))
+      vm.onEvent(QuickBodyweightUiEvent.SaveClicked)
+      advanceUntilIdle()
+
       assertEquals(QuickBodyweightUiEffect.ShowCheckinXpToast(20), awaitItem())
       assertEquals(
         QuickBodyweightUiEffect.SaveCompleted(
           resultKey = NavResultKeys.RESULT_BODYWEIGHT_SAVED,
           recordId = "bw_1",
+          awardedCheckinXp = 20,
         ),
         awaitItem(),
       )
@@ -166,6 +203,7 @@ class QuickBodyweightViewModelTest {
         QuickBodyweightUiEffect.SaveCompleted(
           resultKey = NavResultKeys.RESULT_BODYWEIGHT_SAVED,
           recordId = "bw_edit_9",
+          awardedCheckinXp = 0,
         ),
         awaitItem(),
       )

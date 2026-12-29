@@ -155,6 +155,12 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       preferencesStore = preferencesStore,
       xpLedgerEngine = xpLedgerEngine,
     )
+    val nonagonShares = DebriefNonagonShareHelper.computeShares(
+      commitDate = commitAgg.commit.localDate,
+      derivedCacheStore = derivedCacheStore,
+      preferencesStore = preferencesStore,
+      capacityEngine = capacityEngine,
+    )
 
     return DebriefSnapshot(
       commitId = commitAgg.commit.id,
@@ -187,6 +193,9 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       calibrationDiff = seg.frozenCalibrationDiff,
       seasonId = commitAgg.commit.seasonId,
       muscleStaminaUsage = muscleStaminaUsage,
+      nonagonBeforeShares = nonagonShares.beforeShares,
+      nonagonAfterShares = nonagonShares.afterShares,
+      nonagonTargetShares = nonagonShares.targetShares,
     )
   }
 }

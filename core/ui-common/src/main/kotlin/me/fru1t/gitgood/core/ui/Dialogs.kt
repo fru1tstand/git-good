@@ -5,18 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,10 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.FlankedNumericStepper
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -146,13 +143,14 @@ fun DurationPickerDialog(
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Text(
-          text = parsedSeconds?.let { UnitFormatters.formatDuration(it.coerceAtLeast(0)) } ?: "—",
-          style = typography.monoDisplayLg,
+          text = "Currently: ${parsedSeconds?.let { UnitFormatters.formatDuration(it.coerceAtLeast(0)) } ?: "—"}",
+          style = typography.monoTitleLg,
           color = colors.xp,
           modifier = Modifier.testTag("${tagPrefix}_preview"),
         )
         FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           presetsSeconds.forEach { preset ->
@@ -174,50 +172,22 @@ fun DurationPickerDialog(
             }
           }
         }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          OutlinedButton(
-            onClick = { stepBy(-stepSeconds) },
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            border = BorderStroke(1.dp, colors.xpSoftBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.xpSoftFill,
-              contentColor = colors.xpHi,
-            ),
-            modifier = Modifier.weight(1f).testTag("${tagPrefix}_step_minus"),
-          ) { Text(text = "-${stepSeconds}s", style = typography.monoLabelSm) }
-          OutlinedButton(
-            onClick = { stepBy(stepSeconds) },
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            border = BorderStroke(1.dp, colors.xpSoftBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.xpSoftFill,
-              contentColor = colors.xpHi,
-            ),
-            modifier = Modifier.weight(1f).testTag("${tagPrefix}_step_plus"),
-          ) { Text(text = "+${stepSeconds}s", style = typography.monoLabelSm) }
-        }
-        OutlinedTextField(
+        FlankedNumericStepper(
           value = secondsText,
           onValueChange = { secondsText = it },
-          label = { Text(text = "Seconds ($minSeconds–$maxSeconds)", style = typography.labelSm) },
-          textStyle = typography.monoBodyMd,
-          singleLine = true,
+          onDecrement = { stepBy(-stepSeconds) },
+          onIncrement = { stepBy(stepSeconds) },
+          label = "Seconds ($minSeconds–$maxSeconds)",
+          decrementLabel = "−$stepSeconds",
+          incrementLabel = "+$stepSeconds",
+          decrementEnabled = (parsedSeconds ?: clampedInitial) > minSeconds,
+          incrementEnabled = (parsedSeconds ?: clampedInitial) < maxSeconds,
+          suffix = "s",
           isError = !isValid,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.xp,
-            unfocusedBorderColor = colors.borderStrong,
-            errorBorderColor = colors.destructive,
-            focusedTextColor = colors.inkPrimary,
-            unfocusedTextColor = colors.inkPrimary,
-            focusedLabelColor = colors.xpHi,
-            unfocusedLabelColor = colors.inkSecondary,
-            cursorColor = colors.xp,
-          ),
-          modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_input"),
+          onDone = { if (parsedSeconds != null && isValid) onConfirm(parsedSeconds) },
+          minusTestTag = "${tagPrefix}_step_minus",
+          plusTestTag = "${tagPrefix}_step_plus",
+          inputTestTag = "${tagPrefix}_input",
         )
         if (!isValid) {
           Text(

@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
+import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
@@ -124,7 +125,9 @@ fun SetMetricEditorModal(
 
   ModalScrimScaffold(
     onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
-    dismissLabel = "✕",
+    dismissBehavior = ScrimDismissBehavior.CANCEL,
+    dismissAsCloseIcon = true,
+    dismissLabel = "Cancel",
     modifier = modifier.testTag("entry_metric_editor"),
     header = {
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

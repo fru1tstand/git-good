@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -19,7 +22,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,12 +88,22 @@ fun BranchBuilderScreenContent(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   val successContent = (state.loadState as? UiLoadState.Success)?.data
 
   Column(
     modifier = modifier
       .fillMaxSize()
       .background(colors.canvas)
+      .pointerInput(Unit) {
+        detectTapGestures(
+          onTap = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+          },
+        )
+      }
       .testTag("branch_builder_root"),
   ) {
     GitGoodTopHeader(
@@ -159,6 +176,13 @@ fun BranchBuilderScreenContent(
                 label = { Text(text = "Name (Required)") },
                 singleLine = true,
                 isError = false,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                  onDone = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                  },
+                ),
                 shape = RoundedCornerShape(GitGoodRadii.md),
                 textStyle = typography.bodyMd,
                 colors = OutlinedTextFieldDefaults.colors(

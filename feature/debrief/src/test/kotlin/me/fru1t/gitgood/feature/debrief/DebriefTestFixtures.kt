@@ -276,8 +276,12 @@ internal object DebriefTestFixtures {
     reanchorEvents = listOf(
       ReferenceReanchorEventUi(MajorMuscleGroup.CHEST, "Synthetic Dumbbell Press", "Synthetic Barbell Bench Press"),
     ),
-    nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { if (it == MajorMuscleGroup.CHEST) 0.88f else 0.68f },
-    nonagonAfterScores = MajorMuscleGroup.entries.associateWith { if (it == MajorMuscleGroup.CHEST && !isSoleZeroRep) 1.21f else 0.68f },
+    nonagonBeforeScores = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() },
+    nonagonAfterScores = MajorMuscleGroup.entries.associateWith {
+      if (it == MajorMuscleGroup.CHEST && !isSoleZeroRep) (it.defaultNonagonShare.toFloat() * 1.35f)
+      else it.defaultNonagonShare.toFloat()
+    },
+    nonagonTargetShares = MajorMuscleGroup.entries.associateWith { it.defaultNonagonShare.toFloat() },
     trainedMuscleBadges = if (isSoleZeroRep) emptyList() else listOf(
       TrainedMuscleBadgeUi(
         MajorMuscleGroup.CHEST, 3, xpGainLabel = "+140 XP", scoreLabel = "Cap High",
