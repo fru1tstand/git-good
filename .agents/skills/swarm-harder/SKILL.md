@@ -36,7 +36,7 @@ Call `swarm(action="models")` at start for exact model names (`Gemini Neon (High
 
 ### 0. Bootstrap
 1. Call `swarm(action="title", ...)` and `swarm(action="models")`, and load `<appDataDir>\builtin\skills\swarm_pane\SKILL.md` to update `<appDataDir>\brain\<coordinator-id>\.system_generated\swarm\plan.json` whenever workers/waves change.
-2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never shell). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
+2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; shell outputs like `preview-snap.mjs --out-dir` must use the worker's own scratch dir or gitignored `build/`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
 
 ### 1. Intent Clarification & High-Level Alignment (`architect`)
 Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), initialize/update `<planPath>` (and on any follow-up alignment turn), and post a compact **Alignment Brief** with `[plan.md](file:///...)`:

@@ -1,5 +1,5 @@
 /**
- * SQLite schema v6, idempotent migrations, WAL initializer, shared SQL templates,
+ * SQLite schema v7, idempotent migrations, WAL initializer, shared SQL templates,
  * and tree resolution for skill-retro using built-in node:sqlite.
  */
 
@@ -8,8 +8,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { classifyTreeWorkflow } from './eligibility.mjs';
 
-export const SCHEMA_VERSION = 6;
-export const EXTRACTOR_VERSION = 7;
+export const SCHEMA_VERSION = 7;
+export const EXTRACTOR_VERSION = 8;
 
 const DDL = `
 PRAGMA journal_mode = WAL;
@@ -33,12 +33,13 @@ CREATE TABLE IF NOT EXISTS conversations (
   models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
   self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
   transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
-  extractor_version INTEGER NOT NULL DEFAULT 7, indexed_at TEXT NOT NULL,
+  extractor_version INTEGER NOT NULL DEFAULT 8, indexed_at TEXT NOT NULL,
   prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
   has_retro INTEGER NOT NULL DEFAULT 0,
   service_parent_id TEXT, service_root_id TEXT,
   called_swarm_tool INTEGER NOT NULL DEFAULT 0, tool_error_count INTEGER NOT NULL DEFAULT 0,
-  skill_version TEXT
+  skill_version TEXT,
+  called_retro_mcp INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_conv_root_id ON conversations(root_id);
@@ -95,8 +96,8 @@ export const SQL_UPSERT_CONV = `
     spurious_wakeup_turns, fan_in_wait_turns, truncated_step_count, models_json, skills_json, self_eval_json,
     batch_meta_json, metadata_source, transcript_mtime_ms, transcript_size, self_eval_mtime_ms,
     extractor_version, indexed_at, prompt_title, has_feedback, has_swarm_harder, has_retro,
-    service_parent_id, service_root_id, called_swarm_tool, tool_error_count, skill_version
-  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    service_parent_id, service_root_id, called_swarm_tool, tool_error_count, skill_version, called_retro_mcp
+  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(id) DO UPDATE SET
     parent_id = excluded.parent_id, root_id = excluded.root_id, role = excluded.role,
     project_id = CASE WHEN conversations.metadata_source = 'service' AND conversations.project_id IS NOT NULL THEN conversations.project_id ELSE excluded.project_id END,
@@ -125,7 +126,8 @@ export const SQL_UPSERT_CONV = `
     has_feedback = excluded.has_feedback, has_swarm_harder = excluded.has_swarm_harder,
     has_retro = excluded.has_retro,
     called_swarm_tool = excluded.called_swarm_tool, tool_error_count = excluded.tool_error_count,
-    skill_version = excluded.skill_version
+    skill_version = excluded.skill_version,
+    called_retro_mcp = excluded.called_retro_mcp
 `;
 
 export const SQL_UPSERT_IMPORTED = `
@@ -155,6 +157,7 @@ export function migrateDatabase(db) {
   ensureColumn(db, 'conversations', 'called_swarm_tool', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'conversations', 'tool_error_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'conversations', 'skill_version', 'TEXT');
+  ensureColumn(db, 'conversations', 'called_retro_mcp', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'imported_metrics', 'skill_version', 'TEXT');
 
   ensureColumn(db, 'run_annotations', 'normal_retro_at', 'TEXT');
@@ -199,7 +202,7 @@ const parseJsonObject = (raw) => {
 
 export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
   const rows = db.prepare(
-    'SELECT id, parent_id, service_parent_id, service_root_id, role, project_id, metadata_source, is_repo_match, batch_id, workflow, has_feedback, has_swarm_harder, has_retro, called_swarm_tool, self_eval_json, skill_version FROM conversations',
+    'SELECT id, parent_id, service_parent_id, service_root_id, role, project_id, metadata_source, is_repo_match, batch_id, workflow, has_feedback, has_swarm_harder, has_retro, called_swarm_tool, called_retro_mcp, self_eval_json, skill_version FROM conversations',
   ).all();
   const byId = new Map(rows.map((r) => [r.id, r]));
   const groups = new Map();
@@ -245,7 +248,11 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
 
       for (const m of members) {
         const wf = !treeClass.anyRetro && !treeClass.anySwarm && m.workflow === 'unknown' ? 'unknown' : treeClass.workflow;
-        const role = m.id === rid && treeClass.anySwarmTool && treeClass.hasWorkers && m.role === 'solo' ? 'coordinator' : m.role;
+        const role = m.id !== rid && m.role === 'coordinator'
+          ? 'worker'
+          : m.id === rid && treeClass.anySwarmTool && treeClass.hasWorkers && m.role === 'solo'
+            ? 'coordinator'
+            : m.role;
         upd.run(rid ?? null, anyRepo, sharedBatch ?? null, wf ?? null, role ?? 'solo', sharedSkillVersion ?? null, m.id);
       }
     }
@@ -256,10 +263,11 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
   }
 }
 
-export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, toolErrorCount, skillVersion }) {
+export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount, skillVersion }) {
   const retroFlag = hasRetro !== undefined ? (hasRetro ? 1 : 0) : (p.hasRetro ? 1 : 0);
   const swarmHarderFlag = hasSwarmHarder !== undefined ? (hasSwarmHarder ? 1 : 0) : (p.hasSwarmHarder ? 1 : 0);
   const swarmToolFlag = calledSwarmTool !== undefined ? (calledSwarmTool ? 1 : 0) : (p.calledSwarmTool ? 1 : 0);
+  const retroMcpFlag = calledRetroMcpTool !== undefined ? (calledRetroMcpTool ? 1 : 0) : (p.calledRetroMcpTool ? 1 : 0);
   const toolErrVal = toolErrorCount ?? p.toolErrorCount ?? 0;
   return [
     id, p.parentId ?? null, p.parentId ?? id, role ?? 'solo', proj.projectId ?? null,
@@ -274,6 +282,6 @@ export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch
     batchMeta ? JSON.stringify(batchMeta) : null, 'disk', tStat.mtimeMs ?? 0, tStat.size ?? 0,
     seMtime ?? 0, EXTRACTOR_VERSION, new Date().toISOString(),
     p.promptTitle ?? null, p.hasFeedback ? 1 : 0, swarmHarderFlag, retroFlag, null, null,
-    swarmToolFlag, toolErrVal, skillVersion ?? null,
+    swarmToolFlag, toolErrVal, skillVersion ?? null, retroMcpFlag,
   ];
 }

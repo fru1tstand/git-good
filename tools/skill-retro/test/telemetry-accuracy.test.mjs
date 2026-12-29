@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { categorizeExitError, classifyGenericStepError } from '../lib/failure-classifier.mjs';
 import { parseTranscriptLines } from '../lib/transcript-parser.mjs';
 import { createIndexStore } from '../lib/index-store.mjs';
 import { createAnalytics, isInFlightRun } from '../lib/analytics.mjs';
 import { prepareRetroPrompt } from '../lib/prompt-builder.mjs';
+import { fetchTranscriptSlice } from '../lib/outlier-slicer.mjs';
 import { computeCostFromModels, loadOrInitPricing } from '../lib/pricing.mjs';
 import { readSelfEval } from '../lib/self-eval-reader.mjs';
 import { createTempWorkspace, writeSelfEval, writeTranscript } from './fixtures.mjs';
@@ -387,6 +389,151 @@ test('Bundle C: legacy schemaVersion self-eval recovery, null fixRounds excluded
     const cmp = analytics.compareCohorts({ cutoffDate: '2026-12-25', nowMs });
     // avgFixRounds averages ONLY rLegacy (2) and ignores rNoSe (null) -> 2, NOT 1
     assert.equal(cmp.after.avgFixRounds, 2);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () => {
+  const ws = createTempWorkspace();
+  const dbPath = path.join(ws.pluginDataDir, 'index.sqlite');
+  const repoFile = path.join(ws.repoRoot, 'feature', 'BugFix.kt');
+
+  // Seed a v6 DB (extractor_version = 7, missing called_retro_mcp) to test non-force auto-reindex
+  const v6Db = new DatabaseSync(dbPath);
+  v6Db.exec(`
+    CREATE TABLE conversations (
+      id TEXT PRIMARY KEY, parent_id TEXT, root_id TEXT, role TEXT NOT NULL,
+      project_id TEXT, project_name TEXT, is_repo_match INTEGER NOT NULL DEFAULT 0,
+      title TEXT, archived INTEGER NOT NULL DEFAULT 0, workflow TEXT, batch_id TEXT,
+      started_at TEXT, ended_at TEXT,
+      wall_clock_sec INTEGER NOT NULL DEFAULT 0, active_sec INTEGER NOT NULL DEFAULT 0, longest_gap_sec INTEGER NOT NULL DEFAULT 0,
+      active_intervals_json TEXT NOT NULL DEFAULT '[]', turns INTEGER NOT NULL DEFAULT 0, steps INTEGER NOT NULL DEFAULT 0,
+      uncached_input_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+      peak_context_tokens INTEGER NOT NULL DEFAULT 0, cold_start_tokens INTEGER NOT NULL DEFAULT 0,
+      non_cold_spikes INTEGER NOT NULL DEFAULT 0, non_cold_spike_tokens INTEGER NOT NULL DEFAULT 0,
+      failed_command_count INTEGER NOT NULL DEFAULT 0, sandbox_denial_count INTEGER NOT NULL DEFAULT 0,
+      edit_failure_count INTEGER NOT NULL DEFAULT 0, duplicate_read_count INTEGER NOT NULL DEFAULT 0,
+      spurious_wakeup_turns INTEGER NOT NULL DEFAULT 0, fan_in_wait_turns INTEGER NOT NULL DEFAULT 0,
+      truncated_step_count INTEGER NOT NULL DEFAULT 0,
+      models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
+      self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
+      transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
+      extractor_version INTEGER NOT NULL DEFAULT 7, indexed_at TEXT NOT NULL,
+      prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
+      has_retro INTEGER NOT NULL DEFAULT 0, service_parent_id TEXT, service_root_id TEXT,
+      called_swarm_tool INTEGER NOT NULL DEFAULT 0, tool_error_count INTEGER NOT NULL DEFAULT 0,
+      skill_version TEXT
+    );
+    CREATE TABLE run_annotations (
+      run_id TEXT PRIMARY KEY, tags_json TEXT NOT NULL DEFAULT '[]', baseline_label TEXT, outcome TEXT, notes TEXT,
+      reviewed_at TEXT, normal_retro_at TEXT, deep_retro_at TEXT, excluded INTEGER NOT NULL DEFAULT 0,
+      force_include INTEGER NOT NULL DEFAULT 0, normal_override TEXT, deep_override TEXT, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `);
+  v6Db.prepare("INSERT INTO sync_meta (key, value) VALUES ('schema_version', '6')").run();
+
+  // Bug 1 (d3c1e203): upgrade-note prompt mentioning "deep retro" inside first 400 chars + zero retro_* MCP calls + selfEval.workflow='swarm-harder'
+  const upgradeCoord = '99999999-0000-4000-8000-000000000001';
+  const upgradePrompt = '/swarm-harder Apply workflow upgrades: fix deep retro prompt handling and plugin skills';
+  writeTranscript(ws.brainDir, upgradeCoord, [
+    { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T09:00:00Z', content: upgradePrompt },
+    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T09:00:05Z', model: 'gemini-4-neon-high', input_tokens: 3000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'read_file', args: { Path: repoFile } }, { name: 'swarm', args: { action: 'add', name: 'impl' } }] },
+  ]);
+  writeSelfEval(ws.brainDir, upgradeCoord, { title: 'Workflow Upgrades', workflow: 'swarm-harder' });
+  const tStat = fs.statSync(path.join(ws.brainDir, upgradeCoord, '.system_generated', 'logs', 'transcript.jsonl'));
+  const seStat = fs.statSync(path.join(ws.brainDir, upgradeCoord, 'scratch', 'self-eval.json'));
+  v6Db.prepare(
+    `INSERT INTO conversations (id, root_id, role, is_repo_match, workflow, extractor_version, transcript_mtime_ms, transcript_size, self_eval_mtime_ms, indexed_at, has_retro, has_swarm_harder, called_swarm_tool)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(upgradeCoord, upgradeCoord, 'coordinator', 1, 'retro+swarm-harder', 7, tStat.mtimeMs, tStat.size, seStat.mtimeMs, '2026-12-28T09:01:00Z', 1, 1, 1);
+  v6Db.close();
+
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    // Verify v6 -> v7 schema migration added called_retro_mcp
+    const cols = store.db.prepare('PRAGMA table_info(conversations)').all().map((c) => c.name);
+    assert.ok(cols.includes('called_retro_mcp'));
+    assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '7');
+
+    // (1a) Direct parseTranscriptLines check: "deep retro" past char 400 -> hasRetro === false
+    const longUpgrade = `${'/swarm-harder Upgrade skills\n'.padEnd(420, 'x')} also support deep retro prompt formatting`;
+    const parsedLong = parseTranscriptLines([
+      JSON.stringify({ step_index: 0, type: 'USER_INPUT', content: longUpgrade }),
+      JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', model: 'gemini-4-neon-high', tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }] }),
+    ]);
+    assert.equal(parsedLong.hasRetro, false);
+
+    // (1c) Swarm whose selfEval.workflow='swarm-harder' BUT actually called retro_inspect_run -> swarm-retro
+    const actualRetroCoord = '99999999-0000-4000-8000-000000000002';
+    writeTranscript(ws.brainDir, actualRetroCoord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T10:00:00Z', content: '/swarm-harder Audit run' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T10:00:05Z', model: 'gemini-4-neon-high', input_tokens: 2000, cache_read_tokens: 0, output_tokens: 40, tool_calls: [{ name: 'read_file', args: { Path: repoFile } }, { name: 'swarm', args: { action: 'add', name: 'arch' } }, { name: 'mcp_skill-retro_skill-retro_retro_inspect_run', args: { runId: 'abc' } }] },
+    ]);
+    writeSelfEval(ws.brainDir, actualRetroCoord, { title: 'Actual Retro', workflow: 'swarm-harder' });
+
+    // (2 & 3) Bug 2 (worker spawning scouts stays role='worker') + Bug 3 (sandbox_denied + hook_denied without inflating toolErrorCount)
+    const bug23Coord = '99999999-0000-4000-8000-000000000003';
+    const bug23Worker = '99999999-0000-4000-8000-000000000004';
+    writeTranscript(ws.brainDir, bug23Coord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T11:00:00Z', content: '/swarm-harder Fix bugs' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T11:00:05Z', model: 'gemini-4-neon-high', input_tokens: 2000, cache_read_tokens: 0, output_tokens: 40, tool_calls: [{ name: 'read_file', args: { Path: repoFile } }, { name: 'swarm', args: { action: 'add', name: 'architect' } }] },
+    ]);
+    writeTranscript(ws.brainDir, bug23Worker, [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', created_at: '2026-12-28T11:00:06Z', content: `sender=${bug23Coord} role=architect` },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T11:00:10Z', model: 'gemini-4-neon-high', input_tokens: 2000, cache_read_tokens: 0, output_tokens: 40, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'scout-1' } }, { name: 'run_command', args: { CommandLine: 'node tools/scripts/gradle.mjs' } }, { name: 'run_command', args: { CommandLine: 'git add .' } }] },
+      { step_index: 2, type: 'GENERIC', created_at: '2026-12-28T11:00:11Z', content: 'added scout-1' },
+      { step_index: 3, type: 'GENERIC', status: 'ERROR', created_at: '2026-12-28T11:00:12Z', content: 'permission check failed for unsandboxed "node tools/scripts/gradle.mjs"' },
+      { step_index: 4, type: 'GENERIC', status: 'ERROR', created_at: '2026-12-28T11:00:13Z', content: 'tool call denied by pre-tool hook: Blocked staging protected path' },
+    ]);
+
+    // Non-force sync must auto-reindex stale extractor_version=7 upgradeCoord without { force: true }
+    const syncRes = store.sync();
+    assert.ok(syncRes.updated >= 4);
+    const staleRow = store.db.prepare('SELECT extractor_version, called_retro_mcp FROM conversations WHERE id = ?').get(upgradeCoord);
+    assert.equal(staleRow.extractor_version, 8);
+    assert.equal(staleRow.called_retro_mcp, 0);
+
+    const runs = store.listRuns({ limit: 50 }).runs;
+    const rUpgrade = runs.find((r) => r.runId === upgradeCoord);
+    assert.equal(rUpgrade.runKind, 'swarm');
+    assert.equal(rUpgrade.workflow, 'swarm-harder');
+
+    const rActualRetro = runs.find((r) => r.runId === actualRetroCoord);
+    assert.equal(rActualRetro.runKind, 'swarm-retro');
+
+    const d23 = store.inspectRun(bug23Coord);
+    assert.equal(d23.agents.find((a) => a.id === bug23Coord).role, 'coordinator');
+    assert.equal(d23.agents.find((a) => a.id === bug23Worker).role, 'worker');
+    assert.equal(d23.run.sandboxDenialCount, 1);
+    assert.equal(d23.run.toolErrorCount, 0);
+    assert.deepEqual(d23.failureCountsByCategory, { sandbox_denied: 1, hook_denied: 1 });
+
+    // (4) Bug 4: prepareRetroPrompt (quick & deep) + fetchTranscriptSlice sandbox ENOENT hint
+    const analytics = createAnalytics(store);
+    const quickPrompt = prepareRetroPrompt(store, analytics, { mode: 'quick' }).prompt;
+    const deepPrompt = prepareRetroPrompt(store, analytics, { mode: 'deep' }).prompt;
+    for (const pText of [quickPrompt, deepPrompt]) {
+      assert.match(pText, /retro_sync\(\{\}\)/);
+      assert.match(pText, /retro_fetch_slice/);
+      assert.match(pText, /<scratchDir>\\slices\.json/);
+      assert.doesNotMatch(pText, /before calling any tools/);
+      assert.doesNotMatch(pText, /needing raw slices/);
+    }
+    assert.throws(
+      () => fetchTranscriptSlice({ brainDir: ws.brainDir, conversationId: 'missing-conv-1234', stepIndex: 0 }),
+      (err) => err?.code === 'ENOENT' && /coordinator MCP retro_fetch_slice/.test(err.message),
+    );
   } finally {
     store.close();
     ws.cleanup();

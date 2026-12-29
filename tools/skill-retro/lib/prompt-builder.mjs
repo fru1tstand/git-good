@@ -11,11 +11,11 @@ function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runI
   const archiveTarget = runIdsHint || 'reviewed runIds';
   const lines = [
     'Pipeline rules (follow `.agents/skills/swarm-harder/SKILL.md` strictly):',
-    '- Coordinator stays a thin pipeline orchestrator (Turn 1: immediate ack before calling any tools; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
+    '- Coordinator stays a thin pipeline orchestrator (Turn 1: read `.agents/skills/swarm-harder/SKILL.md` alongside an immediate ack; run MCP `retro_sync({})` in Step 0 before spawning `architect` so newly finished runs and `self-eval.json` are indexed; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
     '- Step 1 (`architect` — Telemetry & Slice Verification):',
     '  1. Read `.agents/plugins/skill-retro/skills/skill-retro/SKILL.md`.',
     ...step1AuditBullets.map((b) => `  ${b}`),
-    '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via `retro_fetch_slice` (outlier steps ONLY) before proposing a rule/code fix.',
+    '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via coordinator-fetched `<scratchDir>\\slices.json` (batched once via coordinator MCP `retro_fetch_slice`, outlier steps ONLY) before proposing a rule/code fix.',
     '  - Synthesize `selfEval` (`planReviewCatches`, `frictionNotes`, `deviationsFromPlan`); for `swarm-retro` ride-along runs, audit both `skill-retro` telemetry accuracy and whether prior retro claims/fixes held up.',
     '  - Run `node tools/scripts/audit-hygiene.mjs` and inspect `git status --short`.',
     '  - Classify `gate` (`AUTO_PROCEED` | `NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT` | `STANDARD`) per `swarm-harder/SKILL.md`: skip `reviewer`/`impl` if zero repo/skill fixes are needed (just annotate, archive if approved, and report), or pause at Step 1 for user LGTM on proposed fixes + explicit `Archive reviewed runs: Yes (default) / No` opt-out. Pin any Deep Retro read-only scouts to `Gemini Hydrogen (High)`.',
@@ -82,7 +82,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
         mode: 'compare',
         retroKind: 'normal',
         step1AuditBullets: [
-          '2. Call `retro_sync`, `retro_compare`, `retro_trends`, and inspect regressed runs with `retro_inspect_run` / `retro_fetch_slice`.',
+          '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`compare`, `trends`, `inspect` — never run `sync` or `slice` inside the worker sandbox, which hides other brain dirs) and send one batched list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
         ],
       }),
     ].join('\n');
@@ -115,7 +115,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
             retroKind: 'normal',
             runIdsHint: runIds.join(', '),
             step1AuditBullets: [
-              '2. Call `retro_sync`, `retro_inspect_run` on each target run, and `retro_fetch_slice` ONLY on outlier steps (cache spikes, wakeups, or repeated failures).',
+              '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --normal-eligible`, `inspect` on each target run) — never run `sync` or `slice` inside the worker sandbox (which hides other brain dirs) — and send one batched list of outlier `(conversationId, stepIndex, window)` requests (cache spikes, wakeups, or repeated failures) to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
             ],
           }),
         ]
@@ -146,8 +146,8 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
       retroKind: 'deep',
       runIdsHint: deepRunIdsHint,
       step1AuditBullets: [
-        '2. Call `retro_sync`, `retro_trends`, `retro_compare` (before vs after recent baseline changes), plus `retro_inspect_run` on top 3–5 outlier runs (and check feedback-batch ROI & skill scorecard).',
-        '3. For large Deep Retros needing raw slices across >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
+        '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --deep-eligible`, `trends`, `compare` before vs after recent baseline changes, plus `inspect` on top 3–5 outlier runs and check feedback-batch ROI & skill scorecard) — never run `sync` or `slice` inside the worker sandbox — and send one batched list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
+        '3. For large Deep Retros spanning >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` to query SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs`, `inspect`, `trends`, `compare`) and analyze coordinator-fetched `<scratchDir>\\slices.json`, writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
         '4. Mandatory Subtractive Pruning & Graduation Pass: check `audit-hygiene.mjs` for any `SKILL.md` over line budget (`<= 120` standard, `<= 250` `swarm-harder`), inspect `skillVersionBreakdown` in `retro_trends` / `retro_compare` across `skillVersion` cohorts, graduate deterministic rules into `audit-hygiene.mjs`/`tools/scripts/`, delete obsolete workarounds older than 2 skill versions whose failures no longer recur, and target net-neutral or net-negative `SKILL.md` line delta.',
       ],
     }),

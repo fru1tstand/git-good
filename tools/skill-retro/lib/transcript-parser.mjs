@@ -204,7 +204,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
           }
         } else if (name === 'swarm' && (args.action === 'add' || args.action === 'title')) {
           calledSwarmTool = true;
-          if (args.action === 'add') s.role = 'coordinator';
+          if (args.action === 'add' && !s.parentId) s.role = 'coordinator';
         }
         if (
           RETRO_MCP_TOOL_RE.test(name) ||
@@ -243,6 +243,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         const genericErr = classifyGenericStepError(step, pendingTool, content, sanitizeOpts);
         if (genericErr) {
           if (genericErr.isEditFail) s.editFailureCount += 1;
+          if (genericErr.category === 'sandbox_denied') s.sandboxDenialCount += 1;
           if (genericErr.category === 'tool_error') s.toolErrorCount += 1;
           toolFailures.push({ step_index: stepIndex, created_at: createdAt, tool_name: pendingTool, category: genericErr.category, exit_code: null, signature: genericErr.signature });
         }
@@ -277,13 +278,13 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
 
   const timing = computeIntervals(timestampsMs);
   const skillsArr = Array.from(skillsLoaded).sort();
-  const hasRetro = Boolean(RETRO_PROMPT_RE.test(firstUserText) || calledRetroMcpTool || skillsLoaded.has('retro-conversations'));
+  const hasRetro = Boolean(RETRO_PROMPT_RE.test(firstUserText.slice(0, 400)) || calledRetroMcpTool || skillsLoaded.has('retro-conversations'));
   const hasSwarmHarder = Boolean(SWARM_PROMPT_RE.test(firstUserText) || ((calledSwarmTool || s.role === 'coordinator' || s.role === 'worker') && skillsLoaded.has('swarm-harder')));
   const hasFeedback = Boolean(!hasRetro && (s.batchId || FEEDBACK_PROMPT_RE.test(firstUserText)));
   const workflow = classifySingleWorkflow({ steps: s.steps, role: s.role, calledSwarmTool, hasRetro, hasSwarmHarder, hasFeedback });
 
   return {
-    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback, hasRetro, calledSwarmTool,
+    ...s, workflow, promptTitle, hasSwarmHarder, hasFeedback, hasRetro, calledSwarmTool, calledRetroMcpTool,
     startedAt, endedAt, wallClockSec: timing.wallClockSec, activeSec: timing.activeSec,
     longestGapSec: timing.longestGapSec, activeIntervals: timing.activeIntervals, models,
     skillsLoaded: skillsArr, workspacePaths: Array.from(workspacePaths), cacheSpikes, toolFailures,

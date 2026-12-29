@@ -20,7 +20,7 @@ import { loadSkillVersionHistory, normalizeSkillVersion, resolveSkillVersionAt }
 
 const EMPTY_PARSED = {
   role: 'coordinator', parentId: null, batchId: null, workflow: 'swarm-harder',
-  promptTitle: null, hasFeedback: false, hasSwarmHarder: true, hasRetro: false, calledSwarmTool: true,
+  promptTitle: null, hasFeedback: false, hasSwarmHarder: true, hasRetro: false, calledSwarmTool: true, calledRetroMcpTool: false,
   startedAt: null, endedAt: null, wallClockSec: 0, activeSec: 0, longestGapSec: 0,
   activeIntervals: [], turns: 0, steps: 0, uncachedInputTokens: 0, cacheReadTokens: 0,
   outputTokens: 0, peakContextTokens: 0, coldStartTokens: 0, nonColdSpikes: 0, nonColdSpikeTokens: 0,
@@ -36,8 +36,8 @@ export function createIndexStore(options = {}) {
   const db = openDatabase(paths.dbPath);
 
   const getMeta = (key) => db.prepare('SELECT value FROM sync_meta WHERE key = ?').get(key)?.value ?? null;
-  const setMeta = (key, val) =>
-    db.prepare('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)').run(key, String(val ?? ''));
+  const setMeta = (key, val) => db.prepare('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)').run(key, String(val ?? ''));
+  const withTx = (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (err) { db.exec('ROLLBACK'); throw err; } };
 
   function sync({ force = false } = {}) {
     const startMs = Date.now();
@@ -84,7 +84,9 @@ export function createIndexStore(options = {}) {
         const proj = matchWorkspaceToProjects(p.workspacePaths, { repoRoot: paths.repoRoot, projectsIndex });
         const isRepoMatch = proj.isRepoMatch || Boolean(seData || batchMeta) ? 1 : 0;
         const role = seData && p.role === 'solo' ? 'coordinator' : p.role;
-        const hasRetro = Boolean(p.hasRetro || /retro/i.test(seData?.workflow || ''));
+        const calledRetroMcpTool = Boolean(p.calledRetroMcpTool);
+        const explicitNonRetroSe = Boolean(seData?.workflow && !/retro/i.test(seData.workflow));
+        const hasRetro = Boolean(calledRetroMcpTool || /retro/i.test(seData?.workflow || '') || (!explicitNonRetroSe && p.hasRetro));
         const hasSwarmHarder = Boolean(p.hasSwarmHarder || seData);
         const calledSwarmTool = Boolean(p.calledSwarmTool || seData);
         const hasFeedback = Boolean(!hasRetro && (p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow))));
@@ -97,19 +99,14 @@ export function createIndexStore(options = {}) {
           normalizeSkillVersion(batchMeta?.skillVersion) ||
           resolveSkillVersionAt(skillVersionHistory, p.startedAt ?? seData?.capturedAt);
 
-        db.exec('BEGIN');
-        try {
-          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, toolErrorCount: p.toolErrorCount ?? 0, skillVersion: resolvedSkillVersion }));
+        withTx(() => {
+          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount: p.toolErrorCount ?? 0, skillVersion: resolvedSkillVersion }));
           delSpikes.run(ent.name);
           for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'replica_cache_miss');
           delFailures.run(ent.name);
           for (const tf of p.toolFailures) insFailure.run(ent.name, tf.step_index, tf.created_at ?? null, tf.tool_name ?? null, tf.category ?? 'command_error', tf.exit_code ?? null, tf.signature ?? 'error');
-          db.exec('COMMIT');
           updated += 1;
-        } catch (err) {
-          db.exec('ROLLBACK');
-          throw err;
-        }
+        });
       }
     }
 
@@ -134,8 +131,7 @@ export function createIndexStore(options = {}) {
     const groups = new Map();
     for (const c of convs) { const rid = c.root_id || c.id; if (!groups.has(rid)) groups.set(rid, []); groups.get(rid).push(c); }
     const runs = [];
-    for (const [runId, members] of groups.entries()) {
-      const run = rollupLiveGroup(runId, members, { imp: impMap.get(runId), ann: annMap.get(runId), pricing, onlySinceLastDeep });
+    const trackRun = (run) => {
       run.tags.forEach((t) => tagSet.add(t));
       if (run.skillVersion) {
         const cur = skillVersionMaxStarted.get(run.skillVersion) || '';
@@ -143,18 +139,9 @@ export function createIndexStore(options = {}) {
         if (ts >= cur) skillVersionMaxStarted.set(run.skillVersion, ts);
       }
       runs.push(run);
-    }
-    for (const imp of impRows) {
-      if (groups.has(imp.run_id)) continue;
-      const run = mapImportedRow(imp, annMap.get(imp.run_id), { onlySinceLastDeep });
-      run.tags.forEach((t) => tagSet.add(t));
-      if (run.skillVersion) {
-        const cur = skillVersionMaxStarted.get(run.skillVersion) || '';
-        const ts = run.startedAt || '';
-        if (ts >= cur) skillVersionMaxStarted.set(run.skillVersion, ts);
-      }
-      runs.push(run);
-    }
+    };
+    for (const [runId, members] of groups.entries()) trackRun(rollupLiveGroup(runId, members, { imp: impMap.get(runId), ann: annMap.get(runId), pricing, onlySinceLastDeep }));
+    for (const imp of impRows) if (!groups.has(imp.run_id)) trackRun(mapImportedRow(imp, annMap.get(imp.run_id), { onlySinceLastDeep }));
 
     const filtered = runs.filter((r) => {
       if (!filters.allProjects && !r.isRepoMatch && !r.forceInclude) return false;
@@ -251,21 +238,16 @@ export function createIndexStore(options = {}) {
   function upsertImportedMetrics(rows) {
     const stmt = db.prepare(SQL_UPSERT_IMPORTED);
     const nowIso = new Date().toISOString();
-    db.exec('BEGIN');
-    try {
-      for (const r of rows) {
-        stmt.run(r.run_id ?? null, r.captured_at ?? null, r.title ?? null, r.workflow ?? null, r.agent_count ?? null, r.models_json ?? null, r.wall_clock_sec ?? null, r.active_sec ?? null, r.turns ?? null, r.steps ?? null, r.uncached_input_tokens ?? null, r.cache_read_tokens ?? null, r.cache_hit_pct ?? null, r.output_tokens ?? null, r.peak_context_tokens ?? null, r.non_cold_spikes ?? null, r.non_cold_spike_tokens ?? null, r.spurious_wakeup_turns ?? null, r.fix_rounds ?? null, r.outcome ?? null, r.tags_json ?? '[]', r.source_file ?? null, r.imported_at ?? nowIso, r.skill_version ?? null);
-      }
-      db.exec('COMMIT');
-    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    withTx(() => {
+      for (const r of rows) stmt.run(r.run_id ?? null, r.captured_at ?? null, r.title ?? null, r.workflow ?? null, r.agent_count ?? null, r.models_json ?? null, r.wall_clock_sec ?? null, r.active_sec ?? null, r.turns ?? null, r.steps ?? null, r.uncached_input_tokens ?? null, r.cache_read_tokens ?? null, r.cache_hit_pct ?? null, r.output_tokens ?? null, r.peak_context_tokens ?? null, r.non_cold_spikes ?? null, r.non_cold_spike_tokens ?? null, r.spurious_wakeup_turns ?? null, r.fix_rounds ?? null, r.outcome ?? null, r.tags_json ?? '[]', r.source_file ?? null, r.imported_at ?? nowIso, r.skill_version ?? null);
+    });
     return rows.length;
   }
 
   function syncMetadata({ conversations = [] } = {}) {
     const upd = db.prepare(`UPDATE conversations SET title = COALESCE(?, title), project_id = COALESCE(?, project_id), archived = CASE WHEN ? IS NOT NULL THEN ? ELSE archived END, service_parent_id = COALESCE(?, service_parent_id), service_root_id = COALESCE(?, service_root_id), metadata_source = 'service' WHERE id = ?`);
     let updated = 0;
-    db.exec('BEGIN');
-    try {
+    withTx(() => {
       for (const c of conversations) {
         const id = normOptStr(c?.id);
         if (!id) continue;
@@ -273,8 +255,7 @@ export function createIndexStore(options = {}) {
         updated += upd.run(normOptStr(c.title), normOptStr(c.projectId), arch, arch, normOptStr(c.parentConversationId), normOptStr(c.rootConversationId), id).changes || 0;
         if (Array.isArray(c.tags) && c.tags.length) annotateRun({ runId: normOptStr(c.rootConversationId) || id, addTags: c.tags });
       }
-      db.exec('COMMIT');
-    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    });
     resolveConversationTrees(db, { repoProjectId: readProjectsIndex(paths.projectsDir, paths.repoRoot).repoProjectId });
     setMeta('last_metadata_sync_at', new Date().toISOString());
     return { updated };
@@ -285,12 +266,7 @@ export function createIndexStore(options = {}) {
     if (!ids.length) return { updated: 0 };
     const ph = ids.map(() => '?').join(',');
     const sql = `UPDATE conversations SET archived = ?, metadata_source = 'service' WHERE id IN (${ph}) OR root_id IN (${ph})`;
-    db.exec('BEGIN');
-    try {
-      const info = db.prepare(sql).run(archived ? 1 : 0, ...ids, ...ids);
-      db.exec('COMMIT');
-      return { updated: info.changes || 0 };
-    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    return withTx(() => ({ updated: db.prepare(sql).run(archived ? 1 : 0, ...ids, ...ids).changes || 0 }));
   }
 
   return {

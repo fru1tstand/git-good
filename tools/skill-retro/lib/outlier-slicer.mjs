@@ -36,7 +36,10 @@ export function fetchTranscriptSlice({
 
   const transcriptPath = path.join(brainDir, String(conversationId), '.system_generated', 'logs', 'transcript.jsonl');
   if (!fs.existsSync(transcriptPath)) {
-    throw createCodedError(`Transcript not found for conversation ${conversationId}`, 'ENOENT');
+    throw createCodedError(
+      `Transcript not found for conversation ${conversationId} (worker sandbox hides other conversations' brain dirs; fetch via coordinator MCP retro_fetch_slice)`,
+      'ENOENT',
+    );
   }
 
   const lines = fs.readFileSync(transcriptPath, 'utf8').split(/\r?\n/);

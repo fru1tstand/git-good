@@ -163,7 +163,7 @@ export function renderParetoChart(failurePareto = []) {
     const y = 8 + idx * rowH;
     const count = Number(f.count || 0);
     const barW = Math.max(4, (count / maxCount) * barMaxW);
-    const color = f.category === 'sandbox_denied' || f.category === 'api_error' ? '#f59e0b' : '#ef4444';
+    const color = f.category === 'sandbox_denied' || f.category === 'api_error' || f.category === 'hook_denied' ? '#f59e0b' : '#ef4444';
     const sig = f.sampleSignature ? `\nSample: ${f.sampleSignature}` : '';
     const tip = `${f.category}: ${count} (${formatPct(f.pct)})${sig}`;
     return `

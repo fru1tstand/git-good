@@ -14,6 +14,8 @@ const BUILD_TEST_RE = /(?:FAILURE:|AssertionError|BUILD FAILED|\bFAILED\b|e: fil
 const EDIT_FAIL_RE =
   /^(?:Encountered error in (?:tool|step) execution|Error:|Target not found|Failed to (?:edit|write))|\bTarget not found in file\b/i;
 const FS_LOCK_TRANSIENT_RE = /user-mapped section open|ERROR_USER_MAPPED_FILE/i;
+const HOOK_DENIED_RE = /tool call denied by pre-tool hook/i;
+const PERM_DENIED_RE = /permission check failed for\b/i;
 const PRIMARY_ERROR_RE =
   /(?:^fatal:|Error:|Exception\b|SyntaxError:|AssertionError|FAILURE:|BUILD FAILED|\be: file:|✖ |^not ok \d+|CommandNotFoundException|ParameterBindingException|FAIL:|curl:\s*\(\d+\)|Cannot convert |not recognized as the name of a cmdlet|Permission denied|Access is denied|EPERM|EACCES|connectex:)/i;
 
@@ -53,13 +55,28 @@ export function extractPrimaryErrorLine(cleanedText) {
 }
 
 export function classifyGenericStepError(step, pendingTool, content, sanitizeOpts) {
-  if (step?.status === 'ERROR' || pendingTool === 'edit_file' || pendingTool === 'write_file') {
+  if (step?.status === 'ERROR' || step?.status === 'INVALID' || pendingTool === 'edit_file' || pendingTool === 'write_file') {
     const body = stripStepHeader(content);
     const explicitErr = typeof step?.error === 'string' && step.error.trim() ? step.error.trim() : '';
-    if (explicitErr || EDIT_FAIL_RE.test(body) || FS_LOCK_TRANSIENT_RE.test(body)) {
+    if (
+      explicitErr ||
+      EDIT_FAIL_RE.test(body) ||
+      FS_LOCK_TRANSIENT_RE.test(body) ||
+      HOOK_DENIED_RE.test(body) ||
+      PERM_DENIED_RE.test(body) ||
+      (step?.status === 'ERROR' && SANDBOX_RE.test(body)) ||
+      (step?.status === 'INVALID' && Boolean(body))
+    ) {
+      const rawErr = explicitErr || body;
       const signature = sanitizeSignature(explicitErr || extractPrimaryErrorLine(body) || body, sanitizeOpts);
-      if (FS_LOCK_TRANSIENT_RE.test(explicitErr || body)) {
+      if (FS_LOCK_TRANSIENT_RE.test(rawErr)) {
         return { category: 'fs_lock_transient', isEditFail: false, signature };
+      }
+      if (HOOK_DENIED_RE.test(rawErr)) {
+        return { category: 'hook_denied', isEditFail: false, signature };
+      }
+      if (SANDBOX_RE.test(rawErr) || PERM_DENIED_RE.test(rawErr)) {
+        return { category: 'sandbox_denied', isEditFail: false, signature };
       }
       const isEditTool =
         pendingTool === 'edit_file' || pendingTool === 'write_file' || /\bTarget not found\b/i.test(body);

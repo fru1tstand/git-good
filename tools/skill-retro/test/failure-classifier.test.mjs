@@ -56,6 +56,63 @@ test('classifyGenericStepError captures step.status=ERROR with step.error and ed
   assert.equal(editErr.category, 'edit_fail');
   assert.equal(editErr.isEditFail, true);
   assert.match(editErr.signature, /Target not found in file/);
+
+  // Bug 3: permission check failed (step.error and body-only) -> sandbox_denied
+  const permStepErr = classifyGenericStepError(
+    { status: 'ERROR', error: 'permission check failed for unsandboxed "node tools/scripts/gradle.mjs :app:testDebugUnitTest"' },
+    'run_command',
+    'Encountered error in step execution',
+    { maxLen: 140 },
+  );
+  assert.equal(permStepErr.category, 'sandbox_denied');
+  assert.equal(permStepErr.isEditFail, false);
+
+  const permBodyOnly = classifyGenericStepError(
+    { status: 'ERROR' },
+    'run_command',
+    'Created At: 2026-12-28T10:00:00Z\npermission check failed for unsandboxed "node tools/scripts/gradle.mjs :app:testDebugUnitTest"',
+    { maxLen: 140 },
+  );
+  assert.equal(permBodyOnly.category, 'sandbox_denied');
+  assert.equal(permBodyOnly.isEditFail, false);
+
+  const boundaryBodyOnly = classifyGenericStepError(
+    { status: 'ERROR' },
+    'read_file',
+    'permission check failed for read_file "C:/secret/foo.txt": Matches hardcoded system protection boundary rule.',
+    { maxLen: 140 },
+  );
+  assert.equal(boundaryBodyOnly.category, 'sandbox_denied');
+  assert.equal(boundaryBodyOnly.isEditFail, false);
+
+  // Bug 3: pre-tool hook denials (step.error and body-only) -> hook_denied
+  const hookStepErr = classifyGenericStepError(
+    { status: 'ERROR', error: 'tool call denied by pre-tool hook: Blocked staging protected path' },
+    'run_command',
+    '',
+    { maxLen: 140 },
+  );
+  assert.equal(hookStepErr.category, 'hook_denied');
+  assert.equal(hookStepErr.isEditFail, false);
+
+  const hookBodyOnly = classifyGenericStepError(
+    { status: 'ERROR' },
+    'run_command',
+    'tool call denied by pre-tool hook: Blocked staging protected path .design-review/',
+    { maxLen: 140 },
+  );
+  assert.equal(hookBodyOnly.category, 'hook_denied');
+  assert.equal(hookBodyOnly.isEditFail, false);
+
+  // Bug 3: step.status === 'INVALID' with body-only args error -> tool_error
+  const invalidBodyOnly = classifyGenericStepError(
+    { status: 'INVALID' },
+    'read_file',
+    "invalid arguments: - missing property 'Path'",
+    { maxLen: 140 },
+  );
+  assert.equal(invalidBodyOnly.category, 'tool_error');
+  assert.equal(invalidBodyOnly.isEditFail, false);
 });
 
 test('2-turn wakeup state machine distinguishes normal wakeups, fan-in waits, and spurious wakeups', () => {

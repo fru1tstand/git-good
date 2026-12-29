@@ -9,11 +9,14 @@ export function classifyTreeWorkflow(members, selfEval = null) {
   const rows = Array.isArray(members) ? members : [];
   const rootRow = rows.find((m) => m.id === (m.root_id || m.id)) || rows[0];
   const hasWorkers = rows.some((m) => m.role === 'worker');
-  const seWorkflow = String(selfEval?.workflow || '');
+  const seWorkflow = String(selfEval?.workflow || '').trim();
+  const explicitNonRetroSe = Boolean(seWorkflow && !/retro/i.test(seWorkflow));
+  const anyCalledRetroMcp = rows.some((m) => m.called_retro_mcp === 1);
 
   const anyRetro = Boolean(
-    rows.some((m) => m.has_retro === 1 || /retro/i.test(m.workflow || '')) ||
-      /retro/i.test(seWorkflow),
+    /retro/i.test(seWorkflow) ||
+      anyCalledRetroMcp ||
+      (!explicitNonRetroSe && rows.some((m) => m.has_retro === 1 || /retro/i.test(m.workflow || ''))),
   );
   const anySwarmHarder = Boolean(
     rows.some((m) => m.has_swarm_harder === 1 || Boolean(m.self_eval_json) || /swarm-harder/i.test(m.workflow || '')) ||
