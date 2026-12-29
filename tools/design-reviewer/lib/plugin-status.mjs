@@ -182,9 +182,13 @@ export function createPluginStatusService({
     const backendChanged = curBackend.hash !== bootBackend.hash;
 
     const sidecarAlive = Boolean(dispatchStore?.isSidecarAlive?.());
-    const activeSidecarHash =
-      (sidecarAlive ? dispatchStore?.readSidecarStatus?.()?.sidecarFingerprint : null) || bootSidecar.hash;
-    const sidecarChanged = curSidecar.hash !== activeSidecarHash;
+    const sidecarStatus = sidecarAlive ? dispatchStore?.readSidecarStatus?.() : null;
+    const rawSidecarFp = typeof sidecarStatus?.sidecarFingerprint === 'string'
+      ? sidecarStatus.sidecarFingerprint.trim()
+      : '';
+    const sidecarChanged = sidecarAlive
+      ? (!rawSidecarFp || rawSidecarFp !== curSidecar.hash)
+      : curSidecar.hash !== bootSidecar.hash;
     const needsViewReload = uiChanged && !uiBuildStale && !backendChanged;
 
     let changedUiFiles = diffFiles(bootUi.fileHashes, curUi.fileHashes);
@@ -192,7 +196,10 @@ export function createPluginStatusService({
       changedUiFiles = ['tools/design-reviewer/dist/app.html'];
     }
     const changedBackendFiles = diffFiles(bootBackend.fileHashes, curBackend.fileHashes);
-    const changedSidecarFiles = diffFiles(bootSidecar.fileHashes, curSidecar.fileHashes);
+    let changedSidecarFiles = diffFiles(bootSidecar.fileHashes, curSidecar.fileHashes);
+    if (sidecarChanged && changedSidecarFiles.length === 0) {
+      changedSidecarFiles = ['tools/design-reviewer/sidecar-dispatcher.mjs'];
+    }
 
     return {
       serverBootId,
@@ -251,11 +258,25 @@ export function createPluginStatusService({
       }
     }
 
-    const ipcRes = await dispatchStore.sendSidecarRequest(
-      'restart_mcp',
-      { serverName, delayMs: 200 },
-      { timeoutMs: 8_000 },
-    );
+    let ipcRes;
+    try {
+      ipcRes = await dispatchStore.sendSidecarRequest(
+        'restart_mcp',
+        { serverName, delayMs: 200 },
+        { timeoutMs: 8_000 },
+      );
+    } catch (err) {
+      if (
+        err?.code === 'UNSUPPORTED_ACTION' ||
+        /Unsupported sidecar action:\s*restart_mcp/i.test(String(err?.message || ''))
+      ) {
+        throw createCodedError(
+          `Running 'Git Good Lab Dispatcher' sidecar is outdated and lacks restart_mcp${rebuiltUi ? ' (UI bundle was rebuilt)' : ''}. Toggle it off/on under Plugins → Git Good Lab (customization://gitgood-lab), or run: node tools/scripts/restart-mcp.mjs`,
+          'SIDECAR_STALE',
+        );
+      }
+      throw err;
+    }
 
     return {
       ok: true,

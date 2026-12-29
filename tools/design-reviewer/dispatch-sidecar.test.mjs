@@ -12,7 +12,7 @@ import { createDraftStore } from './lib/draft-store.mjs';
 import { createDispatchStore, DEFAULT_MODEL_ID } from './lib/dispatch-store.mjs';
 import { createSidecarDispatcher } from './sidecar-dispatcher.mjs';
 import { createGitGoodLabMcpServer } from './mcp-server.mjs';
-import { computeSidecarSnapshot, computeUiSnapshot } from './lib/plugin-status.mjs';
+import { computeSidecarSnapshot, computeUiSnapshot, createPluginStatusService } from './lib/plugin-status.mjs';
 
 const TINY_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -823,5 +823,81 @@ test('sidecar restart_mcp, custom tags, sidecarFingerprint, and MCP restart_plug
     await mockLs.close();
     fs.rmSync(tmpRepo, { recursive: true, force: true });
     fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('getPluginStatus flags legacy/stale sidecar without sidecarFingerprint and restartPlugin returns SIDECAR_STALE on UNSUPPORTED_ACTION', async () => {
+  const tmpRepo = createTempDir('gg-stale-sidecar-');
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// build script\n', 'utf8');
+  const initialUiHash = computeUiSnapshot(tmpRepo).hash;
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiHash}">built</div>`, 'utf8');
+
+  const dispatchStoreStub = {
+    isSidecarAlive: () => true,
+    readSidecarStatus: () => ({ pid: process.pid, lsConfigured: true, hasCsrfToken: true }),
+    sendSidecarRequest: async () => {
+      const err = new Error('Unsupported sidecar action: restart_mcp');
+      err.code = 'UNSUPPORTED_ACTION';
+      throw err;
+    },
+  };
+
+  const execRunner = async (_cmd, args = []) => {
+    if (args.some((a) => String(a).endsWith('build-app.mjs'))) {
+      const nextHash = computeUiSnapshot(tmpRepo).hash;
+      fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${nextHash}">rebuilt</div>`, 'utf8');
+      return { stdout: 'Built dist/app.html', stderr: '' };
+    }
+    return { stdout: '', stderr: '' };
+  };
+
+  try {
+    const svc = createPluginStatusService({
+      repoRoot: tmpRepo,
+      dispatchStore: dispatchStoreStub,
+      appHtmlPath: distHtmlPath,
+      execRunner,
+    });
+
+    const status = svc.getPluginStatus({ loadedUiFingerprint: initialUiHash });
+    assert.equal(status.sidecarChanged, true);
+    assert.equal(status.pending, true);
+    assert.ok(status.changedFiles.sidecar.includes('tools/design-reviewer/sidecar-dispatcher.mjs'));
+
+    await assert.rejects(
+      () => svc.restartPlugin(),
+      (err) =>
+        err.code === 'SIDECAR_STALE' &&
+        /Plugins → Git Good Lab/.test(err.message) &&
+        /restart-mcp\.mjs/.test(err.message) &&
+        !/UI bundle was rebuilt/.test(err.message),
+    );
+
+    // When dist/app.html is stale, restartPlugin rebuilds it first and notes that in SIDECAR_STALE
+    fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v2</div>', 'utf8');
+    await assert.rejects(
+      () => svc.restartPlugin(),
+      (err) =>
+        err.code === 'SIDECAR_STALE' &&
+        /\(UI bundle was rebuilt\)/.test(err.message) &&
+        /Plugins → Git Good Lab/.test(err.message) &&
+        /restart-mcp\.mjs/.test(err.message),
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
   }
 });
