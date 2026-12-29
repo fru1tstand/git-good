@@ -1190,6 +1190,18 @@ kbd {
   border-color: var(--gg-destructive);
   color: #fecaca;
 }
+.dispatch-model-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--gg-legendary-hi);
+  font-size: 10px;
+}
 .dispatch-inline-form {
   display: flex;
   flex-direction: column;

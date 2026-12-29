@@ -29,6 +29,10 @@ const execFileAsync = promisify(execFile);
 const IS_WIN = process.platform === 'win32';
 const MAX_WIN_CLI_PROMPT_CHARS = 20_000;
 const DEFAULT_SWARM_TAGS = ['gitgood-lab', 'iterate-feedback', 'swarm-harder'];
+const STEP1_GATE_RIGOR_RULE =
+  '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` only if unambiguous from comment + UI/spec/code vs `NEEDS_LGTM` if any ambiguity, doc conflict, UX/layout tradeoff, or cross-layer question — default `NEEDS_LGTM` when unsure) and `rigor` (`LIGHTWEIGHT` **strictly** for `<= 3` files AND single-module copy/padding/style tweaks only, never multi-file rework/logic/bugfixes; default `STANDARD` when unsure).';
+const NO_QUESTION_COMPRESSION_RULE =
+  '- **No Question Compression:** Surface **every** distinct unresolved comment, UX/behavior tradeoff, or sibling-screen ambiguity as its own numbered `Q#` — never cap open questions (no 3–4 ceiling), bundle unrelated comments into one `Q#`, or hide choices in `"Minor defaults"` footnotes or silent design calls.';
 
 function sanitizeConversationTags(tags) {
   if (!Array.isArray(tags)) return [...DEFAULT_SWARM_TAGS];
@@ -256,7 +260,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       '',
       '## Plugin Batch Delta (on top of `swarm-harder`)',
       '- **Plan & Refs:** Follow `swarm-harder` strictly (out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`). Have `architect` inspect `tools/design-reviewer/README.md` and the resolved `tools/design-reviewer/ui/*` sources.',
-      '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` if unambiguous from comment + UI code/styles vs `NEEDS_LGTM` if UX/layout tradeoffs exist) and `rigor` (`LIGHTWEIGHT` vs `STANDARD`).',
+      STEP1_GATE_RIGOR_RULE,
+      NO_QUESTION_COMPRESSION_RULE,
       '- **Step 3 Build & Verify (final `inherit` worker):** Do **NOT** run Gradle, `:app:installDebug`, or `adb-snap.mjs`. Run `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, and `node tools/scripts/audit-hygiene.mjs`. Do **NOT** auto-run `node tools/scripts/restart-mcp.mjs` (leave restarting to the UI button).',
       '- **Step 4 Review (`reviewer`):** Inspect `git diff`, build/test/hygiene outputs, Step 1 intent, and `scratch/plan.md`.',
       '- **Step 5 Scoped Auto-Commit:** After `reviewer` passes, stage only files touched by this run (`git add -- <explicit paths>`, zero `.design-review/`, `training_data/`, `build/sim-reports/`, `tools/design-reviewer/dist/`, or `tools/design-reviewer/node_modules/`), verify `git diff --cached --name-only`, commit (`fix(gitgood-lab): <summary>`), and report the SHA.',
@@ -518,7 +523,8 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       '',
       '## Batch Delta (on top of `swarm-harder`, `iterate-feedback`, `compose-mvvm-slice`, `verify-module`)',
       '- **Plan & Refs:** Follow `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`; store the living plan out-of-repo at `swarm-harder` Step 0\'s `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`.',
-      '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` if unambiguous from comment + mock/spec/code vs `NEEDS_LGTM` if ambiguous, doc-conflicting, or cross-layer — pause for LGTM when `NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT` for `<= 3` single-module copy/padding/style tweaks vs `STANDARD`).',
+      STEP1_GATE_RIGOR_RULE,
+      NO_QUESTION_COMPRESSION_RULE,
       '- **Step 3 Build & Verify (final `inherit` worker):**',
       ...step3VerifyRule,
       step4ReviewRule,

@@ -642,6 +642,9 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.match(batchPrompt, /NEEDS_LGTM/);
       assert.match(batchPrompt, /LIGHTWEIGHT/);
       assert.match(batchPrompt, /STANDARD/);
+      assert.match(batchPrompt, /No Question Compression/);
+      assert.match(batchPrompt, /never cap open questions/i);
+      assert.match(batchPrompt, /default `STANDARD` when unsure/);
       assert.match(batchPrompt, /iterate-feedback\/SKILL\.md/);
       assert.match(batchPrompt, /:app:installDebug/);
       assert.match(batchPrompt, new RegExp(`adb-snap\\.mjs --route TodayHub --clock-date 2026-10-14 --out-dir "<worker brain dir>" --name "after_${batchId}_TodayHub_1"`));
@@ -1436,6 +1439,8 @@ test('prepare_feedback_batch with scope: plugin resolves ui/* source lines and e
     assert.match(prompt, /npm --prefix tools\/design-reviewer test/);
     assert.match(prompt, /Do \*\*NOT\*\* run Gradle, `:app:installDebug`, or `adb-snap\.mjs`/);
     assert.match(prompt, /Do \*\*NOT\*\* auto-run `node tools\/scripts\/restart-mcp\.mjs`/);
+    assert.match(prompt, /No Question Compression/);
+    assert.match(prompt, /default `STANDARD` when unsure/);
     assert.match(prompt, /tools\/design-reviewer\/dist\//);
 
     const batchJson = JSON.parse(

@@ -80,7 +80,8 @@ export function initDispatchControls(ctx) {
       for (const [id, label] of Object.entries(models)) {
         const opt = document.createElement('option');
         opt.value = id;
-        opt.textContent = String(label || id);
+        const base = String(label || id);
+        opt.textContent = id === 'gemini-4-hydrogen-high' ? `${base} · Coordinator default` : base;
         el.modelSelect.appendChild(opt);
       }
 
@@ -95,6 +96,11 @@ export function initDispatchControls(ctx) {
 
       el.modelSelect.classList.toggle('invalid', !available);
       el.modelSelect.value = selectedModelId;
+
+      if (el.modelCoordinatorHint) {
+        const showHint = selectedModelId !== 'gemini-4-hydrogen-high' && Object.prototype.hasOwnProperty.call(models, 'gemini-4-hydrogen-high');
+        el.modelCoordinatorHint.classList.toggle('hidden', !showHint);
+      }
     }
 
     if (el.autoInstallSnapToggle) {
@@ -146,8 +152,7 @@ export function initDispatchControls(ctx) {
     await callTool('save_dispatch_prefs', { selectedProjectId }, { silentErrorBanner: true }).catch(() => {});
   });
 
-  el.modelSelect?.addEventListener('change', async () => {
-    const selectedModelId = el.modelSelect.value;
+  async function selectModel(selectedModelId) {
     state.dispatch.prefs.selectedModelId = selectedModelId;
     state.dispatch.selectedModelAvailable = Object.prototype.hasOwnProperty.call(
       state.dispatch.models || {},
@@ -155,7 +160,10 @@ export function initDispatchControls(ctx) {
     );
     renderDispatchControls();
     await callTool('save_dispatch_prefs', { selectedModelId }, { silentErrorBanner: true }).catch(() => {});
-  });
+  }
+
+  el.modelSelect?.addEventListener('change', () => void selectModel(el.modelSelect.value));
+  el.useHydrogenModelBtn?.addEventListener('click', () => void selectModel('gemini-4-hydrogen-high'));
 
   el.autoInstallSnapToggle?.addEventListener('change', async () => {
     const autoInstallAndSnap = Boolean(el.autoInstallSnapToggle.checked);

@@ -152,6 +152,7 @@ export function initFeedbackUi(ctx) {
         const launch = await callTool('app_launch_conversation', {
           title: prep.title || `Skill Retro UI Polish (${prep.commentCount})`,
           prompt: prep.prompt,
+          model: 'gemini-4-hydrogen-high',
           tags: ['skill-retro', 'ui-feedback'],
           uiCommentUids: prep.uids,
         });

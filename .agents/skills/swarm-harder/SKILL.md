@@ -39,14 +39,14 @@ Call `swarm(action="models")` at start for exact model names (`Gemini Neon (High
 2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; all shell/`run_command`/`preview-snap --out-dir` writes must go to `<worker-id>\scratch\` or gitignored `build/`, never `<coordinator-id>\scratch\`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
 
 ### 1. Intent Clarification & High-Level Alignment (`architect`)
-Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), initialize/update `<planPath>` (and on any follow-up alignment turn), and post a compact **Alignment Brief** with `[plan.md](file:///...)`:
+Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), initialize/update `<planPath>` (and on any follow-up alignment turn), and post an **Alignment Brief** with `[plan.md](file:///...)` (keep prose crisp *within* each item; never drop or merge items for brevity):
 1. Understanding & scope/audience calibration.
 2. Conflicting sources of truth, if any.
 3. High-level plan & **first-principles premise check**: changes, impacts, side-effects, and cleaner first-principles alternatives that eliminate a class of complexity/risk.
-4. **Open questions:** Every unresolved question on **every** alignment turn (initial + all follow-ups until LGTM) must be self-contained with **Background Context**, **Concrete Options**, **Recommended Default**, and **Impact / Tradeoffs**.
+4. **Open questions (no cap):** Every distinct unresolved ambiguity, creative/UX tradeoff, or sibling/scope question on **every** alignment turn (initial + all follow-ups until LGTM) gets its own numbered `Q#` with crisp **Background Context**, **Concrete Options**, **Recommended Default**, and **Impact / Tradeoffs**. **Never cap open questions** (no 3–4 ceiling), **never bundle unrelated choices into one `Q#`**, and **never hide UX/behavior decisions in `"Minor defaults"` footnotes or silent design calls**.
 5. **Orthogonal Classification (`gate` & `rigor`)** + 1-line reason:
    - **`gate`:** `AUTO_PROCEED` (unambiguous, zero open questions/tradeoffs) vs `NEEDS_LGTM` (any open question, doc conflict, creative direction, or cross-layer tradeoff—default when unsure).
-   - **`rigor`:** `LIGHTWEIGHT` (`<= 3` single-module copy/padding/style tweaks; skips Step 2b separate `reviewer`, uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 `reviewer`).
+   - **`rigor`:** `LIGHTWEIGHT` (**strictly** `<= 3` files AND single-module copy/padding/style tweaks only — never logic, multi-file layout rework, bugfixes, contracts, or IPC; **default `STANDARD` when unsure**; skips Step 2b separate `reviewer`, uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 `reviewer`).
 6. **Sibling composables & boundary seams:** Matching UI patterns, `NavRoute`/`SavedStateHandle` result wiring, or plugin→device/sidecar IPC seams needing real-stack verification.
 
 For large Deep Retros or multi-subsystem explorations (`>5` runs or `>3` disjoint subsystems), `architect` may spawn temporary `scout-*` workers (`workspace="inherit"`, explicit `model="Gemini Hydrogen (High)"`) writing unbounded findings to `<scratchDir>/scout-<name>.md` and posting 1-line pointers; `architect` reads all scout files, synthesizes one `plan.md`, and `kill`s scouts before Step 1 `[done]`.
@@ -109,7 +109,7 @@ Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations*
    }
    ```
 3. `kill` remaining `share` workers (after landing) and intermediate wave workers; **keep the core `inherit` trio (`architect`, `reviewer`, final `impl`) parked `waiting`**.
-4. Give user a concise final summary with `[plan.md](file:///...)`, changes, verification results, and nits/deferred items. For post-Step-5 follow-ups, stay pure orchestrator and reuse waiting `inherit` workers (`@architect` for substantive changes, `@impl` → `@reviewer` for trivial tweaks/commits).
+4. Give user a concise final summary with `[plan.md](file:///...)`, changes, verification results, and nits/deferred items. For post-Step-5 follow-ups, stay pure orchestrator and reuse waiting `inherit` workers (`@architect` for substantive changes, `@impl` → `@reviewer` for trivial tweaks/commits); whenever a follow-up modifies files, upgrades `rigor`, adds `reviewer` catches, or commits, update `scratch/self-eval.json` monotonically (upgrade `rigor` if `STANDARD`, append catches/deviations/frictionNotes, update `fixRounds`/`changedFilesCount`/latest `commitSha`, refresh `capturedAt`).
 
 ## Worker Briefing Guidelines
 Keep briefs lean (~5–10 lines) with `<planPath>` verbatim, role/goal, inputs, and expected compact output:

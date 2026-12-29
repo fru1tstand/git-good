@@ -131,7 +131,7 @@ async function launchRetro(mode) {
 
     if (state.dashboard?.sidecarStatus?.alive && (!state.hasMessageCap || target === 'new')) {
       const title = res.summaryLabel || `Skill Retro: ${label} (${res.runCount} runs)`;
-      const launchRes = await callTool('app_launch_conversation', { title, prompt: res.prompt, tags: ['skill-retro'] });
+      const launchRes = await callTool('app_launch_conversation', { title, prompt: res.prompt, model: 'gemini-4-hydrogen-high', tags: ['skill-retro'] });
       if (launchRes?.ok) {
         const cid = launchRes.conversationId ? ` · ${launchRes.conversationId.slice(0, 8)}` : '';
         el.launchStatusPill.textContent = `✓ Launched ${label} (${countsText})${cid}`;

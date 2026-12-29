@@ -149,6 +149,8 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.match(quickPrompt.structuredContent.prompt, /Quick Skill Retro/);
     assert.match(quickPrompt.structuredContent.prompt, /swarm-harder/);
     assert.match(quickPrompt.structuredContent.prompt, /retro_archive_runs/);
+    assert.match(quickPrompt.structuredContent.prompt, /without capping\/bundling open questions/);
+    assert.match(quickPrompt.structuredContent.prompt, /updates it monotonically after any post-Step-5 follow-up/);
 
     const deepPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
