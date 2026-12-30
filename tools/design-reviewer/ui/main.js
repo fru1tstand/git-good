@@ -421,14 +421,7 @@ function renderDevices() {
 }
 
 function renderToolbarStates() {
-  const online = hasOnlineDevice();
-  const isLive = state.viewMode === 'live';
   el.appShell.dataset.viewMode = state.viewMode;
-
-  el.liveViewBtn.disabled = !online;
-  el.liveViewBtn.classList.toggle('active', isLive && online);
-  el.liveViewBtn.classList.toggle('return-cta', !isLive && online);
-  el.liveViewBtnLabel.textContent = !online ? 'Offline' : isLive ? 'Live' : 'Back to Live';
 
   el.toggleBoxesBtn?.classList.toggle('active', state.showBoxes);
   el.compactBoxesBtn?.classList.toggle('active', state.showBoxes);

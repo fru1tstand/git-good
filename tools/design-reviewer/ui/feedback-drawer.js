@@ -81,6 +81,31 @@ export function initFeedbackDrawer(ctx) {
     return jobs;
   }
 
+  function getLiveSlotState() {
+    const isLive = state.viewMode === 'live';
+    const isResyncing = isLive && (state.liveMeta.state === 'resyncing' || state.liveMeta.state === 'reconnecting');
+    const title = isLive
+      ? 'Click to resync live device mirror'
+      : 'Return to live device mirror (Esc)';
+    const statusHtml = isResyncing
+      ? '<span class="live-dot" aria-hidden="true"></span>RESYNCING…'
+      : isLive
+        ? '<span class="live-dot" aria-hidden="true"></span>LIVE'
+        : 'Back to Live ↩';
+    return { isLive, isResyncing, title, statusHtml };
+  }
+
+  function syncLiveSlotStatus() {
+    const card = el.liveDeviceSlot?.querySelector('#drawerLiveCard');
+    if (!card) return;
+    const { isLive, isResyncing, title, statusHtml } = getLiveSlotState();
+    card.classList.toggle('active', isLive);
+    card.classList.toggle('resyncing', isResyncing);
+    card.title = title;
+    const statusEl = card.querySelector('.live-card-status');
+    if (statusEl) statusEl.innerHTML = statusHtml;
+  }
+
   function renderLiveSlot() {
     if (!el.liveDeviceSlot) return;
     if (!hasOnlineDevice()) {
@@ -89,21 +114,25 @@ export function initFeedbackDrawer(ctx) {
       return;
     }
     el.liveDeviceSlot.classList.remove('hidden');
-    const isLive = state.viewMode === 'live';
+    const { isLive, isResyncing, title, statusHtml } = getLiveSlotState();
     const dev = state.devices.find((d) => d.serial === state.selectedDevice);
     const deviceLabel = dev?.model || state.selectedDevice || 'Connected device';
     el.liveDeviceSlot.innerHTML = `
-      <button type="button" id="drawerLiveCard" class="live-card-btn ${isLive ? 'active' : ''}" title="${isLive ? 'Currently viewing live device mirror' : 'Return to live device mirror (Esc)'}">
+      <button type="button" id="drawerLiveCard" class="live-card-btn ${isLive ? 'active' : ''} ${isResyncing ? 'resyncing' : ''}" title="${title}">
         <span class="live-card-icon" aria-hidden="true">▶</span>
         <span class="live-card-info">
           <span class="snap-route">Live Device</span>
           <span class="snap-time">${escapeHtml(deviceLabel)}</span>
         </span>
-        <span class="live-card-status">${isLive ? 'LIVE' : 'Back to Live ↩'}</span>
+        <span class="live-card-status">${statusHtml}</span>
       </button>
     `;
     el.liveDeviceSlot.querySelector('#drawerLiveCard')?.addEventListener('click', () => {
-      ctx.enterLiveMode?.();
+      if (state.viewMode === 'live') {
+        ctx.liveMirror?.resync({ reason: 'manual' });
+      } else {
+        ctx.enterLiveMode?.();
+      }
     });
   }
 
@@ -637,6 +666,7 @@ export function initFeedbackDrawer(ctx) {
   });
 
   ctx.renderDrawer = renderDrawer;
+  ctx.syncLiveSlotStatus = syncLiveSlotStatus;
   ctx.deleteComment = deleteComment;
   ctx.deleteSnapshot = deleteSnapshot;
 }

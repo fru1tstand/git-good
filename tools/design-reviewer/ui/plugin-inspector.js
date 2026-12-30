@@ -1,7 +1,7 @@
 const UTILITY_CLASSES = new Set([
   'btn', 'btn-sm', 'btn-lg', 'btn-ghost', 'btn-icon', 'btn-block',
   'btn-toggle', 'btn-commit', 'btn-xp', 'btn-legendary', 'btn-resume',
-  'btn-destructive', 'btn-live', 'btn-plugin-restart',
+  'btn-destructive', 'btn-plugin-restart',
   'hidden', 'active', 'muted', 'mono', 'tabular', 'tiny', 'uppercase',
   'select-input', 'select-sm', 'select-compact', 'text-input',
 ]);

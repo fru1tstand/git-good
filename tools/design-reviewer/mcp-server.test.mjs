@@ -318,6 +318,8 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-onl
       assert.match(htmlText, /toggleDebugOverlayBtn/);
       assert.doesNotMatch(htmlText, /<header class="topbar">/);
       assert.doesNotMatch(htmlText, /toggleTmStripBtn/);
+      assert.doesNotMatch(htmlText, /id="liveViewBtn"/);
+      assert.match(htmlText, /request_resync/);
     } finally {
       await conn.close();
     }

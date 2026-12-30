@@ -16,6 +16,8 @@ import {
   FRAME_KIND_H264,
   FRAME_KIND_PNG,
 } from './lib/live-mirror-server.mjs';
+import { createLiveMirrorClient } from './ui/live-mirror.js';
+import { initFeedbackDrawer } from './ui/feedback-drawer.js';
 import {
   computeCappedScreenrecordSize,
   createDeviceHubManager,
@@ -789,4 +791,786 @@ test('live-mirror-server retries with private device-hub sidecar when shared sid
     await mirror.stop();
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+function waitForCondition(predicate, timeoutMs = 3000, message = 'Timed out waiting for condition') {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      try {
+        const val = predicate();
+        if (val) {
+          resolve(val);
+          return;
+        }
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        const msg = typeof message === 'function' ? message() : message;
+        reject(new Error(msg));
+        return;
+      }
+      setTimeout(check, 10);
+    };
+    check();
+  });
+}
+
+function createFakeAdb({ serial = 'FOLD7', model = 'SM_F966Q', pngBuffer = VALID_PNG } = {}) {
+  return createAdbService({
+    repoRoot: os.tmpdir(),
+    execRunner: async (_cmd, args) => {
+      const joined = args.join(' ');
+      if (joined === 'devices -l') {
+        return { stdout: `List of devices attached\n${serial} device model:${model}\n`, stderr: '' };
+      }
+      if (joined.includes('dumpsys display')) {
+        return {
+          stdout: "DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:123', orientation=0, densityDpi=420, deviceWidth=1080, deviceHeight=2520}",
+          stderr: '',
+        };
+      }
+      if (joined.includes('screencap')) {
+        return { stdout: pngBuffer, stderr: '' };
+      }
+      return { stdout: '', stderr: '' };
+    },
+    sleepFn: async () => {},
+  });
+}
+
+function createClientHarness({ onDecodeChunk } = {}) {
+  const drawCalls = [];
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      save: () => {},
+      translate: () => {},
+      rotate: () => {},
+      restore: () => {},
+      clearRect: () => {},
+      drawImage: (src, ...args) => {
+        drawCalls.push({ src, args });
+      },
+    }),
+  };
+
+  const state = {
+    selectedDevice: 'FOLD7',
+    devices: [{ serial: 'FOLD7', model: 'SM_F966Q', state: 'device' }],
+    viewMode: 'live',
+    capturingSnapshot: false,
+    deploying: false,
+    timeMachineBusy: false,
+    inFlight: 0,
+    compactTab: 'phone',
+    liveMirrorInfo: null,
+    liveMeta: {
+      serial: '', model: '', deviceWidth: 0, deviceHeight: 0,
+      codec: null, mode: '', transport: '', state: 'idle', hasFrame: false, statusMessage: '',
+      fps: 0, orientationCorrection: 0,
+    },
+  };
+
+  const statuses = [];
+  const toasts = [];
+  const ctx = {
+    state,
+    el: { liveCanvas: canvas },
+    callTool: async () => ({}),
+    showToast: (msg, kind) => toasts.push({ msg, kind }),
+    renderLiveStatus: () => statuses.push({ ...state.liveMeta }),
+    syncFrameBounds: () => {},
+  };
+
+  let nextRafId = 1;
+  const rafTimers = new Map();
+  const requestAnimationFrameFn = (cb) => {
+    const id = nextRafId++;
+    const t = setTimeout(() => {
+      rafTimers.delete(id);
+      cb(Date.now());
+    }, 5);
+    rafTimers.set(id, t);
+    return id;
+  };
+  const cancelAnimationFrameFn = (id) => {
+    const t = rafTimers.get(id);
+    if (t) {
+      clearTimeout(t);
+      rafTimers.delete(id);
+    }
+  };
+
+  const decoders = [];
+  const decodedChunks = [];
+  const createdFrames = [];
+
+  class StubEncodedVideoChunk {
+    constructor(init) {
+      this.type = init.type;
+      this.timestamp = init.timestamp;
+      this.data = init.data;
+    }
+  }
+
+  class StubVideoDecoder {
+    static async isConfigSupported(cfg) {
+      return { supported: true, config: cfg };
+    }
+    constructor({ output, error }) {
+      this.output = output;
+      this.error = error;
+      this.state = 'unconfigured';
+      this.decodeQueueSize = 0;
+      decoders.push(this);
+    }
+    configure() {
+      this.state = 'configured';
+    }
+    decode(chunk) {
+      decodedChunks.push(chunk);
+      if (onDecodeChunk) {
+        onDecodeChunk(chunk, this, {
+          emitFrame: (ts = chunk.timestamp, w = 1080, h = 2520) => {
+            const frame = {
+              codedWidth: w,
+              codedHeight: h,
+              displayWidth: w,
+              displayHeight: h,
+              timestamp: ts,
+              closed: false,
+              close() { this.closed = true; },
+            };
+            createdFrames.push(frame);
+            this.output(frame);
+            return frame;
+          },
+          emitError: (err = new Error('decode failed')) => {
+            this.state = 'closed';
+            this.error(err);
+          },
+        });
+        return;
+      }
+      const frame = {
+        codedWidth: 1080,
+        codedHeight: 2520,
+        displayWidth: 1080,
+        displayHeight: 2520,
+        timestamp: chunk.timestamp,
+        closed: false,
+        close() { this.closed = true; },
+      };
+      createdFrames.push(frame);
+      this.output(frame);
+    }
+    close() {
+      this.state = 'closed';
+    }
+  }
+
+  const bitmapDraws = [];
+  const createImageBitmapFn = async () => {
+    const bmp = { width: 1080, height: 2520, kind: 'png-bitmap', closed: false, close() { this.closed = true; } };
+    bitmapDraws.push(bmp);
+    return bmp;
+  };
+
+  return {
+    ctx,
+    state,
+    canvas,
+    drawCalls,
+    statuses,
+    toasts,
+    decoders,
+    decodedChunks,
+    createdFrames,
+    bitmapDraws,
+    clientOptions: {
+      resyncCooldownMs: 30,
+      stallTimeoutMs: 60,
+      manualEscalateTimeoutMs: 90,
+      reconnectCloseWaitMs: 50,
+      VideoDecoderCtor: StubVideoDecoder,
+      EncodedVideoChunkCtor: StubEncodedVideoChunk,
+      requestAnimationFrameFn,
+      cancelAnimationFrameFn,
+      createImageBitmapFn,
+    },
+  };
+}
+
+const SAMPLE_SPS_PPS = Buffer.from([0, 0, 0, 1, 0x67, 0x64, 0x00, 0x34, 0, 0, 0, 1, 0x68, 0xee]);
+const SAMPLE_IDR = Buffer.from([0, 0, 0, 1, 0x65, 0xb8, 0x40, 0xf7]);
+const SAMPLE_P_FRAME = Buffer.from([0, 0, 0, 1, 0x41, 0xe2, 0x20, 0x8b]);
+
+test('live-mirror-server handles request_resync without downgrading device-hub or burning deviceHubRetried', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: ({ onConnected, onConfig, onFrame }) => {
+      const sess = { closed: false, id: sessions.length + 1 };
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        onConnected?.();
+        onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: sess.id * 16, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return {
+        isOpen: () => !sess.closed,
+        sendJson: () => true,
+        close: () => { sess.closed = true; },
+      };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  try {
+    const info = await mirror.start();
+    const ws = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    ws.binaryType = 'arraybuffer';
+    const statuses = [];
+    const frames = [];
+    ws.addEventListener('message', (evt) => {
+      if (typeof evt.data === 'string') {
+        const msg = JSON.parse(evt.data);
+        if (msg.type === 'status') statuses.push(msg);
+      } else {
+        const view = new DataView(evt.data);
+        frames.push({ kind: view.getUint8(0), flags: view.getUint8(1), ts: view.getUint32(10, false) });
+      }
+    });
+
+    await waitForCondition(() => frames.length >= 2, 2000, 'Initial config + keyframe');
+    assert.equal(sessions.length, 1);
+
+    ws.send(JSON.stringify({ type: 'request_resync', reason: 'manual' }));
+    await waitForCondition(() => frames.length >= 4 && statuses.some((s) => s.state === 'streaming' && s.backend === 'device-hub'), 2000, 'Resync 1');
+    assert.equal(sessions.length, 2);
+    assert.equal(sessions[0].closed, true);
+    assert.ok(statuses.some((s) => s.state === 'resyncing' && s.backend === 'device-hub'));
+    assert.equal(frames[2].flags & FRAME_FLAG_CONFIG, FRAME_FLAG_CONFIG);
+    assert.equal(frames[3].flags & FRAME_FLAG_KEYFRAME, FRAME_FLAG_KEYFRAME);
+
+    await new Promise((r) => setTimeout(r, 30));
+    ws.send(JSON.stringify({ type: 'request_resync', reason: 'manual' }));
+    await waitForCondition(() => frames.length >= 6, 2000, 'Resync 2');
+    assert.equal(sessions.length, 3);
+    assert.equal(sessions[1].closed, true);
+    assert.equal(statuses.every((s) => s.backend === 'device-hub'), true);
+
+    ws.close();
+    await new Promise((r) => setTimeout(r, 40));
+  } finally {
+    await mirror.stop();
+  }
+});
+
+test('live-mirror-server triggers resync for late-joining client when only a delta frame is recent', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 10,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: ({ onConnected, onConfig, onFrame }) => {
+      const sess = { closed: false, id: sessions.length + 1 };
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        onConnected?.();
+        onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 10, payload: SAMPLE_IDR,
+        });
+        if (sess.id === 1) {
+          onFrame?.({
+            displayId: 0, width: 1080, height: 2520,
+            displayOrientation: 0, displayOrientationCorrection: 0,
+            isKeyframe: false, timestampMs: 26, payload: SAMPLE_P_FRAME,
+          });
+        }
+      }, 15);
+      return {
+        isOpen: () => !sess.closed,
+        sendJson: () => true,
+        close: () => { sess.closed = true; },
+      };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  try {
+    const info = await mirror.start();
+    const ws1 = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    ws1.binaryType = 'arraybuffer';
+    const ws1Bins = [];
+    ws1.addEventListener('message', (evt) => {
+      if (evt.data instanceof ArrayBuffer) ws1Bins.push(new DataView(evt.data).getUint8(1));
+    });
+    await waitForCondition(() => ws1Bins.length >= 3, 2000, 'Client 1 config + IDR + P');
+
+    const ws2 = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    ws2.binaryType = 'arraybuffer';
+    const ws2Frames = [];
+    ws2.addEventListener('message', (evt) => {
+      if (evt.data instanceof ArrayBuffer) {
+        const view = new DataView(evt.data);
+        ws2Frames.push({ flags: view.getUint8(1), ts: view.getUint32(10, false) });
+      }
+    });
+
+    await waitForCondition(() => sessions.length >= 2 && ws2Frames.some((f) => (f.flags & FRAME_FLAG_KEYFRAME) !== 0), 2000, 'Client 2 fresh keyframe');
+    // Client 2 must NOT receive a non-config delta frame before a keyframe
+    const nonConfigFrames = ws2Frames.filter((f) => (f.flags & FRAME_FLAG_CONFIG) === 0);
+    assert.ok(nonConfigFrames.length >= 1);
+    assert.notEqual(nonConfigFrames[0].flags & FRAME_FLAG_KEYFRAME, 0);
+
+    ws1.close();
+    ws2.close();
+    await new Promise((r) => setTimeout(r, 40));
+  } finally {
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: freeze/unfreeze preserves latest frame and waitingForKeyframe invariant', async () => {
+  const adb = createFakeAdb();
+  let hubCallbacks = null;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      hubCallbacks = cbs;
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 10, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness();
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+    await waitForCondition(() => harness.drawCalls.length === 1, 2000, 'Frame 1 painted');
+
+    client.setFrozen(true);
+    hubCallbacks.onFrame({
+      displayId: 0, width: 1080, height: 2520,
+      displayOrientation: 0, displayOrientationCorrection: 0,
+      isKeyframe: false, timestampMs: 25, payload: SAMPLE_P_FRAME,
+    });
+    await waitForCondition(() => harness.createdFrames.length >= 2, 2000, 'Frame 2 decoded while frozen');
+    assert.equal(harness.drawCalls.length, 1);
+    assert.equal(harness.createdFrames[1].closed, false);
+
+    // Trip decodeQueueSize > 30 while frozen so waitingForKeyframe becomes true
+    harness.decoders[0].decodeQueueSize = 35;
+    hubCallbacks.onFrame({
+      displayId: 0, width: 1080, height: 2520,
+      displayOrientation: 0, displayOrientationCorrection: 0,
+      isKeyframe: false, timestampMs: 40, payload: SAMPLE_P_FRAME,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    const decodedCountBeforeUnfreeze = harness.decodedChunks.length;
+    harness.decoders[0].decodeQueueSize = 0;
+
+    // Unfreeze: paints retained Frame 2 immediately AND preserves waitingForKeyframe=true
+    client.setFrozen(false);
+    assert.equal(harness.drawCalls.length, 2);
+
+    // Subsequent delta packet must NOT be decoded before a keyframe arrives
+    hubCallbacks.onFrame({
+      displayId: 0, width: 1080, height: 2520,
+      displayOrientation: 0, displayOrientationCorrection: 0,
+      isKeyframe: false, timestampMs: 55, payload: SAMPLE_P_FRAME,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(harness.decodedChunks.length, decodedCountBeforeUnfreeze);
+  } finally {
+    await client.disconnect();
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: single VideoDecoder error self-heals via cached SPS/PPS + request_resync despite delta burst', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+  let onConnectedResyncedSawStreaming = false;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      const sess = { closed: false, id: sessions.length + 1, cbs };
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        cbs.onConnected?.();
+        if (sess.id === 1) {
+          cbs.onConfig?.({
+            displayId: 0, width: 1080, height: 2520,
+            displayOrientation: 0, displayOrientationCorrection: 0,
+            codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+          });
+          cbs.onFrame?.({
+            displayId: 0, width: 1080, height: 2520,
+            displayOrientation: 0, displayOrientationCorrection: 0,
+            isKeyframe: true, timestampMs: 10, payload: SAMPLE_IDR,
+          });
+        } else {
+          // Delay resynced frames slightly to ensure onConnected didn't clobber 'resyncing'
+          setTimeout(() => {
+            if (sess.closed) return;
+            cbs.onConfig?.({
+              displayId: 0, width: 1080, height: 2520,
+              displayOrientation: 0, displayOrientationCorrection: 0,
+              codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+            });
+            cbs.onFrame?.({
+              displayId: 0, width: 1080, height: 2520,
+              displayOrientation: 0, displayOrientationCorrection: 0,
+              isKeyframe: true, timestampMs: 50, payload: SAMPLE_IDR,
+            });
+          }, 25);
+        }
+      }, 15);
+      return { isOpen: () => !sess.closed, sendJson: () => true, close: () => { sess.closed = true; } };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness();
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+    await waitForCondition(() => harness.drawCalls.length === 1, 2000, 'Frame 1 painted');
+
+    // Simulate 1st VideoDecoder error followed immediately by in-flight delta burst
+    const dec1 = harness.decoders[0];
+    dec1.state = 'closed';
+    dec1.error(new Error('hardware decoder reset'));
+    assert.equal(harness.state.liveMeta.state, 'resyncing');
+
+    for (let i = 0; i < 5; i += 1) {
+      sessions[0].cbs.onFrame({
+        displayId: 0, width: 1080, height: 2520,
+        displayOrientation: 0, displayOrientationCorrection: 0,
+        isKeyframe: false, timestampMs: 20 + i, payload: SAMPLE_P_FRAME,
+      });
+    }
+
+    await waitForCondition(() => sessions.length >= 2, 2000, 'Resynced session 2 opened');
+    // Before session 2 emits its IDR, state must remain 'resyncing' (not clobbered by onConnected)
+    onConnectedResyncedSawStreaming = harness.state.liveMeta.state === 'streaming';
+    assert.equal(onConnectedResyncedSawStreaming, false);
+
+    await waitForCondition(() => harness.drawCalls.length >= 2, 2000, 'Frame 2 painted after recovery');
+    assert.equal(harness.state.liveMeta.state, 'streaming');
+    assert.equal(harness.state.liveMeta.mode, 'h264');
+  } finally {
+    await client.disconnect();
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: persistent decode errors escalate resync -> WS reconnect -> PNG fallback and retain frozen PNG', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    pngFallbackIntervalMs: 30,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      const sess = { closed: false, id: sessions.length + 1 };
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: sess.id * 20, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => !sess.closed, sendJson: () => true, close: () => { sess.closed = true; } };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness({
+    onDecodeChunk: (_chunk, _dec, helpers) => {
+      setTimeout(() => helpers.emitError(new Error('persistent decode error')), 5);
+    },
+  });
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+
+    await waitForCondition(
+      () => harness.state.liveMeta.mode === 'png' && harness.drawCalls.length >= 1,
+      4000,
+      'Escalated to PNG fallback and painted PNG',
+    );
+    assert.equal(harness.bitmapDraws.length >= 1, true);
+    assert.equal(harness.drawCalls[0].src.kind, 'png-bitmap');
+
+    // Verify frozen PNG blob retention paints on setFrozen(false)
+    const drawsBeforeFreeze = harness.drawCalls.length;
+    client.setFrozen(true);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(harness.drawCalls.length, drawsBeforeFreeze);
+    client.setFrozen(false);
+    await waitForCondition(() => harness.drawCalls.length > drawsBeforeFreeze, 2000, 'Retained PNG painted on unfreeze');
+  } finally {
+    await client.disconnect();
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: manual resync() on hung upstream stays resyncing, escalates to WS reconnect, and is no-op while frozen', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+  let dropAfterFirstFrame = true;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      const sess = { closed: false, connected: false, id: sessions.length + 1 };
+      const shouldEmit = sess.id === 1 || !dropAfterFirstFrame;
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        sess.connected = true;
+        cbs.onConnected?.();
+        if (shouldEmit) {
+          cbs.onConfig?.({
+            displayId: 0, width: 1080, height: 2520,
+            displayOrientation: 0, displayOrientationCorrection: 0,
+            codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+          });
+          cbs.onFrame?.({
+            displayId: 0, width: 1080, height: 2520,
+            displayOrientation: 0, displayOrientationCorrection: 0,
+            isKeyframe: true, timestampMs: sess.id * 20, payload: SAMPLE_IDR,
+          });
+        }
+      }, 15);
+      return { isOpen: () => !sess.closed, sendJson: () => true, close: () => { sess.closed = true; } };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness();
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+    await waitForCondition(() => harness.drawCalls.length === 1, 2000, 'Frame 1 painted');
+
+    // resync() is a no-op while frozen
+    client.setFrozen(true);
+    client.resync({ reason: 'manual' });
+    assert.equal(sessions.length, 1);
+    assert.equal(harness.state.liveMeta.state, 'streaming');
+    client.setFrozen(false);
+
+    // Unfrozen manual resync while upstream hangs -> stays 'resyncing', then escalates to full WS reconnect
+    client.resync({ reason: 'manual' });
+    assert.equal(harness.state.liveMeta.state, 'resyncing');
+    await waitForCondition(() => sessions.length >= 2 && sessions[1].connected, 2000, 'Server restarted hub session on request_resync');
+    assert.equal(harness.state.liveMeta.state, 'resyncing');
+
+    // Re-enable frames for the escalated WS reconnect (session 3)
+    dropAfterFirstFrame = false;
+    await waitForCondition(
+      () => sessions.length >= 3 && harness.drawCalls.length >= 2,
+      3000,
+      () => `Escalated WS reconnect painted Frame 2 (sessions=${sessions.length}, draws=${harness.drawCalls.length}, state=${harness.state.liveMeta.state}, mode=${harness.state.liveMeta.mode})`,
+    );
+    assert.equal(sessions[1].closed, true);
+    assert.equal(harness.state.liveMeta.state, 'streaming');
+  } finally {
+    await client.disconnect();
+    await mirror.stop();
+  }
+});
+
+test('initFeedbackDrawer #drawerLiveCard resyncs when live, returns to live in snapshot mode, and updates status in place', () => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  let cardBtn = null;
+  let statusSpan = null;
+  const liveDeviceSlot = {
+    classList: makeClassList(['hidden']),
+    _html: '',
+    set innerHTML(val) {
+      this._html = val;
+      if (!val.trim()) {
+        cardBtn = null;
+        statusSpan = null;
+        return;
+      }
+      const clsMatch = val.match(/class="([^"]*)"/);
+      const titleMatch = val.match(/title="([^"]*)"/);
+      const statusMatch = val.match(/<span class="live-card-status">([\s\S]*)<\/span>\s*<\/button>/);
+      const listeners = {};
+      statusSpan = { innerHTML: statusMatch ? statusMatch[1] : '' };
+      cardBtn = {
+        classList: makeClassList((clsMatch?.[1] || '').split(/\s+/).filter(Boolean)),
+        title: titleMatch?.[1] || '',
+        addEventListener: (ev, fn) => { listeners[ev] = fn; },
+        click: () => listeners.click?.(),
+        querySelector: (sel) => (sel === '.live-card-status' ? statusSpan : null),
+      };
+    },
+    get innerHTML() { return this._html; },
+    querySelector: (sel) => (sel === '#drawerLiveCard' ? cardBtn : null),
+  };
+
+  const events = [];
+  const state = {
+    viewMode: 'snapshot',
+    selectedDevice: 'FOLD7',
+    devices: [{ serial: 'FOLD7', model: 'SM_F966Q', state: 'device' }],
+    snapshots: [],
+    comments: [],
+    liveMeta: { state: 'streaming' },
+    dispatch: { prefs: {}, sidecar: {} },
+    dispatching: false,
+  };
+  const noopBtn = { disabled: false, textContent: '', title: '', addEventListener: () => {} };
+  const ctx = {
+    app: { getHostCapabilities: () => ({}) },
+    state,
+    el: {
+      liveDeviceSlot,
+      drawerOpenBadge: { textContent: '' },
+      compactFeedbackBadge: { textContent: '' },
+      snapCountBadge: { textContent: '', classList: makeClassList(['hidden']) },
+      addressCommentsBtn: { ...noopBtn },
+      copyPromptBtn: { ...noopBtn },
+      clearDraftsBtn: { ...noopBtn },
+      commentsList: { innerHTML: '' },
+    },
+    escapeHtml: (s) => String(s ?? ''),
+    formatTime: () => '',
+    showToast: () => {},
+    showBanner: () => {},
+    copyTextToClipboard: async () => true,
+    callTool: async () => ({}),
+    hasOnlineDevice: () => true,
+    openConfirmModal: () => {},
+    ensureSnapshotImage: async () => null,
+    enterLiveMode: () => events.push('enterLiveMode'),
+    liveMirror: { resync: (opts) => events.push(['resync', opts]) },
+  };
+
+  initFeedbackDrawer(ctx);
+  ctx.renderDrawer();
+  assert.ok(cardBtn);
+  assert.equal(statusSpan.innerHTML, 'Back to Live ↩');
+  cardBtn.click();
+  assert.deepEqual(events, ['enterLiveMode']);
+
+  // Switch to live mode and verify click triggers resync and syncLiveSlotStatus updates in place
+  state.viewMode = 'live';
+  ctx.renderDrawer();
+  const renderedBtnRef = cardBtn;
+  assert.equal(cardBtn.classList.contains('active'), true);
+  assert.match(statusSpan.innerHTML, /LIVE/);
+
+  cardBtn.click();
+  assert.deepEqual(events, ['enterLiveMode', ['resync', { reason: 'manual' }]]);
+
+  state.liveMeta.state = 'resyncing';
+  ctx.syncLiveSlotStatus();
+  assert.equal(cardBtn, renderedBtnRef);
+  assert.equal(cardBtn.classList.contains('resyncing'), true);
+  assert.match(statusSpan.innerHTML, /RESYNCING…/);
+
+  state.liveMeta.state = 'streaming';
+  ctx.syncLiveSlotStatus();
+  assert.equal(cardBtn, renderedBtnRef);
+  assert.equal(cardBtn.classList.contains('resyncing'), false);
+  assert.match(statusSpan.innerHTML, /LIVE/);
 });

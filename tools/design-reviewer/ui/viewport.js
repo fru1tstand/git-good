@@ -28,11 +28,14 @@ export function initViewport(ctx) {
     const fpsSuffix = m.fps > 0 ? ` · ${m.fps}fps` : '';
     el.metaLiveText.textContent = m.state === 'connecting'
       ? 'CONNECTING'
-      : m.state === 'reconnecting'
-        ? 'RECONNECTING'
-        : `LIVE · ${tag}${fpsSuffix}`;
+      : m.state === 'resyncing'
+        ? 'RESYNCING'
+        : m.state === 'reconnecting'
+          ? 'RECONNECTING'
+          : `LIVE · ${tag}${fpsSuffix}`;
     if (el.metaLivePill) {
       el.metaLivePill.title = [tag, m.codec, m.statusMessage].filter(Boolean).join(' · ');
+      el.metaLivePill.classList.toggle('resyncing', m.state === 'resyncing' || m.state === 'reconnecting');
     }
     const dev = state.devices.find((d) => d.serial === state.selectedDevice);
     const dims = m.deviceWidth && m.deviceHeight ? `${m.deviceWidth}×${m.deviceHeight}` : '';
@@ -44,10 +47,13 @@ export function initViewport(ctx) {
       el.liveConnectingText.textContent =
         m.state === 'error' && m.statusMessage
           ? `Live mirror error: ${m.statusMessage}`
-          : m.state === 'reconnecting'
-            ? 'Reconnecting live mirror…'
-            : 'Connecting live mirror…';
+          : m.state === 'resyncing'
+            ? 'Resyncing live mirror…'
+            : m.state === 'reconnecting'
+              ? 'Reconnecting live mirror…'
+              : 'Connecting live mirror…';
     }
+    ctx.syncLiveSlotStatus?.();
   }
 
   function renderStage() {
@@ -157,6 +163,7 @@ export function initViewport(ctx) {
 
       // Guard if user switched device or left live mode mid-capture
       if (state.selectedDevice !== capturedDevice || state.viewMode !== 'live') {
+        if (state.viewMode === 'live') ctx.liveMirror?.setFrozen(false);
         return;
       }
 
@@ -424,10 +431,6 @@ export function initViewport(ctx) {
   });
   el.refreshDevicesBtn.addEventListener('click', refreshDevices);
   el.heroRefreshBtn.addEventListener('click', refreshDevices);
-  el.liveViewBtn.addEventListener('click', () => {
-    if (!hasOnlineDevice()) return refreshDevices();
-    ctx.enterLiveMode({ forceReconnect: state.viewMode === 'live' && !state.liveMeta.hasFrame });
-  });
   el.backToLiveBtn.addEventListener('click', () => ctx.enterLiveMode());
 
   const toggleBoxes = () => { state.showBoxes = !state.showBoxes; ctx.renderAll(); };
