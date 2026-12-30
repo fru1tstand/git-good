@@ -90,15 +90,15 @@ export function createIndexStore(options = {}) {
           : { ...EMPTY_PARSED, hasFeedback: Boolean(evalRes?.data?.batchId) };
         const seData = evalRes?.data ?? null;
         if (seData) selfEvalsFound += 1;
-        const batchId = p.batchId || seData?.batchId || null;
-        const batchMeta = readBatchMeta(paths.batchesDir, batchId);
+        const calledRetroMcpTool = Boolean(p.calledRetroMcpTool);
+        const explicitNonRetroSe = Boolean(seData?.workflow && !/retro/i.test(seData.workflow));
+        const hasRetro = Boolean(calledRetroMcpTool || /retro/i.test(seData?.workflow || '') || (!explicitNonRetroSe && p.hasRetro));
+        const batchId = hasRetro ? null : (p.batchId || seData?.batchId || null);
+        const batchMeta = batchId ? readBatchMeta(paths.batchesDir, batchId) : null;
         if (batchMeta) batchesJoined += 1;
         const proj = matchWorkspaceToProjects(p.workspacePaths, { repoRoot: paths.repoRoot, projectsIndex });
         const isRepoMatch = proj.isRepoMatch || Boolean(seData || batchMeta) ? 1 : 0;
         const role = seData && p.role === 'solo' ? 'coordinator' : p.role;
-        const calledRetroMcpTool = Boolean(p.calledRetroMcpTool);
-        const explicitNonRetroSe = Boolean(seData?.workflow && !/retro/i.test(seData.workflow));
-        const hasRetro = Boolean(calledRetroMcpTool || /retro/i.test(seData?.workflow || '') || (!explicitNonRetroSe && p.hasRetro));
         const hasSwarmHarder = Boolean(p.hasSwarmHarder || seData);
         const calledSwarmTool = Boolean(p.calledSwarmTool || seData);
         const hasFeedback = Boolean(!hasRetro && (p.hasFeedback || batchId || (seData?.workflow && /feedback/i.test(seData.workflow))));
@@ -112,7 +112,7 @@ export function createIndexStore(options = {}) {
           resolveSkillVersionAt(skillVersionHistory, p.startedAt ?? seData?.capturedAt);
 
         withTx(() => {
-          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount: p.toolErrorCount ?? 0, skillVersion: resolvedSkillVersion }));
+          upsertConv.run(...buildConvRowParams(ent.name, p, { seData, batchId, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasFeedback, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount: p.toolErrorCount ?? 0, skillVersion: resolvedSkillVersion }));
           delSpikes.run(ent.name);
           for (const sp of p.cacheSpikes) insSpike.run(ent.name, sp.step_index, sp.created_at ?? null, sp.model ?? null, sp.input_tokens ?? 0, sp.gap_sec ?? 0, sp.likely_cause ?? 'replica_cache_miss');
           delFailures.run(ent.name);

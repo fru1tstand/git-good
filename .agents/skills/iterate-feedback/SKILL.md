@@ -14,7 +14,7 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
 ## 1. Parse & Resolve Feedback Targets
 - **Self-contained batch mode (primary):** When dispatched from Git Good Lab (`Address comments`), all feedback items, source/doc/prototype pointers, and annotated screenshots under `.design-review/batches/<batchId>/` are inline in the prompt — do **NOT** read `.design-review/feedback.json` or call `mark_comment_resolved`.
 - Strip `gg_route:` from any unresolved route and inspect owning `*Screen.kt` / `*ViewModel.kt` in [docs/CODEBASE_MAP.md](../../../docs/CODEBASE_MAP.md); `git grep` `testTag` and check sibling composables sharing the same row/card/scrim contract.
-- **App-Wide Visual Consistency Default:** Default to applying visual, token, padding, badge, formatter, or shared-primitive fixes consistently across all sibling views (`git grep` siblings and list the full sibling roster in `plan.md` item 6 for visibility); open a `Q#` only for genuine view-specific ambiguity, semantic divergence, or documented ADR exceptions.
+- **App-Wide Visual Consistency Default:** Default to applying visual, token, padding, badge, formatter, shared-primitive, and systemic interaction/focus/touch-target bug fixes consistently across all sibling views and parallel copies (`git grep` siblings and list the full sibling roster in `plan.md` item 6 for visibility); open a `Q#` only for genuine view-specific ambiguity, semantic divergence, or documented ADR exceptions.
 - Check [docs/DECISIONS.md](../../../docs/DECISIONS.md), [docs/UI_CONTRACTS.md](../../../docs/UI_CONTRACTS.md), and `design-prototype/INDEX.md` (exact mock line pointers — never load all of `index.html`) before changing interaction behavior, accessibility fallbacks, or navigation contracts.
 - *Legacy manual fallback (only when not in batch mode):* read `.design-review/feedback.json` (`list_open_comments`) or `.design-review/feedback.md` alongside `.design-review/` screenshots.
 
@@ -22,7 +22,7 @@ Use this skill when addressing on-device feedback bundles (`gitgood-feedback/v1`
 - Follow the `compose-mvvm-slice` skill:
   - Keep `*Screen.kt` stateless where testable and preserve all four states (`Loading`, `Empty`, `Error`, `Success`).
   - Keep ViewModels injecting **only** `:core:contracts` interfaces (zero business math in Composables/ViewModels).
-  - Keep every swipe or long-press action reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`, ADR-016) and View 8 (`ExerciseScrim` today-set cards, ADR-017), which omit visible `⋮` menus and retain TalkBack `semantics { customActions }`.
+  - Keep every swipe or long-press action reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`, ADR-016), View 8 (`ExerciseScrim` today-set cards, ADR-017), and View 14 (`ManualTemplateBuilder` drag-only reordering, ADR-020 — keeps compact superset-only `⋮`), which omit Move/row `⋮` fallbacks and retain TalkBack `semantics { customActions }`.
   - Preserve or add stable `Modifier.testTag("<feature>_<element>")` values so follow-up feedback items stay anchored.
 - Apply **Obsidian Forge** tokens strictly from `:core:ui-common` (`GitGoodTheme.colors`, `GitGoodTheme.typography`, `GitGoodRadii`, `GitGoodSpacing`, `ReadinessStyle`) matching `design-prototype/DESIGN_TOKENS.md`:
   - Avoid hardcoded hex colors or pure `#000000` backgrounds.

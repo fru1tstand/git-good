@@ -40,7 +40,7 @@ git diff --stat
 ```
 Verify every item below:
 - [ ] **Scope lock:** Only files inside your assigned `Target Directory / Files` were created or modified. No unrequested edits to `settings.gradle.kts`, `gradle/libs.versions.toml`, `docs/`, or sibling packages.
-- [ ] **File size cap:** Both `src/main` and `src/test` `.kt` files stay under the `~300`-line soft cap; split any file >350 lines proactively before finishing.
+- [ ] **File size cap:** `src/main` `.kt` files stay under the `~300`-line soft cap and `src/test` `.kt` files under `~350` lines; when test files exceed 350 lines, extract `*TestFixtures.kt` (like `DebriefTestFixtures.kt`) or split by concern rather than trimming real assertions.
 - [ ] **Pure-JVM, UI lint & PII/Secrets hygiene:** `audit-hygiene.mjs` reports `0 android.* imports` in pure-JVM modules, `0` static UI lint violations (`#000000`/`0xFF000000`, raw `"✕"`, pictorial emojis), and `0` protected paths (`training_data/`, `secrets.properties`, `local.properties`, `.design-review/`, `build/sim-reports/`, `*.fitnotes`). Local-only tests reading `training_data/` or `secrets.properties` MUST guard with `assumeTrue`.
 
 ## 3. Live Verification Ladder (3-Tier Routing & Test-Pyramid ROI)

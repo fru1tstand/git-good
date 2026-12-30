@@ -288,6 +288,21 @@ function runAndroidAsync(androidBin, args, timeoutMs) {
   });
 }
 
+export function formatAndroidCliError(subcmd, code, stdout, stderr, errCode = null) {
+  const cleanSubcmd = String(subcmd || 'preview').trim() || 'preview';
+  const rawDetail = String(stderr || '').trim() || String(stdout || '').trim();
+  const detail = rawDetail || (code != null ? `exit code ${code}` : 'spawn error');
+  const base = code != null
+    ? `android ${cleanSubcmd} failed (${code}): ${detail}`
+    : `android ${cleanSubcmd} failed: ${detail}`;
+  const isWinSandbox = /Failed to spawn android binary|os error 5|Access is denied|EACCES|EPERM/i.test(detail)
+    || errCode === 'EACCES'
+    || errCode === 'EPERM';
+  return isWinSandbox
+    ? `${base}\nHint: android CLI requires BypassSandbox: true on Windows.`
+    : base;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -309,8 +324,17 @@ async function main() {
 
   try {
     const startedMs = Date.now();
-    const { code, stdout, stderr } = await runAndroidAsync(findAndroidCliBinary(), androidArgs, opts.timeoutMs);
-    if (code !== 0) throw new Error(`android ${androidArgs.slice(0, 2).join(' ')} failed (${code}): ${stderr.trim() || stdout.trim() || `exit code ${code}`}`);
+    const subcmd = androidArgs.slice(0, 2).join(' ');
+    let result;
+    try {
+      result = await runAndroidAsync(findAndroidCliBinary(), androidArgs, opts.timeoutMs);
+    } catch (err) {
+      const wrapped = new Error(formatAndroidCliError(subcmd, null, '', err?.message || String(err), err?.code));
+      if (err?.exitCode !== undefined) wrapped.exitCode = err.exitCode;
+      throw wrapped;
+    }
+    const { code, stdout, stderr } = result;
+    if (code !== 0) throw new Error(formatAndroidCliError(subcmd, code, stdout, stderr));
     if (!isRender) { if (stdout.trim()) process.stdout.write(`${stdout.trimEnd()}\n`); return; }
     const fromStdout = parseRenderedOutputs(stdout, { verifyExists: true, cwd: outFullDir });
     const fromDisk = scanRenderedDir(outFullDir, startedMs);

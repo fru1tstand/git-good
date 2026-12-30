@@ -157,7 +157,7 @@ export function createAnalytics(store) {
         mb.output += Number(val.output || 0);
       }
 
-      if (r.batchSummary) {
+      if (r.runKind !== 'swarm-retro' && r.batchSummary) {
         batchRuns += 1;
         const cc = Number(r.batchSummary.commentCount || 0);
         totalComments += cc;
@@ -276,7 +276,7 @@ export function createAnalytics(store) {
     const conversations = runs.reduce((s, r) => s + (r.agentCount || 1), 0);
     const uncached = runs.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
     const cacheRead = runs.reduce((s, r) => s + (r.cacheReadTokens || 0), 0);
-    const batchRuns = runs.filter((r) => r.batchSummary && r.batchSummary.commentCount > 0);
+    const batchRuns = runs.filter((r) => r.runKind !== 'swarm-retro' && r.batchSummary && r.batchSummary.commentCount > 0);
     const batchComments = batchRuns.reduce((s, r) => s + r.batchSummary.commentCount, 0);
     const batchTokens = batchRuns.reduce((s, r) => s + (r.uncachedInputTokens || 0), 0);
     const fixRuns = runs.filter((r) => typeof r.fixRounds === 'number');

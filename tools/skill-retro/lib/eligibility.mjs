@@ -215,7 +215,7 @@ export function computeRunEligibility(
   { runKind, isRepoMatch, archived, normalRetroAt, deepRetroAt, excluded, forceInclude, normalOverride, deepOverride } = {},
   { onlySinceLastDeep = false, isInFlight = false } = {},
 ) {
-  const normalDefault = Boolean(isRepoMatch && runKind !== 'other' && !normalRetroAt && !isInFlight);
+  const normalDefault = Boolean(isRepoMatch && runKind !== 'other' && !normalRetroAt && !deepRetroAt && !isInFlight);
   const deepDefault = Boolean(isRepoMatch && runKind !== 'other' && !isInFlight && !(onlySinceLastDeep && deepRetroAt));
 
   let normOv = normalOverride !== undefined ? normalizeOverride(normalOverride, 'normalOverride') : null;
@@ -237,6 +237,7 @@ export function computeRunEligibility(
   else if (runKind === 'other') normalReason = 'Non-swarm chat';
   else if (isInFlight) normalReason = 'In-flight run';
   else if (normalRetroAt) normalReason = 'Already in normal retro';
+  else if (deepRetroAt) normalReason = 'Already in deep retro';
   else if (runKind === 'swarm-retro') {
     normalReason = archived ? 'Eligible (retro ride-along · archived)' : 'Eligible (retro ride-along)';
   } else {

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import zlib from 'node:zlib';
 import {
   annotateImage,
   COLORS,
+  copyFilesToDir,
   decodePng,
   encodePng,
   findTagBoundsInTree,
@@ -243,4 +247,45 @@ test('parseArgs handles Windows C:\\ paths and repeatable --in, --label, --box, 
   assert.deepEqual(opts.boxes, [{ x: 10, y: 20, w: 100, h: 40, label: 'Q1 Padding', color: 'cyan' }]);
   assert.deepEqual(opts.tags, [{ tag: 'today_start_btn', label: 'Q2 CTA', color: 'emerald' }]);
   assert.deepEqual(opts.arrows, [{ x1: 50, y1: 50, x2: 120, y2: 90, label: 'Move', color: 'violet' }]);
+});
+
+test('parseArgs handles --copy and --out-dir options', () => {
+  const opts = parseArgs(['--copy', '--in', 'a.png', '--in', 'b.png', '--out-dir', 'step1-visuals']);
+  assert.equal(opts.copy, true);
+  assert.deepEqual(opts.inputs, ['a.png', 'b.png']);
+  assert.equal(opts.outDir, 'step1-visuals');
+});
+
+test('copyFilesToDir creates nested outDir, copies PNGs byte-for-byte, disambiguates collisions, and validates inputs', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-annotate-copy-'));
+  try {
+    const dirA = path.join(tmpRoot, 'a');
+    const dirB = path.join(tmpRoot, 'b');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    const pngA = encodePng(makeSolidImage(4, 4, [10, 20, 30, 255]));
+    const pngB = encodePng(makeSolidImage(4, 4, [40, 50, 60, 255]));
+    const file1 = path.join(dirA, 'dup.png');
+    const file2 = path.join(dirB, 'dup.png');
+    const file3 = path.join(dirA, 'unique.png');
+    fs.writeFileSync(file1, pngA);
+    fs.writeFileSync(file2, pngB);
+    fs.writeFileSync(file3, pngA);
+
+    const outDir = path.join(tmpRoot, 'nested', 'step1-visuals');
+    const copied = copyFilesToDir([file1, file2, file3], outDir);
+    assert.deepEqual(copied, [
+      path.join(outDir, 'dup.png'),
+      path.join(outDir, 'dup_2.png'),
+      path.join(outDir, 'unique.png'),
+    ]);
+    assert.deepEqual(fs.readFileSync(copied[0]), pngA);
+    assert.deepEqual(fs.readFileSync(copied[1]), pngB);
+    assert.deepEqual(fs.readFileSync(copied[2]), pngA);
+
+    assert.throws(() => copyFilesToDir([path.join(dirA, 'missing.png')], outDir), /not found/i);
+    assert.throws(() => copyFilesToDir([file1], ''), /--out-dir/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

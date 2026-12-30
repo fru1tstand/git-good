@@ -78,7 +78,9 @@ export function inspectRunById(db, paths, runId, opts = {}) {
   return {
     run,
     selfEval: parseJsonSafe(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json, null),
-    batch: parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null),
+    batch: run.runKind === 'swarm-retro'
+      ? null
+      : parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null),
     annotations: {
       runId,
       tags: annRow ? parseJsonSafe(annRow.tags_json, []) : run.tags,

@@ -5,6 +5,7 @@ import {
   categorizeExitError,
   classifyGenericStepError,
   extractPrimaryErrorLine,
+  reclassifyExpectedSandboxRetries,
   stripCommandBoilerplate,
 } from '../lib/failure-classifier.mjs';
 import { classifyTreeWorkflow, computeRunEligibility } from '../lib/eligibility.mjs';
@@ -232,4 +233,31 @@ test('structural classification avoids skill-name false positives and classifies
   assert.equal(elig.normalIncluded, true);
   assert.equal(elig.deepIncluded, true);
   assert.match(elig.normalReason, /retro ride-along/);
+});
+
+test('reclassifyExpectedSandboxRetries reclassifies preview-snap android binary spawn denial only with BypassSandbox retry', () => {
+  const errText = '[preview-snap] Error: android preview render failed (1): Error: Failed to spawn android binary\nCaused by:\n    Access is denied. (os error 5)';
+  const makeFailure = () => ([{
+    step_index: 4,
+    tool_name: 'run_command',
+    category: 'sandbox_denied',
+    exit_code: 1,
+    signature: '[preview-snap] Error: android preview render failed (1): Error: Failed to spawn android binary',
+  }]);
+
+  const failuresWithRetry = makeFailure();
+  const resWithRetry = reclassifyExpectedSandboxRetries(failuresWithRetry, [
+    { stepIndex: 4, bypassSandbox: false, succeeded: false, rawText: errText },
+    { stepIndex: 5, bypassSandbox: true, succeeded: true, rawText: 'Background task started' },
+  ]);
+  assert.equal(resWithRetry.reclassifiedCount, 1);
+  assert.equal(resWithRetry.reclassifiedExitCount, 1);
+  assert.equal(failuresWithRetry[0].category, 'sandbox_expected_retry');
+
+  const failuresNoRetry = makeFailure();
+  const resNoRetry = reclassifyExpectedSandboxRetries(failuresNoRetry, [
+    { stepIndex: 4, bypassSandbox: false, succeeded: false, rawText: errText },
+  ]);
+  assert.equal(resNoRetry.reclassifiedCount, 0);
+  assert.equal(failuresNoRetry[0].category, 'sandbox_denied');
 });

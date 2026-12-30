@@ -187,7 +187,9 @@ export function mergeIntervalsSec(intervalLists) {
 export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLastDeep = false, nowMs }) {
   const rootRow = members.find((m) => m.id === runId) || members[0];
   const selfEval = parseJsonSafe(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json, null);
-  const batchMeta = parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null);
+  const { runKind } = classifyTreeWorkflow(members, selfEval);
+  const isRetroRun = runKind === 'swarm-retro';
+  const batchMeta = isRetroRun ? null : parseJsonSafe(rootRow?.batch_meta_json || members.find((m) => m.batch_meta_json)?.batch_meta_json, null);
   const uncached = members.reduce((s, m) => s + m.uncached_input_tokens, 0);
   const cacheRead = members.reduce((s, m) => s + m.cache_read_tokens, 0);
   const mergedModels = mergeModelMaps(members.map((m) => parseJsonSafe(m.models_json, {})));
@@ -201,7 +203,6 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
   const skillsLoaded = Array.from(new Set(members.flatMap((m) => parseJsonSafe(m.skills_json, [])))).sort();
   const isRepoMatch = members.some((m) => m.is_repo_match === 1);
   const archived = Boolean(rootRow?.archived);
-  const { runKind } = classifyTreeWorkflow(members, selfEval);
   const normalRetroAt = ann?.normal_retro_at || ann?.reviewed_at || null;
   const deepRetroAt = ann?.deep_retro_at || null;
   const { normalOverride, deepOverride, excluded, forceInclude } = resolveOverridesFromRow(ann);
@@ -226,7 +227,7 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     workflow: rootRow.workflow || selfEval?.workflow || imp?.workflow || 'standard',
     runKind, source: 'live', metadataSource, isRepoMatch, archived,
     skillVersion: rootRow?.skill_version || members.find((m) => m.skill_version)?.skill_version || selfEval?.skillVersion || batchMeta?.skillVersion || null,
-    batchId: rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null,
+    batchId: isRetroRun ? null : (rootRow?.batch_id || members.find((m) => m.batch_id)?.batch_id || null),
     startedAt: starts[0] || selfEval?.capturedAt || imp?.captured_at || null,
     endedAt,
     agentCount: members.length,
@@ -254,16 +255,18 @@ export function rollupLiveGroup(runId, members, { imp, ann, pricing, onlySinceLa
     hasSelfEval: Boolean(selfEval), reviewed: Boolean(normalRetroAt),
     normalRetroAt, deepRetroAt, normalOverride, deepOverride, excluded, forceInclude, ...elig,
     tags, baselineLabel: ann?.baseline_label || null,
-    batchSummary: batchMeta
-      ? {
-          commentCount: batchMeta.commentCount,
-          routes: batchMeta.routes,
-          routeCommentCounts: batchMeta.routeCommentCounts || null,
-          autoInstallAndSnap: batchMeta.autoInstallAndSnap,
-        }
-      : selfEvalCommentCount
-        ? { commentCount: selfEvalCommentCount, routes: [], routeCommentCounts: null, autoInstallAndSnap: false, source: 'self_eval' }
-        : null,
+    batchSummary: isRetroRun
+      ? null
+      : batchMeta
+        ? {
+            commentCount: batchMeta.commentCount,
+            routes: batchMeta.routes,
+            routeCommentCounts: batchMeta.routeCommentCounts || null,
+            autoInstallAndSnap: batchMeta.autoInstallAndSnap,
+          }
+        : selfEvalCommentCount
+          ? { commentCount: selfEvalCommentCount, routes: [], routeCommentCounts: null, autoInstallAndSnap: false, source: 'self_eval' }
+          : null,
     models: mergedModels, skillsLoaded, conversationIds: members.map((m) => m.id),
   };
 }

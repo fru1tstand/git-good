@@ -131,6 +131,18 @@ test('independent normalOverride and deepOverride, defaults, validation, auto-cl
     assert.equal(dOn.run.deepIncluded, false);
     assert.equal(dOn.run.deepReason, 'Already in deep retro');
 
+    // Q3: deepRetroAt != null excludes from default Quick Retro unless normalOverride === 'include'
+    assert.equal(dOff.run.normalDefault, false);
+    assert.equal(dOff.run.normalIncluded, false);
+    assert.equal(dOff.run.normalReason, 'Already in deep retro');
+    const ovNormInc = store.annotateRun({ runId: swarmPlainCoord, normalOverride: 'include' });
+    assert.equal(ovNormInc.annotations.normalOverride, 'include');
+    const dNormInc = store.inspectRun(swarmPlainCoord);
+    assert.equal(dNormInc.run.normalIncluded, true);
+    assert.equal(dNormInc.run.normalReason, 'Included (manual)');
+    store.annotateRun({ runId: swarmPlainCoord, normalOverride: 'auto' });
+    assert.equal(store.inspectRun(swarmPlainCoord).run.normalIncluded, false);
+
     // Deep manual include overrides onlySinceLastDeep and auto-clears on markDeepRetro: true
     store.annotateRun({ runId: swarmPlainCoord, deepOverride: 'include' });
     assert.equal(store.inspectRun(swarmPlainCoord, { onlySinceLastDeep: true }).run.deepIncluded, true);

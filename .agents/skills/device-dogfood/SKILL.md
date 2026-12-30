@@ -52,7 +52,7 @@ Use the collapsed debug queue pill (**Simulate Next Set** / **Simulate Next Work
 ## 3. Breakpoint & Gesture Checklist
 Test across target widths (`344dp` Z Fold folded, `390dp` standard phone, `674dp` Z Fold unfolded via emulator resize or foldable posture):
 - [ ] Layout fits without clipped completion boxes, overflowing badges, or overlap with system bars / Floating Footer.
-- [ ] Swipe and press-and-hold actions work smoothly **and** remain reachable via visible `⋮` overflow menus (except Views 5 & 8, which expose them via TalkBack `customActions` per ADR-016/017).
+- [ ] Swipe and press-and-hold actions work smoothly **and** remain reachable via visible `⋮` overflow menus (except Views 5 & 8 today-set cards per ADR-016/017 and View 14 drag-only reordering per ADR-020 [superset-only `⋮`], which expose actions via TalkBack `customActions`).
 - [ ] System Back inside `ActiveWorkout` opens the pause guard rather than silently discarding active work.
 - [ ] Rest timer notification and foreground service survive backgrounding.
 - [ ] Capture UI critiques as `.design-review/feedback.json` (`gitgood-feedback/v1`) or `.design-review/feedback.md` and hand off to `iterate-feedback`.

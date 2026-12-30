@@ -8,6 +8,7 @@
  *     [--arrow "<x1,y1,x2,y2>[|<label>][|<color>]"] [--title "<text>"]
  *   node tools/scripts/annotate-snap.mjs --side-by-side --in <png1> [--label <t1>]
  *     --in <png2> [--label <t2>] ... --out <png> [--title "<text>"]
+ *   node tools/scripts/annotate-snap.mjs --copy --in <png1> [--in <png2> ...] --out-dir <dir>
  */
 
 import fs from 'node:fs';
@@ -154,24 +155,29 @@ export function parseArgs(argv) {
     inputs: [],
     labels: [],
     out: '',
+    outDir: '',
     tree: '',
     boxes: [],
     tags: [],
     arrows: [],
     title: '',
     sideBySide: false,
+    copy: false,
     help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--side-by-side') opts.sideBySide = true;
+    else if (a === '--copy') opts.copy = true;
     else if (a === '--in') opts.inputs.push(argv[++i] || '');
     else if (a.startsWith('--in=')) opts.inputs.push(a.slice('--in='.length));
     else if (a === '--label') opts.labels.push(argv[++i] ?? '');
     else if (a.startsWith('--label=')) opts.labels.push(a.slice('--label='.length));
     else if (a === '--out') opts.out = argv[++i] || '';
     else if (a.startsWith('--out=')) opts.out = a.slice('--out='.length);
+    else if (a === '--out-dir') opts.outDir = argv[++i] || '';
+    else if (a.startsWith('--out-dir=')) opts.outDir = a.slice('--out-dir='.length);
     else if (a === '--tree') opts.tree = argv[++i] || '';
     else if (a.startsWith('--tree=')) opts.tree = a.slice('--tree='.length);
     else if (a === '--box') opts.boxes.push(parseBoxSpec(argv[++i] || ''));
@@ -666,6 +672,40 @@ export function stitchSideBySide(images, labels = [], { gap = 16, headerHeight =
   return canvas;
 }
 
+export function copyFilesToDir(inputs, outDir) {
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    throw new Error('At least one --in <path> is required for --copy.');
+  }
+  if (!outDir || !String(outDir).trim()) {
+    throw new Error('Missing required --out-dir <dir> for --copy.');
+  }
+  const resolvedInputs = inputs.map((p) => {
+    if (!p || !String(p).trim()) throw new Error('Empty --in path.');
+    const full = path.resolve(p);
+    if (!fs.existsSync(full)) throw new Error(`Input file not found: ${full}`);
+    return full;
+  });
+  const outFullDir = path.resolve(outDir);
+  fs.mkdirSync(outFullDir, { recursive: true });
+  const used = new Set();
+  const norm = (name) => (process.platform === 'win32' ? name.toLowerCase() : name);
+  const copied = [];
+  for (const src of resolvedInputs) {
+    const { name, ext } = path.parse(src);
+    let candidate = `${name}${ext}`;
+    let suffix = 2;
+    while (used.has(norm(candidate))) {
+      candidate = `${name}_${suffix}${ext}`;
+      suffix += 1;
+    }
+    used.add(norm(candidate));
+    const dest = path.join(outFullDir, candidate);
+    fs.copyFileSync(src, dest);
+    copied.push(dest);
+  }
+  return copied;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -675,8 +715,26 @@ function main() {
       '    [--box "<x,y,w,h>[|<label>][|<color>]"] [--tag "<testTag>[|<label>][|<color>]"]\n' +
       '    [--arrow "<x1,y1,x2,y2>[|<label>][|<color>]"] [--title "<text>"]\n' +
       '  node tools/scripts/annotate-snap.mjs --side-by-side --in <png1> [--label <t1>]\n' +
-      '    --in <png2> [--label <t2>] ... --out <png> [--title "<text>"]',
+      '    --in <png2> [--label <t2>] ... --out <png> [--title "<text>"]\n' +
+      '  node tools/scripts/annotate-snap.mjs --copy --in <png1> [--in <png2> ...] --out-dir <dir>',
     );
+    return;
+  }
+  if (opts.copy) {
+    if (opts.inputs.length === 0) throw new Error('Missing required --in <path> for --copy.');
+    if (!opts.outDir) throw new Error('Missing required --out-dir <dir> for --copy.');
+    let copied;
+    try {
+      copied = copyFilesToDir(opts.inputs, opts.outDir);
+    } catch (err) {
+      if (err?.code === 'EPERM' || err?.code === 'EACCES') {
+        process.stderr.write(
+          '[annotate-snap] Hint: Output path failed inside the terminal sandbox; retry the exact same command with BypassSandbox: true.\n',
+        );
+      }
+      throw err;
+    }
+    console.log(`[annotate-snap] Copied ${copied.length} file(s): ${copied.join(', ')}`);
     return;
   }
   if (!opts.out) throw new Error('Missing required --out <pngPath>.');

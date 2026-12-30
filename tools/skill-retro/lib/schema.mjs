@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { classifyTreeWorkflow } from './eligibility.mjs';
 
 export const SCHEMA_VERSION = 7;
-export const EXTRACTOR_VERSION = 9;
+export const EXTRACTOR_VERSION = 10;
 
 const DDL = `
 PRAGMA journal_mode = WAL;
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   models_json TEXT NOT NULL DEFAULT '{}', skills_json TEXT NOT NULL DEFAULT '[]',
   self_eval_json TEXT, batch_meta_json TEXT, metadata_source TEXT NOT NULL DEFAULT 'disk',
   transcript_mtime_ms REAL NOT NULL DEFAULT 0, transcript_size INTEGER NOT NULL DEFAULT 0, self_eval_mtime_ms REAL NOT NULL DEFAULT 0,
-  extractor_version INTEGER NOT NULL DEFAULT 9, indexed_at TEXT NOT NULL,
+  extractor_version INTEGER NOT NULL DEFAULT 10, indexed_at TEXT NOT NULL,
   prompt_title TEXT, has_feedback INTEGER NOT NULL DEFAULT 0, has_swarm_harder INTEGER NOT NULL DEFAULT 0,
   has_retro INTEGER NOT NULL DEFAULT 0,
   service_parent_id TEXT, service_root_id TEXT,
@@ -233,7 +233,7 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
     groups.get(rid).push(row);
   }
 
-  const upd = db.prepare('UPDATE conversations SET root_id = ?, is_repo_match = ?, batch_id = ?, workflow = ?, role = ?, skill_version = ? WHERE id = ?');
+  const upd = db.prepare('UPDATE conversations SET root_id = ?, is_repo_match = ?, batch_id = ?, batch_meta_json = CASE WHEN ? = 1 THEN NULL ELSE batch_meta_json END, has_feedback = CASE WHEN ? = 1 THEN 0 ELSE has_feedback END, workflow = ?, role = ?, skill_version = ? WHERE id = ?');
   db.exec('BEGIN');
   try {
     for (const [rid, members] of groups.entries()) {
@@ -241,10 +241,11 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
       const anyRepo = repoProjectId && rootRow.metadata_source === 'service' && rootRow.project_id
         ? (rootRow.project_id === repoProjectId ? 1 : 0)
         : (members.some((m) => m.is_repo_match === 1) ? 1 : 0);
-      const sharedBatch = rootRow.batch_id || members.find((m) => m.batch_id)?.batch_id || null;
-      const sharedSkillVersion = rootRow.skill_version || members.find((m) => m.skill_version)?.skill_version || null;
       const selfEval = parseJsonObject(rootRow?.self_eval_json || members.find((m) => m.self_eval_json)?.self_eval_json);
       const treeClass = classifyTreeWorkflow(members, selfEval);
+      const isRetroTree = treeClass.runKind === 'swarm-retro' ? 1 : 0;
+      const sharedBatch = isRetroTree ? null : (rootRow.batch_id || members.find((m) => m.batch_id)?.batch_id || null);
+      const sharedSkillVersion = rootRow.skill_version || members.find((m) => m.skill_version)?.skill_version || null;
 
       for (const m of members) {
         const wf = !treeClass.anyRetro && !treeClass.anySwarm && m.workflow === 'unknown' ? 'unknown' : treeClass.workflow;
@@ -253,7 +254,7 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
           : m.id === rid && treeClass.anySwarmTool && treeClass.hasWorkers && m.role === 'solo'
             ? 'coordinator'
             : m.role;
-        upd.run(rid ?? null, anyRepo, sharedBatch ?? null, wf ?? null, role ?? 'solo', sharedSkillVersion ?? null, m.id);
+        upd.run(rid ?? null, anyRepo, sharedBatch ?? null, isRetroTree, isRetroTree, wf ?? null, role ?? 'solo', sharedSkillVersion ?? null, m.id);
       }
     }
     db.exec('COMMIT');
@@ -263,15 +264,17 @@ export function resolveConversationTrees(db, { repoProjectId = null } = {}) {
   }
 }
 
-export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount, skillVersion }) {
+export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch, role, workflow, title, tStat, seMtime, batchId, hasFeedback, hasRetro, hasSwarmHarder, calledSwarmTool, calledRetroMcpTool, toolErrorCount, skillVersion }) {
   const retroFlag = hasRetro !== undefined ? (hasRetro ? 1 : 0) : (p.hasRetro ? 1 : 0);
+  const resolvedBatchId = batchId !== undefined ? batchId : (retroFlag ? null : (p.batchId || seData?.batchId || null));
+  const feedbackFlag = hasFeedback !== undefined ? (hasFeedback ? 1 : 0) : (retroFlag ? 0 : (p.hasFeedback ? 1 : 0));
   const swarmHarderFlag = hasSwarmHarder !== undefined ? (hasSwarmHarder ? 1 : 0) : (p.hasSwarmHarder ? 1 : 0);
   const swarmToolFlag = calledSwarmTool !== undefined ? (calledSwarmTool ? 1 : 0) : (p.calledSwarmTool ? 1 : 0);
   const retroMcpFlag = calledRetroMcpTool !== undefined ? (calledRetroMcpTool ? 1 : 0) : (p.calledRetroMcpTool ? 1 : 0);
   const toolErrVal = toolErrorCount ?? p.toolErrorCount ?? 0;
   return [
     id, p.parentId ?? null, p.parentId ?? id, role ?? 'solo', proj.projectId ?? null,
-    proj.projectName ?? null, isRepoMatch, title ?? null, 0, workflow ?? 'standard', p.batchId || seData?.batchId || null,
+    proj.projectName ?? null, isRepoMatch, title ?? null, 0, workflow ?? 'standard', resolvedBatchId,
     p.startedAt ?? seData?.capturedAt ?? null, p.endedAt ?? seData?.capturedAt ?? null,
     p.wallClockSec ?? 0, p.activeSec ?? 0, p.longestGapSec ?? 0, JSON.stringify(p.activeIntervals || []),
     p.turns ?? 0, p.steps ?? 0, p.uncachedInputTokens ?? 0, p.cacheReadTokens ?? 0, p.outputTokens ?? 0,
@@ -281,7 +284,7 @@ export function buildConvRowParams(id, p, { seData, batchMeta, proj, isRepoMatch
     JSON.stringify(p.skillsLoaded || []), seData ? JSON.stringify(seData) : null,
     batchMeta ? JSON.stringify(batchMeta) : null, 'disk', tStat.mtimeMs ?? 0, tStat.size ?? 0,
     seMtime ?? 0, EXTRACTOR_VERSION, new Date().toISOString(),
-    p.promptTitle ?? null, p.hasFeedback ? 1 : 0, swarmHarderFlag, retroFlag, null, null,
+    p.promptTitle ?? null, feedbackFlag, swarmHarderFlag, retroFlag, null, null,
     swarmToolFlag, toolErrVal, skillVersion ?? null, retroMcpFlag,
   ];
 }

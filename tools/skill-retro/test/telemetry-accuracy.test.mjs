@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { categorizeExitError, classifyGenericStepError } from '../lib/failure-classifier.mjs';
+import { EXTRACTOR_VERSION } from '../lib/schema.mjs';
 import { parseTranscriptLines } from '../lib/transcript-parser.mjs';
 import { createIndexStore } from '../lib/index-store.mjs';
 import { createAnalytics, isInFlightRun } from '../lib/analytics.mjs';
@@ -12,7 +13,7 @@ import { fetchTranscriptSlice } from '../lib/outlier-slicer.mjs';
 import { computeCostFromModels, loadOrInitPricing } from '../lib/pricing.mjs';
 import { readSelfEval, rollupLiveGroup } from '../lib/self-eval-reader.mjs';
 import { normalizeSelfEval } from '../lib/eligibility.mjs';
-import { createTempWorkspace, writeSelfEval, writeTranscript } from './fixtures.mjs';
+import { createTempWorkspace, writeBatchJson, writeSelfEval, writeTranscript } from './fixtures.mjs';
 
 test('categorizeExitError avoids sibling test banner false match and keeps host-hint gating', () => {
   const testOutputWithSibling = [
@@ -502,7 +503,7 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
     const syncRes = store.sync();
     assert.ok(syncRes.updated >= 4);
     const staleRow = store.db.prepare('SELECT extractor_version, called_retro_mcp FROM conversations WHERE id = ?').get(upgradeCoord);
-    assert.equal(staleRow.extractor_version, 9);
+    assert.equal(staleRow.extractor_version, EXTRACTOR_VERSION);
     assert.equal(staleRow.called_retro_mcp, 0);
 
     const runs = store.listRuns({ limit: 50 }).runs;
@@ -537,6 +538,8 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
       assert.match(pText, /VCS-commit-able/);
       assert.match(pText, /Prior-Learning Contradictions/);
       assert.match(pText, /plan\.md/);
+      assert.match(pText, /inspect <id> --json/);
+      assert.match(pText, /write_file/);
       assert.doesNotMatch(pText, /before calling any tools/);
       assert.doesNotMatch(pText, /needing raw slices/);
     }
@@ -631,6 +634,171 @@ test('sandbox_expected_retry reclassifies expected Rule-1 retries while keeping 
     assert.equal(trends.failurePareto.length, 1);
     assert.equal(trends.failurePareto[0].category, 'sandbox_denied');
     assert.equal(trends.failurePareto[0].count, 2);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('Q1: swarm-retro runs never inherit batchId, batchMeta, or feedbackBatchRoi from briefs citing a batch', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const realBatchId = 'batch_1735000010_cafe01';
+    writeBatchJson(ws.batchesDir, realBatchId, {
+      title: 'Real Feedback Batch',
+      commentCount: 2,
+      comments: [{ uid: 'c1', routeName: 'gg_route:TodayHub' }, { uid: 'c2', routeName: 'History' }],
+    });
+
+    const fbCoord = '12121212-0000-4000-8000-000000000001';
+    const repoFile = path.join(ws.repoRoot, 'feature', 'TodayScreen.kt');
+    writeTranscript(ws.brainDir, fbCoord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T08:00:00Z', content: `/swarm-harder Address ${realBatchId}` },
+      {
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-28T08:00:10Z',
+        model: 'gemini-4-neon-high',
+        input_tokens: 4000,
+        cache_read_tokens: 0,
+        output_tokens: 100,
+        tool_calls: [{ name: 'read_file', args: { Path: repoFile } }, { name: 'swarm', args: { action: 'add', name: 'impl' } }],
+      },
+    ]);
+    writeSelfEval(ws.brainDir, fbCoord, {
+      capturedAt: '2026-12-28T08:05:00Z',
+      workflow: 'feedback-batch+swarm-harder',
+      batchId: realBatchId,
+      title: 'Real Feedback Fix',
+    });
+
+    const retroCoord = '34343434-0000-4000-8000-000000000001';
+    const retroWorker = '34343434-0000-4000-8000-000000000002';
+    writeTranscript(ws.brainDir, retroCoord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T09:00:00Z', content: `Quick Skill Retro reviewing ${realBatchId}` },
+      {
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-28T09:00:10Z',
+        model: 'gemini-4-neon-high',
+        input_tokens: 5000,
+        cache_read_tokens: 0,
+        output_tokens: 120,
+        tool_calls: [{ name: 'read_file', args: { Path: repoFile } }, { name: 'swarm', args: { action: 'add', name: 'architect' } }],
+      },
+    ]);
+    writeTranscript(ws.brainDir, retroWorker, [
+      { step_index: 0, type: 'SYSTEM_MESSAGE', created_at: '2026-12-28T09:00:15Z', content: `sender=${retroCoord} role=architect brief="Audit ${realBatchId}"` },
+      {
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-28T09:00:25Z',
+        model: 'gemini-4-neon-high',
+        input_tokens: 6000,
+        cache_read_tokens: 0,
+        output_tokens: 150,
+        tool_calls: [{ name: 'mcp_skill-retro_skill-retro_retro_inspect_run', args: { runId: fbCoord } }],
+      },
+    ]);
+    writeSelfEval(ws.brainDir, retroCoord, {
+      capturedAt: '2026-12-28T09:05:00Z',
+      workflow: 'retro+swarm-harder',
+      commentCount: 2,
+      title: 'Quick Skill Retro',
+    });
+
+    const syncRes = store.sync();
+    assert.equal(syncRes.batchesJoined, 1);
+    assert.equal(store.getSyncStatus().batchesJoined, 1);
+
+    const list = store.listRuns();
+    const retroRun = list.runs.find((r) => r.runId === retroCoord);
+    assert.equal(retroRun.runKind, 'swarm-retro');
+    assert.equal(retroRun.batchId, null);
+    assert.equal(retroRun.batchSummary, null);
+
+    const inspected = store.inspectRun(retroCoord);
+    assert.equal(inspected.batch, null);
+
+    for (const id of [retroCoord, retroWorker]) {
+      const row = store.db.prepare('SELECT batch_id, batch_meta_json, has_feedback FROM conversations WHERE id = ?').get(id);
+      assert.equal(row.batch_id, null);
+      assert.equal(row.batch_meta_json, null);
+      assert.equal(row.has_feedback, 0);
+    }
+
+    const trends = createAnalytics(store).computeTrends();
+    assert.equal(trends.feedbackBatchRoi.batchRuns, 1);
+    assert.equal(trends.feedbackBatchRoi.totalComments, 2);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
+
+test('Q2: preview-snap.mjs android binary spawn denial followed by BypassSandbox RUNNING retry reclassifies to sandbox_expected_retry', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const previewCoord = '56565656-0000-4000-8000-000000000001';
+    const repoFile = path.join(ws.repoRoot, 'feature', 'Preview.kt');
+    writeTranscript(ws.brainDir, previewCoord, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T11:00:00Z', content: '/swarm-harder Snap preview' },
+      {
+        step_index: 1,
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-28T11:00:05Z',
+        model: 'gemini-4-hydrogen-high',
+        input_tokens: 2000,
+        cache_read_tokens: 0,
+        output_tokens: 50,
+        tool_calls: [
+          { name: 'read_file', args: { Path: repoFile } },
+          { name: 'swarm', args: { action: 'add', name: 'impl' } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/preview-snap.mjs --route TodayHub', BypassSandbox: false } },
+          { name: 'run_command', args: { CommandLine: 'node tools/scripts/preview-snap.mjs --route TodayHub', BypassSandbox: true } },
+        ],
+      },
+      { step_index: 2, type: 'GENERIC', created_at: '2026-12-28T11:00:06Z', content: 'read ok' },
+      { step_index: 3, type: 'GENERIC', created_at: '2026-12-28T11:00:07Z', content: 'added impl' },
+      {
+        step_index: 4,
+        type: 'GENERIC',
+        created_at: '2026-12-28T11:00:08Z',
+        exit_code: 1,
+        content: '[preview-snap] Error: android preview render failed (1): Error: Failed to spawn android binary\nCaused by:\n    Access is denied. (os error 5)',
+      },
+      {
+        step_index: 5,
+        type: 'GENERIC',
+        status: 'RUNNING',
+        created_at: '2026-12-28T11:00:09Z',
+        content: 'Background task started: cmd-123',
+      },
+    ]);
+
+    store.sync();
+    const detail = store.inspectRun(previewCoord);
+    assert.equal(detail.run.sandboxDenialCount, 0);
+    assert.equal(detail.run.failedCommandCount, 0);
+    assert.equal(detail.expectedSandboxRetryCount, 1);
   } finally {
     store.close();
     ws.cleanup();

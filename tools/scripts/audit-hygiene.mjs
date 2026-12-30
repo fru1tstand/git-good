@@ -3,7 +3,7 @@
  * Cross-platform repository hygiene & doc-drift audit for Git Good.
  *
  * Usage:
- *   node tools/scripts/audit-hygiene.mjs [--path <dir>] [--max-lines 300] [--strict-line-cap] [--strict-docs]
+ *   node tools/scripts/audit-hygiene.mjs [--path <dir>] [--max-lines 300] [--test-max-lines 350] [--js-test-max-lines 800] [--strict-line-cap] [--strict-docs]
  */
 
 import fs from 'node:fs';
@@ -24,6 +24,9 @@ const UI_PURE_BLACK_RE = /0x(?:FF)?000000\b|#000000\b/i;
 const UI_RAW_CROSS_RE = /["']✕["']|"[^"]*✕[^"]*"/;
 const UI_STRING_LITERAL_RE = /"(?:[^"\\]|\\.)*"/g;
 const UI_PICTORIAL_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2705}\u{2728}\u{274C}\u{274E}\u{2753}-\u{2755}\u{2757}\u{2764}\u{2795}-\u{2797}\u{27B0}\u{27BF}]/u;
+const ROBOLECTRIC_RUNWITH_RE = /@RunWith\s*\(\s*RobolectricTestRunner\s*::\s*class\s*\)/;
+const ROBOLECTRIC_VM_OR_MAPPER_RE = /(?:ViewModel|UiMapper)Test\.kt$/;
+const ANDROID_TEST_API_RE = /\b(?:createComposeRule|createAndroidComposeRule|Robolectric|ApplicationProvider|RuntimeEnvironment|Context|Intent|Bundle|Activity|Service|Notification|LocalContext|ComposeContentTestRule)\b/;
 
 function stripKotlinCommentsPreserveLines(source) {
   let out = '';
@@ -203,14 +206,77 @@ export function auditSkillsDir(rootDir, { standardCap = 120, orchestratorCap = 2
   return { scanned: skillFiles.length, warnings };
 }
 
+export function auditKotlinFileSizes(rootDir, { targetPath = '.', maxLines = 300, testMaxLines = 350 } = {}) {
+  const targetRoot = path.resolve(rootDir, targetPath);
+  const ktFiles = walkFiles(targetRoot, (f) => f.endsWith('.kt'));
+  const mainOversized = [];
+  const testOversized = [];
+  for (const f of ktFiles) {
+    const lines = countLines(f);
+    const rel = toPosix(path.relative(rootDir, f));
+    const isTest = /(?:^|\/)src\/(?:test|androidTest)\//.test(rel);
+    if (isTest) {
+      if (lines > testMaxLines) testOversized.push({ lines, rel });
+    } else if (lines > maxLines) {
+      mainOversized.push({ lines, rel });
+    }
+  }
+  mainOversized.sort((a, b) => b.lines - a.lines);
+  testOversized.sort((a, b) => b.lines - a.lines);
+  return { scanned: ktFiles.length, mainOversized, testOversized };
+}
+
+export function auditJsTestSizes(rootDir, { maxLines = 800 } = {}) {
+  const toolsDir = path.join(rootDir, 'tools');
+  const jsTests = walkFiles(toolsDir, (f) => f.endsWith('.test.mjs'));
+  const oversized = [];
+  for (const f of jsTests) {
+    const lines = countLines(f);
+    if (lines > maxLines) {
+      oversized.push({ lines, rel: toPosix(path.relative(rootDir, f)) });
+    }
+  }
+  oversized.sort((a, b) => b.lines - a.lines);
+  return { scanned: jsTests.length, oversized };
+}
+
+export function auditRobolectricPureJvmTests(rootDir) {
+  const roots = [
+    path.join(rootDir, 'feature'),
+    path.join(rootDir, 'core', 'ui-common'),
+  ];
+  const files = [];
+  for (const r of roots) {
+    for (const f of walkFiles(r, (p) => p.endsWith('.kt'))) {
+      const rel = toPosix(path.relative(rootDir, f));
+      if (/(?:^|\/)src\/test\//.test(rel)) files.push({ full: f, rel });
+    }
+  }
+  const warnings = [];
+  for (const { full, rel } of files) {
+    const stripped = stripKotlinCommentsPreserveLines(fs.readFileSync(full, 'utf8'));
+    if (!ROBOLECTRIC_RUNWITH_RE.test(stripped)) continue;
+    if (ROBOLECTRIC_VM_OR_MAPPER_RE.test(path.basename(full))) {
+      warnings.push(`${rel}: @RunWith(RobolectricTestRunner::class) on ViewModel/UiMapper test (should be pure-JVM, never Robolectric).`);
+    } else if (!ANDROID_TEST_API_RE.test(stripped)) {
+      warnings.push(`${rel}: @RunWith(RobolectricTestRunner::class) has no Compose/Android API usage detected; migrate to pure-JVM.`);
+    }
+  }
+  return { scanned: files.length, warnings };
+}
+
 function parseArgs(argv) {
-  const opts = { targetPath: '.', maxLines: 300, strictLineCap: false, strictDocs: false };
+  const opts = { targetPath: '.', maxLines: 300, testMaxLines: 350, jsTestMaxLines: 800, strictLineCap: false, strictDocs: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--path' || a === '-Path') {
       opts.targetPath = argv[++i] || '.';
     } else if (a === '--max-lines' || a === '-MaxLines') {
       opts.maxLines = Number.parseInt(argv[++i], 10) || 300;
+    } else if (a === '--test-max-lines' || a === '-TestMaxLines') {
+      opts.testMaxLines = Number.parseInt(argv[++i], 10) || 350;
+    } else if (a === '--js-test-max-lines') {
+      opts.jsTestMaxLines = Number.parseInt(argv[++i], 10) || 800;
     } else if (a === '--strict-line-cap' || a === '-StrictLineCap') {
       opts.strictLineCap = true;
     } else if (a === '--strict-docs' || a === '-StrictDocs') {
@@ -251,23 +317,27 @@ function main() {
   let hasHardFailure = false;
 
   // 1. Kotlin file size soft-cap audit
-  const targetRoot = path.resolve(repoRoot, opts.targetPath);
-  const ktFiles = walkFiles(targetRoot, (f) => f.endsWith('.kt'));
-  const oversized = [];
-  for (const f of ktFiles) {
-    const lines = countLines(f);
-    if (lines > opts.maxLines) {
-      oversized.push({ lines, rel: toPosix(path.relative(repoRoot, f)) });
-    }
-  }
+  const ktAudit = auditKotlinFileSizes(repoRoot, {
+    targetPath: opts.targetPath,
+    maxLines: opts.maxLines,
+    testMaxLines: opts.testMaxLines,
+  });
 
-  console.log(`=== Kotlin File Size Audit (> ${opts.maxLines} lines, scanned ${ktFiles.length} files) ===`);
-  if (oversized.length === 0) {
-    console.log(`PASS: 0 files exceed ${opts.maxLines} lines.`);
+  console.log(`=== Kotlin File Size Audit (src/main > ${opts.maxLines} lines, src/test > ${opts.testMaxLines} lines, scanned ${ktAudit.scanned} files) ===`);
+  if (ktAudit.mainOversized.length === 0 && ktAudit.testOversized.length === 0) {
+    console.log(`PASS: 0 files exceed caps (src/main <= ${opts.maxLines}, src/test <= ${opts.testMaxLines}).`);
   } else {
-    oversized.sort((a, b) => b.lines - a.lines);
-    for (const item of oversized) {
-      console.log(`${String(item.lines).padStart(4, ' ')}  ${item.rel}`);
+    if (ktAudit.mainOversized.length > 0) {
+      console.log(`src/main (> ${opts.maxLines} lines):`);
+      for (const item of ktAudit.mainOversized) {
+        console.log(`${String(item.lines).padStart(4, ' ')}  ${item.rel}`);
+      }
+    }
+    if (ktAudit.testOversized.length > 0) {
+      console.log(`src/test (> ${opts.testMaxLines} lines):`);
+      for (const item of ktAudit.testOversized) {
+        console.log(`${String(item.lines).padStart(4, ' ')}  ${item.rel}`);
+      }
     }
     if (opts.strictLineCap) hasHardFailure = true;
   }
@@ -353,6 +423,23 @@ function main() {
   } else {
     for (const v of uiLint.violations) console.log(`FAIL: ${v}`);
     hasHardFailure = true;
+  }
+
+  // 6. Test & JS Hygiene Advisory (non-blocking)
+  console.log('\n=== Test & JS Hygiene Advisory ===');
+  const jsAudit = auditJsTestSizes(repoRoot, { maxLines: opts.jsTestMaxLines });
+  if (jsAudit.oversized.length === 0) {
+    console.log(`PASS: 0 JS test files under tools/ exceed ${opts.jsTestMaxLines} lines (scanned ${jsAudit.scanned}).`);
+  } else {
+    for (const item of jsAudit.oversized) {
+      console.log(`WARN: ${item.rel} is ${item.lines} lines (> ${opts.jsTestMaxLines} advisory cap).`);
+    }
+  }
+  const roboAudit = auditRobolectricPureJvmTests(repoRoot);
+  if (roboAudit.warnings.length === 0) {
+    console.log(`PASS: 0 Robolectric pure-JVM test warnings across ${roboAudit.scanned} UI test files.`);
+  } else {
+    for (const w of roboAudit.warnings) console.log(`WARN: ${w}`);
   }
 
   process.exit(hasHardFailure ? 1 : 0);

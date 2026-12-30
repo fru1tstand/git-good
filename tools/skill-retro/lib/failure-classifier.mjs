@@ -17,7 +17,7 @@ const FS_LOCK_TRANSIENT_RE = /user-mapped section open|ERROR_USER_MAPPED_FILE/i;
 const HOOK_DENIED_RE = /tool call denied by pre-tool hook/i;
 const PERM_DENIED_RE = /permission check failed for\b/i;
 const EXPECTED_SANDBOX_LOCK_RE =
-  /\.git[\\/]index\.lock|gradle-[\w.-]+-bin.*\.lck|\.gradle[\\/]wrapper[\\/]dists[\\/]gradle-|FileNotFoundException:.*\.gradle[\\/]wrapper|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])|not allowed for HTTP|\[restart-mcp\]\s+FAIL\b.*fetch failed|inside the (?:terminal )?sandbox.*BypassSandbox:\s*true/i;
+  /\.git[\\/]index\.lock|gradle-[\w.-]+-bin.*\.lck|\.gradle[\\/]wrapper[\\/]dists[\\/]gradle-|FileNotFoundException:.*\.gradle[\\/]wrapper|connectex:\s*No connection could be made|Failed to connect to (?:localhost|127\.0\.0\.1|\[::1\])|not allowed for HTTP|\[restart-mcp\]\s+FAIL\b.*fetch failed|inside the (?:terminal )?sandbox.*BypassSandbox:\s*true|Failed to spawn android binary|android preview render failed[\s\S]{0,160}(?:Failed to spawn android binary|Access is denied|os error 5|EACCES)/i;
 const PRIMARY_ERROR_RE =
   /(?:^fatal:|Error:|Exception\b|SyntaxError:|AssertionError|FAILURE:|BUILD FAILED|\be: file:|✖ |^not ok \d+|CommandNotFoundException|ParameterBindingException|FAIL:|curl:\s*\(\d+\)|Cannot convert |not recognized as the name of a cmdlet|Permission denied|Access is denied|EPERM|EACCES|connectex:)/i;
 

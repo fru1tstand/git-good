@@ -310,7 +310,7 @@ test('index-store v3 migrates v2 DBs, separates apiErrorSummary from topFailures
 
   try {
     assert.equal(SCHEMA_VERSION, 7);
-    assert.equal(EXTRACTOR_VERSION, 9);
+    assert.equal(EXTRACTOR_VERSION, 10);
     assert.equal(store.db.prepare("SELECT value FROM sync_meta WHERE key = 'schema_version'").get().value, '7');
 
     const { swarmFbCoord, swarmPlainCoord } = seedV2Cohorts(ws);

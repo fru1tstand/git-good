@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auditSkillsDir, auditUiKotlinStaticLints } from './audit-hygiene.mjs';
+import {
+  auditJsTestSizes,
+  auditKotlinFileSizes,
+  auditRobolectricPureJvmTests,
+  auditSkillsDir,
+  auditUiKotlinStaticLints,
+} from './audit-hygiene.mjs';
 import {
   acquireGradleLock,
   buildAndroidPreviewArgs,
+  formatAndroidCliError,
   formatRenderedSummary,
   parseArgs as parsePreviewArgs,
   parseRenderedOutputs,
@@ -314,6 +321,105 @@ test('auditUiKotlinStaticLints passes clean files/comments/brand glyphs and flag
     assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:1:') && v.includes('Pure black literal')));
     assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:2:') && v.includes('Raw "✕" literal')));
     assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:3:') && v.includes('Pictorial emoji')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('preview-snap formatAndroidCliError appends BypassSandbox hint only on Windows sandbox failures', () => {
+  const sbxErr = formatAndroidCliError(
+    'preview render',
+    1,
+    '',
+    'Error: Failed to spawn android binary\nCaused by:\n    Access is denied. (os error 5)',
+  );
+  assert.match(sbxErr, /^android preview render failed \(1\):/);
+  assert.match(sbxErr, /Hint: android CLI requires BypassSandbox: true on Windows\./);
+
+  const spawnErr = formatAndroidCliError('preview render', null, '', 'spawn android EACCES', 'EACCES');
+  assert.match(spawnErr, /^android preview render failed: spawn android EACCES/);
+  assert.match(spawnErr, /Hint: android CLI requires BypassSandbox: true on Windows\./);
+
+  const compileErr = formatAndroidCliError('preview render', 1, '', 'e: file:///Screen.kt:12:5 Unresolved reference: Foo');
+  assert.match(compileErr, /^android preview render failed \(1\): e: file:/);
+  assert.doesNotMatch(compileErr, /BypassSandbox/);
+});
+
+test('auditKotlinFileSizes separates src/main (>300) and src/test (>350) caps', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-kt-sizes-'));
+  try {
+    const mainDir = path.join(tmpRoot, 'feature', 'today', 'src', 'main', 'kotlin');
+    const testDir = path.join(tmpRoot, 'feature', 'today', 'src', 'test', 'kotlin');
+    fs.mkdirSync(mainDir, { recursive: true });
+    fs.mkdirSync(testDir, { recursive: true });
+
+    const lines = (n) => Array.from({ length: n }, (_, i) => `// line ${i + 1}`).join('\n');
+    fs.writeFileSync(path.join(mainDir, 'MainOver.kt'), lines(310), 'utf8');
+    fs.writeFileSync(path.join(testDir, 'TestOk.kt'), lines(320), 'utf8');
+    fs.writeFileSync(path.join(testDir, 'TestOver.kt'), lines(360), 'utf8');
+
+    const res = auditKotlinFileSizes(tmpRoot);
+    assert.equal(res.scanned, 3);
+    assert.deepEqual(res.mainOversized.map((x) => x.rel), ['feature/today/src/main/kotlin/MainOver.kt']);
+    assert.deepEqual(res.testOversized.map((x) => x.rel), ['feature/today/src/test/kotlin/TestOver.kt']);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('auditJsTestSizes flags tools/**/*.test.mjs exceeding 800 lines while passing <=800', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-js-sizes-'));
+  try {
+    const toolsDir = path.join(tmpRoot, 'tools', 'sample');
+    fs.mkdirSync(toolsDir, { recursive: true });
+    const lines = (n) => Array.from({ length: n }, (_, i) => `// line ${i + 1}`).join('\n');
+    fs.writeFileSync(path.join(toolsDir, 'ok.test.mjs'), lines(500), 'utf8');
+    fs.writeFileSync(path.join(toolsDir, 'big.test.mjs'), lines(850), 'utf8');
+
+    const res = auditJsTestSizes(tmpRoot);
+    assert.equal(res.scanned, 2);
+    assert.deepEqual(res.oversized.map((x) => x.rel), ['tools/sample/big.test.mjs']);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('auditRobolectricPureJvmTests flags ViewModel/pure-math Robolectric tests under feature/ and ignores Compose or database tests', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-robo-lint-'));
+  try {
+    const featureTestDir = path.join(tmpRoot, 'feature', 'today', 'src', 'test', 'kotlin');
+    const dbTestDir = path.join(tmpRoot, 'core', 'database', 'src', 'test', 'kotlin');
+    fs.mkdirSync(featureTestDir, { recursive: true });
+    fs.mkdirSync(dbTestDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(featureTestDir, 'FooViewModelTest.kt'),
+      '@RunWith(RobolectricTestRunner::class)\nclass FooViewModelTest { val ctx = ApplicationProvider.getApplicationContext<Any>() }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(featureTestDir, 'MathTest.kt'),
+      '@RunWith(RobolectricTestRunner::class)\nclass MathTest { fun adds() { assert(1 + 1 == 2) } }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(featureTestDir, 'ScreenTest.kt'),
+      '@RunWith(RobolectricTestRunner::class)\nclass ScreenTest { @get:Rule val rule = createComposeRule() }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dbTestDir, 'DaoTest.kt'),
+      '@RunWith(RobolectricTestRunner::class)\nclass DaoTest { fun pure() {} }\n',
+      'utf8',
+    );
+
+    const res = auditRobolectricPureJvmTests(tmpRoot);
+    assert.equal(res.scanned, 3);
+    assert.equal(res.warnings.length, 2);
+    assert.ok(res.warnings.some((w) => w.includes('FooViewModelTest.kt')));
+    assert.ok(res.warnings.some((w) => w.includes('MathTest.kt')));
+    assert.ok(!res.warnings.some((w) => w.includes('ScreenTest.kt')));
+    assert.ok(!res.warnings.some((w) => w.includes('DaoTest.kt')));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
