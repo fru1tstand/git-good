@@ -18,7 +18,7 @@ function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runI
     '- Step 1 (`architect` — Telemetry & Slice Verification):',
     '  1. Read `.agents/plugins/skill-retro/skills/skill-retro/SKILL.md`.',
     ...step1AuditBullets.map((b) => `  ${b}`),
-    '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via coordinator-fetched `<scratchDir>\\slices.json` (batched once via coordinator MCP `retro_fetch_slice`, outlier steps ONLY) or bounded `read_file` on `transcript.jsonl` before proposing a rule/code fix.',
+    '  - Mandatory: verify every non-cold spike, failure, or wakeup metric via coordinator-fetched `<scratchDir>\\slices.json` (one batched MCP `retro_fetch_slice({ requests: [...], outputPath: "<scratchDir>\\\\slices.json" })` call — server writes JSON directly and returns only a compact manifest; never re-emit slices via `write_file`) or bounded `read_file` on `transcript.jsonl` before proposing a rule/code fix.',
     '  - Synthesize `selfEval` (`planReviewCatches`, `frictionNotes`, `deviationsFromPlan`, plus optional `verifyGradleRuns`, `verifyFixFilesCount`, `fixerSpawned`); for `swarm-retro` ride-along runs, audit both `skill-retro` telemetry accuracy and whether prior retro claims/fixes held up.',
     `  - Dedicated read-only retro auditors (${auditorCadence}) spawned by \`architect\` via \`swarm(action="add", workspace="inherit")\` (writing full findings to their own scratch file + 1-line board pointer, killed before Step 1 \`[done]\`):`,
     '    - `retro-judgement` (pin to `Gemini Neon (High)`): audits user LGTM overrides, `Q#` reversals, and friction against VCS-tracked skills/ADRs/`docs/UI_CONTRACTS.md` + `run_annotations.notes`; emits structured `Q# [Judgement Tuning]` open questions (Proposed Principle, Supporting Evidence, Counter-Evidence & Exceptions, Overfitting Risk & Scope Guard, Prior-Learning Contradictions checked via git history of `.agents/**`, `docs/DECISIONS.md`, `docs/UI_CONTRACTS.md` + `run_annotations.notes`, Concrete Options, Recommended Default). Every proposed change MUST be a **VCS-commit-able** file edit (strictly file-based codified knowledge; never a knowledge DB — SQLite remains local telemetry cache only).',
@@ -88,7 +88,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
         mode: 'compare',
         retroKind: 'normal',
         step1AuditBullets: [
-          '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`compare`, `trends`, `inspect` — never run `sync` or `slice` inside the worker sandbox, which hides other brain dirs) and send one batched list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
+          '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`compare`, `trends`, `inspect` — never run `sync` or `slice` inside the worker sandbox, which hides other brain dirs) and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
         ],
       }),
     ].join('\n');
@@ -121,7 +121,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
             retroKind: 'normal',
             runIdsHint: runIds.join(', '),
             step1AuditBullets: [
-              '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --normal-eligible`, `inspect` on each target run) — never run `sync` or `slice` inside the worker sandbox (which hides other brain dirs) — and send one batched list of outlier `(conversationId, stepIndex, window)` requests (cache spikes, wakeups, or repeated failures) to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
+              '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --normal-eligible`, `inspect` on each target run) — never run `sync` or `slice` inside the worker sandbox (which hides other brain dirs) — and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items (cache spikes, wakeups, or repeated failures) to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
             ],
           }),
         ]
@@ -152,7 +152,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
       retroKind: 'deep',
       runIdsHint: deepRunIdsHint,
       step1AuditBullets: [
-        '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --deep-eligible`, `trends`, `compare` before vs after recent baseline changes, plus `inspect` on top 3–5 outlier runs and check feedback-batch ROI & skill scorecard) — never run `sync` or `slice` inside the worker sandbox — and send one batched list of outlier `(conversationId, stepIndex, window)` requests to coordinator to fetch via allowlisted MCP `retro_fetch_slice` into `<scratchDir>\\slices.json`.',
+        '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --deep-eligible`, `trends`, `compare` before vs after recent baseline changes, plus `inspect` on top 3–5 outlier runs and check feedback-batch ROI & skill scorecard) — never run `sync` or `slice` inside the worker sandbox — and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
         '3. For large Deep Retros spanning >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` to query SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs`, `inspect`, `trends`, `compare`) and analyze coordinator-fetched `<scratchDir>\\slices.json`, writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
         '4. Mandatory Subtractive Pruning & Graduation Pass: check `audit-hygiene.mjs` for any `SKILL.md` over line budget (`<= 120` standard, `<= 250` `swarm-harder`), inspect `skillVersionBreakdown` in `retro_trends` / `retro_compare` across `skillVersion` cohorts, graduate deterministic rules into `audit-hygiene.mjs`/`tools/scripts/`, delete obsolete workarounds older than 2 skill versions whose failures no longer recur, and target net-neutral or net-negative `SKILL.md` line delta.',
       ],

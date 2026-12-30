@@ -69,12 +69,16 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     const openTool = tools.find((t) => t.name === 'open_skill_retro');
     assert.equal(openTool._meta?.ui?.resourceUri, APP_RESOURCE_URI);
     assert.equal(openTool._meta?.['com.google.antigravity/ui']?.entrypoints?.[0]?.hideFloatingComposer, true);
-    for (const roName of ['open_skill_retro', 'retro_list_runs', 'retro_inspect_run', 'retro_trends', 'retro_compare', 'retro_fetch_slice']) {
+    for (const roName of ['open_skill_retro', 'retro_list_runs', 'retro_inspect_run', 'retro_trends', 'retro_compare']) {
       assert.equal(tools.find((t) => t.name === roName)?.annotations?.readOnlyHint, true, `${roName} should have readOnlyHint=true`);
     }
-    for (const mutName of ['retro_sync', 'retro_annotate', 'retro_import_metrics', 'retro_sync_metadata', 'retro_archive_runs']) {
+    for (const mutName of ['retro_sync', 'retro_fetch_slice', 'retro_annotate', 'retro_import_metrics', 'retro_sync_metadata', 'retro_archive_runs']) {
       assert.equal(tools.find((t) => t.name === mutName)?.annotations?.readOnlyHint, false, `${mutName} should have readOnlyHint=false`);
     }
+    const fetchTool = tools.find((t) => t.name === 'retro_fetch_slice');
+    assert.ok(!fetchTool?.inputSchema?.required || fetchTool.inputSchema.required.length === 0);
+    assert.ok(fetchTool?.inputSchema?.properties?.requests);
+    assert.ok(fetchTool?.inputSchema?.properties?.outputPath);
     for (const appName of EXPECTED_APP_TOOLS) {
       assert.deepEqual(tools.find((t) => t.name === appName)?._meta?.ui?.visibility, ['app']);
     }
@@ -138,6 +142,40 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.equal(slice.structuredContent.centerStep, 3);
     assert.ok(slice.structuredContent.steps.length >= 2);
     assert.ok(Buffer.byteLength(JSON.stringify(slice.structuredContent), 'utf8') < 25 * 1024);
+
+    // Batched retro_fetch_slice writes slices.json inside brain/<coordId>/scratch and returns compact manifest
+    const batchOutPath = path.join(ws.brainDir, coordId, 'scratch', 'slices.json');
+    const batchSlice = await client.callTool({
+      name: 'retro_fetch_slice',
+      arguments: {
+        requests: [
+          { conversationId: coordId, stepIndex: 1, window: 1 },
+          { conversationId: worker1Id, stepIndex: 3, window: 1 },
+        ],
+        outputPath: batchOutPath,
+      },
+    });
+    assert.notEqual(batchSlice.isError, true);
+    assert.equal(batchSlice.structuredContent.ok, true);
+    assert.equal(batchSlice.structuredContent.mode, 'batch');
+    assert.equal(batchSlice.structuredContent.totalRequested, 2);
+    assert.equal(batchSlice.structuredContent.succeeded, 2);
+    assert.equal('steps' in batchSlice.structuredContent, false);
+    assert.equal(fs.existsSync(batchOutPath), true);
+
+    // Typo outputPath returns structured INVALID_OUTPUT_PATH error without creating phantom dir
+    const typoId = '11111111-1111-4111-8111-111111111119';
+    const typoRes = await client.callTool({
+      name: 'retro_fetch_slice',
+      arguments: {
+        requests: [{ conversationId: worker1Id, stepIndex: 3 }],
+        outputPath: path.join(ws.brainDir, typoId, 'scratch', 'slices.json'),
+      },
+    });
+    assert.equal(typoRes.isError, true);
+    assert.equal(typoRes.structuredContent.code, 'INVALID_OUTPUT_PATH');
+    assert.match(typoRes.structuredContent.error, /Conversation ID typo/);
+    assert.equal(fs.existsSync(path.join(ws.brainDir, typoId)), false);
 
     // App prompt preparation for quick / deep / compare (all wrapped in swarm-harder + Step 5 auto-commit)
     const quickPrompt = await client.callTool({

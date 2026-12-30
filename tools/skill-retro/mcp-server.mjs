@@ -17,7 +17,7 @@ import { createCodedError, getPaths } from './lib/paths.mjs';
 import { createIndexStore } from './lib/index-store.mjs';
 import { createAnalytics } from './lib/analytics.mjs';
 import { importMetricsFile } from './lib/metrics-importer.mjs';
-import { fetchTranscriptSlice } from './lib/outlier-slicer.mjs';
+import { handleFetchTranscriptSlice } from './lib/outlier-slicer.mjs';
 import { prepareRetroPrompt } from './lib/prompt-builder.mjs';
 import { createSidecarIpc } from './lib/sidecar-ipc.mjs';
 import { createUiFeedbackStore } from './lib/ui-feedback-store.mjs';
@@ -117,12 +117,37 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback, autoSyncCo
       allProjects: bool(), since: str(), until: str(), bucket: { type: 'string', enum: ['day', 'week', 'run'] }, workflow: str(), batchOnly: bool(), onlySinceLastDeep: bool(),
     }, async (args) => okResult(analytics.computeTrends(args)), { annotations: READ_ONLY_ANNOTATIONS }),
     defineTool('retro_compare', 'Compare before vs after cohorts by skillVersion, tag, or cutoffDate.', { beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(), allProjects: bool(), workflow: str() }, async (args) => okResult(analytics.compareCohorts(args)), { annotations: READ_ONLY_ANNOTATIONS }),
-    defineTool('retro_fetch_slice', 'Read a bounded (~24 KB) window around an outlier step from raw transcript.jsonl.', {
-      conversationId: str(), stepIndex: num(), window: num(), maxCharsPerStep: num(),
-    }, async (args) => okResult(fetchTranscriptSlice({
-      brainDir: store.paths.brainDir, repoRoot: store.paths.repoRoot, appDataDir: store.paths.appDataDir,
-      conversationId: args.conversationId, stepIndex: args.stepIndex, window: args.window, maxCharsPerStep: args.maxCharsPerStep,
-    })), { required: ['conversationId', 'stepIndex'], annotations: READ_ONLY_ANNOTATIONS }),
+    defineTool('retro_fetch_slice', 'Read a bounded (~24 KB) window around an outlier step from raw transcript.jsonl, or batch-fetch multiple slices directly to an outputPath inside an existing brain/<id>/ dir (returning only a compact manifest).', {
+      conversationId: str('Single-slice mode: target conversation UUID'),
+      stepIndex: num('Single-slice mode: center step index (non-negative integer)'),
+      window: num('Steps before/after centerStep (0-10, default 3); also batch default'),
+      maxCharsPerStep: num('Max chars per step content/error (200-4000, default 1500); also batch default'),
+      requests: {
+        type: 'array',
+        description: 'Batch mode (requires outputPath): up to 100 slice requests.',
+        items: {
+          type: 'object',
+          properties: {
+            conversationId: str(),
+            stepIndex: num(),
+            window: num(),
+            maxCharsPerStep: num(),
+          },
+          required: ['conversationId', 'stepIndex'],
+        },
+      },
+      outputPath: str('Absolute path inside an existing brain/<id>/ dir (e.g. <scratchDir>/slices.json) to write JSON atomically and return a compact manifest only. Required for requests batch mode.'),
+    }, async (args) => okResult(handleFetchTranscriptSlice({
+      brainDir: store.paths.brainDir,
+      repoRoot: store.paths.repoRoot,
+      appDataDir: store.paths.appDataDir,
+      conversationId: args.conversationId,
+      stepIndex: args.stepIndex,
+      window: args.window,
+      maxCharsPerStep: args.maxCharsPerStep,
+      requests: args.requests,
+      outputPath: args.outputPath,
+    })), { annotations: LOCAL_MUTATOR_ANNOTATIONS }),
     defineTool('retro_annotate', 'Persist tags, baselineLabel, outcome, notes, retroKind timestamps, and exclusion flags across re-syncs.', {
       runId: str(), tags: arrStr(), addTags: arrStr(), removeTags: arrStr(), baselineLabel: str(), outcome: str(), notes: str(),
       markReviewed: bool(), retroKind: { type: 'string', enum: ['normal', 'deep'] }, markNormalRetro: bool(), markDeepRetro: bool(), excluded: bool(), forceInclude: bool(),

@@ -524,10 +524,13 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
     const analytics = createAnalytics(store);
     const quickPrompt = prepareRetroPrompt(store, analytics, { mode: 'quick' }).prompt;
     const deepPrompt = prepareRetroPrompt(store, analytics, { mode: 'deep' }).prompt;
-    for (const pText of [quickPrompt, deepPrompt]) {
+    const comparePrompt = prepareRetroPrompt(store, analytics, { mode: 'compare', cutoffDate: '2026-12-24' }).prompt;
+    for (const pText of [quickPrompt, deepPrompt, comparePrompt]) {
       assert.match(pText, /retro_sync\(\{\}\)/);
       assert.match(pText, /retro_fetch_slice/);
       assert.match(pText, /<scratchDir>\\slices\.json/);
+      assert.match(pText, /outputPath/);
+      assert.match(pText, /requests/);
       assert.match(pText, /retro-judgement/);
       assert.match(pText, /retro-test-roi/);
       assert.match(pText, /\[Judgement Tuning\]/);
