@@ -150,17 +150,36 @@ function diffFiles(baseMap, curMap) {
   return changed.sort();
 }
 
+function isUnsupportedActionError(err, actionName) {
+  if (err?.code === 'UNSUPPORTED_ACTION') return true;
+  const msg = String(err?.message || '');
+  return new RegExp(`Unsupported sidecar action:\\s*${actionName}`, 'i').test(msg);
+}
+
+function createStaleSidecarError(rebuiltUi) {
+  return createCodedError(
+    `Running 'Git Good Lab Dispatcher' sidecar is outdated and lacks restart_mcp${rebuiltUi ? ' (UI bundle was rebuilt)' : ''}. Toggle it off/on under Plugins → Git Good Lab (customization://gitgood-lab), or run: node tools/scripts/restart-mcp.mjs`,
+    'SIDECAR_STALE',
+  );
+}
+
 export function createPluginStatusService({
   repoRoot,
   dispatchStore,
   appHtmlPath,
   execRunner,
+  killPid,
+  sleepFn,
+  sidecarRespawnTimeoutMs = 15_000,
+  sidecarRespawnPollMs = 200,
   serverName = 'gitgood-lab_gitgood-lab',
 } = {}) {
   const paths = getPaths(repoRoot);
   const resolvedRoot = paths.repoRoot;
   const resolvedHtmlPath = appHtmlPath || paths.distAppHtml;
   const runExec = execRunner || (async (cmd, args, opts = {}) => execFileAsync(cmd, args, { windowsHide: true, ...opts }));
+  const terminatePid = killPid || ((pid) => process.kill(pid, 'SIGTERM'));
+  const sleep = sleepFn || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
   const serverBootId = crypto.randomBytes(4).toString('hex');
   const bootUi = computeUiSnapshot(resolvedRoot);
@@ -229,6 +248,76 @@ export function createPluginStatusService({
     };
   }
 
+  async function recycleSidecar({ expectedFingerprint, rebuiltUi }) {
+    const beforeStatus = dispatchStore?.readSidecarStatus?.() || null;
+    let oldPid = Number(beforeStatus?.pid);
+    let oldStartedAt = String(beforeStatus?.startedAt || '');
+
+    try {
+      await dispatchStore.sendSidecarRequest('restart_sidecar', { delayMs: 100 }, { timeoutMs: 4_000 });
+    } catch (err) {
+      if (!isUnsupportedActionError(err, 'restart_sidecar')) {
+        throw err;
+      }
+
+      if (!Number.isInteger(oldPid) || oldPid <= 0) {
+        const refreshed = dispatchStore?.readSidecarStatus?.() || null;
+        oldPid = Number(refreshed?.pid);
+        if (!oldStartedAt) oldStartedAt = String(refreshed?.startedAt || '');
+      }
+
+      if (
+        !Number.isInteger(oldPid) ||
+        oldPid <= 0 ||
+        oldPid === process.pid ||
+        !dispatchStore?.isSidecarAlive?.()
+      ) {
+        throw createStaleSidecarError(rebuiltUi);
+      }
+
+      try {
+        terminatePid(oldPid);
+      } catch (killErr) {
+        if (killErr?.code !== 'ESRCH') {
+          throw createStaleSidecarError(rebuiltUi);
+        }
+      }
+    }
+
+    const deadline = Date.now() + sidecarRespawnTimeoutMs;
+    while (Date.now() < deadline) {
+      await sleep(sidecarRespawnPollMs);
+      if (!dispatchStore?.isSidecarAlive?.()) continue;
+      const nextStatus = dispatchStore?.readSidecarStatus?.();
+      if (!nextStatus) continue;
+
+      const nextPid = Number(nextStatus.pid);
+      const nextStartedAt = String(nextStatus.startedAt || '');
+      const nextFp = typeof nextStatus.sidecarFingerprint === 'string'
+        ? nextStatus.sidecarFingerprint.trim()
+        : '';
+
+      const hasOldPid = Number.isInteger(oldPid) && oldPid > 0;
+      const pidChanged = Number.isInteger(nextPid) && nextPid > 0 && hasOldPid && nextPid !== oldPid;
+      const startedAtChanged = Boolean(nextStartedAt) && Boolean(oldStartedAt) && nextStartedAt !== oldStartedAt;
+      const isNewInstance = pidChanged || startedAtChanged || (!hasOldPid && !oldStartedAt);
+      const fpMatches = Boolean(nextFp) && (nextFp === expectedFingerprint || nextFp === computeSidecarSnapshot(resolvedRoot).hash);
+
+      if (isNewInstance && fpMatches) {
+        return {
+          recycled: true,
+          previousPid: hasOldPid ? oldPid : null,
+          newPid: Number.isInteger(nextPid) ? nextPid : null,
+        };
+      }
+    }
+
+    throw createCodedError(
+      `Recycled outdated 'Git Good Lab Dispatcher' sidecar${rebuiltUi ? ' (UI bundle was rebuilt)' : ''}, but it did not respawn within ${Math.max(1, Math.round(sidecarRespawnTimeoutMs / 1000))}s. Toggle it off/on under Plugins → Git Good Lab (customization://gitgood-lab), or run: node tools/scripts/restart-mcp.mjs`,
+      'SIDECAR_RESPAWN_TIMEOUT',
+    );
+  }
+
   async function restartPlugin({ forceRebuild = false } = {}) {
     const status = getPluginStatus();
     if (!dispatchStore?.isSidecarAlive?.()) {
@@ -258,6 +347,12 @@ export function createPluginStatusService({
       }
     }
 
+    let sidecarRecycled = false;
+    if (status.sidecarChanged) {
+      await recycleSidecar({ expectedFingerprint: status.currentFingerprints.sidecar, rebuiltUi });
+      sidecarRecycled = true;
+    }
+
     let ipcRes;
     try {
       ipcRes = await dispatchStore.sendSidecarRequest(
@@ -266,16 +361,28 @@ export function createPluginStatusService({
         { timeoutMs: 8_000 },
       );
     } catch (err) {
-      if (
-        err?.code === 'UNSUPPORTED_ACTION' ||
-        /Unsupported sidecar action:\s*restart_mcp/i.test(String(err?.message || ''))
-      ) {
-        throw createCodedError(
-          `Running 'Git Good Lab Dispatcher' sidecar is outdated and lacks restart_mcp${rebuiltUi ? ' (UI bundle was rebuilt)' : ''}. Toggle it off/on under Plugins → Git Good Lab (customization://gitgood-lab), or run: node tools/scripts/restart-mcp.mjs`,
-          'SIDECAR_STALE',
-        );
+      if (isUnsupportedActionError(err, 'restart_mcp')) {
+        if (!sidecarRecycled) {
+          await recycleSidecar({ expectedFingerprint: status.currentFingerprints.sidecar, rebuiltUi });
+          sidecarRecycled = true;
+          try {
+            ipcRes = await dispatchStore.sendSidecarRequest(
+              'restart_mcp',
+              { serverName, delayMs: 200 },
+              { timeoutMs: 8_000 },
+            );
+          } catch (retryErr) {
+            if (isUnsupportedActionError(retryErr, 'restart_mcp')) {
+              throw createStaleSidecarError(rebuiltUi);
+            }
+            throw retryErr;
+          }
+        } else {
+          throw createStaleSidecarError(rebuiltUi);
+        }
+      } else {
+        throw err;
       }
-      throw err;
     }
 
     return {
@@ -283,8 +390,9 @@ export function createPluginStatusService({
       restarting: true,
       previousBootId: serverBootId,
       rebuiltUi,
+      sidecarRecycled,
       uiChanged: Boolean(status.uiChanged || rebuiltUi),
-      sidecarChanged: status.sidecarChanged,
+      sidecarChanged: sidecarRecycled ? false : status.sidecarChanged,
       serverName: ipcRes?.serverName || serverName,
       alreadyRunning: Boolean(ipcRes?.alreadyRunning),
     };

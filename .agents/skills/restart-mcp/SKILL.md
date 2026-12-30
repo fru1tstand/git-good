@@ -46,5 +46,5 @@ node tools/scripts/restart-mcp.mjs --status       # Print discovered servers + l
 
 - Expect `[restart-mcp] OK <server> (status=READY, <N> tools)`; errors print to stderr and exit `1`.
 - Reopen/refresh the **Git Good Lab** or **Skill Retro** pane to fetch updated `ui://` HTML.
-- **Sidecars** (`sidecar-dispatcher.mjs`, `sidecar-sync.mjs`) are NOT restarted by `RefreshMcpServers` — toggle them off/on under **Plugins → Git Good Lab** (`[gitgood-lab](customization://gitgood-lab)`) or **Plugins → Skill Retro** (`[skill-retro](customization://skill-retro)`).
+- **Sidecars** (`sidecar-dispatcher.mjs`, `sidecar-sync.mjs`) are NOT restarted by `RefreshMcpServers` alone — `skill-retro`'s `sidecar-sync.mjs` still requires toggling off/on under **Plugins → Skill Retro** (`[skill-retro](customization://skill-retro)`), whereas **Git Good Lab**'s **Restart Plugin** button auto-recycles stale `sidecar-dispatcher.mjs` instances via `restart_policy: "always"` (with manual toggle under **Plugins → Git Good Lab** `[gitgood-lab](customization://gitgood-lab)` as fallback).
 - Missing servers: run `node tools/scripts/doctor.mjs` to check `~/.gemini/config/plugins/` links.

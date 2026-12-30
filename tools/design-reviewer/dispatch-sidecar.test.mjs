@@ -901,3 +901,404 @@ test('getPluginStatus flags legacy/stale sidecar without sidecarFingerprint and 
     fs.rmSync(tmpRepo, { recursive: true, force: true });
   }
 });
+
+test('restart_sidecar IPC deduplicates, invokes exitFn(0), and MCP restart_plugin auto-recycles stale sidecar end-to-end', async () => {
+  const tmpRepo = createTempDir('gg-recycle-repo-');
+  const tmpPlugin = createTempDir('gg-recycle-plugin-');
+  const secretToken = 'recycle-secret-csrf';
+
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar v1\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// build script\n', 'utf8');
+  const initialUiHash = computeUiSnapshot(tmpRepo).hash;
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiHash}">built</div>`, 'utf8');
+
+  const mockLs = await startMockConversationServer(({ method, headers, body }) => {
+    if (method === 'RefreshMcpServers' || method === 'GetMcpServerStates') {
+      assert.equal(headers['x-codeium-csrf-token'], secretToken);
+      if (method === 'RefreshMcpServers') {
+        assert.equal(body.serverName, 'gitgood-lab_gitgood-lab');
+        return { status: 200, body: { ok: true } };
+      }
+      return { status: 200, body: { states: [] } };
+    }
+    return { status: 404, body: {} };
+  });
+
+  const exitCodes = [];
+  let dispatcher2 = null;
+  let spawnedDispatcher2 = false;
+
+  const dispatcher1 = createSidecarDispatcher({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    disableRepoPointer: true,
+    keepAlive: false,
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+      ANTIGRAVITY_CSRF_TOKEN: secretToken,
+    },
+    exitFn: (code) => {
+      exitCodes.push(code);
+      if (!spawnedDispatcher2) {
+        spawnedDispatcher2 = true;
+        setTimeout(() => {
+          dispatcher2 = createSidecarDispatcher({
+            repoRoot: tmpRepo,
+            pluginDataDir: tmpPlugin,
+            projectsDir: null,
+            disableRepoPointer: true,
+            keepAlive: false,
+            env: {
+              ANTIGRAVITY_LS_ADDRESS: mockLs.address,
+              ANTIGRAVITY_CSRF_TOKEN: secretToken,
+            },
+            heartbeatIntervalMs: 60_000,
+            pollIntervalMs: 25,
+          });
+          dispatcher2.start();
+        }, 30);
+      }
+    },
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+  });
+
+  // Also test standalone restart_sidecar deduplication & exitFn(0)
+  const tmpRepoDedup = createTempDir('gg-dedup-repo-');
+  const tmpPluginDedup = createTempDir('gg-dedup-plugin-');
+  const dedupExits = [];
+  const dedupDispatcher = createSidecarDispatcher({
+    repoRoot: tmpRepoDedup,
+    pluginDataDir: tmpPluginDedup,
+    projectsDir: null,
+    disableRepoPointer: true,
+    keepAlive: false,
+    exitFn: (code) => dedupExits.push(code),
+    heartbeatIntervalMs: 60_000,
+    pollIntervalMs: 25,
+  });
+
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPlugin,
+    projectsDir: null,
+    appHtmlPath: distHtmlPath,
+    execRunner: async () => ({ stdout: '', stderr: '' }),
+    sleepFn: async () => {},
+  });
+
+  try {
+    dedupDispatcher.start();
+    const dedupStore = dedupDispatcher.getDispatchStore();
+    const r1 = await dedupStore.sendSidecarRequest('restart_sidecar', { delayMs: 80 });
+    const r2 = await dedupStore.sendSidecarRequest('restart_sidecar', { delayMs: 80 });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.exiting, true);
+    assert.equal(r1.alreadyExiting, false);
+    assert.equal(r1.pid, process.pid);
+    assert.equal(r2.alreadyExiting, true);
+
+    const exitDeadline = Date.now() + 2_000;
+    while (Date.now() < exitDeadline && dedupExits.length === 0) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.deepEqual(dedupExits, [0]);
+
+    // Now test full MCP restart_plugin round-trip when sidecar-dispatcher.mjs is edited after boot
+    dispatcher1.start();
+    fs.writeFileSync(sidecarPath, '// sidecar v2 (edited after boot)\n', 'utf8');
+
+    const res = await conn.client.callTool({ name: 'restart_plugin', arguments: {} });
+    assert.notEqual(res.isError, true);
+    assert.equal(res.structuredContent.ok, true);
+    assert.equal(res.structuredContent.sidecarRecycled, true);
+    assert.equal(res.structuredContent.sidecarChanged, false);
+    assert.equal(res.structuredContent.restarting, true);
+    assert.deepEqual(exitCodes, [0]);
+
+    const refreshDeadline = Date.now() + 2_000;
+    while (Date.now() < refreshDeadline) {
+      if (mockLs.requests.some((r) => r.method === 'RefreshMcpServers')) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(mockLs.requests.some((r) => r.method === 'RefreshMcpServers'));
+  } finally {
+    dedupDispatcher.stop();
+    dispatcher1.stop();
+    dispatcher2?.stop();
+    await conn.close();
+    await mockLs.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+    fs.rmSync(tmpRepoDedup, { recursive: true, force: true });
+    fs.rmSync(tmpPluginDedup, { recursive: true, force: true });
+  }
+});
+
+test('sidecar-dispatcher real OS child process exits cleanly with code 0 on restart_sidecar IPC', async () => {
+  const tmpRepo = createTempDir('gg-child-exit-repo-');
+  const tmpPlugin = createTempDir('gg-child-exit-plugin-');
+  const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sidecar-dispatcher.mjs');
+
+  const child = spawn(process.execPath, [scriptPath, `--data-dir=${tmpPlugin}`], {
+    cwd: tmpRepo,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: {
+      ...process.env,
+      GITGOOD_REPO_ROOT: tmpRepo,
+      GITGOOD_DISABLE_REPO_POINTER: '1',
+      GITGOOD_PROJECTS_DIR: '__none__',
+      ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:1',
+      ANTIGRAVITY_CSRF_TOKEN: 'child-exit-token',
+    },
+  });
+
+  const exitPromise = new Promise((resolve) => {
+    child.once('exit', (code, signal) => resolve({ code, signal }));
+  });
+
+  try {
+    const store = createDispatchStore({
+      repoRoot: tmpRepo,
+      pluginDataDir: tmpPlugin,
+      projectsDir: null,
+      disableRepoPointer: true,
+    });
+
+    const statusDeadline = Date.now() + 5_000;
+    let status = store.readSidecarStatus();
+    while (Date.now() < statusDeadline && !status?.pid) {
+      await new Promise((r) => setTimeout(r, 30));
+      status = store.readSidecarStatus();
+    }
+    assert.equal(status?.pid, child.pid);
+
+    const res = await store.sendSidecarRequest('restart_sidecar', { delayMs: 50 }, { timeoutMs: 3_000 });
+    assert.equal(res.ok, true);
+    assert.equal(res.exiting, true);
+    assert.equal(res.pid, child.pid);
+
+    const exited = await Promise.race([
+      exitPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Child process did not exit on restart_sidecar')), 5_000)),
+    ]);
+    assert.equal(exited.code, 0);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      await exitPromise;
+    }
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test('legacy sidecar without sidecarFingerprint is auto-recycled via killPid, respawns, and completes restart_mcp', async () => {
+  const tmpRepo = createTempDir('gg-legacy-recycle-');
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// build script\n', 'utf8');
+  const initialUiHash = computeUiSnapshot(tmpRepo).hash;
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiHash}">built</div>`, 'utf8');
+  const currentSidecarHash = computeSidecarSnapshot(tmpRepo).hash;
+
+  let currentSidecar = {
+    pid: 999991,
+    startedAt: '2026-12-27T23:32:53.786Z',
+    legacy: true,
+  };
+  const killedPids = [];
+  const actionsSent = [];
+
+  const dispatchStoreStub = {
+    isSidecarAlive: () => true,
+    readSidecarStatus: () => ({ ...currentSidecar }),
+    sendSidecarRequest: async (action) => {
+      actionsSent.push(action);
+      if (currentSidecar.legacy && (action === 'restart_sidecar' || action === 'restart_mcp')) {
+        const err = new Error(`Unsupported sidecar action: ${action}`);
+        err.code = 'UNSUPPORTED_ACTION';
+        throw err;
+      }
+      if (action === 'restart_mcp') {
+        return { ok: true, scheduled: true, alreadyRunning: false, serverName: 'gitgood-lab_gitgood-lab' };
+      }
+      return { ok: true };
+    },
+  };
+
+  try {
+    const svc = createPluginStatusService({
+      repoRoot: tmpRepo,
+      dispatchStore: dispatchStoreStub,
+      appHtmlPath: distHtmlPath,
+      killPid: (pid) => {
+        killedPids.push(pid);
+        currentSidecar = {
+          pid: 999992,
+          startedAt: '2026-12-30T08:00:00.000Z',
+          sidecarFingerprint: currentSidecarHash,
+          legacy: false,
+        };
+      },
+      sleepFn: (ms) => new Promise((r) => setTimeout(r, ms)),
+      sidecarRespawnTimeoutMs: 1_000,
+      sidecarRespawnPollMs: 15,
+    });
+
+    const res = await svc.restartPlugin();
+    assert.deepEqual(killedPids, [999991]);
+    assert.equal(res.ok, true);
+    assert.equal(res.sidecarRecycled, true);
+    assert.equal(res.sidecarChanged, false);
+    assert.deepEqual(actionsSent, ['restart_sidecar', 'restart_mcp']);
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('restartPlugin throws SIDECAR_RESPAWN_TIMEOUT if recycled sidecar fails to respawn in time', async () => {
+  const tmpRepo = createTempDir('gg-respawn-timeout-');
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// build script\n', 'utf8');
+  fs.writeFileSync(distHtmlPath, '<div id="appShell" data-ui-build="0000000000000000">stale</div>', 'utf8');
+
+  let alive = true;
+  const killedPids = [];
+  const dispatchStoreStub = {
+    isSidecarAlive: () => alive,
+    readSidecarStatus: () => (alive ? { pid: 999991, startedAt: '2026-12-27T23:32:53.786Z' } : null),
+    sendSidecarRequest: async (action) => {
+      const err = new Error(`Unsupported sidecar action: ${action}`);
+      err.code = 'UNSUPPORTED_ACTION';
+      throw err;
+    },
+  };
+
+  const execRunner = async (_cmd, args = []) => {
+    if (args.some((a) => String(a).endsWith('build-app.mjs'))) {
+      const nextHash = computeUiSnapshot(tmpRepo).hash;
+      fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${nextHash}">rebuilt</div>`, 'utf8');
+    }
+    return { stdout: '', stderr: '' };
+  };
+
+  try {
+    const svc = createPluginStatusService({
+      repoRoot: tmpRepo,
+      dispatchStore: dispatchStoreStub,
+      appHtmlPath: distHtmlPath,
+      execRunner,
+      killPid: (pid) => {
+        killedPids.push(pid);
+        alive = false;
+      },
+      sleepFn: (ms) => new Promise((r) => setTimeout(r, ms)),
+      sidecarRespawnTimeoutMs: 120,
+      sidecarRespawnPollMs: 25,
+    });
+
+    await assert.rejects(
+      () => svc.restartPlugin(),
+      (err) =>
+        err.code === 'SIDECAR_RESPAWN_TIMEOUT' &&
+        /\(UI bundle was rebuilt\)/.test(err.message) &&
+        /Plugins → Git Good Lab/.test(err.message) &&
+        /restart-mcp\.mjs/.test(err.message),
+    );
+    assert.deepEqual(killedPids, [999991]);
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('legacy sidecar recycle safety guard never calls killPid on process.pid or invalid PID', async () => {
+  const tmpRepo = createTempDir('gg-self-guard-');
+  const uiDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'ui');
+  const distDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist');
+  const scriptsDir = path.join(tmpRepo, 'tools', 'design-reviewer', 'scripts');
+  fs.mkdirSync(uiDir, { recursive: true });
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+
+  const templatePath = path.join(uiDir, 'template.html');
+  const sidecarPath = path.join(tmpRepo, 'tools', 'design-reviewer', 'sidecar-dispatcher.mjs');
+  const buildScriptPath = path.join(scriptsDir, 'build-app.mjs');
+  const distHtmlPath = path.join(distDir, 'app.html');
+
+  fs.writeFileSync(templatePath, '<div id="appShell" data-ui-build="/*__UI_BUILD_FINGERPRINT__*/">v1</div>', 'utf8');
+  fs.writeFileSync(sidecarPath, '// sidecar\n', 'utf8');
+  fs.writeFileSync(buildScriptPath, '// build script\n', 'utf8');
+  const initialUiHash = computeUiSnapshot(tmpRepo).hash;
+  fs.writeFileSync(distHtmlPath, `<div id="appShell" data-ui-build="${initialUiHash}">built</div>`, 'utf8');
+
+  let pidToReturn = process.pid;
+  const killedPids = [];
+  const dispatchStoreStub = {
+    isSidecarAlive: () => true,
+    readSidecarStatus: () => ({ pid: pidToReturn, startedAt: '2026-12-27T23:32:53.786Z' }),
+    sendSidecarRequest: async (action) => {
+      const err = new Error(`Unsupported sidecar action: ${action}`);
+      err.code = 'UNSUPPORTED_ACTION';
+      throw err;
+    },
+  };
+
+  try {
+    const svc = createPluginStatusService({
+      repoRoot: tmpRepo,
+      dispatchStore: dispatchStoreStub,
+      appHtmlPath: distHtmlPath,
+      killPid: (pid) => killedPids.push(pid),
+    });
+
+    await assert.rejects(() => svc.restartPlugin(), (err) => err.code === 'SIDECAR_STALE');
+    assert.deepEqual(killedPids, []);
+
+    pidToReturn = -1;
+    await assert.rejects(() => svc.restartPlugin(), (err) => err.code === 'SIDECAR_STALE');
+    assert.deepEqual(killedPids, []);
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});

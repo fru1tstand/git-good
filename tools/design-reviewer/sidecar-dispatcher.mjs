@@ -5,7 +5,7 @@
  * Keeps ANTIGRAVITY_LS_ADDRESS, ANTIGRAVITY_CSRF_TOKEN, and ANTIGRAVITY_PROJECT_ID
  * strictly in closure memory (never written to disk or logs) and serves atomic
  * file-queue IPC actions (`list_projects`, `create_conversation`, `refresh_models`,
- * `restart_mcp`) under `${PLUGIN_DATA}/dispatch/`.
+ * `restart_mcp`, `restart_sidecar`) under `${PLUGIN_DATA}/dispatch/`.
  */
 
 import fs from 'node:fs';
@@ -48,6 +48,7 @@ export function createSidecarDispatcher({
   keepAlive = false,
   env = process.env,
   fetchImpl = globalThis.fetch,
+  exitFn = (code) => process.exit(code),
   heartbeatIntervalMs = 30_000,
   pollIntervalMs = 150,
   modelRefreshTimeoutMs = 45_000,
@@ -77,6 +78,8 @@ export function createSidecarDispatcher({
   let activeModelRefresh = null;
   let activeMcpRestart = false;
   let mcpRestartTimer = null;
+  let activeSidecarRestart = false;
+  let sidecarRestartTimer = null;
   let lastMcpRestart = null;
   let bootSidecarFingerprint = computeSidecarSnapshot(paths.repoRoot).hash;
   let cachedProjects = [];
@@ -543,11 +546,35 @@ export function createSidecarDispatcher({
     return { ok: true, scheduled: true, alreadyRunning: false, serverName };
   }
 
+  function handleRestartSidecar(payload = {}) {
+    if (activeSidecarRestart) {
+      return { ok: true, exiting: true, alreadyExiting: true, pid: process.pid };
+    }
+    activeSidecarRestart = true;
+    const rawDelay = Number(payload?.delayMs ?? 150);
+    const delayMs = Number.isFinite(rawDelay) ? Math.max(0, Math.min(2000, rawDelay)) : 150;
+
+    sidecarRestartTimer = setTimeout(() => {
+      sidecarRestartTimer = null;
+      if (stopped) {
+        activeSidecarRestart = false;
+        return;
+      }
+      logInfo(`Recycling sidecar process on request (pid=${process.pid})`);
+      stop();
+      exitFn(0);
+    }, delayMs);
+    if (!keepAlive) sidecarRestartTimer.unref?.();
+
+    return { ok: true, exiting: true, alreadyExiting: false, pid: process.pid };
+  }
+
   async function dispatchAction(action, payload) {
     if (action === 'list_projects') return handleListProjects(payload);
     if (action === 'create_conversation') return handleCreateConversation(payload);
     if (action === 'refresh_models') return handleRefreshModels(payload);
     if (action === 'restart_mcp') return handleRestartMcp(payload);
+    if (action === 'restart_sidecar') return handleRestartSidecar(payload);
     throw createCodedError(`Unsupported sidecar action: ${action}`, 'UNSUPPORTED_ACTION');
   }
 
@@ -658,6 +685,11 @@ export function createSidecarDispatcher({
       mcpRestartTimer = null;
     }
     activeMcpRestart = false;
+    if (sidecarRestartTimer) {
+      clearTimeout(sidecarRestartTimer);
+      sidecarRestartTimer = null;
+    }
+    activeSidecarRestart = false;
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;

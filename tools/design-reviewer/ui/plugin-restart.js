@@ -43,7 +43,7 @@ export function initPluginRestart(ctx) {
 
     const hints = ['Click to rebuild & restart Git Good Lab'];
     if (ps.needsViewReload) hints.push('View reload needed (close & reopen tab)');
-    if (ps.sidecarChanged) hints.push('Sidecar changed — toggle Sidecar under Plugins → Git Good Lab');
+    if (ps.sidecarChanged) hints.push('Sidecar changed — click Restart Plugin to auto-recycle sidecar & MCP server');
 
     return `${sections.join(' | ') || 'Pending plugin changes'}\n${hints.join(' · ')}`;
   }
@@ -106,7 +106,7 @@ export function initPluginRestart(ctx) {
 
     let restartRes = null;
     try {
-      restartRes = await callTool('restart_plugin', {}, { silentErrorBanner: true });
+      restartRes = await callTool('restart_plugin', {}, { silentErrorBanner: true, timeout: 65_000 });
     } catch (err) {
       state.pluginStatus.restarting = false;
       renderRestartButton();
@@ -116,7 +116,6 @@ export function initPluginRestart(ctx) {
 
     const previousBootId = restartRes?.previousBootId || state.pluginStatus?.serverBootId || '';
     const uiChangedDuringRestart = hadUiChange || Boolean(restartRes?.uiChanged || restartRes?.rebuiltUi);
-    const sidecarChangedDuringRestart = hadSidecarChange || Boolean(restartRes?.sidecarChanged);
 
     await new Promise((r) => setTimeout(r, REBOOT_INITIAL_DELAY_MS));
 
@@ -154,14 +153,20 @@ export function initPluginRestart(ctx) {
     await ctx.refreshSession?.(reconnectedSession);
     ctx.renderAll?.();
 
+    const sidecarRecycled = Boolean(restartRes?.sidecarRecycled);
+    const sidecarStillChanged = Boolean(state.pluginStatus?.sidecarChanged) || (!sidecarRecycled && (hadSidecarChange || Boolean(restartRes?.sidecarChanged)));
+
     if (uiChangedDuringRestart || state.pluginStatus?.uiChanged || state.pluginStatus?.needsViewReload) {
-      showBanner('Plugin restarted & UI rebuilt — close & reopen the Git Good Lab tab to load updated UI.', 'ok');
-      showToast('Plugin restarted · reopen tab for updated UI', 'ok');
-    } else if (sidecarChangedDuringRestart || state.pluginStatus?.sidecarChanged) {
+      const prefix = sidecarRecycled ? 'Sidecar recycled, plugin restarted & UI rebuilt' : 'Plugin restarted & UI rebuilt';
+      showBanner(`${prefix} — close & reopen the Git Good Lab tab to load updated UI.`, 'ok');
+      showToast(sidecarRecycled ? 'Sidecar recycled & restarted · reopen tab' : 'Plugin restarted · reopen tab for updated UI', 'ok');
+    } else if (sidecarStillChanged) {
       showBanner(
         "MCP server restarted. Sidecar changed — toggle 'Git Good Lab Dispatcher' off/on under Plugins → Git Good Lab.",
         'ok',
       );
+    } else if (sidecarRecycled) {
+      showToast('Sidecar recycled & plugin restarted', 'ok');
     } else {
       showToast('Plugin restarted & reconnected', 'ok');
     }

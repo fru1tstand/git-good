@@ -246,7 +246,15 @@ kbd {
 .status-banner.error.copyable:hover { background: rgba(239, 68, 68, 0.24); }
 .status-banner.copyable:focus-visible { outline: 2px solid var(--gg-xp); outline-offset: -2px; }
 .status-banner.ok { background: rgba(34, 197, 94, 0.12); border-bottom-color: var(--gg-commit); color: #bbf7d0; }
-.status-banner-text { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-banner-text {
+  min-width: 0;
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  max-height: 6.5em;
+  overflow-y: auto;
+}
 .status-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .status-banner-copy-hint {
   font-family: var(--font-mono);
