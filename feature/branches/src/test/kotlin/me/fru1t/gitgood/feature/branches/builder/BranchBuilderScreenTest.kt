@@ -1,5 +1,8 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -59,11 +62,12 @@ class BranchBuilderScreenTest {
       isSubmitting = false,
     )
 
+    val events = mutableListOf<BranchBuilderUiEvent>()
     composeRule.setContent {
       GitGoodTheme {
         BranchBuilderScreenContent(
           state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
-          onEvent = {},
+          onEvent = { events += it },
         )
       }
     }
@@ -78,7 +82,13 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("1/7")
     composeRule.onNodeWithTag("branch_builder_workout_count_hint")
       .assertTextEquals("Add at least 2 workouts to make a rotation")
-    composeRule.onNodeWithTag("branch_builder_save_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("branch_builder_save_button")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unavailable"))
+    composeRule.onNodeWithTag("branch_builder_save_button").performClick()
+    composeRule.onNodeWithTag("branch_builder_save_button_warning_popup")
+      .assertIsDisplayed()
+      .assertTextEquals("Rotation name is required.")
+    assertFalse(events.any { it is BranchBuilderUiEvent.SaveClicked })
     composeRule.onNodeWithTag("branch_builder_save_activate_button").assertDoesNotExist()
 
     composeRule.onNodeWithTag("branch_builder_list")
@@ -112,11 +122,12 @@ class BranchBuilderScreenTest {
       isSubmitting = false,
     )
 
+    val events = mutableListOf<BranchBuilderUiEvent>()
     composeRule.setContent {
       GitGoodTheme {
         BranchBuilderScreenContent(
           state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
-          onEvent = {},
+          onEvent = { events += it },
         )
       }
     }
@@ -265,11 +276,12 @@ class BranchBuilderScreenTest {
       isSubmitting = false,
     )
 
+    val events = mutableListOf<BranchBuilderUiEvent>()
     composeRule.setContent {
       GitGoodTheme {
         BranchBuilderScreenContent(
           state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
-          onEvent = {},
+          onEvent = { events += it },
         )
       }
     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -74,6 +75,7 @@ internal fun Modifier.templateItemHoldDrag(
   itemIndex: Int,
   items: List<TemplateBuilderItemUi>,
   controller: TemplateBuilderDragController,
+  pressInteractionSource: MutableInteractionSource? = null,
   onReorder: (List<String>) -> Unit,
 ): Modifier = composed {
   val density = LocalDensity.current
@@ -109,6 +111,7 @@ internal fun Modifier.templateItemHoldDrag(
           down = down,
           slopPx = slopPx,
           scope = scope,
+          pressInteractionSource = pressInteractionSource,
           onHoldEngaged = { holdChange ->
             val coords = coordsHolder.value?.takeIf { it.isAttached } ?: return@awaitHoldOrDrag false
             focusManager.clearFocus()
@@ -158,11 +161,13 @@ internal fun TemplateBuilderDraggableItem(
   modifier: Modifier = Modifier,
 ) {
   val drag = controller.dragState
+  val cardInteractionSource = remember(item.localId) { MutableInteractionSource() }
   val dragMod = Modifier.templateItemHoldDrag(
     localId = item.localId,
     itemIndex = itemIndex,
     items = items,
     controller = controller,
+    pressInteractionSource = if (item.itemType == TemplateItemType.MUSCLE_SLOT) null else cardInteractionSource,
     onReorder = { ordered -> onEvent(TemplateBuilderUiEvent.ItemsReordered(ordered)) },
   )
   val actions = buildList {
@@ -200,6 +205,7 @@ internal fun TemplateBuilderDraggableItem(
         onAutoFill = {},
         onRemove = { onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId)) },
         onCardClick = { if (!controller.suppressNextHeaderClick) onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(item.localId)) },
+        interactionSource = cardInteractionSource,
         tagPrefix = "template_builder_slot_${item.localId}",
         modifier = Modifier.semantics { customActions = actions },
       )
@@ -208,6 +214,7 @@ internal fun TemplateBuilderDraggableItem(
         item = item,
         supersetSlotIndex = supersetSlotIndex,
         onEvent = onEvent,
+        cardInteractionSource = cardInteractionSource,
         modifier = Modifier.semantics { customActions = actions },
       )
     }

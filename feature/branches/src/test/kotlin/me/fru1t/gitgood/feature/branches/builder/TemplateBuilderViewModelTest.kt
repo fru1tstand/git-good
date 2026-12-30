@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SelectedMuscleSlotResult
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
@@ -65,6 +66,7 @@ class TemplateBuilderViewModelTest {
       id = "ex_run_1",
       canonicalName = "Synthetic Treadmill Run",
       familyId = "fam_cardio_run",
+      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CARDIO to 1.0)),
       profile = MeasurementProfile.P06,
     )
     return FakeExerciseStore(listOf(ex1, ex2, exCardio), listOf(ver1, ver2, verCardio), listOf(famChest, famCardio))
@@ -253,11 +255,16 @@ class TemplateBuilderViewModelTest {
 
     var content = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertTrue(content.isSaveEnabled)
+    assertTrue(vm.uiState.value.isSettingsDrawerOpen)
+    assertTrue(vm.uiState.value.focusNameOnDrawerOpen)
+
+    vm.onEvent(TemplateBuilderUiEvent.CloseSettingsDrawer)
     assertFalse(vm.uiState.value.isSettingsDrawerOpen)
 
     vm.onEvent(TemplateBuilderUiEvent.SaveClicked)
     advanceUntilIdle()
     assertTrue(vm.uiState.value.isSettingsDrawerOpen)
+    assertTrue(vm.uiState.value.focusNameOnDrawerOpen)
     assertFalse(manage.recordedCalls.any { it.startsWith("saveTemplate") })
 
     val firstId = content.items[0].localId
@@ -275,5 +282,126 @@ class TemplateBuilderViewModelTest {
     assertEquals("8", toggled.reactiveGoalMinText)
     assertEquals("12", toggled.reactiveGoalMaxText)
     assertNull(toggled.reactiveRangeError)
+  }
+
+  @Test
+  fun editModeStartsWithDrawerClosed_andMuscleSlotSelectionClosesSheet() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val tpl = SyntheticFixtures.workoutTemplate(id = "tpl_edit_2", name = "Push")
+    val vm = createViewModel(
+      templateId = "tpl_edit_2",
+      branchTemplateStore = FakeBranchTemplateStore(initialTemplates = listOf(tpl)),
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+    assertFalse(vm.uiState.value.isSettingsDrawerOpen)
+    assertFalse(vm.uiState.value.focusNameOnDrawerOpen)
+
+    vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.CHEST))
+    advanceUntilIdle()
+    val slotId = (vm.uiState.value.loadState as UiLoadState.Success).data.items.last().localId
+
+    vm.onEvent(TemplateBuilderUiEvent.OpenItemConfigSheet(slotId))
+    assertEquals(slotId, vm.uiState.value.editingItemLocalId)
+
+    vm.onEvent(TemplateBuilderUiEvent.MuscleSlotMuscleChanged(slotId, MajorMuscleGroup.SHOULDERS))
+    advanceUntilIdle()
+    assertNull(vm.uiState.value.editingItemLocalId)
+    val updated = (vm.uiState.value.loadState as UiLoadState.Success).data.items.last()
+    assertEquals(MajorMuscleGroup.SHOULDERS, updated.slotMajorMuscle)
+  }
+
+  @Test
+  fun clearExerciseToSlot_revertsToOriginOrPrimarySlotWithCleanDefaults_whileFamilySlotRemoves() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val savedStateHandle = SavedStateHandle()
+    val vm = createViewModel(
+      savedStateHandle = savedStateHandle,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.SHOULDERS))
+    vm.onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(MajorMuscleGroup.BACK))
+    advanceUntilIdle()
+    var items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    val originSlotId = items[0].localId
+
+    vm.onEvent(TemplateBuilderUiEvent.ReplaceMuscleSlotClicked(originSlotId))
+    savedStateHandle[NavResultKeys.RESULT_SELECTED_EXERCISE_ID] = "ex_press_1"
+    advanceUntilIdle()
+
+    vm.onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(originSlotId, 2))
+    vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(originSlotId, 2))
+    vm.onEvent(TemplateBuilderUiEvent.ItemRestOverrideSet(originSlotId, 90))
+    vm.onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(originSlotId))
+    advanceUntilIdle()
+
+    vm.onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(originSlotId))
+    advanceUntilIdle()
+    items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    val reverted = items[0]
+    assertEquals(TemplateItemType.MUSCLE_SLOT, reverted.itemType)
+    assertEquals(MajorMuscleGroup.SHOULDERS, reverted.slotMajorMuscle)
+    assertEquals(3, reverted.targetSetCount)
+    assertEquals(0, reverted.warmupSetCount)
+    assertNull(reverted.restSecondsOverride)
+    assertNull(reverted.supersetGroupId)
+    assertNull(items[1].supersetGroupId)
+
+    savedStateHandle[NavResultKeys.RESULT_SELECTED_EXERCISE_ID] = "ex_run_1"
+    advanceUntilIdle()
+    savedStateHandle[NavResultKeys.RESULT_SELECTED_FAMILY_SLOT] = "fam_cardio_run"
+    advanceUntilIdle()
+    items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    val runId = items[2].localId
+    val famId = items[3].localId
+
+    vm.onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(runId))
+    vm.onEvent(TemplateBuilderUiEvent.ItemRemoved(famId))
+    advanceUntilIdle()
+    items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+    assertEquals(3, items.size)
+    assertEquals(TemplateItemType.MUSCLE_SLOT, items[2].itemType)
+    assertEquals(MajorMuscleGroup.CARDIO, items[2].slotMajorMuscle)
+    assertEquals(1, items[2].targetSetCount)
+    assertEquals("12:00", items[2].reactiveGoalMinText)
+  }
+
+  @Test
+  fun estimatedTimeFormat_andValidationSummaryPriority_matchSpec() {
+    assertEquals("0m", TemplateBuilderUiMapper.formatEstimatedTimeLabel(0))
+    assertEquals("~59m", TemplateBuilderUiMapper.formatEstimatedTimeLabel(59))
+    assertEquals("~01:00", TemplateBuilderUiMapper.formatEstimatedTimeLabel(60))
+    assertEquals("~01:15", TemplateBuilderUiMapper.formatEstimatedTimeLabel(75))
+    assertEquals("~02:05", TemplateBuilderUiMapper.formatEstimatedTimeLabel(125))
+
+    val emptyBlank = TemplateBuilderUiMapper.mapContent(
+      name = "",
+      items = emptyList(),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = false,
+      isSubmitting = false,
+    )
+    assertEquals("Add at least 1 exercise or slot.", emptyBlank.validationErrorSummary)
+
+    val invalidItemBlank = TemplateBuilderUiMapper.mapContent(
+      name = "",
+      items = listOf(
+        EditableTemplateItem(
+          localId = "i1",
+          itemType = TemplateItemType.MUSCLE_SLOT,
+          slotMajorMuscle = MajorMuscleGroup.CHEST,
+          reactiveGoalMinText = "12",
+          reactiveGoalMaxText = "8",
+        ),
+      ),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      hasUnsavedChanges = true,
+      isSubmitting = false,
+    )
+    assertEquals("Min reps (12) cannot exceed max reps (8).", invalidItemBlank.validationErrorSummary)
   }
 }

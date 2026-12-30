@@ -191,7 +191,7 @@ internal fun ExerciseFamilyCard(
                   Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                   ) {
                     Text(
                       text = if (isHiddenRevealed) "−${family.hiddenCount}" else "+${family.hiddenCount}",

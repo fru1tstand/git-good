@@ -27,12 +27,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -84,6 +91,48 @@ fun sanitizeTimeInput(raw: String): String {
 }
 
 /**
+ * Appends a non-editable muted [suffix] (e.g., `"s"`) directly after non-empty input text
+ * while clamping cursor/selection offsets back into the original string range.
+ */
+class SuffixVisualTransformation(
+  private val suffix: String,
+  private val suffixColor: Color,
+) : VisualTransformation {
+  override fun filter(text: AnnotatedString): TransformedText {
+    if (text.isEmpty() || suffix.isEmpty()) {
+      return TransformedText(text, OffsetMapping.Identity)
+    }
+    val transformed = buildAnnotatedString {
+      append(text)
+      withStyle(SpanStyle(color = suffixColor)) {
+        append(suffix)
+      }
+    }
+    val originalLength = text.length
+    val offsetMapping = object : OffsetMapping {
+      override fun originalToTransformed(offset: Int): Int =
+        offset.coerceIn(0, originalLength)
+
+      override fun transformedToOriginal(offset: Int): Int =
+        offset.coerceIn(0, originalLength)
+    }
+    return TransformedText(transformed, offsetMapping)
+  }
+
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    if (other !is SuffixVisualTransformation) return false
+    return suffix == other.suffix && suffixColor == other.suffixColor
+  }
+
+  override fun hashCode(): Int {
+    var result = suffix.hashCode()
+    result = 31 * result + suffixColor.hashCode()
+    return result
+  }
+}
+
+/**
  * Inline numeric IME [BasicTextField] with select-all-on-focus, tap-caret overwrite protection,
  * no auto-focus on mount, and focus-only callback guarding.
  */
@@ -100,6 +149,8 @@ fun InlineNumericInputField(
   isError: Boolean = false,
   focusRequester: FocusRequester = remember { FocusRequester() },
   onDone: () -> Unit = {},
+  suffix: String? = null,
+  suffixColor: Color = GitGoodTheme.colors.inkSecondary,
 ) {
   val colors = GitGoodTheme.colors
   val focusManager = LocalFocusManager.current
@@ -163,6 +214,13 @@ fun InlineNumericInputField(
       }
     },
     singleLine = true,
+    visualTransformation = remember(suffix, suffixColor) {
+      if (suffix.isNullOrEmpty()) {
+        VisualTransformation.None
+      } else {
+        SuffixVisualTransformation(suffix = suffix, suffixColor = suffixColor)
+      }
+    },
     cursorBrush = SolidColor(colors.xp),
     textStyle = textStyle.copy(color = colors.inkPrimary, textAlign = TextAlign.Center),
     keyboardOptions = KeyboardOptions(
@@ -211,11 +269,18 @@ fun InlineNumericInputField(
               }
             },
           )
-          .padding(horizontal = 6.dp, vertical = 4.dp),
+          .padding(horizontal = 4.dp, vertical = 4.dp),
       ) {
         if (currentValue.text.isEmpty()) {
+          val effectivePlaceholder = if (
+            !suffix.isNullOrEmpty() && placeholder != "—" && !placeholder.endsWith(suffix)
+          ) {
+            "$placeholder$suffix"
+          } else {
+            placeholder
+          }
           Text(
-            text = placeholder,
+            text = effectivePlaceholder,
             style = textStyle.copy(color = colors.inkMuted, textAlign = TextAlign.Center),
           )
         }

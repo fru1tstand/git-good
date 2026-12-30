@@ -20,11 +20,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.HoloDeckTabBar
@@ -49,30 +52,30 @@ internal fun TemplateBuilderFooterBar(
     barModifier = Modifier.testTag("template_builder_footer_bar"),
     borderColor = if (isDrawerOpen) colors.xp else colors.borderStrong,
     leftColumn = {
-      Text(text = "EST. TIME", style = typography.monoMicro, color = colors.inkSecondary)
+      Text(text = "EST. TIME", style = typography.monoLabelSm, color = colors.inkSecondary)
       Text(
         text = content.estimatedTimeLabel,
-        style = typography.monoTitleMd,
+        style = typography.monoTitleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
         color = colors.inkPrimary,
         maxLines = 1,
         modifier = Modifier.testTag("template_builder_footer_est_time"),
       )
     },
     middleColumn = {
-      Text(text = "TOTAL REST", style = typography.monoMicro, color = colors.inkSecondary)
+      Text(text = "TOTAL REST", style = typography.monoLabelSm, color = colors.inkSecondary)
       Text(
         text = content.totalRestTimeLabel,
-        style = typography.monoTitleMd,
+        style = typography.monoTitleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
         color = colors.inkSecondary,
         maxLines = 1,
         modifier = Modifier.testTag("template_builder_footer_total_rest"),
       )
     },
     rightColumn = {
-      Text(text = "SETTINGS", style = typography.monoMicro, color = colors.inkSecondary)
+      Text(text = "SETTINGS", style = typography.monoLabelSm, color = colors.inkSecondary)
       Text(
         text = content.name.ifBlank { "Tap to set name" },
-        style = typography.monoBodyMd,
+        style = typography.monoTitleMd,
         color = if (content.name.isBlank()) colors.xpHi else colors.inkPrimary,
         maxLines = 1,
         modifier = Modifier
@@ -115,6 +118,7 @@ internal fun TemplateBuilderFooterDrawer(
   val typography = GitGoodTheme.typography
   var showSubRegions by rememberSaveable(initialShowSubRegions) { mutableStateOf(initialShowSubRegions) }
   val drawerScrollState = rememberScrollState()
+  val keyboardController = LocalSoftwareKeyboardController.current
   val nameFocusRequester = remember { FocusRequester() }
   var nameFieldValue by remember {
     mutableStateOf(
@@ -137,9 +141,13 @@ internal fun TemplateBuilderFooterDrawer(
   LaunchedEffect(focusAndSelectName) {
     if (focusAndSelectName || content.name.isBlank()) {
       nameFocusRequester.requestFocus()
+      keyboardController?.show()
       if (focusAndSelectName && nameFieldValue.text.isNotEmpty()) {
         nameFieldValue = nameFieldValue.copy(selection = TextRange(0, nameFieldValue.text.length))
-        withFrameNanos { }
+      }
+      withFrameNanos { }
+      keyboardController?.show()
+      if (focusAndSelectName && nameFieldValue.text.isNotEmpty()) {
         nameFieldValue = nameFieldValue.copy(selection = TextRange(0, nameFieldValue.text.length))
       }
     }
@@ -178,16 +186,6 @@ internal fun TemplateBuilderFooterDrawer(
         .testTag("template_builder_name_input"),
     )
 
-    val validationSummary = content.validationErrorSummary
-    if (validationSummary != null) {
-      Text(
-        text = validationSummary,
-        style = typography.labelSm,
-        color = colors.destructive,
-        modifier = Modifier.testTag("template_builder_validation_summary"),
-      )
-    }
-
     val tabs = listOf(
       HoloDeckTabItem(
         id = TemplateBalanceTab.WORKOUT.name,
@@ -220,7 +218,6 @@ internal fun TemplateBuilderFooterDrawer(
         content = content,
         showSubRegions = showSubRegions,
         onToggleSubRegions = { showSubRegions = !showSubRegions },
-        scrollOffsetPx = { drawerScrollState.value.toFloat() },
       )
     }
   }

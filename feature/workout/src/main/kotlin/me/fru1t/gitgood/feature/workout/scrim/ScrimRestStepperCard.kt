@@ -76,7 +76,7 @@ internal fun ScrimRestStepperBlock(
           tag = "scrim_rest_minus_5",
         )
         Row(
-          verticalAlignment = Alignment.Bottom,
+          verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.Center,
           modifier = Modifier
             .weight(1f)
@@ -93,8 +93,9 @@ internal fun ScrimRestStepperBlock(
             placeholder = content.draftRestSeconds.toString(),
             focusRequester = restFocusRequester,
             onDone = { onEvent(ExerciseScrimUiEvent.CommitRestInput) },
+            suffix = "s",
             modifier = Modifier
-              .widthIn(min = 42.dp, max = 58.dp)
+              .widthIn(min = 52.dp, max = 76.dp)
               .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
                   restHadFocus = true
@@ -104,12 +105,6 @@ internal fun ScrimRestStepperBlock(
                 }
               }
               .testTag("scrim_rest_pill"),
-          )
-          Text(
-            text = "s",
-            style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
           )
         }
         RestStepButton(

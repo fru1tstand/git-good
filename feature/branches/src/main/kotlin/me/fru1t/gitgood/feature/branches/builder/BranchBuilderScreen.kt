@@ -117,6 +117,7 @@ fun BranchBuilderScreenContent(
           enabled = successContent?.isSaveEnabled == true,
           isSubmitting = state.isSubmitting,
           testTag = "branch_builder_save_button",
+          disabledWarningMessage = successContent?.let { it.nameError ?: it.templateCountError },
           onClick = { onEvent(BranchBuilderUiEvent.SaveClicked(setActive = false)) },
         )
       },
@@ -227,9 +228,6 @@ fun BranchBuilderScreenContent(
               preview = content.balancePreview,
               onSuggestionClick = { suggestion ->
                 onEvent(BranchBuilderUiEvent.SuggestionClicked(suggestion))
-              },
-              scrollOffsetPx = {
-                listState.firstVisibleItemIndex * 220f + listState.firstVisibleItemScrollOffset
               },
             )
           }

@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -40,6 +43,7 @@ fun FloatingGeometricBackdrop(
   val count = shapeCount.coerceIn(2, 10)
   val shapes = remember(count, seed) { buildFloatingShapes(count, seed) }
   val transition = rememberInfiniteTransition(label = "floating_geometric_backdrop")
+  val windowTopY = remember { mutableFloatStateOf(Float.NaN) }
 
   val phaseA = transition.rememberGeoPhase(durationMs = 19_000, label = "geo_phase_a")
   val phaseB = transition.rememberGeoPhase(durationMs = 29_000, label = "geo_phase_b")
@@ -48,10 +52,16 @@ fun FloatingGeometricBackdrop(
   Spacer(
     modifier = modifier
       .clip(RoundedCornerShape(cornerRadius))
+      .onGloballyPositioned { coords ->
+        if (coords.isAttached) {
+          windowTopY.floatValue = coords.positionInWindow().y
+        }
+      }
       .testTag(testTag)
       .drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind
-        val scroll = scrollOffsetPx()
+        val topY = windowTopY.floatValue
+        val scroll = (if (topY.isFinite()) -topY else 0f) + scrollOffsetPx()
         val pA = phaseA.value
         val pB = phaseB.value
         val pC = phaseC.value

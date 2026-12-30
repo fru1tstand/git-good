@@ -123,6 +123,12 @@ internal fun GeometricAccent.resolveColor(colors: GitGoodColors): Color = when (
   GeometricAccent.INK_SECONDARY -> colors.inkSecondary
 }
 
+internal fun depthFixedFactor(depthZ: Float): Float = when {
+  depthZ <= 0.45f -> 1.00f
+  depthZ <= 0.80f -> 0.90f
+  else -> 0.80f
+}
+
 internal fun DrawScope.drawFloatingShape(
   spec: FloatingShapeSpec,
   phase: Float,
@@ -135,8 +141,9 @@ internal fun DrawScope.drawFloatingShape(
   val spanH = size.height + margin * 2f
   val t = (phase + spec.phaseOffset) % 1f
 
+  val fixedFactor = depthFixedFactor(spec.depthZ)
   val rawX = spec.baseXFrac * spanW + t * spec.wrapCyclesX * spanW
-  val rawY = spec.baseYFrac * spanH + t * spec.wrapCyclesY * spanH - scrollOffsetPx * 0.12f * spec.depthZ
+  val rawY = spec.baseYFrac * spanH + t * spec.wrapCyclesY * spanH + scrollOffsetPx * fixedFactor
   val cx = wrapPositive(rawX, spanW) - margin
   val cy = wrapPositive(rawY, spanH) - margin
 

@@ -207,7 +207,6 @@ private fun DebriefSuccessHost(
             capacityHighVisible = intro.capacityHighVisible,
             skillStages = intro.skillStages,
             subRegionSummaryVisible = intro.subRegionSummaryVisible,
-            scrollOffsetPx = { scrollState.value.toFloat() },
             scrollAnchors = scrollAnchors,
             scrollValue = { scrollState.value },
           )

@@ -140,6 +140,7 @@ fun TemplateBuilderScreenContent(
               enabled = successContent?.isSaveEnabled == true,
               isSubmitting = state.isSubmitting,
               testTag = "template_builder_save_button",
+              disabledWarningMessage = successContent?.validationErrorSummary,
               onClick = {
                 focusManager.clearFocus()
                 keyboardController?.hide()
@@ -210,8 +211,8 @@ fun TemplateBuilderScreenContent(
                 .fillMaxSize()
                 .testTag("template_builder_list"),
               userScrollEnabled = dragController.dragState == null,
-              contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
+              contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               itemsIndexed(content.items, key = { _, item -> item.localId }) { index, item ->
                 TemplateBuilderDraggableItem(

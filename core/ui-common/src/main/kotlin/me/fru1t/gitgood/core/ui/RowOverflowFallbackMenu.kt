@@ -2,6 +2,8 @@ package me.fru1t.gitgood.core.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -20,10 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -49,7 +54,11 @@ fun RowOverflowFallbackMenu(
   modifier: Modifier = Modifier,
   triggerContentDescription: String = "More actions",
   compact: Boolean = false,
-  compactHorizontalPadding: Dp = 6.dp,
+  compactHorizontalPadding: Dp = 8.dp,
+  compactVerticalPadding: Dp = 6.dp,
+  compactMinWidth: Dp = 28.dp,
+  compactMinHeight: Dp = 36.dp,
+  fillMaxHeightInCompact: Boolean = false,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -57,15 +66,26 @@ fun RowOverflowFallbackMenu(
 
   Box(modifier = modifier) {
     if (compact) {
-      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+      val baseViewConfig = LocalViewConfiguration.current
+      val zeroTouchViewConfig = remember(baseViewConfig) {
+        object : ViewConfiguration by baseViewConfig {
+          override val minimumTouchTargetSize: DpSize = DpSize.Zero
+        }
+      }
+      CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
+        LocalViewConfiguration provides zeroTouchViewConfig,
+      ) {
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
+            .then(if (fillMaxHeightInCompact) Modifier.fillMaxHeight() else Modifier)
+            .defaultMinSize(minWidth = compactMinWidth, minHeight = compactMinHeight)
             .clip(RoundedCornerShape(GitGoodRadii.sm))
-            .clickable { expanded = true }
-            .padding(horizontal = compactHorizontalPadding, vertical = 4.dp)
             .testTag("${tagPrefix}_overflow_trigger")
-            .semantics { contentDescription = triggerContentDescription },
+            .semantics { contentDescription = triggerContentDescription }
+            .clickable { expanded = true }
+            .padding(horizontal = compactHorizontalPadding, vertical = compactVerticalPadding),
         ) {
           Text(text = "⋮", style = typography.titleMd, color = colors.inkSecondary)
         }

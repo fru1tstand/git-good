@@ -6,12 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -32,6 +34,7 @@ import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,7 +72,13 @@ class TemplateBuilderScreenTest {
 
     composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("New Workout")
     composeRule.onAllNodesWithText("Template", substring = true, ignoreCase = true).assertCountEquals(0)
-    composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("template_builder_save_button")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unavailable"))
+    composeRule.onNodeWithTag("template_builder_save_button").performClick()
+    composeRule.onNodeWithTag("template_builder_save_button_warning_popup")
+      .assertIsDisplayed()
+      .assertTextEquals("Add at least 1 exercise or slot.")
+    assertFalse(events.contains(TemplateBuilderUiEvent.SaveClicked))
 
     composeRule.onNodeWithTag("template_builder_footer_est_time", useUnmergedTree = true).assertTextEquals("0m")
     composeRule.onNodeWithTag("template_builder_footer_total_rest", useUnmergedTree = true).assertTextEquals("00:00")
@@ -134,6 +143,7 @@ class TemplateBuilderScreenTest {
 
     composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("Edit Workout")
     composeRule.onNodeWithTag("template_builder_settings_drawer").assertIsDisplayed()
+    composeRule.onNodeWithTag("template_builder_validation_summary").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_name_input").assertIsFocused()
     composeRule.onNodeWithTag("scrim_drag_handle_hint", useUnmergedTree = true).assertTextEquals("Swipe down to save")
     composeRule.onNodeWithTag("template_builder_save_button").assertIsEnabled()
@@ -161,24 +171,36 @@ class TemplateBuilderScreenTest {
       hasRotationContext = true,
     )
 
+    var isDrawerOpen by mutableStateOf(true)
+    val events = mutableListOf<TemplateBuilderUiEvent>()
+
     composeRule.setContent {
       GitGoodTheme {
         TemplateBuilderScreenContent(
           state = TemplateBuilderUiState(
             loadState = UiLoadState.Success(emptyContent),
-            isSettingsDrawerOpen = true,
+            isSettingsDrawerOpen = isDrawerOpen,
             activeBalanceTab = TemplateBalanceTab.ROTATION,
           ),
-          onEvent = {},
+          onEvent = { events += it },
         )
       }
     }
 
-    composeRule.onNodeWithTag("template_builder_save_button").assertIsNotEnabled()
+    composeRule.onNodeWithTag("template_builder_validation_summary").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_save_button")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unavailable"))
     composeRule.onNodeWithTag("template_builder_rotation_name").assertTextContains("PPL", substring = true)
     composeRule.onNodeWithTag("template_builder_rotation_nonagon").assertExists()
     composeRule.onNodeWithTag("floating_geometric_backdrop", useUnmergedTree = true).assertExists()
     composeRule.onNodeWithTag("branch_builder_nonagon_LEGS").assertExists()
+
+    isDrawerOpen = false
+    composeRule.onNodeWithTag("template_builder_save_button").performClick()
+    composeRule.onNodeWithTag("template_builder_save_button_warning_popup")
+      .assertIsDisplayed()
+      .assertTextEquals("Add at least 1 exercise or slot.")
+    assertFalse(events.contains(TemplateBuilderUiEvent.SaveClicked))
   }
 
   @Test
@@ -293,5 +315,8 @@ class TemplateBuilderScreenTest {
     composeRule.onNodeWithTag("template_builder_add_set_item_1").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_sets_input_item_1").assertExists()
     composeRule.onNodeWithTag("template_builder_rest_item_1_input").assertExists()
+    val warmupsTop = composeRule.onNodeWithText("Warmup sets").fetchSemanticsNode().boundsInRoot.top
+    val workingTop = composeRule.onNodeWithText("Working sets").fetchSemanticsNode().boundsInRoot.top
+    assertTrue(warmupsTop < workingTop)
   }
 }

@@ -1,14 +1,13 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.ui.components.HOLD_DRAG_ENGAGE_MS
+import me.fru1t.gitgood.core.ui.components.awaitHoldOrDrag as sharedAwaitHoldOrDrag
 
-internal const val HOLD_ENGAGE_MS = 260L
+internal const val HOLD_ENGAGE_MS = HOLD_DRAG_ENGAGE_MS
 
 /**
  * Shared 260ms stationary hold-to-drag gesture loop used by both canvas item and set row
@@ -21,35 +20,15 @@ internal suspend fun AwaitPointerEventScope.awaitHoldOrDrag(
   onHoldEngaged: (PointerInputChange) -> Boolean,
   onMove: (PointerInputChange) -> Unit,
   onReleaseOrCancel: () -> Unit,
+  pressInteractionSource: MutableInteractionSource? = null,
 ) {
-  var engaged = false
-  var latestChange = down
-  val holdGate = Animatable(0f)
-  val holdJob = scope.launch {
-    holdGate.animateTo(1f, tween(durationMillis = HOLD_ENGAGE_MS.toInt(), easing = LinearEasing))
-    engaged = onHoldEngaged(latestChange)
-  }
-  try {
-    while (true) {
-      val event = awaitPointerEvent()
-      val change = event.changes.firstOrNull { it.id == down.id } ?: break
-      latestChange = change
-      if (!change.pressed) {
-        if (engaged) change.consume()
-        break
-      }
-      if (!engaged) {
-        if ((change.position - down.position).getDistance() > slopPx) {
-          holdJob.cancel()
-          break
-        }
-      } else {
-        change.consume()
-        onMove(change)
-      }
-    }
-  } finally {
-    holdJob.cancel()
-    if (engaged) onReleaseOrCancel()
-  }
+  sharedAwaitHoldOrDrag(
+    down = down,
+    slopPx = slopPx,
+    scope = scope,
+    onHoldEngaged = onHoldEngaged,
+    onMove = onMove,
+    onReleaseOrCancel = onReleaseOrCancel,
+    pressInteractionSource = pressInteractionSource,
+  )
 }

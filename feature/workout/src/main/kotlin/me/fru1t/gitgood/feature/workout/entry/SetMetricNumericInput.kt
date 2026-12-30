@@ -32,8 +32,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.SuffixVisualTransformation
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -99,6 +101,8 @@ internal fun InlineMetricNumericField(
   modifier: Modifier = Modifier,
   focusRequester: FocusRequester = remember { FocusRequester() },
   onDone: () -> Unit = {},
+  suffix: String? = null,
+  suffixColor: Color = GitGoodTheme.colors.inkSecondary,
 ) {
   val colors = GitGoodTheme.colors
   val focusManager = LocalFocusManager.current
@@ -163,6 +167,13 @@ internal fun InlineMetricNumericField(
       }
     },
     singleLine = true,
+    visualTransformation = remember(suffix, suffixColor) {
+      if (suffix.isNullOrEmpty()) {
+        VisualTransformation.None
+      } else {
+        SuffixVisualTransformation(suffix = suffix, suffixColor = suffixColor)
+      }
+    },
     cursorBrush = SolidColor(colors.xp),
     textStyle = textStyle.copy(color = colors.inkPrimary, textAlign = TextAlign.Center),
     keyboardOptions = KeyboardOptions(
@@ -211,11 +222,18 @@ internal fun InlineMetricNumericField(
               }
             },
           )
-          .padding(horizontal = 8.dp, vertical = 4.dp),
+          .padding(horizontal = if (suffix.isNullOrEmpty()) 8.dp else 4.dp, vertical = 4.dp),
       ) {
         if (currentValue.text.isEmpty()) {
+          val effectivePlaceholder = if (
+            !suffix.isNullOrEmpty() && placeholder != "—" && !placeholder.endsWith(suffix)
+          ) {
+            "$placeholder$suffix"
+          } else {
+            placeholder
+          }
           Text(
-            text = placeholder,
+            text = effectivePlaceholder,
             style = textStyle.copy(color = colors.inkMuted, textAlign = TextAlign.Center),
           )
         }

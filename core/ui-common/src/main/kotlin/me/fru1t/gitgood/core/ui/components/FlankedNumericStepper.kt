@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -60,16 +61,21 @@ fun FlankedNumericStepper(
   inputMinWidth: Dp = if (compact) 34.dp else 42.dp,
   inputMaxWidth: Dp = if (allowColonTime) 72.dp else if (compact) 48.dp else 56.dp,
   fillCenterSpace: Boolean = true,
+  inputTextStyle: TextStyle? = null,
+  buttonTextStyle: TextStyle? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val focusRequester = remember { FocusRequester() }
   val spacing = if (compact) 4.dp else 6.dp
-  val inputStyle = if (compact) {
+  val resolvedInputStyle = inputTextStyle ?: if (compact) {
     typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold)
   } else {
     typography.monoTitleLg.copy(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
   }
+  val resolvedButtonStyle = buttonTextStyle ?: (if (compact) typography.monoBodyMd else typography.monoTitleMd)
+    .copy(fontWeight = FontWeight.ExtraBold)
+  val effectiveInputMaxWidth = if (!suffix.isNullOrEmpty()) inputMaxWidth + 10.dp else inputMaxWidth
 
   Column(
     modifier = modifier,
@@ -93,12 +99,12 @@ fun FlankedNumericStepper(
         enabled = decrementEnabled,
         minSize = buttonSize,
         compact = compact,
+        textStyle = resolvedButtonStyle,
         onClick = onDecrement,
         tag = minusTestTag,
       )
-      Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.Center,
+      Box(
+        contentAlignment = Alignment.Center,
         modifier = if (fillCenterSpace) Modifier.weight(1f) else Modifier,
       ) {
         InlineNumericInputField(
@@ -106,30 +112,23 @@ fun FlankedNumericStepper(
           onValueChange = onValueChange,
           keyboardType = keyboardType,
           allowColonTime = allowColonTime,
-          textStyle = inputStyle,
+          textStyle = resolvedInputStyle,
           placeholder = placeholder,
           isError = isError,
           focusRequester = focusRequester,
           onDone = onDone,
+          suffix = suffix,
           modifier = Modifier
-            .then(if (fillCenterSpace) Modifier.weight(1f, fill = false) else Modifier)
-            .widthIn(min = inputMinWidth, max = inputMaxWidth)
+            .widthIn(min = inputMinWidth, max = effectiveInputMaxWidth)
             .then(if (inputTestTag != null) Modifier.testTag(inputTestTag) else Modifier),
         )
-        if (suffix != null) {
-          Text(
-            text = suffix,
-            style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-          )
-        }
       }
       StepperSquareButton(
         label = incrementLabel,
         enabled = incrementEnabled,
         minSize = buttonSize,
         compact = compact,
+        textStyle = resolvedButtonStyle,
         onClick = onIncrement,
         tag = plusTestTag,
       )
@@ -143,11 +142,11 @@ private fun StepperSquareButton(
   enabled: Boolean,
   minSize: Dp,
   compact: Boolean,
+  textStyle: TextStyle,
   onClick: () -> Unit,
   tag: String?,
 ) {
   val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
@@ -171,8 +170,7 @@ private fun StepperSquareButton(
       ) {
         Text(
           text = label,
-          style = (if (compact) typography.monoBodyMd else typography.monoTitleMd)
-            .copy(fontWeight = FontWeight.ExtraBold),
+          style = textStyle,
           color = if (enabled) colors.inkPrimary else colors.inkMuted,
           maxLines = 1,
           softWrap = false,

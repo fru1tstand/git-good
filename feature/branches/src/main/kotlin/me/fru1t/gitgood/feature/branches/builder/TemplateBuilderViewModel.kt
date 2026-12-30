@@ -45,7 +45,14 @@ class TemplateBuilderViewModel @Inject constructor(
   private val routeArgs = TemplateBuilderRotationHelper.parseRouteArgs(savedStateHandle)
   private val templateId: String? = routeArgs.templateId
 
-  private val _uiState = MutableStateFlow(TemplateBuilderUiState(templateId = templateId, isEditMode = templateId != null))
+  private val _uiState = MutableStateFlow(
+    TemplateBuilderUiState(
+      templateId = templateId,
+      isEditMode = templateId != null,
+      isSettingsDrawerOpen = templateId == null,
+      focusNameOnDrawerOpen = templateId == null,
+    ),
+  )
   val uiState: StateFlow<TemplateBuilderUiState> = _uiState.asStateFlow()
 
   private val _effects = MutableSharedFlow<TemplateBuilderUiEffect>(extraBufferCapacity = 8)
@@ -82,10 +89,11 @@ class TemplateBuilderViewModel @Inject constructor(
   }
 
   fun onEvent(event: TemplateBuilderUiEvent) {
-    TemplateBuilderLoadHelper.applyItemMutation(event, currentItems) { "ss_${nextSupersetSeq++}" }?.let { (items, recompute) ->
-      applyMutatedItems(items, recompute)
-      return
-    }
+    TemplateBuilderLoadHelper.applyItemMutation(event, currentItems, exercisesById) { "ss_${nextSupersetSeq++}" }
+      ?.let { (items, recompute) ->
+        applyMutatedItems(items, recompute, closeSheet = event is TemplateBuilderUiEvent.MuscleSlotMuscleChanged)
+        return
+      }
     when (event) {
       TemplateBuilderUiEvent.RetryLoad -> loadInitial()
       TemplateBuilderUiEvent.DismissActionError -> _uiState.update { it.copy(actionError = null) }
@@ -161,7 +169,7 @@ class TemplateBuilderViewModel @Inject constructor(
   private fun observeNavResult(key: String, onValue: (String) -> Unit) {
     viewModelScope.launch(dispatchers.main) {
       savedStateHandle.getStateFlow<String?>(key, null).collect { raw ->
-        if (!raw.isNullOrBlank()) { savedStateHandle.remove<String>(key); onValue(raw) }
+        if (!raw.isNullOrBlank()) { savedStateHandle[key] = null; onValue(raw) }
       }
     }
   }
@@ -213,21 +221,17 @@ class TemplateBuilderViewModel @Inject constructor(
     if (hasChanges) _uiState.update { it.copy(showDiscardConfirmation = true) } else _effects.tryEmit(TemplateBuilderUiEffect.NavigateBack)
   }
 
-  private fun applyMutatedItems(updated: List<EditableTemplateItem>, recomputeBalance: Boolean) {
+  private fun applyMutatedItems(updated: List<EditableTemplateItem>, recomputeBalance: Boolean, closeSheet: Boolean = false) {
     currentItems = updated
     val remaining = updated.map { it.localId }.toSet()
-    _uiState.update {
-      it.copy(
-        editingItemLocalId = it.editingItemLocalId?.takeIf { id -> id in remaining },
-      )
-    }
+    _uiState.update { it.copy(editingItemLocalId = if (closeSheet) null else it.editingItemLocalId?.takeIf { id -> id in remaining }) }
     if (recomputeBalance) republishAndComputePreview() else republishContent()
   }
 
   private fun saveTemplate() {
     if (_uiState.value.isSubmitting) return
     if (currentName.isBlank() && currentItems.isNotEmpty()) {
-      _uiState.update { it.copy(isSettingsDrawerOpen = true, actionError = null) }
+      _uiState.update { it.copy(isSettingsDrawerOpen = true, focusNameOnDrawerOpen = true, actionError = null) }
       return
     }
     val (draft, err) = TemplateBuilderLoadHelper.validateDraftOrError(
@@ -242,13 +246,7 @@ class TemplateBuilderViewModel @Inject constructor(
     viewModelScope.launch(dispatchers.io) {
       when (val result = TemplateBuilderLoadHelper.saveTemplateSafely(manageBranchCycleUseCase, draft)) {
         is AppResult.Ok -> {
-          _uiState.update {
-            it.copy(
-              isSubmitting = false,
-              isSettingsDrawerOpen = false,
-              focusNameOnDrawerOpen = false,
-            )
-          }
+          _uiState.update { it.copy(isSubmitting = false, isSettingsDrawerOpen = false, focusNameOnDrawerOpen = false) }
           _effects.tryEmit(TemplateBuilderUiEffect.TemplateSaved(result.value))
         }
         is AppResult.Err -> {

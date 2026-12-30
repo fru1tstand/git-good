@@ -33,6 +33,7 @@ internal data class EditableTemplateItem(
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
   val targetZone: CardioZone? = null,
+  val originSlotMajorMuscle: MajorMuscleGroup? = null,
 )
 
 internal object TemplateBuilderUiMapper {
@@ -106,9 +107,9 @@ internal object TemplateBuilderUiMapper {
 
     val itemError = mappedItems.firstNotNullOfOrNull { it.setCountError ?: it.reactiveRangeError }
     val validationSummary = when {
-      nameError != null -> nameError
       items.isEmpty() -> "Add at least 1 exercise or slot."
       itemError != null -> itemError
+      nameError != null -> nameError
       else -> null
     }
     val isSaveEnabled = items.isNotEmpty() && itemError == null && !isSubmitting
@@ -148,11 +149,7 @@ internal object TemplateBuilderUiMapper {
     if (minutes < 60) return "~${minutes}m"
     val hours = minutes / 60
     val rem = minutes % 60
-    return if (rem == 0) {
-      "~${hours}h"
-    } else {
-      String.format(Locale.US, "~%dh %02dm", hours, rem)
-    }
+    return String.format(Locale.US, "~%02d:%02d", hours, rem)
   }
 
   fun toDraft(

@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +113,8 @@ fun WorkoutSectionHeaderRow(
   isSupersetGroup: Boolean = false,
   supersetAccent: Color? = null,
   titleModifier: Modifier = Modifier,
+  titleStyle: TextStyle? = null,
+  subtitleStyle: TextStyle? = null,
   trailingContent: (@Composable () -> Unit)? = null,
 ) {
   val colors = GitGoodTheme.colors
@@ -138,7 +141,7 @@ fun WorkoutSectionHeaderRow(
     ) {
       Text(
         text = title,
-        style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+        style = titleStyle ?: typography.titleMd.copy(fontWeight = FontWeight.Bold),
         color = colors.inkPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -146,7 +149,7 @@ fun WorkoutSectionHeaderRow(
       if (!subtitle.isNullOrBlank()) {
         Text(
           text = subtitle,
-          style = typography.labelSm,
+          style = subtitleStyle ?: typography.labelSm,
           color = subtitleColor ?: colors.inkMuted,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,

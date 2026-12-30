@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
@@ -187,5 +188,37 @@ class ActiveWorkoutHoldDragScreenTest {
         ),
       ),
     )
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w344dp-h760dp-xxhdpi")
+  fun muscleSlotCard_fits344dpFoldedAndTriggersChildClicks() {
+    val events = mutableListOf<ActiveWorkoutUiEvent>()
+    composeRule.setContent {
+      ActiveWorkoutContent(state = intermixedSectionAndSlotState(), onEvent = { events += it })
+    }
+
+    val listNode = composeRule.onNodeWithTag("workout_canvas_list")
+    listNode.performScrollToNode(hasTestTag("workout_muscle_slot_slot_back_remove"))
+    listNode.performScrollToNode(hasTestTag("workout_muscle_slot_slot_back_pick"))
+
+    listOf(
+      "workout_muscle_slot_slot_back",
+      "workout_muscle_slot_slot_back_pick",
+      "workout_muscle_slot_slot_back_autofill",
+      "workout_muscle_slot_slot_back_remove",
+    ).forEach { tag ->
+      val rightDp = with(composeRule.density) {
+        composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.right.toDp()
+      }
+      assertTrue("$tag right=$rightDp exceeds 344dp", rightDp <= 344.5.dp)
+    }
+
+    composeRule.onNodeWithTag("workout_muscle_slot_slot_back_pick").performClick()
+    composeRule.onNodeWithTag("workout_muscle_slot_slot_back_autofill").performClick()
+    composeRule.onNodeWithTag("workout_muscle_slot_slot_back_remove").performClick()
+    assertTrue(events.contains(ActiveWorkoutUiEvent.PickExerciseForMuscleSlot("slot_back")))
+    assertTrue(events.contains(ActiveWorkoutUiEvent.AutoFillMuscleSlot("slot_back")))
+    assertTrue(events.contains(ActiveWorkoutUiEvent.RemoveMuscleSlot("slot_back")))
   }
 }

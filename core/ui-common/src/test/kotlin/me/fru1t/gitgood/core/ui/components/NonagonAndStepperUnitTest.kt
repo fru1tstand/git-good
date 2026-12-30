@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,9 +20,11 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -235,12 +238,49 @@ class NonagonAndStepperUnitTest {
     assertTrue("Expected inline stepper <= 344.dp, got ${inlinePlusBounds.right}", inlinePlusBounds.right <= 344.dp)
 
     val restWidth = composeRule.onNodeWithTag("rest_focus_input").assertIsDisplayed().getUnclippedBoundsInRoot().width
-    assertTrue("Expected bounded rest input <= 58.dp, got $restWidth", restWidth <= 58.dp)
+    assertTrue("Expected bounded rest input <= 72.dp, got $restWidth", restWidth <= 72.dp)
+    composeRule.onNodeWithText("s").assertDoesNotExist()
 
     composeRule.onNodeWithTag("rest_focus_input").performClick()
     composeRule.onNodeWithTag("rest_focus_input").assertIsFocused()
     composeRule.onNodeWithTag("rest_focus_plus_5").performClick()
     composeRule.onNodeWithTag("rest_focus_input").assertIsNotFocused()
     assertEquals(listOf(5), stepped)
+  }
+
+  @Test
+  fun suffixVisualTransformation_andFlankedNumericStepperWithSuffix_renderInlineWithoutSeparateNode() {
+    val transformation = SuffixVisualTransformation(suffix = "s", suffixColor = Color.Gray)
+
+    val emptyResult = transformation.filter(AnnotatedString(""))
+    assertEquals("", emptyResult.text.text)
+
+    val transformedResult = transformation.filter(AnnotatedString("150"))
+    assertEquals("150s", transformedResult.text.text)
+    assertEquals(3, transformedResult.offsetMapping.originalToTransformed(3))
+    assertEquals(3, transformedResult.offsetMapping.transformedToOriginal(4))
+
+    var seconds by mutableStateOf("90")
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(modifier = Modifier.width(344.dp)) {
+          FlankedNumericStepper(
+            value = seconds,
+            onValueChange = { seconds = it },
+            onDecrement = {},
+            onIncrement = {},
+            suffix = "s",
+            minusTestTag = "suffix_minus",
+            plusTestTag = "suffix_plus",
+            inputTestTag = "suffix_input",
+          )
+        }
+      }
+    }
+
+    val plusBounds = composeRule.onNodeWithTag("suffix_plus").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected suffix stepper <= 344.dp, got ${plusBounds.right}", plusBounds.right <= 344.dp)
+    composeRule.onNodeWithTag("suffix_input").assertIsDisplayed()
+    composeRule.onNodeWithText("s").assertDoesNotExist()
   }
 }

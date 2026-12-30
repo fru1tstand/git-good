@@ -53,6 +53,7 @@ internal object TemplateBuilderLoadHelper {
   fun applyItemMutation(
     event: TemplateBuilderUiEvent,
     items: List<EditableTemplateItem>,
+    exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap(),
     allocateSupersetId: () -> String,
   ): Pair<List<EditableTemplateItem>, Boolean>? {
     fun updateOne(localId: String, transform: (EditableTemplateItem) -> EditableTemplateItem) =
@@ -95,6 +96,8 @@ internal object TemplateBuilderLoadHelper {
         TemplateBuilderItemMutator.reorderItems(items, event.orderedLocalIds) to false
       is TemplateBuilderUiEvent.ItemRemoved ->
         TemplateBuilderItemMutator.removeItem(items, event.localId) to true
+      is TemplateBuilderUiEvent.ClearExerciseToSlot ->
+        TemplateBuilderItemMutator.clearExerciseToSlot(items, event.localId, exercisesById) to true
       is TemplateBuilderUiEvent.MuscleSlotMuscleChanged ->
         updateOne(event.localId) { TemplateBuilderItemMutator.updateSlotMuscle(it, event.muscle) } to true
       else -> null

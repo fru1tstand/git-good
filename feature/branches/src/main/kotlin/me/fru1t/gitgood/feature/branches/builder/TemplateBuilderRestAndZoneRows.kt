@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.ui.components.InlineNumericInputField
 import me.fru1t.gitgood.core.ui.shortLabel
@@ -61,9 +62,13 @@ internal fun InlineRestRow(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "Rest", style = typography.labelSm, color = colors.inkSecondary)
+      Text(
+        text = "Rest",
+        style = typography.bodyMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+        color = colors.inkSecondary,
+      )
       Box(
-        modifier = Modifier.height(24.dp),
+        modifier = Modifier.height(28.dp),
         contentAlignment = Alignment.CenterStart,
       ) {
         if (item.restSecondsOverride != null) {
@@ -78,11 +83,11 @@ internal fun InlineRestRow(
               color = colors.interactive,
               border = BorderStroke(1.dp, colors.borderStrong),
               modifier = Modifier
-                .height(24.dp)
+                .height(28.dp)
                 .testTag("template_builder_rest_clear_${item.localId}"),
             ) {
               Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text(text = "Reset", style = typography.monoMicro, color = colors.inkSecondary)
+                Text(text = "Reset", style = typography.monoLabelSm, color = colors.inkSecondary)
               }
             }
           }
@@ -99,36 +104,26 @@ internal fun InlineRestRow(
         tag = "template_builder_rest_${item.localId}_minus_15",
         onClick = { onStepSeconds(-15) },
       )
-      Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        InlineNumericInputField(
-          value = restInput,
-          onValueChange = onRestInputChange,
-          keyboardType = KeyboardType.Number,
-          textStyle = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
-          placeholder = item.effectiveRestSeconds.toString(),
-          onDone = onNormalizeRestInput,
-          modifier = Modifier
-            .widthIn(min = 38.dp, max = 52.dp)
-            .onFocusChanged { focusState ->
-              if (focusState.isFocused) {
-                restHadFocus = true
-              } else if (restHadFocus) {
-                restHadFocus = false
-                onNormalizeRestInput()
-              }
+      InlineNumericInputField(
+        value = restInput,
+        onValueChange = onRestInputChange,
+        keyboardType = KeyboardType.Number,
+        textStyle = typography.monoTitleMd.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
+        placeholder = item.effectiveRestSeconds.toString(),
+        suffix = "s",
+        onDone = onNormalizeRestInput,
+        modifier = Modifier
+          .widthIn(min = 48.dp, max = 68.dp)
+          .onFocusChanged { focusState ->
+            if (focusState.isFocused) {
+              restHadFocus = true
+            } else if (restHadFocus) {
+              restHadFocus = false
+              onNormalizeRestInput()
             }
-            .testTag("template_builder_rest_${item.localId}_input"),
-        )
-        Text(
-          text = "s",
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-          color = colors.inkSecondary,
-          modifier = Modifier.padding(start = 1.dp, bottom = 4.dp),
-        )
-      }
+          }
+          .testTag("template_builder_rest_${item.localId}_input"),
+      )
       CompactRestStepButton(
         label = "+15s",
         tag = "template_builder_rest_${item.localId}_plus_15",
@@ -159,13 +154,13 @@ private fun CompactRestStepButton(
       color = colors.interactive,
       border = BorderStroke(1.dp, colors.borderStrong),
       modifier = Modifier
-        .defaultMinSize(minWidth = 44.dp, minHeight = 34.dp)
+        .defaultMinSize(minWidth = 50.dp, minHeight = 40.dp)
         .testTag(tag),
     ) {
       Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
         Text(
           text = label,
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.ExtraBold),
+          style = typography.monoBodyMd.copy(fontWeight = FontWeight.ExtraBold),
           color = colors.inkPrimary,
           maxLines = 1,
           softWrap = false,
@@ -192,7 +187,7 @@ internal fun CardioZoneRow(
   ) {
     Text(
       text = "Zone",
-      style = typography.labelSm,
+      style = typography.bodyMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
       color = colors.inkSecondary,
       modifier = Modifier.padding(end = 8.dp),
     )

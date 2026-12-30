@@ -13,8 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.ui.components.FlankedNumericStepper
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -38,40 +40,14 @@ internal fun TemplateBuilderExerciseCardControls(
     if (restInput.toIntOrNull() != item.effectiveRestSeconds) restInput = item.effectiveRestSeconds.toString()
   }
 
+  val typography = GitGoodTheme.typography
+  val stepperInputStyle = typography.monoTitleMd.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+  val stepperButtonStyle = typography.monoTitleMd.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+
   Column(
     modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    InlineStepperLabelRow(label = "Working sets") {
-      FlankedNumericStepper(
-        value = setsInput,
-        onValueChange = { raw ->
-          setsInput = raw
-          raw.toIntOrNull()?.takeIf { it >= 1 }?.let { parsed ->
-            onEvent(TemplateBuilderUiEvent.ItemSetCountSet(item.localId, parsed))
-          }
-        },
-        onDecrement = { onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(item.localId, -1)) },
-        onIncrement = { onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(item.localId, 1)) },
-        decrementLabel = "−1",
-        incrementLabel = "+1",
-        decrementEnabled = (setsInput.toIntOrNull() ?: item.targetSetCount) > 1,
-        incrementEnabled = (setsInput.toIntOrNull() ?: item.targetSetCount) < 20,
-        placeholder = item.targetSetCount.toString(),
-        compact = true,
-        buttonSize = 34.dp,
-        inputMinWidth = 34.dp,
-        inputMaxWidth = 46.dp,
-        fillCenterSpace = false,
-        onDone = {
-          if ((setsInput.toIntOrNull() ?: 0) < 1) setsInput = item.targetSetCount.toString()
-        },
-        minusTestTag = "template_builder_sets_minus_${item.localId}",
-        plusTestTag = "template_builder_sets_plus_${item.localId}",
-        inputTestTag = "template_builder_sets_input_${item.localId}",
-      )
-    }
-
     InlineStepperLabelRow(label = "Warmup sets") {
       FlankedNumericStepper(
         value = warmupsInput,
@@ -89,16 +65,50 @@ internal fun TemplateBuilderExerciseCardControls(
         incrementEnabled = (warmupsInput.toIntOrNull() ?: item.warmupSetCount) < 10,
         placeholder = item.warmupSetCount.toString(),
         compact = true,
-        buttonSize = 34.dp,
-        inputMinWidth = 34.dp,
-        inputMaxWidth = 46.dp,
+        buttonSize = 40.dp,
+        inputMinWidth = 36.dp,
+        inputMaxWidth = 50.dp,
         fillCenterSpace = false,
+        inputTextStyle = stepperInputStyle,
+        buttonTextStyle = stepperButtonStyle,
         onDone = {
           if (warmupsInput.toIntOrNull() == null) warmupsInput = item.warmupSetCount.toString()
         },
         minusTestTag = "template_builder_warmups_minus_${item.localId}",
         plusTestTag = "template_builder_warmups_plus_${item.localId}",
         inputTestTag = "template_builder_warmups_input_${item.localId}",
+      )
+    }
+
+    InlineStepperLabelRow(label = "Working sets") {
+      FlankedNumericStepper(
+        value = setsInput,
+        onValueChange = { raw ->
+          setsInput = raw
+          raw.toIntOrNull()?.takeIf { it >= 1 }?.let { parsed ->
+            onEvent(TemplateBuilderUiEvent.ItemSetCountSet(item.localId, parsed))
+          }
+        },
+        onDecrement = { onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(item.localId, -1)) },
+        onIncrement = { onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(item.localId, 1)) },
+        decrementLabel = "−1",
+        incrementLabel = "+1",
+        decrementEnabled = (setsInput.toIntOrNull() ?: item.targetSetCount) > 1,
+        incrementEnabled = (setsInput.toIntOrNull() ?: item.targetSetCount) < 20,
+        placeholder = item.targetSetCount.toString(),
+        compact = true,
+        buttonSize = 40.dp,
+        inputMinWidth = 36.dp,
+        inputMaxWidth = 50.dp,
+        fillCenterSpace = false,
+        inputTextStyle = stepperInputStyle,
+        buttonTextStyle = stepperButtonStyle,
+        onDone = {
+          if ((setsInput.toIntOrNull() ?: 0) < 1) setsInput = item.targetSetCount.toString()
+        },
+        minusTestTag = "template_builder_sets_minus_${item.localId}",
+        plusTestTag = "template_builder_sets_plus_${item.localId}",
+        inputTestTag = "template_builder_sets_input_${item.localId}",
       )
     }
 
@@ -146,7 +156,7 @@ private fun InlineStepperLabelRow(
   ) {
     Text(
       text = label,
-      style = typography.labelSm,
+      style = typography.bodyMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
       color = colors.inkSecondary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

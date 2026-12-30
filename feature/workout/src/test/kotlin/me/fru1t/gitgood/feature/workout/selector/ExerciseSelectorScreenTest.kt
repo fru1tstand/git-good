@@ -282,6 +282,14 @@ class ExerciseSelectorScreenTest {
     composeRule.onNodeWithTag("selector_list").performScrollToNode(hasTestTag("selector_row_ex_bench"))
     composeRule.onNodeWithTag("selector_row_ex_bench_injury_badge", useUnmergedTree = true).assertIsDisplayed()
 
+    val chipBounds = composeRule.onNodeWithTag("selector_row_ex_bench_chip").fetchSemanticsNode().boundsInRoot
+    val textBounds = composeRule.onNodeWithTag("selector_row_ex_bench").fetchSemanticsNode().boundsInRoot
+    val triggerTouch = composeRule.onNodeWithTag("selector_row_ex_bench_overflow_trigger")
+      .fetchSemanticsNode().touchBoundsInRoot
+    assertTrue(triggerTouch.left >= chipBounds.left - 0.5f && triggerTouch.top >= chipBounds.top - 0.5f)
+    assertTrue(triggerTouch.right <= chipBounds.right + 0.5f && triggerTouch.bottom <= chipBounds.bottom + 0.5f)
+    assertTrue(triggerTouch.left >= textBounds.right - 0.5f)
+
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_trigger").performClick()
     composeRule.onNodeWithTag("selector_row_ex_bench_overflow_toggle_hidden").performClick()
     assertTrue(events.contains(ExerciseSelectorUiEvent.ToggleHiddenClicked("ex_bench", false)))

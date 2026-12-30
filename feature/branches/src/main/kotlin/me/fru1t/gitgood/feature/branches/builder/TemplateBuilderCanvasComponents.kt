@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +16,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,8 +30,11 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
@@ -42,6 +50,7 @@ internal fun TemplateBuilderSectionBlock(
   supersetSlotIndex: Int,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  cardInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -76,6 +85,8 @@ internal fun TemplateBuilderSectionBlock(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .clip(RoundedCornerShape(GitGoodRadii.md))
+        .indication(cardInteractionSource, ripple())
         .drawBehind {
           if (item.isGroupedInSuperset) {
             drawRect(
@@ -85,17 +96,23 @@ internal fun TemplateBuilderSectionBlock(
             )
           }
         }
-        .padding(12.dp),
+        .padding(10.dp),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         WorkoutSectionHeaderRow(
           title = displayTitle,
           subtitle = subtitleText,
           restSeconds = null,
           isSupersetGroup = false,
+          titleStyle = typography.titleMd.copy(
+            fontSize = 18.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold,
+          ),
+          subtitleStyle = typography.bodyMd,
           titleModifier = Modifier.testTag("template_builder_item_title_${item.localId}"),
           modifier = Modifier
             .fillMaxWidth()
@@ -103,7 +120,7 @@ internal fun TemplateBuilderSectionBlock(
           trailingContent = {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
               Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 if (item.isGroupedInSuperset || item.canPairWithNext) {
@@ -128,11 +145,16 @@ internal fun TemplateBuilderSectionBlock(
                     compact = true,
                   )
                 }
+                val isExactExercise = item.itemType == TemplateItemType.EXACT_EXERCISE
                 IconButton(
                   onClick = {
                     focusManager.clearFocus()
                     keyboardController?.hide()
-                    onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId))
+                    if (isExactExercise) {
+                      onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(item.localId))
+                    } else {
+                      onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId))
+                    }
                   },
                   modifier = Modifier
                     .size(36.dp)
@@ -140,7 +162,11 @@ internal fun TemplateBuilderSectionBlock(
                 ) {
                   GitGoodIcon(
                     icon = GitGoodIconType.CLOSE,
-                    contentDescription = "Remove $displayTitle",
+                    contentDescription = if (isExactExercise) {
+                      "Clear $displayTitle back to muscle slot"
+                    } else {
+                      "Remove $displayTitle"
+                    },
                     tint = colors.inkMuted,
                     size = 18.dp,
                   )

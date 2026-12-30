@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -83,6 +84,7 @@ internal fun Modifier.canvasItemHoldDrag(
   allSections: List<ActiveDraftSectionItem>,
   controller: ActiveWorkoutDragController,
   onReorderCanvasItems: (List<CanvasOrderEntry>) -> Unit,
+  pressInteractionSource: MutableInteractionSource? = null,
 ): Modifier = composed {
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
@@ -103,7 +105,7 @@ internal fun Modifier.canvasItemHoldDrag(
         controller.canvasSlotRootYs[canvasKey] = coords.localToRoot(Offset.Zero).y
       }
     }
-    .pointerInput(canvasKey) {
+    .pointerInput(canvasKey, pressInteractionSource) {
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (currentCanvasItems.size <= 1 || controller.rowDragState != null) return@awaitEachGesture
@@ -153,6 +155,7 @@ internal fun Modifier.canvasItemHoldDrag(
               scope.launch { delay(120L); controller.suppressNextHeaderClick = false }
             }
           },
+          pressInteractionSource = pressInteractionSource,
         )
       }
     }

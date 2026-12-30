@@ -1,26 +1,39 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -67,31 +80,87 @@ internal fun BuilderHeaderSaveButton(
   testTag: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  disabledWarningMessage: String? = null,
+  warningPopupTestTag: String = "${testTag}_warning_popup",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val density = LocalDensity.current
+  var showWarningPopup by remember { mutableStateOf(false) }
 
-  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-    Button(
-      onClick = onClick,
-      enabled = enabled,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      colors = ButtonDefaults.buttonColors(
-        containerColor = colors.commit,
-        contentColor = colors.inkInverse,
-        disabledContainerColor = colors.interactive,
-        disabledContentColor = colors.inkMuted,
-      ),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-      modifier = modifier
-        .height(38.dp)
-        .testTag(testTag),
-    ) {
-      Text(
-        text = if (isSubmitting) "Saving…" else "Save",
-        style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
-        maxLines = 1,
-      )
+  LaunchedEffect(enabled) {
+    if (enabled) showWarningPopup = false
+  }
+  LaunchedEffect(showWarningPopup) {
+    if (showWarningPopup) {
+      delay(3_500L)
+      showWarningPopup = false
+    }
+  }
+
+  Box(modifier = modifier) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+      Surface(
+        onClick = {
+          if (enabled && !isSubmitting) {
+            onClick()
+          } else if (!isSubmitting && !disabledWarningMessage.isNullOrBlank()) {
+            showWarningPopup = true
+          }
+        },
+        enabled = !isSubmitting,
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        color = if (enabled) colors.commit else colors.interactive,
+        contentColor = if (enabled) colors.inkInverse else colors.inkMuted,
+        modifier = Modifier
+          .height(40.dp)
+          .semantics {
+            stateDescription = if (enabled) "Ready to save" else "Unavailable"
+          }
+          .testTag(testTag),
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+          Text(
+            text = if (isSubmitting) "Saving…" else "Save",
+            style = typography.bodyMd.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+          )
+        }
+      }
+    }
+
+    if (showWarningPopup && !disabledWarningMessage.isNullOrBlank()) {
+      Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
+        onDismissRequest = { showWarningPopup = false },
+        properties = PopupProperties(
+          focusable = false,
+          dismissOnBackPress = true,
+          dismissOnClickOutside = true,
+        ),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.md),
+          color = colors.elevated,
+          border = BorderStroke(1.dp, colors.destructiveSoftBorder),
+          shadowElevation = 10.dp,
+          modifier = Modifier
+            .widthIn(max = 260.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag(warningPopupTestTag),
+        ) {
+          Text(
+            text = disabledWarningMessage,
+            style = typography.bodyMd,
+            color = colors.inkPrimary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+          )
+        }
+      }
     }
   }
 }

@@ -8,10 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -42,8 +44,10 @@ internal fun ReactiveGoalRangeRow(
   val onMinChange: (String) -> Unit = { onEvent(TemplateBuilderUiEvent.ItemReactiveMinChanged(item.localId, it)) }
   val onMaxChange: (String) -> Unit = { onEvent(TemplateBuilderUiEvent.ItemReactiveMaxChanged(item.localId, it)) }
 
+  val singleLineMinWidth = if (isDuration) 356.dp else 326.dp
+
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-    if (maxWidth > 320.dp) {
+    if (maxWidth > singleLineMinWidth) {
       val maxInputWidth = if (isDuration) 58.dp else 44.dp
       val minInputWidth = if (isDuration) 46.dp else 32.dp
       Row(
@@ -53,7 +57,7 @@ internal fun ReactiveGoalRangeRow(
       ) {
         Text(
           text = rowLabel,
-          style = typography.labelSm,
+          style = typography.bodyMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
           color = colors.inkSecondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -90,7 +94,7 @@ internal fun ReactiveGoalRangeRow(
         }
       }
     } else {
-      val maxInputWidth = if (isDuration) 56.dp else 44.dp
+      val maxInputWidth = if (isDuration) 62.dp else 44.dp
       val minInputWidth = if (isDuration) 44.dp else 32.dp
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -141,6 +145,7 @@ private fun ReactiveGoalStepper(
   onValueChange: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val typography = GitGoodTheme.typography
   val isDuration = reactiveDimension == ReactiveDimension.DURATION
   FlankedNumericStepper(
     value = value,
@@ -153,10 +158,12 @@ private fun ReactiveGoalStepper(
     allowColonTime = isDuration,
     isError = hasError,
     compact = true,
-    buttonSize = 32.dp,
+    buttonSize = 40.dp,
     inputMinWidth = inputMinWidth,
     inputMaxWidth = inputMaxWidth,
     fillCenterSpace = fillCenterSpace,
+    inputTextStyle = typography.monoTitleMd.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
+    buttonTextStyle = typography.monoTitleMd.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
     minusTestTag = "${tagPrefix}_minus_${localId}",
     plusTestTag = "${tagPrefix}_plus_${localId}",
     inputTestTag = "${tagPrefix}_${localId}",

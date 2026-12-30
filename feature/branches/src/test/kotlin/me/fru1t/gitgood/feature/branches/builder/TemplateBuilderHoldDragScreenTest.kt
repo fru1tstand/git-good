@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -80,12 +81,15 @@ class TemplateBuilderHoldDragScreenTest {
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("slot_1")))
     composeRule.onNodeWithTag("template_builder_slot_slot_1_header", useUnmergedTree = true).performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.OpenItemConfigSheet("slot_1")))
+    events.clear()
+    composeRule.onNodeWithTag("template_builder_slot_slot_1").performTouchInput { click(Offset(8f, 8f)) }
+    assertTrue(events.contains(TemplateBuilderUiEvent.OpenItemConfigSheet("slot_1")))
 
     events.clear()
     composeRule.onNodeWithTag("template_builder_section_header_sec_1").performClick()
     assertFalse(events.any { it is TemplateBuilderUiEvent.OpenItemConfigSheet })
     composeRule.onNodeWithTag("template_builder_remove_sec_1").performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("sec_1")))
+    assertTrue(events.contains(TemplateBuilderUiEvent.ClearExerciseToSlot("sec_1")))
 
     // Stationary hold-drag on muscle slot down past section -> ItemsReordered
     events.clear()

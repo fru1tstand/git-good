@@ -206,9 +206,6 @@ internal fun TodayHubBody(
           },
           heldXpBaseline = heldXpBaseline ?: pendingXpAward?.baseline,
           xpFlashAlpha = xpFlashAlpha.value,
-          scrollOffsetPx = {
-            listState.firstVisibleItemIndex * 220f + listState.firstVisibleItemScrollOffset
-          },
           onBadgeAnchorPositioned = { badgeAnchorInRoot = it },
           onXpCardPositioned = { xpCardCenterInRoot = it },
         )

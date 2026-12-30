@@ -81,10 +81,12 @@ class TemplateBuilderExerciseSheetTest {
     val cardBounds = composeRule.onNodeWithTag("template_builder_item_i1").fetchSemanticsNode().boundsInRoot
     val removeBounds = composeRule.onNodeWithTag("template_builder_remove_i1").fetchSemanticsNode().boundsInRoot
     val overflowBounds = composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").fetchSemanticsNode().boundsInRoot
+    val setsPlusBounds = composeRule.onNodeWithTag("template_builder_sets_plus_i1").fetchSemanticsNode().boundsInRoot
     val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i1").fetchSemanticsNode().boundsInRoot
     val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i1").fetchSemanticsNode().boundsInRoot
     assertTrue(overflowBounds.right <= removeBounds.left)
     assertTrue(removeBounds.right <= cardBounds.right)
+    assertTrue(setsPlusBounds.height >= 39.5f * composeRule.density.density)
     assertTrue(minPlusBounds.right <= cardBounds.right)
     assertTrue(maxPlusBounds.right <= cardBounds.right)
 
@@ -100,7 +102,7 @@ class TemplateBuilderExerciseSheetTest {
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemToggleSupersetWithNext("i1")))
 
     composeRule.onNodeWithTag("template_builder_remove_i1").performScrollTo().performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("i1")))
+    assertTrue(events.contains(TemplateBuilderUiEvent.ClearExerciseToSlot("i1")))
   }
 
   @Test
@@ -174,10 +176,19 @@ class TemplateBuilderExerciseSheetTest {
     }
 
     composeRule.onNodeWithTag("template_builder_exercise_sheet").assertIsDisplayed()
-    composeRule.onNodeWithTag("scrim_drag_handle_hint", useUnmergedTree = true).assertTextEquals("Swipe down to save")
-    composeRule.onNodeWithTag("scrim_dismiss").assertTextEquals("Save")
+    composeRule.onNodeWithTag("scrim_drag_handle_hint", useUnmergedTree = true).assertTextEquals("Swipe down to close")
+    composeRule.onNodeWithTag("scrim_dismiss").assertTextEquals("Close")
     composeRule.onNodeWithTag("template_builder_move_up_slot_1").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_move_down_slot_1").assertDoesNotExist()
+
+    val sheetBounds = composeRule.onNodeWithTag("scrim_sheet").fetchSemanticsNode().boundsInRoot
+    val legsBounds = composeRule.onNodeWithTag("template_builder_slot_muscle_slot_1_LEGS").fetchSemanticsNode().boundsInRoot
+    val chestBounds = composeRule.onNodeWithTag("template_builder_slot_muscle_slot_1_CHEST").fetchSemanticsNode().boundsInRoot
+    val shouldersBounds = composeRule.onNodeWithTag("template_builder_slot_muscle_slot_1_SHOULDERS").fetchSemanticsNode().boundsInRoot
+    assertTrue(abs(legsBounds.top - chestBounds.top) < 2f)
+    assertTrue(shouldersBounds.top > legsBounds.bottom)
+    assertTrue(chestBounds.right <= sheetBounds.right)
+    assertTrue(shouldersBounds.right <= sheetBounds.right)
 
     composeRule.onNodeWithTag("template_builder_slot_muscle_slot_1_CHEST").performScrollTo().performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.MuscleSlotMuscleChanged("slot_1", MajorMuscleGroup.CHEST)))

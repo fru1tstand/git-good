@@ -1,5 +1,8 @@
 package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -185,12 +188,62 @@ class SharedWorkoutAndHoloPrimitivesTest {
     composeRule.onNodeWithTag("superset_shell").assertIsDisplayed()
     composeRule.onNodeWithTag("standard_shell").assertIsDisplayed()
     composeRule.onNodeWithTag("builder_slot_autofill").assertDoesNotExist()
-    composeRule.onNodeWithTag("builder_slot_header").performClick()
+    composeRule.onNodeWithTag("builder_slot_header", useUnmergedTree = true).performClick()
     composeRule.onNodeWithTag("builder_slot_pick").performClick()
     composeRule.onNodeWithTag("builder_slot_remove").performClick()
 
     assertEquals(1, headerClicks)
     assertEquals(1, pickClicks)
+    assertEquals(1, removeClicks)
+  }
+
+  @Test
+  fun muscleSlotCardOuterClick_andAddExerciseMuscleCard_fitFoldedWidthAndIsolateButtons() {
+    var cardClicks = 0
+    var pickClicks = 0
+    var autoFillClicks = 0
+    var removeClicks = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(
+          modifier = Modifier.width(344.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          MuscleSlotCard(
+            muscle = MajorMuscleGroup.LEGS,
+            targetWorkingSets = 4,
+            onPickExercise = { pickClicks++ },
+            onAutoFill = { autoFillClicks++ },
+            onRemove = { removeClicks++ },
+            tagPrefix = "outer_slot",
+            onCardClick = { cardClicks++ },
+          )
+          AddExerciseMuscleCard(
+            onMuscleClick = {},
+            onSearchAllClick = {},
+            tagPrefix = "folded_add_card",
+          )
+        }
+      }
+    }
+
+    val slotBounds = composeRule.onNodeWithTag("outer_slot").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected slot width <= 344.dp, got ${slotBounds.right}", slotBounds.right <= 344.dp)
+    val autoFillBounds = composeRule.onNodeWithTag("outer_slot_autofill").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected autofill <= 344.dp, got ${autoFillBounds.right}", autoFillBounds.right <= 344.dp)
+    val addCardBounds = composeRule.onNodeWithTag("folded_add_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected add card <= 344.dp, got ${addCardBounds.right}", addCardBounds.right <= 344.dp)
+
+    composeRule.onNodeWithTag("outer_slot").performClick()
+    assertEquals(1, cardClicks)
+
+    composeRule.onNodeWithTag("outer_slot_pick").performClick()
+    composeRule.onNodeWithTag("outer_slot_autofill").performClick()
+    composeRule.onNodeWithTag("outer_slot_remove").performClick()
+    assertEquals(1, cardClicks)
+    assertEquals(1, pickClicks)
+    assertEquals(1, autoFillClicks)
     assertEquals(1, removeClicks)
   }
 

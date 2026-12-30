@@ -55,19 +55,19 @@ fun AddExerciseMuscleCard(
     containerColor = colors.completed,
     borderColor = colors.border.copy(alpha = 0.70f),
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = PaddingValues(10.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
           text = title,
-          style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+          style = typography.titleMd.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
         )
         if (subtitle != null) {
           Text(
             text = subtitle,
-            style = typography.labelSm,
+            style = typography.bodyMd.copy(fontSize = 13.sp),
             color = colors.inkMuted,
           )
         }
@@ -87,8 +87,8 @@ fun AddExerciseMuscleCard(
       ) {
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Surface(
             onClick = onSearchAllClick,
@@ -98,7 +98,7 @@ fun AddExerciseMuscleCard(
             modifier = Modifier.testTag("${tagPrefix}_search"),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
               horizontalArrangement = Arrangement.spacedBy(6.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -106,11 +106,11 @@ fun AddExerciseMuscleCard(
                 icon = GitGoodIconType.PLAYER,
                 contentDescription = null,
                 tint = colors.xp.copy(alpha = 0.72f),
-                size = 15.dp,
+                size = 16.dp,
               )
               Text(
                 text = searchLabel,
-                style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                style = typography.bodyMd.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                 color = colors.inkSecondary,
               )
             }
@@ -125,18 +125,18 @@ fun AddExerciseMuscleCard(
               modifier = Modifier.testTag("${tagPrefix}_muscle_${muscle.name.lowercase()}"),
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 MuscleIcon(
                   muscle = muscle,
                   tint = colors.xp.copy(alpha = 0.72f),
-                  size = 15.dp,
+                  size = 16.dp,
                 )
                 Text(
                   text = muscle.displayName,
-                  style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                  style = typography.bodyMd.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                   color = colors.inkSecondary,
                 )
               }

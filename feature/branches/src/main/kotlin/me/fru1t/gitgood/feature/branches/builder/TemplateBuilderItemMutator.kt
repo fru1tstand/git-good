@@ -88,6 +88,7 @@ internal object TemplateBuilderItemMutator {
     }
     val nextReactive = exerciseWithVersion?.activeVersion?.measurementProfile?.reactiveDimension
       ?: ReactiveDimension.REPS
+    val originMuscle = existing.slotMajorMuscle ?: existing.originSlotMajorMuscle
     val replaced = if (prevReactive == nextReactive) {
       fresh.copy(
         persistedId = existing.persistedId,
@@ -100,6 +101,7 @@ internal object TemplateBuilderItemMutator {
         restSecondsOverride = existing.restSecondsOverride,
         supersetGroupId = existing.supersetGroupId,
         targetZone = existing.targetZone,
+        originSlotMajorMuscle = originMuscle,
       )
     } else {
       fresh.copy(
@@ -110,9 +112,30 @@ internal object TemplateBuilderItemMutator {
         warmupFlags = existing.warmupFlags,
         restSecondsOverride = existing.restSecondsOverride,
         supersetGroupId = existing.supersetGroupId,
+        originSlotMajorMuscle = originMuscle,
       )
     }
     return items.toMutableList().apply { set(idx, replaced) }
+  }
+
+  fun clearExerciseToSlot(
+    items: List<EditableTemplateItem>,
+    localId: String,
+    exercisesById: Map<String, ExerciseWithActiveVersion>,
+  ): List<EditableTemplateItem> {
+    val idx = items.indexOfFirst { it.localId == localId }
+    if (idx < 0) return items
+    val existing = items[idx]
+    if (existing.itemType != TemplateItemType.EXACT_EXERCISE) return items
+    val exWithVersion = existing.exerciseId?.let { exercisesById[it] }
+    val muscle = existing.originSlotMajorMuscle
+      ?: exWithVersion?.activeVersion?.majorSubregionRatios?.primaryMuscleOrNull()
+      ?: exWithVersion?.family?.primaryMuscle
+      ?: MajorMuscleGroup.CHEST
+    val reverted = newMuscleSlotItem(existing.localId, SelectedMuscleSlotResult(muscle))
+      .copy(persistedId = existing.persistedId)
+    val mutable = items.toMutableList().apply { set(idx, reverted) }
+    return normalizeSupersetGroups(mutable, existing.supersetGroupId)
   }
 
   private fun defaultGoalsFor(reactive: ReactiveDimension, isSteadyCardio: Boolean): Triple<Int, String, String> =

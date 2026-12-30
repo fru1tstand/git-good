@@ -163,6 +163,7 @@ sealed interface TemplateBuilderUiEvent {
   data class ItemMoveDown(val localId: String) : TemplateBuilderUiEvent
   data class ItemsReordered(val orderedLocalIds: List<String>) : TemplateBuilderUiEvent
   data class ItemRemoved(val localId: String) : TemplateBuilderUiEvent
+  data class ClearExerciseToSlot(val localId: String) : TemplateBuilderUiEvent
   data class MuscleSlotMuscleChanged(
     val localId: String,
     val muscle: MajorMuscleGroup,

@@ -3,6 +3,8 @@ package me.fru1t.gitgood.core.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +23,10 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -57,6 +62,7 @@ fun MuscleSlotCard(
   showAutoFill: Boolean = true,
   showSetCountBadge: Boolean = true,
   onCardClick: (() -> Unit)? = null,
+  interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
   bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val colors = GitGoodTheme.colors
@@ -81,10 +87,21 @@ fun MuscleSlotCard(
           ),
         )
       }
-      .padding(12.dp)
+      .then(
+        if (onCardClick != null) {
+          Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = ripple(),
+            onClick = onCardClick,
+          )
+        } else {
+          Modifier.indication(interactionSource = interactionSource, indication = ripple())
+        },
+      )
+      .padding(10.dp)
       .testTag(tagPrefix),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,16 +114,13 @@ fun MuscleSlotCard(
             .weight(1f)
             .then(
               if (onCardClick != null) {
-                Modifier
-                  .clip(RoundedCornerShape(GitGoodRadii.sm))
-                  .clickable(onClick = onCardClick)
-                  .testTag("${tagPrefix}_header")
+                Modifier.testTag("${tagPrefix}_header")
               } else {
                 Modifier
               },
             ),
         ) {
-          MuscleIcon(muscle = muscle, tint = colors.xpHi, size = 20.dp)
+          MuscleIcon(muscle = muscle, tint = colors.xpHi, size = 22.dp)
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -114,7 +128,11 @@ fun MuscleSlotCard(
             ) {
               Text(
                 text = "✦ ${muscle.displayName} Slot",
-                style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+                style = typography.titleMd.copy(
+                  fontSize = 18.sp,
+                  lineHeight = 22.sp,
+                  fontWeight = FontWeight.Bold,
+                ),
                 color = colors.xpHi,
               )
               if (showSetCountBadge) {
@@ -176,10 +194,15 @@ fun MuscleSlotCard(
               containerColor = colors.interactive,
               contentColor = colors.inkPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_pick"),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_pick"),
           ) {
-            Text(text = "Pick Exercise", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+            Text(
+              text = "Pick Exercise",
+              style = typography.titleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+              maxLines = 1,
+              softWrap = false,
+            )
           }
 
           if (showAutoFill) {
@@ -190,10 +213,15 @@ fun MuscleSlotCard(
                 containerColor = colors.xp,
                 contentColor = colors.inkInverse,
               ),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-              modifier = Modifier.weight(1f).height(38.dp).testTag("${tagPrefix}_autofill"),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+              modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_autofill"),
             ) {
-              Text(text = "✦ Auto-Fill", style = typography.bodyMd.copy(fontWeight = FontWeight.Bold))
+              Text(
+                text = "✦ Auto-Fill",
+                style = typography.titleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+              )
             }
           }
         }

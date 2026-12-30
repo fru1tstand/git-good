@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -313,7 +314,7 @@ class ExerciseScrimScreenTest {
     val restWidthDp = with(composeRule.density) {
       restNode.fetchSemanticsNode().boundsInRoot.width.toDp()
     }
-    assertTrue(restWidthDp >= 41.5.dp && restWidthDp <= 58.5.dp)
+    assertTrue(restWidthDp >= 51.5.dp && restWidthDp <= 76.5.dp)
 
     restNode.performSemanticsAction(SemanticsActions.RequestFocus)
     restNode.assertIsFocused()
@@ -326,5 +327,24 @@ class ExerciseScrimScreenTest {
     composeRule.onNodeWithTag("scrim_rest_minus_30").performScrollTo().performClick()
     restNode.assertIsNotFocused()
     assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(-30)))
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w344dp-h760dp-xxhdpi")
+  fun restPill_acceptsNumericInputAt344dpWithoutExternalSuffixNode() {
+    val events = mutableListOf<ExerciseScrimUiEvent>()
+    composeRule.setContent {
+      ExerciseScrimScreenContent(
+        state = ExerciseScrimUiState(UiLoadState.Success(baseContent().copy(restInput = ""))),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.onNodeWithText("s").assertDoesNotExist()
+    val restNode = composeRule.onNodeWithTag("scrim_rest_pill").performScrollTo().assertIsDisplayed()
+    val restRightDp = with(composeRule.density) { restNode.fetchSemanticsNode().boundsInRoot.right.toDp() }
+    assertTrue(restRightDp <= 344.5.dp)
+    restNode.performTextInput("120")
+    assertTrue(events.contains(ExerciseScrimUiEvent.RestInputChanged("120")))
   }
 }

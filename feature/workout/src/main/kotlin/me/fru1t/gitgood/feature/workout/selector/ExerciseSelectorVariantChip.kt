@@ -4,7 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -78,13 +80,14 @@ internal fun ExerciseSelectorVariantChip(
     modifier = Modifier.testTag("selector_row_${item.exerciseId}_chip"),
   ) {
     Row(
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
+      horizontalArrangement = Arrangement.spacedBy(0.dp),
       verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.height(IntrinsicSize.Min),
     ) {
       Column(
         modifier = Modifier
           .clickable(enabled = enabled, onClick = onClick)
-          .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
+          .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp)
           .testTag("selector_row_${item.exerciseId}"),
         verticalArrangement = Arrangement.spacedBy(1.dp),
       ) {
@@ -136,6 +139,11 @@ internal fun ExerciseSelectorVariantChip(
         },
         tagPrefix = "selector_row_${item.exerciseId}",
         compact = true,
+        compactHorizontalPadding = 10.dp,
+        compactVerticalPadding = 8.dp,
+        compactMinWidth = 32.dp,
+        compactMinHeight = 36.dp,
+        fillMaxHeightInCompact = true,
       )
     }
   }

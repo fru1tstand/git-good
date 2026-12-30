@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -179,6 +180,19 @@ class SubRegionAndGeometricPrimitivesTest {
     }
 
     composeRule.onNodeWithTag("morphed_nonagon").assertIsDisplayed()
-    composeRule.onNodeWithTag("tight_menu_overflow_trigger").assertIsDisplayed()
+    val triggerNode = composeRule.onNodeWithTag("tight_menu_overflow_trigger")
+      .assertIsDisplayed()
+      .fetchSemanticsNode()
+    assertEquals(triggerNode.boundsInRoot.left, triggerNode.touchBoundsInRoot.left, 0.5f)
+    assertEquals(triggerNode.boundsInRoot.top, triggerNode.touchBoundsInRoot.top, 0.5f)
+    assertEquals(triggerNode.boundsInRoot.right, triggerNode.touchBoundsInRoot.right, 0.5f)
+    assertEquals(triggerNode.boundsInRoot.bottom, triggerNode.touchBoundsInRoot.bottom, 0.5f)
+  }
+
+  @Test
+  fun depthFixedFactor_mapsFarMidNearLayersExactly() {
+    assertEquals(1.00f, depthFixedFactor(0.38f), 0.0001f)
+    assertEquals(0.90f, depthFixedFactor(0.68f), 0.0001f)
+    assertEquals(0.80f, depthFixedFactor(1.00f), 0.0001f)
   }
 }

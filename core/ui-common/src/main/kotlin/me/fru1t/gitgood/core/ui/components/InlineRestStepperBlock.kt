@@ -84,9 +84,8 @@ fun InlineRestStepperBlock(
       ) {
         RestIntervalButton("−30s", stepWidth, { onStepSeconds(-30) }, "${tagPrefix}_minus_30")
         RestIntervalButton("−5s", stepWidth, { onStepSeconds(-5) }, "${tagPrefix}_minus_5")
-        Row(
-          verticalAlignment = Alignment.Bottom,
-          horizontalArrangement = Arrangement.Center,
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
             .weight(1f)
             .padding(horizontal = 2.dp),
@@ -97,10 +96,11 @@ fun InlineRestStepperBlock(
             keyboardType = KeyboardType.Number,
             textStyle = typography.monoTitleLg.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
             placeholder = placeholderSeconds.toString(),
+            suffix = "s",
             focusRequester = restFocusRequester,
             onDone = onCommitInput,
             modifier = Modifier
-              .widthIn(min = 42.dp, max = 58.dp)
+              .widthIn(min = 48.dp, max = 72.dp)
               .onFocusChanged { focusState ->
                 if (focusState.isFocused) {
                   restHadFocus = true
@@ -110,12 +110,6 @@ fun InlineRestStepperBlock(
                 }
               }
               .testTag(inputTestTag),
-          )
-          Text(
-            text = "s",
-            style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
           )
         }
         RestIntervalButton("+5s", stepWidth, { onStepSeconds(5) }, "${tagPrefix}_plus_5")
