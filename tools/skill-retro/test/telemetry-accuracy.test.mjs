@@ -10,7 +10,8 @@ import { createAnalytics, isInFlightRun } from '../lib/analytics.mjs';
 import { prepareRetroPrompt } from '../lib/prompt-builder.mjs';
 import { fetchTranscriptSlice } from '../lib/outlier-slicer.mjs';
 import { computeCostFromModels, loadOrInitPricing } from '../lib/pricing.mjs';
-import { readSelfEval } from '../lib/self-eval-reader.mjs';
+import { readSelfEval, rollupLiveGroup } from '../lib/self-eval-reader.mjs';
+import { normalizeSelfEval } from '../lib/eligibility.mjs';
 import { createTempWorkspace, writeSelfEval, writeTranscript } from './fixtures.mjs';
 
 test('categorizeExitError avoids sibling test banner false match and keeps host-hint gating', () => {
@@ -527,9 +528,17 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
       assert.match(pText, /retro_sync\(\{\}\)/);
       assert.match(pText, /retro_fetch_slice/);
       assert.match(pText, /<scratchDir>\\slices\.json/);
+      assert.match(pText, /retro-judgement/);
+      assert.match(pText, /retro-test-roi/);
+      assert.match(pText, /\[Judgement Tuning\]/);
+      assert.match(pText, /VCS-commit-able/);
+      assert.match(pText, /Prior-Learning Contradictions/);
+      assert.match(pText, /plan\.md/);
       assert.doesNotMatch(pText, /before calling any tools/);
       assert.doesNotMatch(pText, /needing raw slices/);
     }
+    assert.match(deepPrompt, /Deep Retro: \*\*always\*\* spawn both `retro-judgement` and `retro-test-roi`/);
+    assert.match(quickPrompt, /Normal Retro smart-trigger: auto-spawn `retro-judgement`.*auto-spawn `retro-test-roi`/);
     assert.throws(
       () => fetchTranscriptSlice({ brainDir: ws.brainDir, conversationId: 'missing-conv-1234', stepIndex: 0 }),
       (err) => err?.code === 'ENOENT' && /coordinator MCP retro_fetch_slice/.test(err.message),
@@ -698,6 +707,61 @@ test('multi-turn isInFlightRun exclusion and onlySinceLastDeep strict analytics 
     assert.deepEqual(sinceDeepTrends.skillVersionBreakdown.map((sv) => sv.skillVersion), ['222bbbb']);
   } finally {
     store.close();
+    ws.cleanup();
+  }
+});
+
+test('normalizeSelfEval and rollupLiveGroup preserve optional Step 3 verify rework metrics and default legacy runs to null', () => {
+  const legacy = normalizeSelfEval({ schema: 'swarm-self-eval/v1', finalVerdict: 'PASS' });
+  assert.equal('verifyGradleRuns' in legacy, false);
+  assert.equal('verifyFixFilesCount' in legacy, false);
+  assert.equal('fixerSpawned' in legacy, false);
+
+  const enriched = normalizeSelfEval({
+    schema: 'swarm-self-eval/v1',
+    finalVerdict: 'PASS',
+    verifyGradleRuns: 3.9,
+    verifyFixFilesCount: -2,
+    fixerSpawned: 1,
+  });
+  assert.equal(enriched.verifyGradleRuns, 3);
+  assert.equal(enriched.verifyFixFilesCount, 0);
+  assert.equal(enriched.fixerSpawned, true);
+
+  const ws = createTempWorkspace();
+  try {
+    const pricing = loadOrInitPricing(path.join(ws.pluginDataDir, 'pricing.json'));
+    const baseMember = {
+      id: 'coord-1',
+      root_id: 'coord-1',
+      role: 'coordinator',
+      is_repo_match: 1,
+      workflow: 'swarm-harder',
+      started_at: '2026-12-28T10:00:00Z',
+      ended_at: '2026-12-28T10:05:00Z',
+      turns: 3,
+      steps: 6,
+      uncached_input_tokens: 1000,
+      cache_read_tokens: 500,
+      output_tokens: 100,
+      peak_context_tokens: 1500,
+      active_sec: 30,
+      active_intervals_json: '[]',
+      non_cold_spikes: 0,
+      failed_command_count: 0,
+      models_json: '{}',
+      skills_json: '[]',
+    };
+    const legacyRow = rollupLiveGroup('coord-1', [{ ...baseMember, self_eval_json: JSON.stringify(legacy) }], { pricing });
+    assert.equal(legacyRow.verifyGradleRuns, null);
+    assert.equal(legacyRow.verifyFixFilesCount, null);
+    assert.equal(legacyRow.fixerSpawned, null);
+
+    const enrichedRow = rollupLiveGroup('coord-1', [{ ...baseMember, self_eval_json: JSON.stringify(enriched) }], { pricing });
+    assert.equal(enrichedRow.verifyGradleRuns, 3);
+    assert.equal(enrichedRow.verifyFixFilesCount, 0);
+    assert.equal(enrichedRow.fixerSpawned, true);
+  } finally {
     ws.cleanup();
   }
 });

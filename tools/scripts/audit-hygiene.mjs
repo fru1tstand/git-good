@@ -18,7 +18,145 @@ const repoRoot = path.resolve(path.dirname(__filename), '../..');
 const IGNORED_DIRS = new Set(['build', '.gradle', '.git', 'node_modules', 'dist', '.idea', '.design-review', 'training_data']);
 const SKILL_REF_RE = /`((?:app|core|engine|infra|feature|tools|docs|design-prototype|\.agents)\/[^`\s<>:*?{}|"]+?\.(?:kt|kts|json|md|mjs|js|ps1|html))`/g;
 const SKILL_IGNORED_REF_RE = /(^|\/)(dist|build|node_modules|\.design-review|training_data)\//;
-const DEPRECATED_SANDBOX_ALLOW_RE = /command\(\s*(?:node\s+tools\/scripts\/(?:gradle|preview-snap|restart-mcp)\.mjs|git\s+(?:add|commit))\b/i;
+const DEPRECATED_SANDBOX_ALLOW_RE = /command\(\s*(?:node\s+tools\/scripts\/(?:gradle|preview-snap|annotate-snap|restart-mcp)\.mjs|git\s+(?:add|commit))\b/i;
+
+const UI_PURE_BLACK_RE = /0x(?:FF)?000000\b|#000000\b/i;
+const UI_RAW_CROSS_RE = /["']✕["']|"[^"]*✕[^"]*"/;
+const UI_STRING_LITERAL_RE = /"(?:[^"\\]|\\.)*"/g;
+const UI_PICTORIAL_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2705}\u{2728}\u{274C}\u{274E}\u{2753}-\u{2755}\u{2757}\u{2764}\u{2795}-\u{2797}\u{27B0}\u{27BF}]/u;
+
+function stripKotlinCommentsPreserveLines(source) {
+  let out = '';
+  let state = 'NORMAL';
+  let blockDepth = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (state === 'NORMAL') {
+      if (ch === '/' && next === '*') {
+        state = 'BLOCK_COMMENT';
+        blockDepth = 1;
+        out += '  ';
+        i += 1;
+      } else if (ch === '/' && next === '/') {
+        state = 'LINE_COMMENT';
+        out += '  ';
+        i += 1;
+      } else if (ch === '"' && next === '"' && source[i + 2] === '"') {
+        state = 'RAW_STRING';
+        out += '"""';
+        i += 2;
+      } else if (ch === '"') {
+        state = 'STRING';
+        out += ch;
+      } else if (ch === "'") {
+        state = 'CHAR';
+        out += ch;
+      } else {
+        out += ch;
+      }
+    } else if (state === 'LINE_COMMENT') {
+      if (ch === '\n' || ch === '\r') {
+        if (ch === '\n') state = 'NORMAL';
+        out += ch;
+      } else {
+        out += ' ';
+      }
+    } else if (state === 'BLOCK_COMMENT') {
+      if (ch === '/' && next === '*') {
+        blockDepth += 1;
+        out += '  ';
+        i += 1;
+      } else if (ch === '*' && next === '/') {
+        blockDepth -= 1;
+        out += '  ';
+        i += 1;
+        if (blockDepth === 0) state = 'NORMAL';
+      } else if (ch === '\n' || ch === '\r') {
+        out += ch;
+      } else {
+        out += ' ';
+      }
+    } else if (state === 'STRING') {
+      if (ch === '\\' && i + 1 < source.length) {
+        out += ch + next;
+        i += 1;
+      } else {
+        if (ch === '"') state = 'NORMAL';
+        out += ch;
+      }
+    } else if (state === 'RAW_STRING') {
+      if (ch === '"' && next === '"' && source[i + 2] === '"') {
+        state = 'NORMAL';
+        out += '"""';
+        i += 2;
+      } else {
+        out += ch;
+      }
+    } else if (state === 'CHAR') {
+      if (ch === '\\' && i + 1 < source.length) {
+        out += ch + next;
+        i += 1;
+      } else {
+        if (ch === "'") state = 'NORMAL';
+        out += ch;
+      }
+    }
+  }
+  return out;
+}
+
+export function auditUiKotlinStaticLints(rootDir) {
+  const uiRoots = [
+    path.join(rootDir, 'feature'),
+    path.join(rootDir, 'core', 'ui-common', 'src', 'main'),
+    path.join(rootDir, 'app', 'src', 'main'),
+  ];
+  const uiIgnored = new Set([...IGNORED_DIRS, 'test', 'androidTest']);
+  const files = [];
+
+  function walkUi(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (uiIgnored.has(entry.name)) continue;
+        walkUi(path.join(dir, entry.name));
+      } else if (entry.isFile() && entry.name.endsWith('.kt')) {
+        const full = path.join(dir, entry.name);
+        const rel = toPosix(path.relative(rootDir, full));
+        if (rel.includes('/src/test/') || rel.includes('/src/androidTest/')) continue;
+        files.push({ full, rel });
+      }
+    }
+  }
+
+  for (const r of uiRoots) walkUi(r);
+  const violations = [];
+
+  for (const { full, rel } of files) {
+    const raw = fs.readFileSync(full, 'utf8');
+    const stripped = stripKotlinCommentsPreserveLines(raw);
+    const lines = stripped.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (UI_PURE_BLACK_RE.test(line)) {
+        violations.push(`${rel}:${i + 1}: Pure black literal forbidden (use Obsidian Forge tokens)`);
+      }
+      if (UI_RAW_CROSS_RE.test(line)) {
+        violations.push(`${rel}:${i + 1}: Raw "✕" literal forbidden (use GitGoodIconType)`);
+      }
+      UI_STRING_LITERAL_RE.lastIndex = 0;
+      for (const sm of line.matchAll(UI_STRING_LITERAL_RE)) {
+        if (UI_PICTORIAL_EMOJI_RE.test(sm[0])) {
+          violations.push(`${rel}:${i + 1}: Pictorial emoji forbidden in production UI (use ic_gg_*.xml VectorDrawable)`);
+          break;
+        }
+      }
+    }
+  }
+
+  return { scanned: files.length, violations };
+}
 
 function toPosix(p) {
   return p.replace(/\\/g, '/');
@@ -205,6 +343,16 @@ function main() {
   } else {
     for (const w of docWarnings) console.log(`WARN: ${w}`);
     if (opts.strictDocs) hasHardFailure = true;
+  }
+
+  // 5. Static UI Contract Lint (Obsidian Forge / ADR-019)
+  console.log('\n=== Static UI Contract Lint (Obsidian Forge / ADR-019) ===');
+  const uiLint = auditUiKotlinStaticLints(repoRoot);
+  if (uiLint.violations.length === 0) {
+    console.log(`PASS: 0 static UI lint violations across ${uiLint.scanned} Kotlin UI files.`);
+  } else {
+    for (const v of uiLint.violations) console.log(`FAIL: ${v}`);
+    hasHardFailure = true;
   }
 
   process.exit(hasHardFailure ? 1 : 0);

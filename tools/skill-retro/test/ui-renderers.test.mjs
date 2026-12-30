@@ -175,3 +175,28 @@ test('renderRunsTable, renderRunDetail, renderOverviewInsights, and filterAndSor
     [r2.runId],
   );
 });
+
+test('renderRunDetail renders Step 3 verify rework metrics when present and omits them when absent', () => {
+  const withVerify = renderRunDetail({
+    run: makeRun(),
+    selfEval: {
+      classification: 'STANDARD',
+      finalVerdict: 'PASS',
+      verifyGradleRuns: 3,
+      verifyFixFilesCount: 2,
+      fixerSpawned: true,
+    },
+    agents: [],
+  });
+  assert.match(withVerify, /Step 3 Verify: 3 Gradle runs · 2 fix files · fixer spawned/);
+
+  const withoutVerify = renderRunDetail({
+    run: makeRun(),
+    selfEval: {
+      classification: 'STANDARD',
+      finalVerdict: 'PASS',
+    },
+    agents: [],
+  });
+  assert.doesNotMatch(withoutVerify, /Step 3 Verify:/);
+});

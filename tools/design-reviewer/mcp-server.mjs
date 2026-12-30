@@ -296,7 +296,7 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
   ),
   appTool(
     'save_dispatch_prefs',
-    'Persist selected Project ID, Model ID, autoInstallAndSnap toggle, project aliases/custom projects, and recent dispatch metadata.',
+    'Persist selected Project ID, Model ID, autoInstallAndSnap (:app:installDebug) toggle, project aliases/custom projects, and recent dispatch metadata.',
     {
       selectedProjectId: str(),
       selectedModelId: str(),
@@ -362,7 +362,7 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
       snapshots: { type: 'array', items: { type: 'object' } },
       comments: { type: 'array', items: { type: 'object' } },
       annotatedPngs: { type: 'object' },
-      autoInstallAndSnap: bool('Include :app:installDebug and adb-snap.mjs visual proof instructions (default true).'),
+      autoInstallAndSnap: bool('Include :app:installDebug on connected phone (default true); static UI verifies via Tier 1 preview-snap.mjs, reserving adb-snap.mjs strictly for interactive/device-only E2E.'),
       scope: { type: 'string', enum: ['app', 'plugin'], description: "Feedback scope ('app' for Android Compose UI, 'plugin' for Git Good Lab UI)." },
     },
     async (args) => okResult(batchService.prepareFeedbackBatch(args)),

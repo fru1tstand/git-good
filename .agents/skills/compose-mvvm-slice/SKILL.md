@@ -12,6 +12,7 @@ Use this checklist whenever building or updating a UI slice inside `:feature:<na
 
 ## 1. Check Active Constraints First
 - Read `docs/UI_CONTRACTS.md`, `design-prototype/DESIGN_TOKENS.md`, and `docs/DECISIONS.md` to confirm Obsidian Forge tokens, breakpoint rules, and active ADRs.
+- **App-Wide Visual Consistency Default:** Check sibling views/shared primitives via `git grep` and apply visual/token/padding/badge changes consistently across siblings unless an explicit ADR or semantic divergence requires otherwise.
 - Verify the assigned package boundary so you do not edit another sub-task's sub-package, `FeatureNavGraph.kt` (unless explicitly assigned), or `build.gradle.kts`.
 
 ## 2. Standard Per-View File Decomposition
@@ -43,8 +44,8 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 ## 4. Testing Checklist (`src/test/`)
 Write both unit and Robolectric Compose UI tests backed strictly by `:core:testing` fakes (zero Room, zero emulator):
 - **Pre-flight contract read:** Always read target theme tokens (`GitGoodTypography.kt`, `GitGoodColors.kt`) and domain/UI models before generating large Compose files so you don't invent missing tokens or constructor params.
-- **ViewModel tests (`*ViewModelTest.kt`):** Use `kotlinx-coroutines-test` (`runTest`, `StandardTestDispatcher`) + Turbine to verify initial load, every `UiEvent` transition, validation/error branches, debounces, and emitted `UiEffect`s.
-- **Compose UI tests (`*ScreenTest.kt`):** Use `createComposeRule()` under Robolectric against the stateless `*Content` composable (or fake-backed ViewModel) to assert `Loading`/`Empty`/`Error`/`Success` rendering, key click/input flows, `⋮` fallback parity (or TalkBack `customActions` on Views 5 & 8 per ADR-016/017), and form guardrails. For new or modified modals, sheets, drawers, and dialogs, include a 344dp folded-width layout bounds assertion (plus IME/keyboard inset and drawer bottom-spacing checks when the modal/sheet/drawer contains text inputs) so narrow-screen clipping and keyboard overlap are caught before review.
+- **ViewModel & Mapper tests (`*ViewModelTest.kt`, `*UiMapperTest.kt`):** Use pure-JVM unit tests (`runTest`, `StandardTestDispatcher`, Turbine) for initial load, `UiEvent` transitions, formatting/mapping, validation, debounces, and `UiEffect`s — never `createComposeRule()`.
+- **Test-Pyramid Trim Rule (`*ScreenTest.kt`):** Never write Robolectric `assertIsDisplayed()` smoke tests for static icons, props, or literal text (rely on Tier 1 `@Preview` + `audit-hygiene.mjs`). Keep Robolectric focused on real interactions (`click`, focus clear, `⋮` / `customActions` parity, IME, `NavResult`) and `344dp`/`320dp` tight-width layout bounds (plus keyboard inset checks when modals/sheets/drawers contain text inputs).
 - **Cross-screen / `NavResult` integration tests:** Whenever a change wires or modifies cross-screen `NavRoute` arguments or `SavedStateHandle` / `NavResultKeys` round-trips, add or update a real-stack nav/result delivery test (verifying the destination receives the argument and the caller receives and applies the returned result) in addition to isolated `*ViewModelTest`s.
 
 ### Compose Robolectric Animation Testing Playbook (Avoid Known Traps)
@@ -53,6 +54,8 @@ Write both unit and Robolectric Compose UI tests backed strictly by `:core:testi
 3. **Order `mainClock.autoAdvance = false` carefully:** Call `setContent` + `waitForIdle()` *before* pausing `mainClock` (unless explicitly testing an auto-advancing intro `LaunchedEffect`). Never call `performScrollToNode` while `autoAdvance = false` or on a zero-scroll container.
 4. **Merged semantics on clickable cards:** Material 3 `Surface(onClick)` / `ObsidianCard(onClick)` merges child semantics — assert child `testTag`s with `useUnmergedTree = true`.
 5. **Preserve synchronous dismiss contracts:** On shared modals/scrims (`ModalScrimScaffold`), keep `onDismiss` synchronous or explicitly test-compatible so existing UI tests do not stall waiting on exit animations.
+6. **Avoid Robolectric `Magnifier` NPE on multi-field focus:** Use `performSemanticsAction(SemanticsActions.RequestFocus)` when programmatically focusing a 2nd `BasicTextField` rather than tapping text directly.
+7. **Bypass Robolectric's narrow `320x470dp` default viewport when needed:** Add `@Config(qualifiers = "w411dp-h891dp")` on tests where the default viewport clips or blocks focus/tap gestures under `detectTapGestures`.
 
 ## 5. Final Verification
 Follow the `verify-module` skill before handing off.

@@ -100,6 +100,67 @@ export function parseRenderedOutputs(stdout, { verifyExists = false, cwd = repoR
   return { pngs, jsons };
 }
 
+export function scanRenderedDir(outDir, sinceMs = 0) {
+  const pngs = [];
+  const jsons = [];
+  const root = path.resolve(outDir);
+  if (!fs.existsSync(root)) return { pngs, jsons };
+  const threshold = sinceMs > 0 ? sinceMs - 2000 : 0;
+
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        const lower = entry.name.toLowerCase();
+        if (!lower.endsWith('.png') && !lower.endsWith('.json')) continue;
+        if (threshold > 0) {
+          const stat = fs.statSync(full);
+          if (stat.mtimeMs < threshold) continue;
+        }
+        const resolved = path.resolve(full);
+        if (lower.endsWith('.png')) pngs.push(resolved);
+        else jsons.push(resolved);
+      }
+    }
+  }
+
+  walk(root);
+  pngs.sort();
+  jsons.sort();
+  return { pngs, jsons };
+}
+
+export function formatRenderedSummary(pngs, jsons = []) {
+  const absPngs = pngs.map((p) => path.resolve(p));
+  const absJsons = jsons.map((p) => path.resolve(p));
+  const lines = [`[preview-snap] Rendered ${absPngs.length} PNG(s): ${absPngs.join(', ')}`];
+  if (absJsons.length > 0) {
+    lines.push(`[preview-snap] Component tree(s): ${absJsons.join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+function mergeRenderedOutputs(primary, scanned) {
+  const dedupe = (list) => {
+    const out = [];
+    const seen = new Set();
+    for (const raw of list) {
+      const resolved = path.resolve(raw);
+      const key = IS_WIN ? resolved.toLowerCase() : resolved;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(resolved);
+    }
+    return out;
+  };
+  return {
+    pngs: dedupe([...primary.pngs, ...scanned.pngs]),
+    jsons: dedupe([...primary.jsons, ...scanned.jsons]),
+  };
+}
+
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (err) { return err?.code === 'EPERM'; }
@@ -247,14 +308,15 @@ async function main() {
   if (!(await acquireGradleLock(DEFAULT_LOCK_FILE))) throw new Error('Timed out waiting for build/logs/.gradle.lock.');
 
   try {
+    const startedMs = Date.now();
     const { code, stdout, stderr } = await runAndroidAsync(findAndroidCliBinary(), androidArgs, opts.timeoutMs);
     if (code !== 0) throw new Error(`android ${androidArgs.slice(0, 2).join(' ')} failed (${code}): ${stderr.trim() || stdout.trim() || `exit code ${code}`}`);
     if (!isRender) { if (stdout.trim()) process.stdout.write(`${stdout.trimEnd()}\n`); return; }
-    const { pngs, jsons } = parseRenderedOutputs(stdout, { verifyExists: true, cwd: outFullDir });
+    const fromStdout = parseRenderedOutputs(stdout, { verifyExists: true, cwd: outFullDir });
+    const fromDisk = scanRenderedDir(outFullDir, startedMs);
+    const { pngs, jsons } = mergeRenderedOutputs(fromStdout, fromDisk);
     if (pngs.length === 0) throw new Error(`0 PNG(s) rendered by android preview render.\nStdout:\n${stdout.trim()}`);
-    const fmt = (p) => { const rel = path.relative(repoRoot, p); return !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.replace(/\\/g, '/') : p; };
-    console.log(`[preview-snap] Rendered ${pngs.length} PNG(s): ${pngs.map(fmt).join(', ')}`);
-    if (jsons.length > 0) console.log(`[preview-snap] Component tree(s): ${jsons.map(fmt).join(', ')}`);
+    console.log(formatRenderedSummary(pngs, jsons));
   } finally {
     releaseGradleLock(DEFAULT_LOCK_FILE);
   }

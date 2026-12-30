@@ -27,53 +27,55 @@ Call `swarm(action="models")` at start for exact model names (`Gemini Neon (High
 
 | Role | Model | Workspace | Lifecycle |
 | :--- | :--- | :--- | :--- |
-| `architect` | Neon (High) | `inherit` | Step 1 → Step 2a/2c; kept `waiting` at Step 5 (`LIGHTWEIGHT`: also does Step 4 check). |
-| `reviewer` | Neon (High) | `inherit` | Fresh in Step 2b → reused in Step 4; kept `waiting` at Step 5. Independent of `architect`. |
-| `impl` / `impl-1..N` | Hydrogen (High) | `inherit` or `share` | Step 3 waves. Kill `share` (after landing) & intermediate wave workers; keep final `inherit` `waiting`. |
-| `scout-*` | Hydrogen (High) | `inherit` | Read-only explorers (`model="Gemini Hydrogen (High)"`); `kill`ed by `architect` before Step 1 `[done]`. |
+| `architect` | Neon (High) | `inherit` | Step 1 → Step 2a/2c (and `fixer` escalations on true spec defects); kept `waiting` at Step 5 (`LIGHTWEIGHT`: also does Step 4 check). |
+| `reviewer` | Neon (High) | `inherit` | Fresh in Step 2b → reused in Step 4 (audits `impl` + any `fixer` edits); kept `waiting` at Step 5. Independent of `architect`. |
+| `impl` / `impl-1..N` | Hydrogen (High) | `inherit` or `share` | Step 3 execution waves. Kill `share` (after landing) & intermediate wave workers; keep final `inherit` `waiting`. |
+| `verifier` | Hydrogen (High) | `inherit` | Strictly **read-only** final-wave runner on multi-wave/deferred-Gradle runs (`--continue` Gradle/tests, hygiene, Tier 1 `preview-snap.mjs`; never edits code; posts failure bundle to coordinator). |
+| `fixer` | Neon (High) | `inherit` | Spawned fresh **by coordinator** ONLY on `verifier` failure (or if 1-wave `impl` stalls `>= 2` verify loops); fixes mechanical/cross-module/test failures; escalates to `architect` ONLY on true spec/design defects; coordinator routes `[done]` back to `verifier`, updates `plan.json` & `self-eval.json` (`fixerSpawned`, `verifyFixFilesCount`), and kills `fixer` after green re-verify. |
+| `scout-*` | Hydrogen (High) | `inherit` | Read-only explorers (`retro-test-roi`, optional `scout-visuals` on `>= 3`-module Step 1 renders) + `retro-judgement` (`Neon High`); `kill`ed by `architect` before Step 1 `[done]`. |
 
 ## Pipeline
 
 ### 0. Bootstrap
 1. Call `swarm(action="title", ...)` and `swarm(action="models")`, and load `<appDataDir>\builtin\skills\swarm_pane\SKILL.md` to update `<appDataDir>\brain\<coordinator-id>\.system_generated\swarm\plan.json` whenever workers/waves change.
-2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; all shell/`run_command`/`preview-snap --out-dir` writes must go to `<worker-id>\scratch\` or gitignored `build/`, never `<coordinator-id>\scratch\`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
+2. Set `<planPath>` to literal `<appDataDir>\brain\<coordinator-id>\scratch\plan.md` from `<user_information>` (outside git, readable/writable by `inherit` & `share` via `read_file`/`write_file`/`edit_file`—never worker `run_command`, which hits `EPERM` in sandbox; worker shell/`run_command`/`preview-snap --out-dir` writes go to `<worker-id>\scratch\` or gitignored `build/`, **except** Step 1 visual PNGs via `preview-snap.mjs` / `annotate-snap.mjs` [unsandboxed on Windows], which write strictly into `<coordinator-id>\scratch\step1-visuals\` so they auto-delete with the root conversation and embed cleanly via relative `![Q#](step1-visuals/<file>.png)` in `plan.md`). Pass `<planPath>` verbatim to workers; use `file:///C:/...` for clickable links (`[plan.md](file:///...)`).
 
 ### 1. Intent Clarification & High-Level Alignment (`architect`)
-Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), initialize/update `<planPath>` (and on any follow-up alignment turn), and post an **Alignment Brief** with `[plan.md](file:///...)` (keep prose crisp *within* each item; never drop or merge items for brevity):
+Spawn `architect` (Neon High, `inherit`) to inspect code/docs/decisions, calibrate to actual scope/audience (e.g., solo offline app), and write the full **Alignment Brief** + uncapped `Q#`s into `<planPath>` (initial + all follow-ups until LGTM; keep prose crisp *within* each item; never drop or merge items for brevity):
 1. Understanding & scope/audience calibration.
 2. Conflicting sources of truth, if any.
 3. High-level plan & **first-principles premise check**: changes, impacts, side-effects, and cleaner first-principles alternatives that eliminate a class of complexity/risk.
-4. **Open questions (no cap):** Every distinct unresolved ambiguity, creative/UX tradeoff, or sibling/scope question on **every** alignment turn (initial + all follow-ups until LGTM) gets its own numbered `Q#` with crisp **Background Context**, **Concrete Options**, **Recommended Default**, and **Impact / Tradeoffs**. **Never cap open questions** (no 3–4 ceiling), **never bundle unrelated choices into one `Q#`**, and **never hide UX/behavior decisions in `"Minor defaults"` footnotes or silent design calls**.
+4. **Open questions (no cap):** Every distinct unresolved ambiguity, creative/UX tradeoff, or sibling/scope question on **every** alignment turn gets its own numbered `Q#` in `<planPath>` with **Background Context**, **Concrete Options**, **Recommended Default**, and **Impact / Tradeoffs** (plus `![Q#](step1-visuals/<file>.png)` when visual). **Never cap open questions** (no 3–4 ceiling), **never bundle unrelated choices into one `Q#`**, and **never hide UX/behavior decisions in `"Minor defaults"` footnotes or silent design calls**.
 5. **Orthogonal Classification (`gate` & `rigor`)** + 1-line reason:
    - **`gate`:** `AUTO_PROCEED` (unambiguous, zero open questions/tradeoffs) vs `NEEDS_LGTM` (any open question, doc conflict, creative direction, or cross-layer tradeoff—default when unsure).
    - **`rigor`:** `LIGHTWEIGHT` (**strictly** `<= 3` files AND single-module copy/padding/style tweaks only — never logic, multi-file layout rework, bugfixes, contracts, or IPC; **default `STANDARD` when unsure**; skips Step 2b separate `reviewer`, uses `architect` diff+test check) vs `STANDARD` (full Step 2b + Step 4 `reviewer`).
-6. **Sibling composables & boundary seams:** Matching UI patterns, `NavRoute`/`SavedStateHandle` result wiring, or plugin→device/sidecar IPC seams needing real-stack verification.
+6. **Sibling composables & boundary seams:** Apply the **App-Wide Visual Consistency Default** (discover sibling views via `git grep`; list the full sibling roster here for veto visibility; open a `Q#` ONLY for genuine view-specific ambiguity, semantic divergence, or documented ADR exceptions), plus `NavRoute`/`SavedStateHandle` or plugin→device/sidecar IPC seams.
+- **Step 1 Visual Grounding (read-only):** Reuse existing batch screenshots first; render existing `@Preview`s via `preview-snap.mjs` + `annotate-snap.mjs` into `<coordinator-id>\scratch\step1-visuals\` only on visual gaps (never edit repo code in Step 1; **never** `adb-snap.mjs`). When touching a shared widget, include annotated screenshots across affected sibling views (**max 5 representative screens**; note any sibling lacking a `@Preview`). May spawn dynamic `Hydrogen (High)` `scout-visuals` when `>= 3` modules need parallel renders.
 
-For large Deep Retros or multi-subsystem explorations (`>5` runs or `>3` disjoint subsystems), `architect` may spawn temporary `scout-*` workers (`workspace="inherit"`, explicit `model="Gemini Hydrogen (High)"`) writing unbounded findings to `<scratchDir>/scout-<name>.md` and posting 1-line pointers; `architect` reads all scout files, synthesizes one `plan.md`, and `kill`s scouts before Step 1 `[done]`.
+For large Deep Retros or multi-subsystem explorations (`>5` runs or `>3` disjoint subsystems), `architect` may spawn temporary read-only `scout-*` workers (`workspace="inherit"`, `Gemini Hydrogen (High)` for general/`retro-test-roi`/`scout-visuals`, `Gemini Neon (High)` for `retro-judgement`) writing unbounded findings to `<scratchDir>/scout-<name>.md` and posting 1-line pointers; `architect` reads all scout files, synthesizes one `plan.md`, and `kill`s scouts before Step 1 `[done]`.
 
-- **`NEEDS_LGTM`:** Relay Alignment Brief verbatim to user (with `[plan.md](file:///...)` and full open questions). Wait for explicit LGTM; relay feedback via `@architect` until LGTM.
-- **`AUTO_PROCEED`:** Share summary + `[plan.md](file:///...)` and proceed directly to Step 2 (or Step 3 if `LIGHTWEIGHT`).
+- **`plan.md`-First Review & `NEEDS_LGTM`:** `architect` writes full uncapped `Q#`s + embedded screenshots into `<planPath>`, posting ONLY a **compact ~10–15 line pointer summary** (`[plan.md](file:///...)`, `gate`/`rigor`, 3–5 line scope summary, 1-line `Q#` title index) on the board. Coordinator relays that compact pointer + `[plan.md](file:///...)` so the user reviews, comments inline, and LGTMs directly in `plan.md` (do not paste full `Q#` bodies into chat); relay follow-ups via `@architect` until LGTM.
+- **`AUTO_PROCEED`:** Share compact summary + `[plan.md](file:///...)` and proceed directly to Step 2 (or Step 3 if `LIGHTWEIGHT`).
 - **`LIGHTWEIGHT` Fast-Path:** `architect` writes a brief spec in `<planPath>`, one `Hydrogen (High)` `impl` (`inherit`) executes, `architect` verifies diff & tests (cap 2 rounds), then Step 5.
 
 ### 2. Detailed Plan & Single-Pass Review (`rigor: STANDARD`)
 1. **Step 2a — Draft Plan (`architect`, reused):** Ping `@architect` with LGTM/answers to update `<planPath>` for `Hydrogen (High)` execution:
    - **Interfaces & constraints first:** Prefer exact signatures/types, target test assertions, and explicit `"Do NOT touch"` negative constraints over prose; declare required **Verification Tier (1/2/3)** per `.agents/skills/verify-module/SKILL.md`.
    - **`REPO_ROOT` & verified paths:** Put `REPO_ROOT = <absolute workspace path>` at top of `<planPath>` and list verified absolute/`REPO_ROOT`-prefixed paths (no guessed names).
-   - **Wave & peak-context guardrails:** Use one `impl` (`inherit`) for `<= 15–20` files or single-subsystem tooling/plugin work. No micro-workers (`<= 3` files / `< 60s` edits—fold into adjacent owner). Reuse heaviest final-wave `inherit` worker for verification & Steps 4–5 unless `> ~250k` peak context. Defer Gradle strictly to the single final verification wave when possible. Never wake a `>300k`-context worker for a trivial 1-line import/compile fix—let the active verifier fix it. Permit parallel `inherit` waves when files are strictly disjoint and builds/tests run in a serialized final wave; use `share` for overlapping edits or if another swarm is active on the repo.
+   - **Wave & verification guardrails:** Use one `impl` (`inherit`) for `<= 15–20` files or single-subsystem tooling/plugin work; no micro-workers (`<= 3` files / `< 60s` edits—fold into adjacent owner). Defer Gradle strictly to the final wave when possible. On multi-wave/deferred-Gradle runs, use a strictly **read-only** `verifier` (`Hydrogen High`, `inherit`): on failure, `verifier` posts the `--continue` error bundle and coordinator spawns a fresh scoped `fixer` (`Neon High`, `inherit`) rather than letting `verifier` edit or waking a `>300k`-context worker; single-`impl` 1-wave runs verify inline first and escalate to `fixer` only if stuck (`>= 2` failed loops). Permit parallel `inherit` waves for strictly disjoint files; use `share` for overlapping edits or concurrent swarms.
    - **Boundary verification:** Plans touching `NavRoute`/`SavedStateHandle` wiring or plugin→ADB/sidecar IPC must include a real-stack integration test.
 2. **Step 2b — Single-Pass Review (`reviewer`, new, Neon High, `inherit`):** Review Step 1 fidelity/audience calibration, `Hydrogen (High)` executability, wave independence, and hidden bugs/side-effects.
 3. **Step 2c — Integrate & Emit Manifest (`architect`, reused):** Hard cap: **1 review pass**. Apply findings via targeted `edit_file` (do not re-read unchanged files already in context) and post a compact **Wave Execution Manifest** (`<planPath>`, `[plan.md](file:///...)`, ordered waves with worker, `inherit`/`share`, and short slice pointers).
 
 ### 3. Waved Execution (`Hydrogen (High)`)
 Execute waves strictly in order:
-- **Single-worker `inherit`:** Implements, runs tests/verification, posts changed file list/count, test results, and plan deviations.
-- **Parallel `inherit` (disjoint files, deferred verify):** Require workers to read exact target enum/constructor/API signatures before editing so the serialized verification wave hits zero preventable compile errors.
+- **Single-worker `inherit`:** Implements, runs `--continue` tests/verification (never firing `gradle.mjs` in the same turn as `edit_file`), posts changed file list/count, test results, and plan deviations (escalates via coordinator to fresh `fixer` only if stuck `>= 2` loops).
+- **Parallel `inherit` (disjoint files, deferred verify):** Workers skip builds/tests and read exact target signatures before editing; final read-only `verifier` runs `--continue` Gradle/tests + `audit-hygiene.mjs` (never in the same turn as edits). On any failure, coordinator spawns scoped `fixer` (`Neon High`), routes `fixer` `[done]` back to `verifier` for green re-verify, and kills `fixer` once green.
 - **Parallel `share`:** Each implements, tests its module, commits to its isolated copy, and posts branch/commit SHA, test results, and plan deviations. Never `kill` a `share` worker before landing its commits into main working copy (`inherit` integrator merges/verifies, then `kill`s `share` workers).
-- **UI/Android verification:** Follow `.agents/skills/verify-module/SKILL.md` 3-Tier Ladder (Tier 1 `preview-snap.mjs` PNGs rendered by `impl` for `reviewer` multimodal inspection; Tier 2 Robolectric; Tier 3 `adb-snap.mjs` when device online).
-- Keep the final `inherit` implementer `waiting` through Steps 4–5.
+- **UI/Android verification:** Follow `.agents/skills/verify-module/SKILL.md` 3-Tier Ladder (Tier 1 `preview-snap.mjs` PNGs rendered for `reviewer` with exact **full absolute paths**; Tier 2 Robolectric; Tier 3 `adb-snap.mjs` strictly for device-only interactive E2E). Keep final `inherit` worker `waiting` through Steps 4–5.
 
 ### 4. Final Review & Fix Loop (`reviewer`, reused)
-Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations**. Reviewer runs a **diff-first** pass (`git diff --stat` + targeted `git diff -- <path>` hunks instead of monolithic `git diff`; `git grep` sweep when bundled assets/files are renamed or deleted) against `<planPath>` and Step 1 intent, inspects Tier 1/3 PNGs multimodally when present, includes a 1–2 line `Retro Notes:` item (catches/friction or `none`), and posts:
+Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations**. Reviewer runs a **diff-first** pass (`git diff --stat` + targeted `git diff -- <path>` hunks instead of monolithic `git diff`; `git grep` sweep when bundled assets/files are renamed or deleted) against `<planPath>` and Step 1 intent (auditing both `impl` and any `fixer` edits), inspects Tier 1/3 PNGs multimodally when present, includes a 1–2 line `Retro Notes:` item (catches/friction or `none`), and posts:
 - **`PASS` / `PASS WITH NITS`:** Proceed to Step 5 (report nits briefly to user).
 - **`FAIL (BLOCKING)`:** Forward concrete blockers verbatim to waiting `@impl`, re-test, and re-verify via `@reviewer`. **Cap at 2 fix rounds**; escalate remaining blockers to the user.
 
@@ -99,6 +101,9 @@ Ping `@reviewer` with Step 3 summary and **explicitly highlight plan deviations*
      "waveCount": 2,
      "workers": [{ "name": "architect", "model": "<model>", "workspace": "inherit" }],
      "deviationsFromPlan": [],
+     "verifyGradleRuns": 0,
+     "verifyFixFilesCount": 0,
+     "fixerSpawned": false,
      "fixRounds": 0,
      "finalVerdict": "PASS | PASS_WITH_NITS | ESCALATED",
      "changedFilesCount": 0,

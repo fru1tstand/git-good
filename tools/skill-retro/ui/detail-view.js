@@ -28,6 +28,16 @@ export function renderRunDetail(detail) {
   const catches = selfEval?.planReviewCatches || [];
   const friction = selfEval?.frictionNotes || [];
   const deviations = selfEval?.deviationsFromPlan || [];
+  const verifyRuns = selfEval?.verifyGradleRuns ?? run.verifyGradleRuns ?? null;
+  const verifyFixes = selfEval?.verifyFixFilesCount ?? run.verifyFixFilesCount ?? null;
+  const fixerUsed = selfEval?.fixerSpawned ?? run.fixerSpawned ?? null;
+  const verifyParts = [];
+  if (verifyRuns != null) verifyParts.push(`${verifyRuns} Gradle run${verifyRuns === 1 ? '' : 's'}`);
+  if (verifyFixes != null) verifyParts.push(`${verifyFixes} fix file${verifyFixes === 1 ? '' : 's'}`);
+  if (fixerUsed === true) verifyParts.push('fixer spawned');
+  const verifyLine = verifyParts.length
+    ? `<div class="tiny muted" style="margin-top:4px">Step 3 Verify: ${escapeHtml(verifyParts.join(' · '))}</div>`
+    : '';
   const fanInWaits = run.fanInWaitTurns ?? agents.reduce((s, a) => s + (a.fanInWaitTurns || 0), 0);
   const dupReads = run.duplicateReadCount ?? agents.reduce((s, a) => s + (a.duplicateReadCount || 0), 0);
   const editFails = run.editFailureCount ?? agents.reduce((s, a) => s + (a.editFailureCount || 0), 0);
@@ -115,6 +125,7 @@ export function renderRunDetail(detail) {
     ${selfEval ? `
       <div class="detail-section">
         <div class="card-title">Swarm Self-Eval (${escapeHtml(selfEval.classification || 'STANDARD')} · ${verdictBadge(selfEval.finalVerdict)})</div>
+        ${verifyLine}
         ${catches.length ? `<div class="tiny muted">Plan catches:</div><ul class="detail-list tiny">${catches.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : ''}
         ${friction.length ? `<div class="tiny muted" style="margin-top:4px">Friction:</div><ul class="detail-list tiny">${friction.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>` : ''}
         ${deviations.length ? `<div class="tiny muted" style="margin-top:4px">Deviations:</div><ul class="detail-list tiny">${deviations.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>` : ''}

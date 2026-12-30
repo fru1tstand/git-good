@@ -9,7 +9,7 @@ description: >-
 
 # Device Dogfood Runbook (Debug Builds)
 
-Use this skill to exercise real screens, gestures, responsive breakpoints, and Day-T Time-Machine replays on a connected Android device or emulator.
+Use this skill strictly for live interactive E2E, cross-screen nav, Room/timer/permissions, or Day-T Time-Machine replays on a connected Android device or emulator. For static layout, token, or breakpoint verification, use Tier 1 `preview-snap.mjs` (never `adb-snap.mjs`).
 
 ## 1. Install Debug Build
 ```bash

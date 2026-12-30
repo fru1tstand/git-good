@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auditSkillsDir } from './audit-hygiene.mjs';
+import { auditSkillsDir, auditUiKotlinStaticLints } from './audit-hygiene.mjs';
 import {
   acquireGradleLock,
   buildAndroidPreviewArgs,
+  formatRenderedSummary,
   parseArgs as parsePreviewArgs,
   parseRenderedOutputs,
   releaseGradleLock,
+  scanRenderedDir,
 } from './preview-snap.mjs';
 import {
   buildAnimationRestoreArgs,
@@ -242,4 +244,77 @@ test('adb-snap XML node parsing, tag matching, tap center, and animation restore
   assert.deepEqual(buildAnimationRestoreArgs('animator_duration_scale', ''), [
     'shell', 'settings', 'delete', 'global', 'animator_duration_scale',
   ]);
+});
+
+test('preview-snap scanRenderedDir finds nested package outputs, respects sinceMs, and formatRenderedSummary emits full absolute paths', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-preview-scan-'));
+  try {
+    const nestedDir = path.join(tmpDir, 'me', 'fru1t', 'gitgood', 'feature', 'today');
+    fs.mkdirSync(nestedDir, { recursive: true });
+    const pngPath = path.join(nestedDir, 'TodayHubFoldedPreview.png');
+    const jsonPath = path.join(nestedDir, 'TodayHubFoldedPreview.json');
+    const stalePng = path.join(nestedDir, 'StalePreview.png');
+    fs.writeFileSync(pngPath, 'png', 'utf8');
+    fs.writeFileSync(jsonPath, '{}', 'utf8');
+    fs.writeFileSync(stalePng, 'old', 'utf8');
+    const oldTime = new Date(Date.now() - 60_000);
+    fs.utimesSync(stalePng, oldTime, oldTime);
+
+    const scanned = scanRenderedDir(tmpDir, Date.now());
+    assert.deepEqual(scanned.pngs, [path.resolve(pngPath)]);
+    assert.deepEqual(scanned.jsons, [path.resolve(jsonPath)]);
+
+    const repoLocalPng = path.join(process.cwd(), 'build', 'preview-snaps', 'TodayHub.png');
+    const repoLocalJson = path.join(process.cwd(), 'build', 'preview-snaps', 'TodayHub.json');
+    const summary = formatRenderedSummary([repoLocalPng], [repoLocalJson]);
+    assert.ok(summary.includes(path.resolve(repoLocalPng)));
+    assert.ok(summary.includes(path.resolve(repoLocalJson)));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('auditUiKotlinStaticLints passes clean files/comments/brand glyphs and flags production violations while ignoring src/test', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-ui-lint-'));
+  try {
+    const mainDir = path.join(tmpRoot, 'feature', 'today', 'src', 'main', 'kotlin');
+    const testDir = path.join(tmpRoot, 'feature', 'today', 'src', 'test', 'kotlin');
+    fs.mkdirSync(mainDir, { recursive: true });
+    fs.mkdirSync(testDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(mainDir, 'CleanScreen.kt'),
+      [
+        '/* KDoc mentioning #000000, 0xFF000000, "✕", and 🔥 safely */',
+        '// line comment with 0xFF000000 and "✕"',
+        'val brand = "✦ Verified ✓"',
+      ].join('\n'),
+      'utf8',
+    );
+    assert.deepEqual(auditUiKotlinStaticLints(tmpRoot).violations, []);
+
+    fs.writeFileSync(
+      path.join(testDir, 'FakeScreenTest.kt'),
+      'val badInTest = "🔥 ✕" + Color(0xFF000000)\n',
+      'utf8',
+    );
+    assert.deepEqual(auditUiKotlinStaticLints(tmpRoot).violations, []);
+
+    fs.writeFileSync(
+      path.join(mainDir, 'BadScreen.kt'),
+      [
+        'val c = Color(0xFF000000)',
+        'val close = "✕"',
+        'val streak = "🔥 Streak"',
+      ].join('\n'),
+      'utf8',
+    );
+    const res = auditUiKotlinStaticLints(tmpRoot);
+    assert.equal(res.violations.length, 3);
+    assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:1:') && v.includes('Pure black literal')));
+    assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:2:') && v.includes('Raw "✕" literal')));
+    assert.ok(res.violations.some((v) => v.includes('BadScreen.kt:3:') && v.includes('Pictorial emoji')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

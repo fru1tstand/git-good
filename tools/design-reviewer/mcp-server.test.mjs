@@ -298,6 +298,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-onl
       assert.match(htmlText, /projectSelect/);
       assert.match(htmlText, /modelSelect/);
       assert.match(htmlText, /autoInstallSnapToggle/);
+      assert.match(htmlText, /Auto-install on phone/);
       assert.match(htmlText, /refreshCatalogBtn/);
       assert.match(htmlText, /remove_draft_comments/);
       assert.match(htmlText, /restartPluginBtn/);
@@ -646,9 +647,13 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.match(batchPrompt, /never cap open questions/i);
       assert.match(batchPrompt, /default `STANDARD` when unsure/);
       assert.match(batchPrompt, /iterate-feedback\/SKILL\.md/);
+      assert.match(batchPrompt, /App-Wide Visual Consistency Default/);
       assert.match(batchPrompt, /:app:installDebug/);
-      assert.match(batchPrompt, new RegExp(`adb-snap\\.mjs --route TodayHub --clock-date 2026-10-14 --out-dir "<worker brain dir>" --name "after_${batchId}_TodayHub_1"`));
+      assert.match(batchPrompt, /--continue/);
+      assert.match(batchPrompt, /preview-snap\.mjs/);
       assert.match(batchPrompt, /Screenshot: <absolute path>/);
+      assert.match(batchPrompt, /\*\*SKIP `adb-snap\.mjs`\*\* unless/);
+      assert.doesNotMatch(batchPrompt, /Verify Launch Command:/);
       assert.match(batchPrompt, /Scoped Auto-Commit/);
       assert.match(batchPrompt, /git add --/);
       assert.match(batchPrompt, /411×960dp · 2\.625x · phone\/folded/);
@@ -680,7 +685,9 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.equal(preparedNoSnap.structuredContent.autoInstallAndSnap, false);
       assert.doesNotMatch(preparedNoSnap.structuredContent.prompt, /:app:installDebug/);
       assert.match(preparedNoSnap.structuredContent.prompt, /:app:assembleDebug/);
+      assert.match(preparedNoSnap.structuredContent.prompt, /--continue/);
       assert.match(preparedNoSnap.structuredContent.prompt, /Explicitly \*\*SKIP\*\*.*installDebug.*adb-snap\.mjs/);
+      assert.doesNotMatch(preparedNoSnap.structuredContent.prompt, /Verify Launch Command:/);
 
       const spawned = await batchConn.client.callTool({
         name: 'spawn_swarm_conversation',
@@ -750,13 +757,9 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       assert.equal((multiPrompt.match(/## Screen: `TemplatePicker`/g) || []).length, 1);
       assert.equal((multiPrompt.match(/## Screen: `ExerciseLibrary`/g) || []).length, 1);
       assert.equal((multiPrompt.match(/## Screen: `WorkoutHistory`/g) || []).length, 1);
-      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_1"`));
-      assert.doesNotMatch(multiPrompt, new RegExp(`--name "after_${multiId}_TodayHub_2"`));
-      assert.match(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_1"`));
-      assert.doesNotMatch(multiPrompt, new RegExp(`--name "after_${multiId}_TemplatePicker_2"`));
-      assert.equal((multiPrompt.match(/Verify Launch Command:/g) || []).length, 4);
+      assert.doesNotMatch(multiPrompt, /Verify Launch Command:/);
 
-      // Distinct pinnedClockDate on the same route emits _2; package-name fallback never emits gg_route:me.fru1t.gitgood
+      // State Context preserves distinct dates; package-name fallback never emits gg_route:me.fru1t.gitgood
       const distinctDateAndDialog = await batchConn.client.callTool({
         name: 'prepare_feedback_batch',
         arguments: {
@@ -773,10 +776,10 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
         },
       });
       assert.notEqual(distinctDateAndDialog.isError, true);
-      const ddId = distinctDateAndDialog.structuredContent.batchId;
       const ddPrompt = distinctDateAndDialog.structuredContent.prompt;
-      assert.match(ddPrompt, new RegExp(`--name "after_${ddId}_TodayHub_1"`));
-      assert.match(ddPrompt, new RegExp(`--name "after_${ddId}_TodayHub_2"`));
+      assert.match(ddPrompt, /Day T: `2026-10-14`/);
+      assert.match(ddPrompt, /Day T: `2026-10-15`/);
+      assert.doesNotMatch(ddPrompt, /Verify Launch Command:/);
       assert.doesNotMatch(ddPrompt, /gg_route:me\.fru1t\.gitgood/);
       assert.match(ddPrompt, /Unknown \(Dialog\/Overlay window — resolve via TestTag \/ Visible Text\)/);
       for (const n of [1, 2, 3, 4, 5, 6]) {

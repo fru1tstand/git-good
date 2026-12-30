@@ -78,6 +78,21 @@ export function normalizeSelfEval(parsed) {
     out.planReviewCatchesCount = out.planReviewCatches;
     out.planReviewCatches = [];
   }
+  if (Object.hasOwn(out, 'verifyGradleRuns')) {
+    out.verifyGradleRuns =
+      typeof out.verifyGradleRuns === 'number' && Number.isFinite(out.verifyGradleRuns)
+        ? Math.max(0, Math.trunc(out.verifyGradleRuns))
+        : null;
+  }
+  if (Object.hasOwn(out, 'verifyFixFilesCount')) {
+    out.verifyFixFilesCount =
+      typeof out.verifyFixFilesCount === 'number' && Number.isFinite(out.verifyFixFilesCount)
+        ? Math.max(0, Math.trunc(out.verifyFixFilesCount))
+        : null;
+  }
+  if (Object.hasOwn(out, 'fixerSpawned')) {
+    out.fixerSpawned = Boolean(out.fixerSpawned);
+  }
   return out;
 }
 

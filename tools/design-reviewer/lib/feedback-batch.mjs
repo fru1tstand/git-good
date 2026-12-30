@@ -31,8 +31,10 @@ const MAX_WIN_CLI_PROMPT_CHARS = 20_000;
 const DEFAULT_SWARM_TAGS = ['gitgood-lab', 'iterate-feedback', 'swarm-harder'];
 const STEP1_GATE_RIGOR_RULE =
   '- **Step 1 Gate & Rigor:** Classify `gate` (`AUTO_PROCEED` only if unambiguous from comment + UI/spec/code vs `NEEDS_LGTM` if any ambiguity, doc conflict, UX/layout tradeoff, or cross-layer question — default `NEEDS_LGTM` when unsure) and `rigor` (`LIGHTWEIGHT` **strictly** for `<= 3` files AND single-module copy/padding/style tweaks only, never multi-file rework/logic/bugfixes; default `STANDARD` when unsure).';
+const APP_WIDE_CONSISTENCY_RULE =
+  '- **App-Wide Visual Consistency Default:** Default to applying visual, token, padding, badge, formatter, or shared-primitive fixes across all sibling views (list the full sibling roster in plan.md item 6); open a Q# only for genuine view-specific ambiguity, semantic divergence, or ADR exceptions. When touching a shared widget, attach annotated cross-view screenshots (max 5 screens) in plan.md.';
 const NO_QUESTION_COMPRESSION_RULE =
-  '- **No Question Compression:** Surface **every** distinct unresolved comment, UX/behavior tradeoff, or sibling-screen ambiguity as its own numbered `Q#` — never cap open questions (no 3–4 ceiling), bundle unrelated comments into one `Q#`, or hide choices in `"Minor defaults"` footnotes or silent design calls.';
+  '- **No Question Compression:** Surface **every** distinct unresolved comment, UX/behavior tradeoff, or sibling-screen ambiguity as its own numbered `Q#` inside `plan.md` (with embedded annotated screenshots) and relay a compact pointer summary to chat — never cap open questions (no 3–4 ceiling), bundle unrelated comments into one `Q#`, or hide choices in `"Minor defaults"` footnotes or silent design calls.';
 
 function sanitizeConversationTags(tags) {
   if (!Array.isArray(tags)) return [...DEFAULT_SWARM_TAGS];
@@ -261,6 +263,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       '## Plugin Batch Delta (on top of `swarm-harder`)',
       '- **Plan & Refs:** Follow `swarm-harder` strictly (out-of-repo `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`). Have `architect` inspect `tools/design-reviewer/README.md` and the resolved `tools/design-reviewer/ui/*` sources.',
       STEP1_GATE_RIGOR_RULE,
+      APP_WIDE_CONSISTENCY_RULE,
       NO_QUESTION_COMPRESSION_RULE,
       '- **Step 3 Build & Verify (final `inherit` worker):** Do **NOT** run Gradle, `:app:installDebug`, or `adb-snap.mjs`. Run `npm --prefix tools/design-reviewer run build:ui`, `npm --prefix tools/design-reviewer test`, and `node tools/scripts/audit-hygiene.mjs`. Do **NOT** auto-run `node tools/scripts/restart-mcp.mjs` (leave restarting to the UI button).',
       '- **Step 4 Review (`reviewer`):** Inspect `git diff`, build/test/hygiene outputs, Step 1 intent, and `scratch/plan.md`.',
@@ -385,8 +388,6 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
     let seq = 0;
     const routesSet = new Set(routeOrder);
-    const emittedVerifyKeys = new Set();
-    const routeVerifyCounts = new Map();
     const bodyLines = [];
     for (const routeName of routeOrder) {
       const rg = routeGroups.get(routeName);
@@ -427,22 +428,6 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
           bodyLines.push(`- **Annotated Screenshot:** \`${annotatedPaths[snapId]}\``);
         }
         const sc = snap.stateContext;
-        const validRoute = VALID_ROUTE_IDS.has(routeName) ? routeName : null;
-        const verifyKey = `${validRoute || ''}|${sc?.pinnedClockDate || ''}`;
-        if (autoSnap && (validRoute || sc?.pinnedClockDate) && !emittedVerifyKeys.has(verifyKey)) {
-          emittedVerifyKeys.add(verifyKey);
-          const safeRoute = String(routeName || 'screen').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const vIdx = (routeVerifyCounts.get(safeRoute) || 0) + 1;
-          routeVerifyCounts.set(safeRoute, vIdx);
-          const verifyName = `after_${batchId}_${safeRoute}_${vIdx}`;
-          const snapArgs = [
-            validRoute ? `--route ${validRoute}` : '',
-            sc?.pinnedClockDate ? `--clock-date ${sc.pinnedClockDate}` : '',
-            `--out-dir "<worker brain dir>"`,
-            `--name "${verifyName}"`,
-          ].filter(Boolean).join(' ');
-          bodyLines.push(`- **Verify Launch Command:** \`node tools/scripts/adb-snap.mjs ${snapArgs}\``);
-        }
         if (sc?.pinnedClockDate || sc?.scenario || sc?.uiStateHint) {
           const parts = [];
           if (sc.pinnedClockDate) parts.push(`Day T: \`${sc.pinnedClockDate}\``);
@@ -500,18 +485,18 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
     const ackLine = `Ack — starting Swarm Harder on batch ${batchId} (${seq} comment${seq === 1 ? '' : 's'}${routesSummary ? ` on ${routesSummary}` : ''}).`;
     const step3VerifyRule = autoSnap
       ? [
-          '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs` and check `adb devices` (retry with `BypassSandbox: true` if sandbox-blocked).',
-          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: if an online device is attached, run `:checkModuleBoundaries <affected test tasks> :app:installDebug`; otherwise run `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
-          '  - If an online device is attached, launch the target screen and capture a post-fix verification screenshot for reviewer using the `adb-snap.mjs` command listed under the screen below (saving to the worker\'s `<appData>/brain/<conversation id>/` folder) and post it on the board as `Screenshot: <absolute path> | <short summary>` so it appears in the Swarm UI timeline.',
+          '  - Never run Gradle concurrently across workers or in the same turn as `edit_file`. Run `node tools/scripts/audit-hygiene.mjs` and check `adb devices` (retry with `BypassSandbox: true` if sandbox-blocked).',
+          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: if an online device is attached, run `:checkModuleBoundaries <affected test tasks> --continue :app:installDebug` and launch `me.fru1t.gitgood/.MainActivity` so the phone stays ready for dogfooding; otherwise run `:checkModuleBoundaries <affected test tasks> --continue :app:assembleDebug`.',
+          '  - For visual verification of static layout/token/component changes, run **Tier 1 `preview-snap.mjs`** (saving to `<worker-id>/scratch/` and posting **exact full absolute PNG paths** on the board as `Screenshot: <absolute path> | <short summary>` for `reviewer`). **SKIP `adb-snap.mjs`** unless Step 2a explicitly declares device-only E2E scope (cross-screen nav, Room persistence, permissions, timer service, live scroll/IME/gesture choreography, Time-Machine replays).',
         ]
       : [
-          '  - Never run Gradle concurrently across workers. Run `node tools/scripts/audit-hygiene.mjs`.',
-          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: `:checkModuleBoundaries <affected test tasks> :app:assembleDebug`.',
-          '  - Explicitly **SKIP** device installation (`installDebug`) and `adb-snap.mjs` (auto-install & snap is disabled so active phone testing stays undisturbed).',
+          '  - Never run Gradle concurrently across workers or in the same turn as `edit_file`. Run `node tools/scripts/audit-hygiene.mjs`.',
+          '  - Run **one** combined Gradle command via `node tools/scripts/gradle.mjs`: `:checkModuleBoundaries <affected test tasks> --continue :app:assembleDebug`.',
+          '  - Verify static visuals via **Tier 1 `preview-snap.mjs`** (posting **exact full absolute PNG paths** on the board as `Screenshot: <absolute path> | <short summary>`). Explicitly **SKIP** device installation (`installDebug`) and `adb-snap.mjs` (Auto-install on phone is disabled so active phone testing stays undisturbed).',
         ];
     const step4ReviewRule = autoSnap
-      ? '- **Step 4 Visual + Code Review (`reviewer`):** Inspect **both** the `git diff` + test/hygiene evidence AND the post-fix on-device screenshot (when captured) against the before-screenshot(s), Step 1 intent, and the coordinator\'s `scratch/plan.md`.'
-      : '- **Step 4 Code + Test Review (`reviewer`):** Inspect the `git diff`, unit/Robolectric test output, `audit-hygiene.mjs` output, Step 1 intent, and the coordinator\'s `scratch/plan.md` (do NOT require a post-fix on-device screenshot).';
+      ? '- **Step 4 Visual + Code Review (`reviewer`):** Inspect **both** the `git diff` + test/hygiene output AND Tier 1 `preview-snap.mjs` PNGs (plus Tier 3 `adb-snap.mjs` PNGs ONLY when Step 2a declared device-only E2E scope) against the before-screenshot(s), Step 1 intent, and the coordinator\'s `scratch/plan.md`.'
+      : '- **Step 4 Visual + Code Review (`reviewer`):** Inspect the `git diff`, unit/Robolectric test output, `audit-hygiene.mjs` output, Tier 1 `preview-snap.mjs` PNGs, Step 1 intent, and the coordinator\'s `scratch/plan.md` (do NOT require device installation or `adb-snap.mjs` screenshots).';
 
     const lines = [
       'Run the `swarm-harder` skill (`.agents/skills/swarm-harder/SKILL.md`) to address the Git Good on-device UI feedback batch below.',
@@ -524,6 +509,7 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
       '## Batch Delta (on top of `swarm-harder`, `iterate-feedback`, `compose-mvvm-slice`, `verify-module`)',
       '- **Plan & Refs:** Follow `.agents/skills/iterate-feedback/SKILL.md`, `compose-mvvm-slice`, and `verify-module`; store the living plan out-of-repo at `swarm-harder` Step 0\'s `<appDataDir>/brain/<coordinator-id>/scratch/plan.md`.',
       STEP1_GATE_RIGOR_RULE,
+      APP_WIDE_CONSISTENCY_RULE,
       NO_QUESTION_COMPRESSION_RULE,
       '- **Step 3 Build & Verify (final `inherit` worker):**',
       ...step3VerifyRule,
