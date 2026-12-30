@@ -82,6 +82,8 @@ object ActiveWorkoutUiMapper {
           draftState = effectiveDraft.state,
           copiedFromTemplateName = effectiveDraft.copiedFromTemplateName,
           effortSlider = effectiveDraft.effortSlider,
+          isEffortLocked = effectiveDraft.isEffortLocked,
+          effortCascadeToken = flags.effortCascadeToken,
           setCountMode = effectiveDraft.setCountMode,
           hasManualPins = effectiveDraft.hasManualPins,
           sections = effectiveDraft.sections,
@@ -170,7 +172,7 @@ object ActiveWorkoutUiMapper {
       exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
     ) {
       val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
-      if (raw != null && abs(raw) < 0.005) return ""
+      if (raw == null || abs(raw) < 0.005) return ""
     }
     return SetEntryUiMapper.anchorUnitLabel(
       dimension = exercise.measurementProfile.anchorDimension,

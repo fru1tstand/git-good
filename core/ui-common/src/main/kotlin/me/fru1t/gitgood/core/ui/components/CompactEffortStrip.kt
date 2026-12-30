@@ -1,24 +1,28 @@
 package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,16 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,8 +68,8 @@ fun defaultEstimatedRir(effortValue: Float): Int =
   ((10.0f - effortValue.coerceIn(0f, 10f)) * 0.5f).roundToInt().coerceIn(0, 5)
 
 /**
- * Compact discrete Session Effort (`0–10`) control strip shared by View 5 (`Draft` top bar) and
- * View 6 (Footer Drawer).
+ * Discrete Session Effort (`0–10`) setup strip shared by View 5 (`Draft` top bar) and View 6
+ * (Footer Drawer), collapsing into a dimmed one-line `Hold to Unlock` bar once [isLocked] is true.
  */
 @Composable
 fun CompactEffortStrip(
@@ -83,16 +83,75 @@ fun CompactEffortStrip(
   onEffortChangeFinished: (() -> Unit)? = null,
   overloadDeltaPct: Float? = null,
   estimatedRir: Int? = null,
+  isLocked: Boolean = false,
+  onLockAndApply: (() -> Unit)? = null,
+  onDismissEffort: (() -> Unit)? = null,
+  onUnlockEffort: (() -> Unit)? = null,
   tagPrefix: String = "effort_strip",
+) {
+  val discrete = effortValue.coerceIn(0f, 10f).roundToInt()
+  val intensityLabel = effortIntensityLabel(discrete.toFloat())
+  val deltaPct = overloadDeltaPct ?: defaultOverloadDeltaPct(discrete.toFloat())
+  val deltaSign = if (deltaPct >= 0f) "+" else ""
+  val deltaFormatted = String.format(Locale.US, "%s%.1f%%", deltaSign, deltaPct)
+
+  AnimatedContent(
+    targetState = isLocked,
+    modifier = modifier.fillMaxWidth().testTag(tagPrefix),
+    transitionSpec = {
+      (fadeIn(tween(200)) + expandVertically(tween(220)))
+        .togetherWith(fadeOut(tween(150)) + shrinkVertically(tween(200)))
+    },
+    label = "compact_effort_lock_transition",
+  ) { locked ->
+    if (locked) {
+      LockedCompactEffortCard(
+        intensityLabel = intensityLabel,
+        deltaFormatted = deltaFormatted,
+        onUnlockEffort = onUnlockEffort,
+        tagPrefix = tagPrefix,
+      )
+    } else {
+      UnlockedCompactEffortCard(
+        discrete = discrete,
+        intensityLabel = intensityLabel,
+        deltaFormatted = deltaFormatted,
+        estimatedRir = estimatedRir ?: defaultEstimatedRir(discrete.toFloat()),
+        onEffortChange = onEffortChange,
+        onEffortChangeFinished = if (onLockAndApply == null) onEffortChangeFinished else null,
+        isFixedThreeSets = isFixedThreeSets,
+        onToggleSetCountMode = onToggleSetCountMode,
+        hasManualPins = hasManualPins,
+        onResetManualPins = onResetManualPins,
+        onLockAndApply = onLockAndApply,
+        onDismissEffort = onDismissEffort,
+        tagPrefix = tagPrefix,
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnlockedCompactEffortCard(
+  discrete: Int,
+  intensityLabel: String,
+  deltaFormatted: String,
+  estimatedRir: Int,
+  onEffortChange: (Float) -> Unit,
+  onEffortChangeFinished: (() -> Unit)?,
+  isFixedThreeSets: Boolean,
+  onToggleSetCountMode: () -> Unit,
+  hasManualPins: Boolean,
+  onResetManualPins: () -> Unit,
+  onLockAndApply: (() -> Unit)?,
+  onDismissEffort: (() -> Unit)?,
+  tagPrefix: String,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val haptic = LocalHapticFeedback.current
-  val discrete = effortValue.coerceIn(0f, 10f).roundToInt()
   val isToFailure = discrete == 10
-  val intensityLabel = effortIntensityLabel(discrete.toFloat())
-  val deltaPct = overloadDeltaPct ?: defaultOverloadDeltaPct(discrete.toFloat())
-  val rir = estimatedRir ?: defaultEstimatedRir(discrete.toFloat())
 
   var lastDiscrete by remember { mutableIntStateOf(discrete) }
   LaunchedEffect(discrete) { lastDiscrete = discrete }
@@ -118,73 +177,30 @@ fun CompactEffortStrip(
     9 -> colors.cardio
     else -> colors.destructive
   }
-  val deltaSign = if (deltaPct >= 0f) "+" else ""
-  val deltaFormatted = String.format(Locale.US, "%s%.1f%%", deltaSign, deltaPct)
   val summaryText = buildAnnotatedString {
     withStyle(SpanStyle(color = bandAccent, fontWeight = FontWeight.Bold)) { append(deltaFormatted) }
     withStyle(SpanStyle(color = colors.inkSecondary)) { append(" · ") }
     if (isToFailure) {
       withStyle(SpanStyle(color = colors.destructive, fontWeight = FontWeight.Bold)) { append("To Failure") }
     } else {
-      withStyle(SpanStyle(color = colors.inkSecondary)) { append("~$rir RIR") }
+      withStyle(SpanStyle(color = colors.inkSecondary)) { append("~$estimatedRir RIR") }
     }
   }
 
   ObsidianCard(
-    modifier = modifier.fillMaxWidth().testTag(tagPrefix),
+    modifier = Modifier.fillMaxWidth(),
     containerColor = colors.elevated,
     borderColor = if (isToFailure) colors.destructiveSoftBorder else colors.borderStrong,
     cornerRadius = GitGoodRadii.md,
     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(
-          modifier = Modifier.weight(1f),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "Session Effort",
-            style = typography.bodyMd.copy(fontWeight = FontWeight.Bold),
-            color = colors.inkPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-          )
-          Surface(
-            shape = RoundedCornerShape(GitGoodRadii.full),
-            color = colors.softFill(bandAccent, alpha = 0.16f),
-            border = BorderStroke(1.dp, colors.softBorder(bandAccent, alpha = 0.45f)),
-            modifier = Modifier
-              .graphicsLayer { if (shakeOffsetState != null) translationX = shakeOffsetState.value.dp.toPx() }
-              .semantics(mergeDescendants = true) {}
-              .testTag("${tagPrefix}_intensity"),
-          ) {
-            Text(
-              text = intensityLabel,
-              style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-              color = bandAccent,
-              maxLines = 1,
-              softWrap = false,
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-          }
-        }
-        EffortActionPill(
-          label = if (isFixedThreeSets) "Working sets: 3" else "Working sets: Auto",
-          onClick = onToggleSetCountMode,
-          containerColor = if (isFixedThreeSets) colors.interactive else colors.xpSoftFill,
-          borderColor = if (isFixedThreeSets) colors.borderStrong else colors.xpSoftBorder,
-          contentColor = if (isFixedThreeSets) colors.inkPrimary else colors.xpHi,
-          modifier = Modifier.testTag("${tagPrefix}_set_mode_toggle"),
-        )
-      }
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      EffortHeaderRow(
+        intensityLabel = intensityLabel,
+        bandAccent = bandAccent,
+        shakeOffsetDp = shakeOffsetState?.value,
+        tagPrefix = tagPrefix,
+      )
 
       CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Slider(
@@ -211,63 +227,46 @@ fun CompactEffortStrip(
         )
       }
 
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           text = summaryText,
           style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
           modifier = Modifier.testTag("${tagPrefix}_summary"),
         )
-        if (hasManualPins) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(text = "● Pinned", style = typography.monoMicro, color = colors.inkMuted, maxLines = 1)
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          EffortActionPill(
+            label = if (isFixedThreeSets) "Working sets: 3" else "Working sets: Auto",
+            onClick = onToggleSetCountMode,
+            containerColor = if (isFixedThreeSets) colors.interactive else colors.xpSoftFill,
+            borderColor = if (isFixedThreeSets) colors.borderStrong else colors.xpSoftBorder,
+            contentColor = if (isFixedThreeSets) colors.inkPrimary else colors.xpHi,
+            modifier = Modifier.testTag("${tagPrefix}_set_mode_toggle"),
+          )
+          if (hasManualPins) {
             EffortActionPill(
-              label = "↺ Auto",
+              label = "↺ Reset Manual",
               onClick = onResetManualPins,
-              containerColor = colors.legendarySoftFill,
-              borderColor = colors.legendarySoftBorder,
-              contentColor = colors.legendaryHi,
+              containerColor = colors.xpSoftFill,
+              borderColor = colors.xpSoftBorder,
+              contentColor = colors.xpHi,
               modifier = Modifier.testTag("${tagPrefix}_reset_pins"),
             )
           }
-        } else {
-          Text(text = "Tap any target to pin", style = typography.monoMicro, color = colors.inkMuted, maxLines = 1)
         }
       }
-    }
-  }
-}
 
-@Composable
-private fun EffortActionPill(
-  label: String,
-  onClick: () -> Unit,
-  containerColor: Color,
-  borderColor: Color,
-  contentColor: Color,
-  modifier: Modifier = Modifier,
-) {
-  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-    Surface(
-      onClick = onClick,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      color = containerColor,
-      border = BorderStroke(1.dp, borderColor),
-      modifier = modifier,
-    ) {
-      Text(
-        text = label,
-        style = GitGoodTheme.typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-        color = contentColor,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+      UnlockedEffortInstructionAndCta(
+        onDismissEffort = onDismissEffort,
+        onLockAndApply = onLockAndApply,
+        tagPrefix = tagPrefix,
       )
     }
   }

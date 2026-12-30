@@ -48,6 +48,7 @@ class ActiveWorkoutTier1UxScreenTest {
     muscleSlots: List<ActiveDraftMuscleSlotItem> = emptyList(),
     hasManualPins: Boolean = false,
     setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
+    isEffortLocked: Boolean = completedCount > 0,
   ): ActiveWorkoutUiState {
     val station = StationSnapshot()
     val completedSets = (1..completedCount).map { idx ->
@@ -112,6 +113,7 @@ class ActiveWorkoutTier1UxScreenTest {
       originLocalDate = LocalDate.of(2026, 2, 1),
       copiedFromTemplateName = "Upper Push A",
       effortSlider = 6,
+      isEffortLocked = isEffortLocked,
       completedSetRowsCount = completedCount,
       totalSetRowsCount = if (withSections) completedCount + 1 else 0,
       totalCompletedExercises = 0,
@@ -153,21 +155,26 @@ class ActiveWorkoutTier1UxScreenTest {
       .assertTextContains("Working sets: Auto")
     composeRule.onNodeWithTag("workout_draft_effort_strip_reset_pins").performClick()
     assertEquals(ActiveWorkoutUiEvent.ResetManualPins, events.last())
+    composeRule.onNodeWithTag("workout_draft_effort_strip_dismiss").assertIsDisplayed().performClick()
+    assertEquals(ActiveWorkoutUiEvent.DismissEffortCard, events.last())
+    composeRule.onNodeWithTag("workout_draft_effort_strip_lock_apply").assertIsDisplayed().performClick()
+    assertEquals(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(6), events.last())
 
-    // Implicit pin amber dots appear on pinned planned set (zero lock icons)
+    // Manual override icon appears on pinned planned set
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
     composeRule.onNodeWithTag("workout_set_set_p1_anchor_pin_dot", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("workout_set_set_p1_reactive_pin_dot", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("workout_set_set_p1_current_ribbon", useUnmergedTree = true).assertIsDisplayed()
 
-    // Once Set 1 completes -> Active eyebrow + top Effort strip collapses + Unified Completed Block appears
-    uiState = buildDraftState(completedCount = 1, hasManualPins = false)
+    // Once Set 1 completes -> Active eyebrow + top Effort strip dims/collapses into Hold to Unlock + Unified Completed Block appears
+    uiState = buildDraftState(completedCount = 1, hasManualPins = false, isEffortLocked = true)
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_session_eyebrow"))
     composeRule.onNodeWithTag("workout_eyebrow_title").assertTextContains("Active Workout · Upper Push A")
-    composeRule.onNodeWithTag("workout_draft_effort_strip").assertDoesNotExist()
+    composeRule.onNodeWithTag("workout_draft_effort_strip_locked").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_draft_effort_strip_hold_unlock").assertIsDisplayed()
     composeRule.onNodeWithTag("workout_completed_block_header").assertIsDisplayed()
   }
 

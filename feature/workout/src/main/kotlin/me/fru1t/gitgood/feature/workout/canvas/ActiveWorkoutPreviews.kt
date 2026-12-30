@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
@@ -145,10 +146,12 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
   val curlEx = sampleExercise("dx_curl", "ex_curl", "Incline Dumbbell Curl", restSec = 75)
   val triEx = sampleExercise("dx_tri", "ex_tri", "Cable Rope Pushdown", restSec = 75)
   val dipEx = sampleExercise("dx_dip", "ex_dip", "Weighted Dip", restSec = 120, bwRelative = true)
-  val curlDone = sampleSet("d1", curlEx, 0, true, 13.6, 12, pr = true)
+  val curlDone = sampleSet("d1", curlEx, 0, true, 13.6, 12, prTypes = setOf(PrType.ANCHOR_AT_REACTIVE))
   val triDone = sampleSet("d2", triEx, 0, true, 22.7, 15)
   val curlNext = sampleSet("d3", curlEx, 1, false, 13.6, 10, chip = LiveAdjustmentChip("d3", 15.9, 10, "Strong set 1 — bump +5 lb?"))
+    .copy(isAnchorPinned = true)
   val triNext = sampleSet("d4", triEx, 1, false, 24.9, 12)
+    .copy(isReactivePinned = true)
   val dipSet = sampleSet("d5", dipEx, 0, false, 11.3, 8, attrs = SetAttributes(dropSet = true))
   val curlFull = curlEx.copy(sets = listOf(curlDone, curlNext), rirFeedback = RirFeedback.HARD)
   val triFull = triEx.copy(sets = listOf(triDone, triNext))
@@ -159,6 +162,7 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
         draftId = "draft_dense",
         draftState = DraftState.ACTIVE,
         copiedFromTemplateName = "Upper B Hypertrophy",
+        isEffortLocked = true,
         hasManualPins = true,
         sections = listOf(
           ActiveDraftSectionItem("sec_ss", 0, true, listOf(curlFull, triFull), listOf(curlDone, triDone), listOf(curlNext, triNext)),
@@ -205,11 +209,10 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
 
 private fun workoutPrReadyState(): ActiveWorkoutUiState {
   val squatEx = sampleExercise("dx_sq", "ex_sq", "Back Squat", restSec = 180)
-  val sets = listOf(
-    sampleSet("p1", squatEx, 0, true, 102.0, 5, attrs = SetAttributes(warmup = true)),
-    sampleSet("p2", squatEx, 1, true, 124.7, 5, pr = true),
-    sampleSet("p3", squatEx, 2, true, 129.3, 4, pr = true),
-  )
+  val p1 = sampleSet("p1", squatEx, 0, true, 102.0, 5, attrs = SetAttributes(warmup = true))
+  val p2 = sampleSet("p2", squatEx, 1, true, 124.7, 5, prTypes = setOf(PrType.REACTIVE_AT_ANCHOR))
+  val p3 = sampleSet("p3", squatEx, 2, false, 129.3, 4, prTypes = setOf(PrType.ANCHOR_AT_REACTIVE, PrType.REACTIVE_AT_ANCHOR))
+  val sets = listOf(p1, p2, p3)
   val full = squatEx.copy(sets = sets, rirFeedback = RirFeedback.HARD)
   return ActiveWorkoutUiState(
     loadState = UiLoadState.Success(
@@ -217,25 +220,26 @@ private fun workoutPrReadyState(): ActiveWorkoutUiState {
         draftId = "draft_pr",
         draftState = DraftState.ACTIVE,
         copiedFromTemplateName = "Peak Lower A",
-        sections = listOf(ActiveDraftSectionItem("sec_sq", 0, false, listOf(full), sets, emptyList())),
-        unifiedCompletedSets = sets.map { CompletedCanvasSetRow("sec_sq", it, full, false, 0) },
+        isEffortLocked = true,
+        sections = listOf(ActiveDraftSectionItem("sec_sq", 0, false, listOf(full), listOf(p1, p2), listOf(p3))),
+        unifiedCompletedSets = listOf(p1, p2).map { CompletedCanvasSetRow("sec_sq", it, full, false, 0) },
         finishedExercisesForRir = listOf(full),
         synergistPreFatigueWarnings = emptyList(),
         missingBodyweightForRelativeExercise = false,
-        nextUncompletedSetId = null,
-        completedSetRowsCount = 3,
+        nextUncompletedSetId = "p3",
+        completedSetRowsCount = 2,
         totalSetRowsCount = 3,
-        showDoneButton = true,
+        showDoneButton = false,
       ),
     ),
     footerState = FooterUiState(
       elapsedFormatted = "41:18",
       timerMode = TimerMode.REST_COUNTDOWN,
-      completedExercises = 1,
-      completedSets = 3,
+      completedExercises = 0,
+      completedSets = 2,
       totalSets = 3,
-      completedReps = 14,
-      showDoneButton = true,
+      completedReps = 10,
+      showDoneButton = false,
     ),
   )
 }
@@ -260,7 +264,7 @@ private fun sampleSet(
   done: Boolean,
   anchor: Double,
   reps: Int,
-  pr: Boolean = false,
+  prTypes: Set<PrType> = emptySet(),
   attrs: SetAttributes = SetAttributes(),
   chip: LiveAdjustmentChip? = null,
 ) = ActiveDraftSetItem(
@@ -278,7 +282,8 @@ private fun sampleSet(
   stationSnapshot = ex.stationSnapshot,
   effectiveLoadPreviewSi = anchor,
   attributes = attrs,
-  isPrFlagged = pr,
+  prTypes = prTypes,
+  isPrFlagged = prTypes.isNotEmpty(),
   predictionTier = 2,
   liveAdjustmentChip = chip,
 )

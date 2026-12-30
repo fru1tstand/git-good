@@ -3,16 +3,20 @@ package me.fru1t.gitgood.feature.today.picker
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,6 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.MuscleSetChips
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -67,6 +73,7 @@ internal fun UnifiedWorkoutLaunchCard(
   enabled: Boolean,
   tagPrefix: String,
   onClick: () -> Unit,
+  onEditClick: (() -> Unit)? = null,
   rightPill: (@Composable () -> Unit)? = null,
   isHighlighted: Boolean = false,
 ) {
@@ -110,7 +117,9 @@ internal fun UnifiedWorkoutLaunchCard(
               color = colors.inkPrimary,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("${tagPrefix}_name"),
+              modifier = Modifier
+                .weight(1f, fill = false)
+                .testTag("${tagPrefix}_name"),
             )
             if (item.hasMuscleSlots) {
               Surface(
@@ -133,14 +142,58 @@ internal fun UnifiedWorkoutLaunchCard(
             color = colors.inkSecondary,
           )
         }
-        rightPill?.invoke()
+        if (rightPill != null || onEditClick != null) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            rightPill?.invoke()
+            if (onEditClick != null) {
+              PickerEditIconButton(
+                onClick = onEditClick,
+                contentDescription = "Edit ${item.name}",
+                tag = "${tagPrefix}_edit",
+                enabled = enabled,
+              )
+            }
+          }
+        }
       }
 
       if (item.muscleSetCounts.isNotEmpty()) {
         MuscleSetChips(
           counts = item.muscleSetCounts,
-          maxVisible = 5,
           tagPrefix = "${tagPrefix}_chip",
+        )
+      }
+    }
+  }
+}
+
+@Composable
+internal fun PickerEditIconButton(
+  onClick: () -> Unit,
+  contentDescription: String,
+  tag: String,
+  enabled: Boolean = true,
+) {
+  val colors = GitGoodTheme.colors
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = onClick,
+      enabled = enabled,
+      shape = RoundedCornerShape(GitGoodRadii.sm),
+      color = Color.Transparent,
+      modifier = Modifier
+        .size(36.dp)
+        .testTag(tag),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        GitGoodIcon(
+          icon = GitGoodIconType.EDIT,
+          contentDescription = contentDescription,
+          tint = if (enabled) colors.inkSecondary else colors.inkMuted,
+          size = 18.dp,
         )
       }
     }

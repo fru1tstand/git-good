@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -135,6 +136,7 @@ private fun sampleScrimContent(
       stationSnapshot = station,
       effectiveLoadPreviewSi = 83.9,
       attributes = SetAttributes(dropSet = includeLiveAdj),
+      prTypes = if (includeLiveAdj) setOf(PrType.ANCHOR_AT_REACTIVE) else emptySet(),
       isPrFlagged = includeLiveAdj,
       liveAdjustmentChip = if (includeLiveAdj) {
         LiveAdjustmentChip("s2", 190.0, 7, "Strong set 1 velocity")
@@ -203,9 +205,9 @@ private fun sampleScrimContent(
         reactiveLabel = "8 reps",
         anchorValueText = "185",
         anchorUnitText = "lb",
-        reactiveValueText = if (includeLiveAdj) "8/7" else "8",
-        reactiveUnitText = "reps",
-        achievedBoxLabel = if (includeLiveAdj) "8/7" else "8",
+        reactiveValueText = if (includeLiveAdj) "8:7" else "8",
+        reactiveUnitText = if (includeLiveAdj) "L:R" else "reps",
+        achievedBoxLabel = if (includeLiveAdj) "8:7" else "8",
         isPrFlagged = includeLiveAdj,
         effectiveLoadLabel = "83.9 kg",
         rawAnchorValue = 185.0,
@@ -220,9 +222,40 @@ private fun sampleScrimContent(
       ),
     ),
     quickAddPills = listOf(
-      ScrimQuickAddPillUi(QuickAddPillType.WARMUP_SINGLE, "Warm-up", "135 lb × 8r", true, true),
-      ScrimQuickAddPillUi(QuickAddPillType.STRENGTH, "Strength", "195 lb × 5r", true, true),
-      ScrimQuickAddPillUi(QuickAddPillType.LAST_SET, "Repeat", "185 lb × 8r", true, true),
+      ScrimQuickAddPillUi(
+        type = QuickAddPillType.WARMUP_SINGLE,
+        label = "Warm-up",
+        previewSummary = "135 lb × 8r",
+        enabled = true,
+        visible = true,
+        anchorValue = "135",
+        anchorUnit = "lb",
+        reactiveValue = "8",
+        reactiveUnit = "reps",
+        isWarmup = true,
+      ),
+      ScrimQuickAddPillUi(
+        type = QuickAddPillType.STRENGTH,
+        label = "Strength",
+        previewSummary = "195 lb × 5r",
+        enabled = true,
+        visible = true,
+        anchorValue = "195",
+        anchorUnit = "lb",
+        reactiveValue = "5",
+        reactiveUnit = "reps",
+      ),
+      ScrimQuickAddPillUi(
+        type = QuickAddPillType.LAST_SET,
+        label = "Repeat",
+        previewSummary = "185 lb × 8r",
+        enabled = true,
+        visible = true,
+        anchorValue = "185",
+        anchorUnit = "lb",
+        reactiveValue = "8",
+        reactiveUnit = "reps",
+      ),
     ),
     showTier0Notice = false,
     ghostPreview = ScrimGhostPreviewUi(

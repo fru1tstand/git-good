@@ -172,6 +172,8 @@ internal object TemplateBuilderRotationHelper {
         restSecondsOverride = item.restSecondsOverride,
         supersetGroupId = item.supersetGroupId,
         targetZone = item.targetZone,
+        stationPresetOverrideId = item.stationPresetOverrideId,
+        setupNotesOverride = item.setupNotesOverride?.trim()?.takeIf { it.isNotEmpty() },
       )
     }
     return TemplateDraft(

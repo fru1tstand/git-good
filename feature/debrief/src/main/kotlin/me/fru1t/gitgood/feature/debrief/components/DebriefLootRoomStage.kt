@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.debrief.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
@@ -172,7 +173,6 @@ internal fun LootRoomChromeStage(
       modifier = Modifier
         .fillMaxWidth()
         .padding(top = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       RoomBottomXpHud(
         seasonLabel = seasonLabel,
@@ -190,7 +190,9 @@ internal fun LootRoomChromeStage(
 
       AnimatedVisibility(
         visible = playback.roomDone,
-        enter = slideInVertically(tween(380, easing = ROOM_EASE)) { it } + fadeIn(tween(300)),
+        enter = expandVertically(tween(380, easing = ROOM_EASE), expandFrom = Alignment.Bottom) +
+          slideInVertically(tween(380, easing = ROOM_EASE)) { it } +
+          fadeIn(tween(300)),
       ) {
         Button(
           onClick = onContinue,
@@ -202,6 +204,7 @@ internal fun LootRoomChromeStage(
           ),
           modifier = Modifier
             .fillMaxWidth()
+            .padding(top = 10.dp)
             .height(48.dp)
             .testTag("debrief_loot_room_continue"),
         ) {
@@ -282,9 +285,11 @@ internal fun LootRoomCardFeedLayer(
           item = item,
           instant = skipped,
           restingBlend = validNestle?.borderRestingBlend ?: 0f,
-          modifier = Modifier.onGloballyPositioned { coords ->
-            onCardPositioned(idx, coords.boundsInRoot())
-          },
+          modifier = Modifier
+            .animateItem()
+            .onGloballyPositioned { coords ->
+              onCardPositioned(idx, coords.boundsInRoot())
+            },
         )
       }
     }

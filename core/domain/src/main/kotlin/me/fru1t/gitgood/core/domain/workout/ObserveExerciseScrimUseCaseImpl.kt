@@ -200,7 +200,7 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
       exerciseId = detail.exercise.uuid,
       canonicalName = detail.exercise.canonicalName,
       customSectionTitle = draftEx.customSectionTitle,
-      setupNotes = detail.exercise.setupNotes,
+      setupNotes = draftEx.setupNotesOverride ?: detail.exercise.setupNotes,
       draftRestSeconds = draftEx.restSecondsOverride ?: detail.exercise.defaultRestSeconds ?: prefs.defaultRestSeconds,
       activeVersion = detail.activeVersion,
       stationSnapshot = draftEx.stationSnapshot,
@@ -223,6 +223,7 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
       volumeTrend = volumeTrend,
       calibrationCard = ScrimAnalyticsBuilder.buildCalibrationCard(detail, selectedTuple, calib, baselinePrediction.predictionTier),
       versionHistory = ScrimAnalyticsBuilder.buildVersionHistory(detail),
+      hasSetupNotesOverride = draftEx.setupNotesOverride != null,
     )
   }
 }

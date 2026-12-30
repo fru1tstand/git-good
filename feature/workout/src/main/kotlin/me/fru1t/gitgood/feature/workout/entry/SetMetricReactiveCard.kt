@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -43,6 +46,7 @@ internal fun MetricReactiveStepperCard(
   reactiveText: String,
   leftText: String,
   rightText: String,
+  isLrChained: Boolean,
   isShortfall: Boolean,
   onStepSingle: (Int) -> Unit,
   onSelectPreset: (Int) -> Unit,
@@ -51,6 +55,7 @@ internal fun MetricReactiveStepperCard(
   onStepRight: (Int) -> Unit,
   onLeftTextChange: (String) -> Unit,
   onRightTextChange: (String) -> Unit,
+  onToggleLrChain: () -> Unit = {},
   onToggleLrSplit: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -61,55 +66,78 @@ internal fun MetricReactiveStepperCard(
   val fineLabel = if (isDuration) "15s" else ""
 
   if (state.isUnilateralSplit) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "UNILATERAL L / R",
-          style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-          color = colors.xpHi,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (state.supportsLrSplit) {
-            SmallChipButton(
-              label = "Combine L/R",
-              onClick = onToggleLrSplit,
-              modifier = Modifier.testTag("entry_lr_split_toggle"),
-            )
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    ObsidianCard(
+      modifier = modifier.fillMaxWidth().testTag("entry_lr_unified_card"),
+      containerColor = colors.card,
+      borderColor = colors.border,
+      borderWidth = 1.dp,
+      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isShortfall) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            AutoFailureShortfallBadge()
           }
-          if (isShortfall) AutoFailureShortfallBadge()
         }
-      }
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        UnilateralSideCard(
-          label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
-          valueText = leftText,
-          isDuration = isDuration,
-          fineDelta = fineDelta,
-          fineLabel = fineLabel,
-          onStep = onStepLeft,
-          onTextChange = onLeftTextChange,
-          fieldTag = "entry_field_left",
-          stepMinusTag = "entry_left_minus",
-          stepPlusTag = "entry_left_plus",
-          modifier = Modifier.weight(1f),
-        )
-        UnilateralSideCard(
-          label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
-          valueText = rightText,
-          isDuration = isDuration,
-          fineDelta = fineDelta,
-          fineLabel = fineLabel,
-          onStep = onStepRight,
-          onTextChange = onRightTextChange,
-          fieldTag = "entry_field_right",
-          stepMinusTag = "entry_right_minus",
-          stepPlusTag = "entry_right_plus",
-          modifier = Modifier.weight(1f),
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.Bottom,
+        ) {
+          UnilateralSideInputColumn(
+            label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
+            valueText = leftText,
+            isDuration = isDuration,
+            fineDelta = fineDelta,
+            fineLabel = fineLabel,
+            onStep = onStepLeft,
+            onTextChange = onLeftTextChange,
+            fieldTag = "entry_field_left",
+            stepMinusTag = "entry_left_minus",
+            stepPlusTag = "entry_left_plus",
+            modifier = Modifier.weight(1f),
+          )
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+              onClick = {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                onToggleLrChain()
+              },
+              shape = RoundedCornerShape(GitGoodRadii.sm),
+              color = if (isLrChained) colors.xpSoftFill else colors.interactive,
+              border = BorderStroke(1.dp, if (isLrChained) colors.xpSoftBorder else colors.borderStrong),
+              modifier = Modifier
+                .padding(bottom = 2.dp)
+                .size(width = 30.dp, height = 34.dp)
+                .testTag("entry_lr_chain_toggle"),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                GitGoodIcon(
+                  icon = if (isLrChained) GitGoodIconType.LINK else GitGoodIconType.LINK_OFF,
+                  contentDescription = if (isLrChained) "Unchain L and R" else "Chain L and R",
+                  tint = if (isLrChained) colors.xpHi else colors.inkSecondary,
+                  size = 16.dp,
+                )
+              }
+            }
+          }
+          UnilateralSideInputColumn(
+            label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
+            valueText = rightText,
+            isDuration = isDuration,
+            fineDelta = fineDelta,
+            fineLabel = fineLabel,
+            onStep = onStepRight,
+            onTextChange = onRightTextChange,
+            fieldTag = "entry_field_right",
+            stepMinusTag = "entry_right_minus",
+            stepPlusTag = "entry_right_plus",
+            modifier = Modifier.weight(1f),
+          )
+        }
       }
     }
     return

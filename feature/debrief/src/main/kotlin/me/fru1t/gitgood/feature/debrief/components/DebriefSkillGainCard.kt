@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,11 +120,15 @@ internal fun DebriefSkillGainCard(
   // Dramatic Level-Up pop & shake
   val lvScale = remember(badge.muscleId) { Animatable(1f) }
   val lvRot = remember(badge.muscleId) { Animatable(0f) }
-  val barSlideInX = remember(badge.muscleId) { Animatable(0f) }
+  val barSlideInX = remember(badge.muscleId) { Animatable(-1f) }
   val shardProgress = remember(badge.muscleId) { Animatable(0f) }
+  var replacedBarArmed by remember(badge.muscleId) { mutableStateOf(false) }
 
   LaunchedEffect(stage) {
     if (stage == SkillCardAnimStage.EXPLODING) {
+      replacedBarArmed = false
+      // Pre-snap off-screen left so frame 0 of REPLACED never flashes in-place.
+      barSlideInX.snapTo(-1f)
       launch {
         lvScale.snapTo(1f)
         lvScale.animateTo(1.85f, tween(110, easing = SKILL_EASE))
@@ -142,11 +148,15 @@ internal fun DebriefSkillGainCard(
       }
     } else if (stage == SkillCardAnimStage.REPLACED) {
       barSlideInX.snapTo(-1f)
+      replacedBarArmed = true
       barSlideInX.animateTo(0f, tween(260, easing = SKILL_EASE))
     } else if (stage == SkillCardAnimStage.FINAL) {
+      replacedBarArmed = true
       lvScale.snapTo(1f)
       lvRot.snapTo(0f)
       barSlideInX.snapTo(0f)
+    } else {
+      replacedBarArmed = false
     }
   }
 
@@ -237,9 +247,9 @@ internal fun DebriefSkillGainCard(
         isExploding = isExploding,
         isReplaced = isReplaced,
         isFinal = isFinal,
-        animatedBarWidth = animatedBarWidth,
+        animatedBarWidth = if (isReplaced || isFinal) afterBarPct else animatedBarWidth,
         shardProgress = { shardProgress.value },
-        barSlideInX = { barSlideInX.value },
+        barSlideInX = { if (replacedBarArmed) barSlideInX.value else -1f },
       )
 
       SkillGainSubAreaStrip(

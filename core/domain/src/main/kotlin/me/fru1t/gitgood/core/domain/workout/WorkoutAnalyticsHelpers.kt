@@ -74,6 +74,7 @@ internal object WorkoutAnalyticsHelpers {
     activeVersion: ExerciseVersion,
     presetsById: Map<String, StationPreset>,
     unitSystem: UnitSystem,
+    stationPresetOverrideId: String? = null,
   ): StationSnapshot {
     val preferredUnit = when (activeVersion.measurementProfile.anchorUnitClass) {
       AnchorUnitClass.MASS_KG -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
@@ -81,7 +82,8 @@ internal object WorkoutAnalyticsHelpers {
       AnchorUnitClass.INTENSITY_DIAL -> InputUnit.INTENSITY
       else -> if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
     }
-    val preset = exercise.defaultStationPresetId?.let { presetsById[it] }
+    val effectivePresetId = stationPresetOverrideId ?: exercise.defaultStationPresetId
+    val preset = effectivePresetId?.let { presetsById[it] }
     if (preset != null) {
       val resolvedUnit = if (preferredUnit in preset.stepsByUnit) {
         preferredUnit

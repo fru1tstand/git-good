@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,6 +111,10 @@ internal fun PlannedSetDragRowItem(
   supersetSlotIndex: Int,
   isCurrentSet: Boolean,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  showTier0Tooltip: Boolean = false,
+  onDismissTier0Tooltip: () -> Unit = {},
+  anchorPopTrigger: Int = 0,
+  reactivePopTrigger: Int = 0,
   isSwipeDeleteEnabled: Boolean,
   isDeleteRevealed: Boolean,
   onDeleteRevealChanged: (Boolean) -> Unit,
@@ -142,30 +147,69 @@ internal fun PlannedSetDragRowItem(
       onEvent(ActiveWorkoutUiEvent.ReorderRowsInSection(secId, ordered))
     },
   )
+  val exercise = resolveExerciseForSet(section, set.draftExerciseId)
+  val rowModifier = modifier
+    .then(rowDragModifier)
+    .graphicsLayer {
+      alpha = if (isDraggingRow) 0f else 1f
+      translationY = if (isRowDragInSection && !isDraggingRow) animatedRowShift else 0f
+    }
 
-  ActiveWorkoutSetRow(
-    sectionId = section.sectionId,
-    set = set,
-    exercise = resolveExerciseForSet(section, set.draftExerciseId),
-    isSupersetGroup = section.isSupersetGroup,
-    supersetSlotIndex = supersetSlotIndex,
-    isCurrentSet = isCurrentSet,
-    canMoveUp = rowIndex > 0,
-    canMoveDown = rowIndex < section.plannedSets.lastIndex,
-    callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
-    unitSystem = unitSystem,
-    showTier0Hint = rowIndex == 0 && set.predictionTier == 0 && set.plannedAnchor == null,
-    isSwipeDeleteEnabled = isSwipeDeleteEnabled,
-    isDeleteRevealed = isDeleteRevealed,
-    onDeleteRevealChanged = onDeleteRevealChanged,
-    targetPropagationPrompt = targetPropagationPrompt,
-    modifier = modifier
-      .then(rowDragModifier)
-      .graphicsLayer {
-        alpha = if (isDraggingRow) 0f else 1f
-        translationY = if (isRowDragInSection && !isDraggingRow) animatedRowShift else 0f
-      },
-  )
+  if (showTier0Tooltip) {
+    Column(
+      modifier = modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Tier0BaselineTooltipBanner(
+        draftExerciseId = set.draftExerciseId,
+        onDismiss = onDismissTier0Tooltip,
+      )
+      ActiveWorkoutSetRow(
+        sectionId = section.sectionId,
+        set = set,
+        exercise = exercise,
+        isSupersetGroup = section.isSupersetGroup,
+        supersetSlotIndex = supersetSlotIndex,
+        isCurrentSet = isCurrentSet,
+        canMoveUp = rowIndex > 0,
+        canMoveDown = rowIndex < section.plannedSets.lastIndex,
+        callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
+        unitSystem = unitSystem,
+        showTier0Hint = false,
+        anchorPopTrigger = anchorPopTrigger,
+        reactivePopTrigger = reactivePopTrigger,
+        isSwipeDeleteEnabled = isSwipeDeleteEnabled,
+        isDeleteRevealed = isDeleteRevealed,
+        onDeleteRevealChanged = onDeleteRevealChanged,
+        targetPropagationPrompt = targetPropagationPrompt,
+        modifier = rowDragModifier.graphicsLayer {
+          alpha = if (isDraggingRow) 0f else 1f
+          translationY = if (isRowDragInSection && !isDraggingRow) animatedRowShift else 0f
+        },
+      )
+    }
+  } else {
+    ActiveWorkoutSetRow(
+      sectionId = section.sectionId,
+      set = set,
+      exercise = exercise,
+      isSupersetGroup = section.isSupersetGroup,
+      supersetSlotIndex = supersetSlotIndex,
+      isCurrentSet = isCurrentSet,
+      canMoveUp = rowIndex > 0,
+      canMoveDown = rowIndex < section.plannedSets.lastIndex,
+      callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
+      unitSystem = unitSystem,
+      showTier0Hint = false,
+      anchorPopTrigger = anchorPopTrigger,
+      reactivePopTrigger = reactivePopTrigger,
+      isSwipeDeleteEnabled = isSwipeDeleteEnabled,
+      isDeleteRevealed = isDeleteRevealed,
+      onDeleteRevealChanged = onDeleteRevealChanged,
+      targetPropagationPrompt = targetPropagationPrompt,
+      modifier = rowModifier,
+    )
+  }
 }
 
 /** Compact `52.dp` collapsed section card used during exercise section hold-drag reorder. */

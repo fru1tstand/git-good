@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -140,6 +141,12 @@ class DebriefFinalizedScreenTest {
     composeRule.onNodeWithTag("floating_geometric_backdrop").assertExists()
     composeRule.onNodeWithTag("debrief_nonagon_radar").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_capacity_high_badge_CHEST").performScrollTo().assertIsDisplayed()
+    val capPillBounds = composeRule.onNodeWithTag("debrief_capacity_high_badge_CHEST").fetchSemanticsNode().boundsInRoot
+    val maxCompactCapPillPx = with(composeRule.density) { 47.dp.toPx() }
+    assertTrue(
+      "Expected Capacity High pill height (${capPillBounds.height}) < M3 48dp minimum ($maxCompactCapPillPx)",
+      capPillBounds.height < maxCompactCapPillPx,
+    )
     composeRule.onNodeWithTag("debrief_skill_badge_chest").performScrollTo().performClick()
     assertTrue(events.contains(DebriefUiEvent.TapMuscleRow(MajorMuscleGroup.CHEST)))
     composeRule.onNodeWithTag("debrief_body_subregion_summary").performScrollTo().assertIsDisplayed()

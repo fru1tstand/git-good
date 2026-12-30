@@ -28,10 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
-import me.fru1t.gitgood.core.ui.components.SetPrBadge
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
+import me.fru1t.gitgood.core.ui.components.WorkoutSetMetricPair
 import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -53,6 +54,7 @@ fun CompletedWorkoutSetRow(
   val set = row.set
   val supersetAccent = colors.supersetColor(row.supersetSlotIndex)
   val effectiveZone = set.targetZone ?: row.exercise.targetZone
+  val showE1rmPr = shouldShowE1rmHeaderPr(set.prTypes)
   val burstState = rememberPrCompletionBurstState(
     isBursting = isPrBursting,
     onFinished = onPrBurstFinished,
@@ -112,7 +114,7 @@ fun CompletedWorkoutSetRow(
             .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          if (showExerciseTitle || effectiveZone != null || row.isAutoSuperset || set.isPrFlagged) {
+          if (showExerciseTitle || effectiveZone != null || row.isAutoSuperset || showE1rmPr) {
             Row(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -147,9 +149,10 @@ fun CompletedWorkoutSetRow(
                   modifier = Modifier.testTag("${tagPrefix}_${set.setId}_superset_pill"),
                 )
               }
-              if (set.isPrFlagged) {
-                SetPrBadge(
-                  label = "PR",
+              if (showE1rmPr) {
+                SetStatusTagPill(
+                  label = "e1RM PR",
+                  accent = colors.legendaryHi,
                   modifier = Modifier.testTag("${tagPrefix}_${set.setId}_pr_badge"),
                 )
               }
@@ -161,27 +164,27 @@ fun CompletedWorkoutSetRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier
-                .weight(1f)
-                .clickable { callbacks.onOpenInlineMetricEditor(set.setId, false) },
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = ActiveWorkoutUiMapper.formatAnchorText(set, row.exercise, unitSystem),
-                style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-                color = colors.inkSecondary,
-                modifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_metric"),
-              )
-              Text(text = "×", style = typography.monoMicro, color = colors.inkMuted)
-              Text(
-                text = ActiveWorkoutUiMapper.formatReactiveText(set, row.exercise),
-                style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
-                color = colors.inkSecondary,
-                modifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_metric"),
-              )
-            }
+            WorkoutSetMetricPair(
+              anchorValue = ActiveWorkoutUiMapper.formatAnchorValueOnly(set, row.exercise, unitSystem),
+              anchorUnit = ActiveWorkoutUiMapper.formatAnchorUnitOnly(set, row.exercise, unitSystem),
+              reactiveValue = ActiveWorkoutUiMapper.formatReactiveValueOnly(set, row.exercise),
+              reactiveUnit = ActiveWorkoutUiMapper.formatReactiveUnitOnly(set, row.exercise),
+              isAnchorPinned = set.isAnchorPinned,
+              isReactivePinned = set.isReactivePinned,
+              isAnchorPr = PrType.ANCHOR_AT_REACTIVE in set.prTypes,
+              isReactivePr = PrType.REACTIVE_AT_ANCHOR in set.prTypes,
+              isUnilateralSplit = set.isUnilateralSplit,
+              isDimmed = true,
+              anchorModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_metric"),
+              reactiveModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_metric"),
+              anchorPinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_pin_dot"),
+              reactivePinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_pin_dot"),
+              anchorPrModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_pr"),
+              reactivePrModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_pr"),
+              onAnchorClick = { callbacks.onOpenInlineMetricEditor(set.setId, true) },
+              onReactiveClick = { callbacks.onOpenInlineMetricEditor(set.setId, false) },
+              modifier = Modifier.weight(1f),
+            )
 
             SetInlineAttributePills(
               set = set,

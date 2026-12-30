@@ -37,6 +37,8 @@ internal object ScrimSetOverlayMapper {
       onDeleteSet = { onEvent(ExerciseScrimUiEvent.DeleteSet(it)) },
       onApplyLiveAdjustment = { onEvent(ExerciseScrimUiEvent.ApplyLiveAdjustment(it)) },
       onDismissLiveAdjustment = { onEvent(ExerciseScrimUiEvent.DismissLiveAdjustment(it)) },
+      onApplyTargetPropagation = { onEvent(ExerciseScrimUiEvent.ApplyTargetPropagation) },
+      onDismissTargetPropagation = { onEvent(ExerciseScrimUiEvent.DismissTargetPropagation) },
       onMoveSet = null,
       onExerciseHeaderClick = null,
     )
@@ -94,26 +96,38 @@ internal object ScrimSetOverlayMapper {
     val profile = context.activeVersion.measurementProfile
     val activeAnchor = if (item.isCompleted) item.actualAnchor ?: item.plannedAnchor else item.plannedAnchor
     val activeReactive = if (item.isCompleted) item.actualReactive ?: item.plannedReactive else item.plannedReactive
-    val anchorValStr = formatAnchorValueText(activeAnchor, profile, unitSystem)
-    val anchorUnitStr = UnitFormatters.anchorUnitLabel(
-      dimension = profile.anchorDimension,
-      inputUnit = item.stationSnapshot.inputUnit,
-      unitSystem = unitSystem,
-    )
+    val anchorValStr = formatAnchorValueText(activeAnchor, context.bodyweightFraction, profile, unitSystem)
+    val anchorUnitStr = if (context.bodyweightFraction > 0.0 &&
+      profile.anchorDimension == AnchorDimension.WEIGHT &&
+      (activeAnchor == null || abs(activeAnchor) < 0.005)
+    ) {
+      ""
+    } else {
+      UnitFormatters.anchorUnitLabel(
+        dimension = profile.anchorDimension,
+        inputUnit = item.stationSnapshot.inputUnit,
+        unitSystem = unitSystem,
+      )
+    }
     val isInfinity = !item.isCompleted &&
       item.plannedReactive != null &&
       ReactiveScaling.isReactiveInfinity(item.plannedReactive!!, profile)
     val reactiveUnitStr = if (isInfinity) {
       "heavier!"
     } else if (item.isUnilateralSplit) {
-      "L / R"
+      "L:R"
     } else {
       SetEntryUiMapper.reactiveUnitLabel(profile.reactiveDimension)
     }
     val reactiveValStr = formatReactiveValue(item, profile)
     val achievedBox = formatAchievedBox(item, profile)
-    val anchorLabel = activeAnchor?.let {
-      UnitFormatters.formatAnchorValue(it, profile, item.stationSnapshot.inputUnit, unitSystem)
+    val resolvedAnchorForLabel = activeAnchor ?: if (profile.anchorDimension != AnchorDimension.SPEED) 0.0 else null
+    val anchorLabel = resolvedAnchorForLabel?.let {
+      if (context.bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
+        UnitFormatters.formatBodyweightAnchorFull(it, context.bodyweightFraction, item.stationSnapshot.inputUnit)
+      } else {
+        null
+      } ?: UnitFormatters.formatAnchorValue(it, profile, item.stationSnapshot.inputUnit, unitSystem)
     } ?: "—"
     val reactiveLabel = if (reactiveValStr == "—") "—" else "$reactiveValStr $reactiveUnitStr"
     val effectiveLoadLabel = formatDualEffectiveLoad(item, unitSystem)
@@ -177,10 +191,19 @@ internal object ScrimSetOverlayMapper {
 
   private fun formatAnchorValueText(
     anchor: Double?,
+    bodyweightFraction: Double,
     profile: MeasurementProfile,
     unitSystem: UnitSystem,
   ): String {
-    if (anchor == null) return "—"
+    if (anchor == null) {
+      if (bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
+        return UnitFormatters.formatBodyweightAnchorValue(0.0, bodyweightFraction) ?: "BW"
+      }
+      return if (profile.anchorDimension == AnchorDimension.SPEED) "—" else "0"
+    }
+    if (bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
+      UnitFormatters.formatBodyweightAnchorValue(anchor, bodyweightFraction)?.let { return it }
+    }
     return when (profile.anchorDimension) {
       AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(anchor, unitSystem)
       AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(anchor.roundToInt())
@@ -195,7 +218,7 @@ internal object ScrimSetOverlayMapper {
     val dim = profile.reactiveDimension
     if (set.isCompleted) {
       if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "${formatSingleReactive(set.actualReactiveLeft!!, dim)}/${formatSingleReactive(set.actualReactiveRight!!, dim)}"
+        return "${formatSingleReactive(set.actualReactiveLeft!!, dim)}:${formatSingleReactive(set.actualReactiveRight!!, dim)}"
       }
       return formatSingleReactive(set.actualReactive ?: set.plannedReactive ?: 0, dim)
     }
@@ -205,7 +228,7 @@ internal object ScrimSetOverlayMapper {
       set.isUnilateralSplit -> {
         val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
         val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "${formatSingleReactive(left, dim)}/${formatSingleReactive(right, dim)}"
+        "${formatSingleReactive(left, dim)}:${formatSingleReactive(right, dim)}"
       }
       else -> formatSingleReactive(planned, dim)
     }
@@ -215,7 +238,7 @@ internal object ScrimSetOverlayMapper {
     val dim = profile.reactiveDimension
     if (set.isCompleted) {
       if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "✓ ${formatSingleReactive(set.actualReactiveLeft!!, dim)}/${formatSingleReactive(set.actualReactiveRight!!, dim)}"
+        return "✓ ${formatSingleReactive(set.actualReactiveLeft!!, dim)}:${formatSingleReactive(set.actualReactiveRight!!, dim)}"
       }
       val r = set.actualReactive ?: set.plannedReactive ?: 0
       return "✓ ${formatSingleReactive(r, dim)}"
@@ -226,7 +249,7 @@ internal object ScrimSetOverlayMapper {
       set.isUnilateralSplit -> {
         val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
         val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "${formatSingleReactive(left, dim)}/${formatSingleReactive(right, dim)}"
+        "${formatSingleReactive(left, dim)}:${formatSingleReactive(right, dim)}"
       }
       else -> formatSingleReactive(planned, dim)
     }

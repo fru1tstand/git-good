@@ -164,12 +164,19 @@ private fun ActiveRotationCard(
           borderColor = colors.commitSoftBorder,
           textColor = colors.commitHi,
         )
+        content.activeBranchId?.let { activeBranchId ->
+          PickerEditIconButton(
+            onClick = { onEvent(TemplatePickerUiEvent.EditRotationClicked(activeBranchId)) },
+            contentDescription = "Edit ${content.activeBranchName ?: "Active Rotation"}",
+            tag = "picker_active_rotation_edit",
+            enabled = !content.isLaunching,
+          )
+        }
       }
 
       if (content.activeRotationMuscleCounts.isNotEmpty()) {
         MuscleSetChips(
           counts = content.activeRotationMuscleCounts,
-          maxVisible = 6,
           tagPrefix = "picker_active_rot_muscle",
         )
       }
@@ -183,6 +190,7 @@ private fun ActiveRotationCard(
             enabled = !content.isLaunching,
             tagPrefix = cardTag,
             isHighlighted = isToday,
+            onEditClick = { onEvent(TemplatePickerUiEvent.EditTemplateClicked(item.templateId)) },
             rightPill = {
               when {
                 isToday -> StatusPillBadge("TODAY", colors.commit, colors.commitHi, colors.inkInverse)

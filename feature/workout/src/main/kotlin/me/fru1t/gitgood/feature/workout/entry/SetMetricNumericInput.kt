@@ -103,6 +103,7 @@ internal fun InlineMetricNumericField(
   onDone: () -> Unit = {},
   suffix: String? = null,
   suffixColor: Color = GitGoodTheme.colors.inkSecondary,
+  visualTransformation: VisualTransformation? = null,
 ) {
   val colors = GitGoodTheme.colors
   val focusManager = LocalFocusManager.current
@@ -167,7 +168,7 @@ internal fun InlineMetricNumericField(
       }
     },
     singleLine = true,
-    visualTransformation = remember(suffix, suffixColor) {
+    visualTransformation = visualTransformation ?: remember(suffix, suffixColor) {
       if (suffix.isNullOrEmpty()) {
         VisualTransformation.None
       } else {
@@ -222,7 +223,10 @@ internal fun InlineMetricNumericField(
               }
             },
           )
-          .padding(horizontal = if (suffix.isNullOrEmpty()) 8.dp else 4.dp, vertical = 4.dp),
+          .padding(
+            horizontal = if (suffix.isNullOrEmpty() && visualTransformation == null) 8.dp else 3.dp,
+            vertical = 4.dp,
+          ),
       ) {
         if (currentValue.text.isEmpty()) {
           val effectivePlaceholder = if (

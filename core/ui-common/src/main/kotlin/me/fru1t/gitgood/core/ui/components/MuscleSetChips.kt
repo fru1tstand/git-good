@@ -2,10 +2,9 @@ package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,10 +27,9 @@ data class MuscleSetCount(
 )
 
 /**
- * Wrapping row of compact muscle badges paired with tabular `×N` set counts, used across
- * Rotation, Workout, and Vibes cards.
+ * Single-line horizontally scrollable row of compact muscle badges paired with tabular `×N`
+ * set counts and edge fade masks, used across Rotation, Workout, and Vibes cards.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MuscleSetChips(
   counts: List<MuscleSetCount>,
@@ -46,12 +44,11 @@ fun MuscleSetChips(
   val visible = counts.take(maxVisible.coerceAtLeast(0))
   val overflowCount = (counts.size - visible.size).coerceAtLeast(0)
 
-  FlowRow(
+  FadingHorizontalChipRow(
     modifier = modifier,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    visible.forEach { entry ->
+    items(visible, key = { it.muscle.name }) { entry ->
       val isSelected = entry.muscle in selectedMuscles
       val chipColor = if (isSelected) colors.xpSoftFill else colors.interactive
       val borderColor = if (isSelected) colors.xpSoftBorder else colors.border
@@ -70,11 +67,15 @@ fun MuscleSetChips(
             text = entry.muscle.shortLabel,
             style = typography.labelSm,
             color = labelColor,
+            maxLines = 1,
+            softWrap = false,
           )
           Text(
             text = "×${entry.setCount}",
             style = typography.monoLabelSm,
             color = if (isSelected) colors.xpHi else colors.inkSecondary,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }
@@ -102,20 +103,24 @@ fun MuscleSetChips(
     }
 
     if (overflowCount > 0) {
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.elevated,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = Modifier
-          .semantics(mergeDescendants = true) {}
-          .testTag("${tagPrefix}_overflow"),
-      ) {
-        Text(
-          text = "+$overflowCount",
-          style = typography.monoLabelSm,
-          color = colors.inkSecondary,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-        )
+      item(key = "overflow") {
+        Surface(
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = colors.elevated,
+          border = BorderStroke(1.dp, colors.border),
+          modifier = Modifier
+            .semantics(mergeDescendants = true) {}
+            .testTag("${tagPrefix}_overflow"),
+        ) {
+          Text(
+            text = "+$overflowCount",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+          )
+        }
       }
     }
   }

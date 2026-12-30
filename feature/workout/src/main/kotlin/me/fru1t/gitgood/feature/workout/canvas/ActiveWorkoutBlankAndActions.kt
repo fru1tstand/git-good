@@ -50,13 +50,16 @@ fun BlankSlateWorkoutContent(
     CompactEffortStrip(
       effortValue = draftSlider,
       onEffortChange = { draftSlider = it },
-      onEffortChangeFinished = {
-        onEvent(ActiveWorkoutUiEvent.EffortSliderCommitted(draftSlider.roundToInt().coerceIn(0, 10)))
-      },
       isFixedThreeSets = footerState.setCountMode == DraftSetCountMode.FIXED_3,
       onToggleSetCountMode = { onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode) },
       hasManualPins = footerState.hasManualPins,
       onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
+      isLocked = footerState.isEffortLocked,
+      onLockAndApply = {
+        onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(draftSlider.roundToInt().coerceIn(0, 10)))
+      },
+      onDismissEffort = { onEvent(ActiveWorkoutUiEvent.DismissEffortCard) },
+      onUnlockEffort = { onEvent(ActiveWorkoutUiEvent.UnlockEffortSlider) },
       tagPrefix = "workout_draft_effort_strip",
     )
     Text(

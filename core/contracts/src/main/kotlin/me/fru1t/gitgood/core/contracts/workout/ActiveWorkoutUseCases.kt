@@ -46,7 +46,8 @@ data class ActiveDraftSetItem(
   val attributes: SetAttributes = SetAttributes(),
   val autoFailureTriggered: Boolean = false,
   val wasSwapped: Boolean = false,
-  val isPrFlagged: Boolean = false,
+  val prTypes: Set<PrType> = emptySet(),
+  val isPrFlagged: Boolean = prTypes.isNotEmpty(),
   val predictionTier: Int = 0,
   val liveAdjustmentChip: LiveAdjustmentChip? = null,
   val isAnchorPinned: Boolean = false,
@@ -136,6 +137,7 @@ data class ActiveDraftState(
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   val hasManualPins: Boolean = false,
   val muscleSlots: List<ActiveDraftMuscleSlotItem> = emptyList(),
+  val isEffortLocked: Boolean = false,
 )
 
 /** Streams view-ready active workout draft state. */

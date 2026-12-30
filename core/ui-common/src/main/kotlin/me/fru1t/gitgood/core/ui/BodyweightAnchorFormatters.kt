@@ -1,5 +1,10 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.InputUnit
@@ -12,6 +17,7 @@ import me.fru1t.gitgood.core.model.InputUnit
 internal object BodyweightAnchorFormatters {
 
   private const val ZERO_EPSILON = 0.005
+  private val NARROW_SPACE_STYLE = SpanStyle(fontSize = 5.sp)
 
   fun formatValue(
     rawAnchor: Double,
@@ -30,6 +36,30 @@ internal object BodyweightAnchorFormatters {
     val magnitude = NumpadValidator.formatNumber(abs(rawAnchor))
     val sign = if (rawAnchor > 0.0) "+" else "-"
     return "$prefix $sign $magnitude"
+  }
+
+  fun formatAnnotatedValue(
+    rawAnchor: Double,
+    bodyweightFraction: Double,
+  ): AnnotatedString? = formatValue(rawAnchor, bodyweightFraction)?.let(::withNarrowOperatorSpaces)
+
+  fun withNarrowOperatorSpaces(formatted: String): AnnotatedString = buildAnnotatedString {
+    val plusIdx = formatted.indexOf(" + ")
+    val minusIdx = formatted.indexOf(" - ")
+    val opIdx = when {
+      plusIdx >= 0 -> plusIdx
+      minusIdx >= 0 -> minusIdx
+      else -> -1
+    }
+    if (opIdx < 0) {
+      append(formatted)
+    } else {
+      append(formatted.substring(0, opIdx))
+      withStyle(NARROW_SPACE_STYLE) { append(" ") }
+      append(formatted[opIdx + 1])
+      withStyle(NARROW_SPACE_STYLE) { append(" ") }
+      append(formatted.substring(opIdx + 3))
+    }
   }
 
   fun formatFull(

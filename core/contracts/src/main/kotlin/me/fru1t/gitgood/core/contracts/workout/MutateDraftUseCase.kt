@@ -135,6 +135,15 @@ interface MutateDraftUseCase {
 
   suspend fun setEffortSlider(value0to10: Int): AppResult<Unit>
 
+  suspend fun setEffortLocked(locked: Boolean): AppResult<Unit>
+
+  suspend fun lockAndApplyEffortGoal(value0to10: Int): AppResult<Unit>
+
+  suspend fun setExerciseSetupNotesOverride(
+    draftExerciseId: String,
+    notes: String?,
+  ): AppResult<Unit>
+
   suspend fun setExerciseRir(
     draftExerciseId: String,
     rir: RirFeedback?,

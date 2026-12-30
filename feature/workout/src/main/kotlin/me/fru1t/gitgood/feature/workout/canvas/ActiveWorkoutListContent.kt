@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -67,6 +66,10 @@ fun ActiveWorkoutSetList(
   val dragController = rememberActiveWorkoutDragController()
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
   val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
+  val popState = rememberEffortCascadeController(content, state, listState)
+  var dismissedTier0ExerciseIds by remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
+
+  rememberNextSetAutoScroll(content = content, state = state, listState = listState)
 
   val canvasItems = remember(content.sections, content.muscleSlots) {
     ActiveWorkoutMutationHelpers.buildOrderedCanvasItems(content.sections, content.muscleSlots)
@@ -115,20 +118,21 @@ fun ActiveWorkoutSetList(
       }
 
       item(key = "draft_effort_strip") {
-        AnimatedVisibility(visible = content.completedSetRowsCount == 0) {
-          CompactEffortStrip(
-            effortValue = draftSlider,
-            onEffortChange = { draftSlider = it },
-            onEffortChangeFinished = {
-              onEvent(ActiveWorkoutUiEvent.EffortSliderCommitted(draftSlider.roundToInt().coerceIn(0, 10)))
-            },
-            isFixedThreeSets = content.setCountMode == DraftSetCountMode.FIXED_3,
-            onToggleSetCountMode = { onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode) },
-            hasManualPins = content.hasManualPins,
-            onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
-            tagPrefix = "workout_draft_effort_strip",
-          )
-        }
+        CompactEffortStrip(
+          effortValue = draftSlider,
+          onEffortChange = { draftSlider = it },
+          isFixedThreeSets = content.setCountMode == DraftSetCountMode.FIXED_3,
+          onToggleSetCountMode = { onEvent(ActiveWorkoutUiEvent.ToggleSetCountMode) },
+          hasManualPins = content.hasManualPins,
+          onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
+          isLocked = content.isEffortLocked,
+          onLockAndApply = {
+            onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(draftSlider.roundToInt().coerceIn(0, 10)))
+          },
+          onDismissEffort = { onEvent(ActiveWorkoutUiEvent.DismissEffortCard) },
+          onUnlockEffort = { onEvent(ActiveWorkoutUiEvent.UnlockEffortSlider) },
+          tagPrefix = "workout_draft_effort_strip",
+        )
       }
 
       if (content.synergistPreFatigueWarnings.isNotEmpty()) {
@@ -188,6 +192,10 @@ fun ActiveWorkoutSetList(
                 items = section.plannedSets,
                 key = { _, set -> "set_${set.setId}" },
               ) { idx, set ->
+                val showTier0Tooltip = idx == 0 &&
+                  set.predictionTier == 0 &&
+                  set.plannedAnchor == null &&
+                  set.draftExerciseId !in dismissedTier0ExerciseIds
                 PlannedSetDragRowItem(
                   section = section,
                   set = set,
@@ -195,6 +203,12 @@ fun ActiveWorkoutSetList(
                   supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
                   isCurrentSet = set.setId == content.nextUncompletedSetId,
                   unitSystem = state.unitSystem,
+                  showTier0Tooltip = showTier0Tooltip,
+                  onDismissTier0Tooltip = {
+                    dismissedTier0ExerciseIds = dismissedTier0ExerciseIds + set.draftExerciseId
+                  },
+                  anchorPopTrigger = popState.anchorPopTriggers[set.setId] ?: 0,
+                  reactivePopTrigger = popState.reactivePopTriggers[set.setId] ?: 0,
                   isSwipeDeleteEnabled = isUserScrollEnabled,
                   isDeleteRevealed = revealedDeleteSetId == set.setId,
                   onDeleteRevealChanged = { open ->

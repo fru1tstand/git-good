@@ -57,7 +57,7 @@ fun FlankedNumericStepper(
   minusTestTag: String? = null,
   plusTestTag: String? = null,
   inputTestTag: String? = null,
-  buttonSize: Dp = if (compact) 36.dp else 44.dp,
+  buttonSize: Dp = if (compact) 36.dp else rememberResponsiveSquareStepperSize(),
   inputMinWidth: Dp = if (compact) 34.dp else 42.dp,
   inputMaxWidth: Dp = if (allowColonTime) 72.dp else if (compact) 48.dp else 56.dp,
   fillCenterSpace: Boolean = true,

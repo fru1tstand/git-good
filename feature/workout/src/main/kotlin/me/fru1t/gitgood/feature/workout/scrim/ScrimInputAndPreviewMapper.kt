@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.GhostOverloadPreview
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPill
@@ -14,6 +16,7 @@ import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 import me.fru1t.gitgood.feature.workout.entry.SetEntryValidator
 
 internal object ScrimInputAndPreviewMapper {
@@ -124,18 +127,53 @@ internal object ScrimInputAndPreviewMapper {
       QuickAddPillType.LAST_SET, QuickAddPillType.WARMUP_RAMP -> pill.enabled
       else -> true
     }
-    val preview = if (pill.previewSets.isEmpty()) {
+    val first = pill.previewSets.firstOrNull()
+    val rawAnchor = first?.predictedAnchor ?: if (
+      first != null && profile.anchorDimension != AnchorDimension.SPEED
+    ) {
+      0.0
+    } else {
+      null
+    }
+    val isBwWeight = bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT
+    val anchorValue = when {
+      rawAnchor == null -> "—"
+      isBwWeight -> UnitFormatters.formatBodyweightAnchorValue(rawAnchor, bodyweightFraction) ?: "BW"
+      profile.anchorDimension == AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(rawAnchor, unitSystem)
+      profile.anchorDimension == AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(rawAnchor.roundToInt())
+      else -> NumpadValidator.formatNumber(rawAnchor)
+    }
+    val anchorUnit = when {
+      rawAnchor == null -> ""
+      isBwWeight && abs(rawAnchor) < 0.005 -> ""
+      else -> UnitFormatters.anchorUnitLabel(profile.anchorDimension, inputUnit, unitSystem)
+    }
+    val reactiveDim = profile.reactiveDimension
+    val reactiveValue = when {
+      first == null -> "—"
+      first.isReactiveInfinity -> "∞"
+      first.predictedReactive != null && reactiveDim == ReactiveDimension.DURATION ->
+        UnitFormatters.formatDurationMmSs(first.predictedReactive!!)
+      first.predictedReactive != null -> first.predictedReactive.toString()
+      else -> "—"
+    }
+    val reactiveUnit = when {
+      first == null -> ""
+      first.isReactiveInfinity -> "heavier!"
+      else -> SetEntryUiMapper.reactiveUnitLabel(reactiveDim)
+    }
+    val isWarmup = pill.type == QuickAddPillType.WARMUP_SINGLE || pill.type == QuickAddPillType.WARMUP_RAMP
+    val countPrefix = if (pill.previewSets.size > 1) "${pill.previewSets.size}×" else null
+    val preview = if (first == null) {
       "—"
     } else {
-      val first = pill.previewSets.first()
-      val a = first.predictedAnchor?.let { anchor ->
-        if (bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
+      val a = rawAnchor?.let { anchor ->
+        if (isBwWeight) {
           UnitFormatters.formatBodyweightAnchorFull(anchor, bodyweightFraction, inputUnit)
         } else {
           null
         } ?: UnitFormatters.formatAnchorValue(anchor, profile, inputUnit, unitSystem)
       }
-      val reactiveDim = profile.reactiveDimension
       val unitShort = if (reactiveDim == ReactiveDimension.REPS) {
         "r"
       } else {
@@ -151,7 +189,19 @@ internal object ScrimInputAndPreviewMapper {
       val targetSummary = if (a != null) "$a × $r" else r
       if (pill.previewSets.size > 1) "${pill.previewSets.size}× ($targetSummary)" else targetSummary
     }
-    return ScrimQuickAddPillUi(pill.type, pill.label, preview, pill.enabled, visible)
+    return ScrimQuickAddPillUi(
+      type = pill.type,
+      label = pill.label,
+      previewSummary = preview,
+      enabled = pill.enabled,
+      visible = visible,
+      anchorValue = anchorValue,
+      anchorUnit = anchorUnit,
+      reactiveValue = reactiveValue,
+      reactiveUnit = reactiveUnit,
+      isWarmup = isWarmup,
+      countPrefix = countPrefix,
+    )
   }
 
   fun mapScatterPoints(

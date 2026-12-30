@@ -28,6 +28,8 @@ data class TemplateItemDraft(
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
   val targetZone: CardioZone? = null,
+  val stationPresetOverrideId: String? = null,
+  val setupNotesOverride: String? = null,
 )
 
 /** Editable template form payload (`View 14`). */

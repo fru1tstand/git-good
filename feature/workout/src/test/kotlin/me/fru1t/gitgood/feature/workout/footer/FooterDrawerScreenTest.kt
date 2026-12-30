@@ -88,22 +88,22 @@ class FooterDrawerScreenTest {
       ActiveSessionFooterDrawer(state = footerState, onEvent = { events += it })
     }
 
-    composeRule.onNodeWithTag("footer_drawer_rest_minus_30").performClick()
+    composeRule.onNodeWithTag("footer_drawer_rest_minus_30").performScrollTo().performClick()
     assertEquals(FooterUiEvent.AdjustRestSeconds(-30), events.last())
 
-    composeRule.onNodeWithTag("footer_drawer_rest_plus_30").performClick()
+    composeRule.onNodeWithTag("footer_drawer_rest_plus_30").performScrollTo().performClick()
     assertEquals(FooterUiEvent.AdjustRestSeconds(30), events.last())
 
-    composeRule.onNodeWithTag("footer_drawer_rest_skip").performClick()
+    composeRule.onNodeWithTag("footer_drawer_rest_skip").performScrollTo().performClick()
     assertEquals(FooterUiEvent.SkipRest, events.last())
 
     // Idle rest shows Start Manual Rest
     footerState = footerState.copy(restRemainingMs = null, restRemainingFormatted = "00:00")
-    composeRule.onNodeWithTag("footer_drawer_rest_start").performClick()
+    composeRule.onNodeWithTag("footer_drawer_rest_start").performScrollTo().performClick()
     assertEquals(FooterUiEvent.StartManualRest, events.last())
 
     // Switch to Stopwatch mode
-    composeRule.onNodeWithTag("footer_drawer_mode_stopwatch").performClick()
+    composeRule.onNodeWithTag("footer_drawer_mode_stopwatch").performScrollTo().performClick()
     assertEquals(FooterUiEvent.SelectTimerMode(TimerMode.STOPWATCH), events.last())
 
     footerState = footerState.copy(
@@ -112,17 +112,21 @@ class FooterDrawerScreenTest {
       stopwatchFormatted = "00:15",
       stopwatchRunning = false,
     )
-    composeRule.onNodeWithTag("footer_drawer_stopwatch_toggle").performClick()
+    composeRule.onNodeWithTag("footer_drawer_stopwatch_toggle").performScrollTo().performClick()
     assertEquals(FooterUiEvent.ToggleStopwatch, events.last())
 
-    composeRule.onNodeWithTag("footer_drawer_stopwatch_reset").performClick()
+    composeRule.onNodeWithTag("footer_drawer_stopwatch_reset").performScrollTo().performClick()
     assertEquals(FooterUiEvent.ResetStopwatch, events.last())
 
-    // Effort slider release commits value + CompactEffortStrip pills dispatch set mode & reset pins
+    // Effort slider + Lock & Set Goal commits value & closes drawer; Dismiss emits DismissEffortCard
     composeRule.onNodeWithTag("footer_drawer_effort_slider")
       .performScrollTo()
       .performTouchInput { swipeRight(startX = width * 0.25f, endX = width * 0.9f) }
-    assertTrue(events.any { it is FooterUiEvent.EffortSliderCommitted })
+    composeRule.onNodeWithTag("footer_drawer_effort_lock_apply").performScrollTo().performClick()
+    assertTrue(events.any { it is FooterUiEvent.LockAndApplyEffortGoal })
+    assertTrue(events.contains(FooterUiEvent.CloseDrawer))
+    composeRule.onNodeWithTag("footer_drawer_effort_dismiss").performScrollTo().performClick()
+    assertEquals(FooterUiEvent.DismissEffortCard, events.last())
 
     footerState = footerState.copy(hasManualPins = true, setCountMode = DraftSetCountMode.FIXED_3)
     composeRule.onNodeWithText("Working sets: 3", useUnmergedTree = true).performScrollTo().assertIsDisplayed()

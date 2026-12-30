@@ -26,7 +26,6 @@ import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.ui.components.SetAchievedBadge
 import me.fru1t.gitgood.core.ui.components.SetAttributePills
-import me.fru1t.gitgood.core.ui.components.SetPrBadge
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.components.WorkoutSectionHeaderRow
 import me.fru1t.gitgood.core.ui.components.WorkoutSetMetricPair
@@ -117,15 +116,15 @@ private fun CommitSetReadRow(
           .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
       ) {
-        if (set.prTypes.isNotEmpty()) {
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            set.prTypes.forEach { prType ->
-              SetPrBadge(label = prBadgeLabel(prType))
-            }
-          }
+        val showE1rmPr = PrType.ESTIMATED_MAX in set.prTypes &&
+          PrType.ANCHOR_AT_REACTIVE !in set.prTypes &&
+          PrType.REACTIVE_AT_ANCHOR !in set.prTypes
+        if (showE1rmPr) {
+          SetStatusTagPill(
+            label = "e1RM PR",
+            accent = colors.legendaryHi,
+            modifier = Modifier.testTag("commit_set_${set.setId}_e1rm_pr_badge"),
+          )
         }
 
         Row(
@@ -138,7 +137,11 @@ private fun CommitSetReadRow(
             anchorUnit = set.anchorUnitLabel,
             reactiveValue = set.reactiveValueLabel,
             reactiveUnit = set.reactiveUnitLabel,
+            isAnchorPr = PrType.ANCHOR_AT_REACTIVE in set.prTypes,
+            isReactivePr = PrType.REACTIVE_AT_ANCHOR in set.prTypes,
             isUnilateralSplit = set.isUnilateralSplit,
+            anchorPrModifier = Modifier.testTag("commit_set_${set.setId}_anchor_pr"),
+            reactivePrModifier = Modifier.testTag("commit_set_${set.setId}_reactive_pr"),
             modifier = Modifier.weight(1f),
           )
           SetAttributePills(
@@ -177,10 +180,4 @@ private fun resolveSetAttributes(set: CommitSetDisplayUi): SetAttributes {
     finisher = "FIN" in set.attributeTags,
     restPause = "RP" in set.attributeTags,
   )
-}
-
-private fun prBadgeLabel(prType: PrType): String = when (prType) {
-  PrType.ANCHOR_AT_REACTIVE -> "LOAD PR"
-  PrType.REACTIVE_AT_ANCHOR -> "REP PR"
-  PrType.ESTIMATED_MAX -> "1RM PR"
 }

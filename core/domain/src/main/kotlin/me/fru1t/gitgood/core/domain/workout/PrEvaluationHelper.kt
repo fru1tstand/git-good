@@ -78,6 +78,45 @@ internal object PrEvaluationHelper {
     return result
   }
 
+  fun evaluateDraftSetPrTypes(
+    set: DraftSet,
+    effectiveSi: Double,
+    anchorUnitClass: AnchorUnitClass,
+    bodyweightFraction: Double,
+    priorBaselines: List<PrBaselineRecord>,
+    ke: Double,
+    isCutShort: Boolean,
+  ): Set<PrType> {
+    if (set.isCompleted) {
+      return evaluatePrFlags(
+        candidateEffectiveSi = effectiveSi,
+        candidateReactive = set.actualReactive ?: 0,
+        isUnilateralSplit = set.isUnilateralSplit,
+        leftReactive = set.actualReactiveLeft,
+        rightReactive = set.actualReactiveRight,
+        anchorUnitClass = anchorUnitClass,
+        priorBaselines = priorBaselines,
+        ke = ke,
+        isEligibleByAttribute = set.attributes.isEligibleForPr,
+        isCutShort = isCutShort,
+      )
+    }
+    val plannedR = set.plannedReactive ?: return emptySet()
+    if ((set.plannedAnchor == null && bodyweightFraction <= 0.0) || plannedR <= 0) return emptySet()
+    return evaluatePrFlags(
+      candidateEffectiveSi = effectiveSi,
+      candidateReactive = plannedR,
+      isUnilateralSplit = set.isUnilateralSplit,
+      leftReactive = set.plannedReactiveLeft,
+      rightReactive = set.plannedReactiveRight,
+      anchorUnitClass = anchorUnitClass,
+      priorBaselines = priorBaselines,
+      ke = ke,
+      isEligibleByAttribute = set.attributes.isEligibleForPr,
+      isCutShort = isCutShort,
+    )
+  }
+
   fun toDraftBaselineRecords(
     sets: List<DraftSet>,
     isCutShort: Boolean,

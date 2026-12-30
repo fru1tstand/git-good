@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -98,26 +101,28 @@ internal fun ProvisionalRawReceiptCard(
       }
 
       if (content.totalSegmentsInCommit > 1 && content.availableSegmentIds.size > 1) {
-        FlowRow(
-          modifier = Modifier.testTag("debrief_input_segment_pills"),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          content.availableSegmentIds.forEachIndexed { idx, segId ->
-            val isCurrent = segId == content.segmentId
-            Surface(
-              onClick = { if (!isCurrent) onSelectSegment(segId) },
-              shape = RoundedCornerShape(GitGoodRadii.full),
-              color = if (isCurrent) colors.xpSoftFill else colors.canvas,
-              border = BorderStroke(1.dp, if (isCurrent) colors.xp else colors.border),
-              modifier = Modifier.testTag("debrief_segment_tab_$segId"),
-            ) {
-              Text(
-                text = "Seg ${idx + 1}",
-                style = typography.monoMicro,
-                color = if (isCurrent) colors.xpHi else colors.inkSecondary,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-              )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+          FlowRow(
+            modifier = Modifier.testTag("debrief_input_segment_pills"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            content.availableSegmentIds.forEachIndexed { idx, segId ->
+              val isCurrent = segId == content.segmentId
+              Surface(
+                onClick = { if (!isCurrent) onSelectSegment(segId) },
+                shape = RoundedCornerShape(GitGoodRadii.full),
+                color = if (isCurrent) colors.xpSoftFill else colors.canvas,
+                border = BorderStroke(1.dp, if (isCurrent) colors.xp else colors.border),
+                modifier = Modifier.testTag("debrief_segment_tab_$segId"),
+              ) {
+                Text(
+                  text = "Seg ${idx + 1}",
+                  style = typography.monoMicro,
+                  color = if (isCurrent) colors.xpHi else colors.inkSecondary,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+              }
             }
           }
         }

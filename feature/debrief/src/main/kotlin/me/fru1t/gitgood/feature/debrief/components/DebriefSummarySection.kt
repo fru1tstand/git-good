@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.TemplateCompletionResult
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
@@ -144,25 +147,27 @@ private fun SegmentSwitcherRow(
         style = typography.monoMicro,
         color = colors.inkMuted,
       )
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        segmentIds.forEachIndexed { idx, segId ->
-          val isCurrent = segId == content.segmentId
-          Surface(
-            onClick = { if (!isCurrent) onSelectSegment(segId) },
-            shape = RoundedCornerShape(GitGoodRadii.full),
-            color = if (isCurrent) colors.xp else colors.interactive,
-            border = BorderStroke(1.dp, if (isCurrent) colors.xp else colors.border),
-            modifier = Modifier.testTag("debrief_segment_tab_$segId"),
-          ) {
-            Text(
-              text = "Segment ${idx + 1}",
-              style = typography.monoLabelSm,
-              color = if (isCurrent) colors.inkInverse else colors.inkSecondary,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          segmentIds.forEachIndexed { idx, segId ->
+            val isCurrent = segId == content.segmentId
+            Surface(
+              onClick = { if (!isCurrent) onSelectSegment(segId) },
+              shape = RoundedCornerShape(GitGoodRadii.full),
+              color = if (isCurrent) colors.xp else colors.interactive,
+              border = BorderStroke(1.dp, if (isCurrent) colors.xp else colors.border),
+              modifier = Modifier.testTag("debrief_segment_tab_$segId"),
+            ) {
+              Text(
+                text = "Segment ${idx + 1}",
+                style = typography.monoLabelSm,
+                color = if (isCurrent) colors.inkInverse else colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+              )
+            }
           }
         }
       }

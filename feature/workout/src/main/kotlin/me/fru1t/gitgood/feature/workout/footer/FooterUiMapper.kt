@@ -37,6 +37,7 @@ object FooterUiMapper {
       totalSets = totalSets,
       completedReps = draft?.totalCompletedReps ?: 0,
       effortSlider = draft?.effortSlider ?: 5,
+      isEffortLocked = draft?.isEffortLocked ?: false,
       setCountMode = draft?.setCountMode ?: DraftSetCountMode.FIXED_3,
       hasManualPins = draft?.hasManualPins ?: false,
       showDoneButton = showDone,

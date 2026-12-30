@@ -3,6 +3,8 @@ package me.fru1t.gitgood.core.database.db
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import me.fru1t.gitgood.core.database.converter.RoomConverters
 import me.fru1t.gitgood.core.database.dao.CalibrationCacheDao
 import me.fru1t.gitgood.core.database.dao.CatalogDao
@@ -88,7 +90,7 @@ import me.fru1t.gitgood.core.database.entity.WorkoutTemplateEntity
     CustomChartConfigEntity::class,
     CachedInsightEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = true,
 )
 @TypeConverters(RoomConverters::class)
@@ -102,5 +104,14 @@ abstract class GitGoodDatabase : RoomDatabase() {
 
   companion object {
     const val DATABASE_NAME = "git_good.db"
+
+    val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE template_items ADD COLUMN station_preset_override_id TEXT")
+        db.execSQL("ALTER TABLE template_items ADD COLUMN setup_notes_override TEXT")
+        db.execSQL("ALTER TABLE draft_exercises ADD COLUMN setup_notes_override TEXT")
+        db.execSQL("ALTER TABLE drafts ADD COLUMN effort_locked INTEGER NOT NULL DEFAULT 0")
+      }
+    }
   }
 }

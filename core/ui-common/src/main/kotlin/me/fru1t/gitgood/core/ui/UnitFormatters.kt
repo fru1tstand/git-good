@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.ui.text.AnnotatedString
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -278,6 +279,16 @@ object UnitFormatters {
     rawAnchor: Double,
     bodyweightFraction: Double,
   ): String? = BodyweightAnchorFormatters.formatValue(rawAnchor, bodyweightFraction)
+
+  /** Formats bodyweight-involved anchor loads with halved (`5.sp`) operator spacing. */
+  fun formatBodyweightAnchorAnnotated(
+    rawAnchor: Double,
+    bodyweightFraction: Double,
+  ): AnnotatedString? = BodyweightAnchorFormatters.formatAnnotatedValue(rawAnchor, bodyweightFraction)
+
+  /** Applies halved (`5.sp`) space padding around `+` / `-` to an already-formatted BW string. */
+  fun formatBodyweightSpacing(formatted: String): AnnotatedString =
+    BodyweightAnchorFormatters.withNarrowOperatorSpaces(formatted)
 
   /** Formats bodyweight-involved anchor loads with [inputUnit] when non-zero (`BW`, `BW + 25 lb`). */
   fun formatBodyweightAnchorFull(

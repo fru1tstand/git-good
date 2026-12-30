@@ -28,11 +28,12 @@ import me.fru1t.gitgood.core.contracts.debrief.UnansweredRirItem
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.RirDisplayFormatters
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
-/** Full-width 3-column RIR pill selector row (`Easy 4+`, `Med ~2`, `Hard 0–1`) for one exercise. */
+/** Full-width 3-column 2-line RIR pill selector row (`Easy` / `(4+ RIR)`, `Moderate` / `(~2 RIR)`, `Hard` / `(0–1 RIR)`). */
 @Composable
 internal fun ExerciseRirSelectorRow(
   item: UnansweredRirItem,
@@ -105,16 +106,31 @@ internal fun ExerciseRirSelectorRow(
               selected = isSelected
             },
         ) {
-          Text(
-            text = DebriefUiMapper.rirLabel(rir),
-            style = typography.monoLabelSm,
-            color = fg,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
+          val (rirTitle, rirRange) = RirDisplayFormatters.splitLabel(rir)
+          Column(
             modifier = Modifier
               .fillMaxWidth()
               .padding(vertical = 8.dp, horizontal = 4.dp),
-          )
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+          ) {
+            Text(
+              text = rirTitle,
+              style = typography.monoLabelSm,
+              color = fg,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              softWrap = false,
+            )
+            Text(
+              text = rirRange,
+              style = typography.monoMicro,
+              color = fg.copy(alpha = if (isSelected) 0.92f else 0.80f),
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
         }
       }
     }

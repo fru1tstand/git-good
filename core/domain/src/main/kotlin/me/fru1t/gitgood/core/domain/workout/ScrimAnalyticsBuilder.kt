@@ -210,28 +210,23 @@ internal object ScrimAnalyticsBuilder {
         bwEffKg = bwEffKg,
       )
       val effSi = dual.totalEffectiveLoadSi
-      var isPr = false
-      if (dSet.isCompleted) {
-        isPr = PrEvaluationHelper.evaluatePrFlags(
-          candidateEffectiveSi = effSi,
-          candidateReactive = dSet.actualReactive ?: 0,
-          isUnilateralSplit = dSet.isUnilateralSplit,
-          leftReactive = dSet.actualReactiveLeft,
-          rightReactive = dSet.actualReactiveRight,
-          anchorUnitClass = unitClass,
-          priorBaselines = PrEvaluationHelper.toHistoryBaselineRecords(tupleHistory) + completedBefore,
-          ke = ke,
-          isEligibleByAttribute = dSet.attributes.isEligibleForPr,
-          isCutShort = exAgg.exercise.isCutShort,
-        ).isNotEmpty()
-        if (dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
-          val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
-            min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
-          } else {
-            dSet.actualReactive ?: 0
-          }
-          if (effR > 0) completedBefore.add(PrBaselineRecord(effSi, effR))
+      val baselines = PrEvaluationHelper.toHistoryBaselineRecords(tupleHistory) + completedBefore
+      val prTypes = PrEvaluationHelper.evaluateDraftSetPrTypes(
+        set = dSet,
+        effectiveSi = effSi,
+        anchorUnitClass = unitClass,
+        bodyweightFraction = detail.exercise.bodyweightFraction,
+        priorBaselines = baselines,
+        ke = ke,
+        isCutShort = exAgg.exercise.isCutShort,
+      )
+      if (dSet.isCompleted && dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
+        val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
+          min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
+        } else {
+          dSet.actualReactive ?: 0
         }
+        if (effR > 0) completedBefore.add(PrBaselineRecord(effSi, effR))
       }
       ActiveDraftSetItem(
         setId = dSet.id,
@@ -259,9 +254,14 @@ internal object ScrimAnalyticsBuilder {
         attributes = dSet.attributes,
         autoFailureTriggered = dSet.autoFailureTriggered,
         wasSwapped = dSet.wasSwapped,
-        isPrFlagged = isPr,
+        prTypes = prTypes,
+        isPrFlagged = prTypes.isNotEmpty(),
         predictionTier = dSet.predictionTier,
         liveAdjustmentChip = if (!dSet.isCompleted) chips[dSet.id] else null,
+        isAnchorPinned = dSet.isAnchorPinned,
+        isReactivePinned = dSet.isReactivePinned,
+        plannedReactiveLeft = dSet.plannedReactiveLeft,
+        plannedReactiveRight = dSet.plannedReactiveRight,
       )
     }
   }

@@ -123,7 +123,14 @@ object SetEntryUiMapper {
     dimension: AnchorDimension,
     paceUnit: PaceUnit,
   ): String {
-    if (anchorSource == null) return ""
+    if (anchorSource == null) {
+      return when (dimension) {
+        AnchorDimension.WEIGHT,
+        AnchorDimension.INTENSITY,
+        AnchorDimension.PRESSURE -> "0"
+        else -> ""
+      }
+    }
     return when (dimension) {
       AnchorDimension.SPEED -> NumpadValidator.paceInputFromSpeedMps(anchorSource, paceUnit)
       AnchorDimension.DURATION -> NumpadValidator.durationInputFromSeconds(anchorSource.roundToInt())

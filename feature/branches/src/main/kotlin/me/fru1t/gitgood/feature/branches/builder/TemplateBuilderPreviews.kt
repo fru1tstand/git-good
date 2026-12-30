@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -92,7 +93,7 @@ private fun TemplateBuilderWorkoutSubRegionsPreview() {
 @Composable
 private fun TemplateBuilderMuscleSlotSheetFoldedPreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i4"), onEvent = {})
   }
 }
 
@@ -100,7 +101,7 @@ private fun TemplateBuilderMuscleSlotSheetFoldedPreview() {
 @Composable
 private fun TemplateBuilderMuscleSlotSheetPhonePreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i4"), onEvent = {})
   }
 }
 
@@ -108,7 +109,7 @@ private fun TemplateBuilderMuscleSlotSheetPhonePreview() {
 @Composable
 private fun TemplateBuilderMuscleSlotSheetUnfoldedPreview() {
   GitGoodTheme {
-    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i3"), onEvent = {})
+    TemplateBuilderScreenContent(state = populatedWorkoutState(editingItemId = "i4"), onEvent = {})
   }
 }
 
@@ -138,6 +139,8 @@ private fun populatedWorkoutState(
     movementVerb = MovementVerb.PRESS,
     equipmentType = EquipmentType.BARBELL,
     defaultRestSeconds = 120,
+    defaultStationPresetId = "st_bench",
+    setupNotes = "Pins at hole 6, arch set",
     createdAtUtc = 1L,
   )
   val ver1 = ExerciseVersion(
@@ -175,14 +178,42 @@ private fun populatedWorkoutState(
     systemicCostFactor = 1.0,
     createdAtUtc = 1L,
   )
+  val ex3 = Exercise(
+    uuid = "ex_3",
+    canonicalName = "Weighted Plank",
+    activeVersionId = "ver_3",
+    movementVerb = MovementVerb.COMPOUND,
+    equipmentType = EquipmentType.BODYWEIGHT,
+    defaultRestSeconds = 60,
+    createdAtUtc = 1L,
+  )
+  val ver3 = ExerciseVersion(
+    id = "ver_3",
+    exerciseId = "ex_3",
+    versionNum = 1,
+    majorSubregionRatios = MajorSubregionRatios(
+      majorWeights = mapOf(MajorMuscleGroup.CORE to 1.0),
+      subRegionShares = mapOf(MajorMuscleGroup.CORE to mapOf(MuscleSubRegion.UPPER_ABS to 1.0)),
+    ),
+    measurementProfile = MeasurementProfile.P02,
+    familyId = "fam_press",
+    systemicCostFactor = 0.8,
+    createdAtUtc = 1L,
+  )
   val exercisesById = mapOf(
     "ex_1" to ExerciseWithActiveVersion(ex1, ver1, fam),
     "ex_2" to ExerciseWithActiveVersion(ex2, ver2, fam),
+    "ex_3" to ExerciseWithActiveVersion(ex3, ver3, fam),
+  )
+  val stationPresetsById = mapOf(
+    "st_bench" to StationPreset(id = "st_bench", name = "Competition Bench"),
+    "st_incline" to StationPreset(id = "st_incline", name = "Low Incline Bench"),
   )
   val items = listOf(
     EditableTemplateItem("i1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_1", targetSetCount = 3, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false), supersetGroupId = "ss_1"),
-    EditableTemplateItem("i2", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_2", targetSetCount = 3, supersetGroupId = "ss_1"),
-    EditableTemplateItem("i3", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false, false)),
+    EditableTemplateItem("i2", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_2", targetSetCount = 3, supersetGroupId = "ss_1", stationPresetOverrideId = "st_incline", setupNotesOverride = "15 deg bench, pinkies on ring"),
+    EditableTemplateItem("i3", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_3", targetSetCount = 3, reactiveGoalMinText = "00:45", reactiveGoalMaxText = "01:00"),
+    EditableTemplateItem("i4", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false, false)),
   )
   val workoutShares = MajorMuscleGroup.entries.associateWith {
     when (it) {
@@ -230,6 +261,7 @@ private fun populatedWorkoutState(
     rotationBalancePreview = rotationPreview,
     rotationContextName = "Upper / Lower",
     hasRotationContext = true,
+    stationPresetsById = stationPresetsById,
   )
   return TemplateBuilderUiState(
     templateId = "tpl_preview",

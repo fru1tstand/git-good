@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
@@ -93,18 +94,23 @@ internal fun ExerciseEditorMetaSection(
     ) {
       val restLabel = content.defaultRestSeconds?.let { UnitFormatters.formatDuration(it) }
         ?: "Global (${UnitFormatters.formatDuration(content.globalDefaultRestSeconds)})"
-      Text(text = "Default Rest: $restLabel")
+      Text(
+        text = "Default Rest: $restLabel",
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+      )
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (content.defaultRestSeconds != null) {
           TextButton(
             onClick = { onEvent(ExerciseEditorUiEvent.ClearRestOverrideClicked) },
             modifier = Modifier.testTag("editor_rest_clear_button"),
-          ) { Text(text = "Clear") }
+          ) { Text(text = "Clear", maxLines = 1, softWrap = false) }
         }
         OutlinedButton(
           onClick = { onEvent(ExerciseEditorUiEvent.OpenRestPickerClicked) },
           modifier = Modifier.testTag("editor_rest_pick_button"),
-        ) { Text(text = "Set Rest") }
+        ) { Text(text = "Set Rest", maxLines = 1, softWrap = false) }
       }
     }
 
@@ -113,18 +119,23 @@ internal fun ExerciseEditorMetaSection(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text = "Default Station: ${content.defaultStationLabel ?: "None"}")
+      Text(
+        text = "Default Station: ${content.defaultStationLabel ?: "None"}",
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+      )
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (content.defaultStationPresetId != null || content.defaultStationLabel != null) {
           TextButton(
             onClick = { onEvent(ExerciseEditorUiEvent.ClearDefaultStationClicked) },
             modifier = Modifier.testTag("editor_station_clear_button"),
-          ) { Text(text = "Clear") }
+          ) { Text(text = "Clear", maxLines = 1, softWrap = false) }
         }
         OutlinedButton(
           onClick = { onEvent(ExerciseEditorUiEvent.PickDefaultStationClicked) },
           modifier = Modifier.testTag("editor_station_pick_button"),
-        ) { Text(text = "Pick Station") }
+        ) { Text(text = "Pick Station", maxLines = 1, softWrap = false) }
       }
     }
 

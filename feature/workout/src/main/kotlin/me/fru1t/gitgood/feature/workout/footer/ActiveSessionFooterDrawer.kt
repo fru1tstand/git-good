@@ -84,13 +84,17 @@ fun ActiveSessionFooterDrawer(
       CompactEffortStrip(
       effortValue = sliderPosition,
       onEffortChange = { sliderPosition = it },
-      onEffortChangeFinished = {
-        onEvent(FooterUiEvent.EffortSliderCommitted(sliderPosition.roundToInt().coerceIn(0, 10)))
-      },
       isFixedThreeSets = state.setCountMode == DraftSetCountMode.FIXED_3,
       onToggleSetCountMode = { onEvent(FooterUiEvent.ToggleSetCountMode) },
       hasManualPins = state.hasManualPins,
       onResetManualPins = { onEvent(FooterUiEvent.ResetManualPins) },
+      isLocked = state.isEffortLocked,
+      onLockAndApply = {
+        onEvent(FooterUiEvent.LockAndApplyEffortGoal(sliderPosition.roundToInt().coerceIn(0, 10)))
+        onEvent(FooterUiEvent.CloseDrawer)
+      },
+      onDismissEffort = { onEvent(FooterUiEvent.DismissEffortCard) },
+      onUnlockEffort = { onEvent(FooterUiEvent.UnlockEffortSlider) },
       tagPrefix = "footer_drawer_effort",
     )
 

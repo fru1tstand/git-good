@@ -199,6 +199,18 @@ class TemplatePickerViewModelTest {
         awaitItem(),
       )
 
+      vm.onEvent(TemplatePickerUiEvent.EditRotationClicked("branch_1"))
+      assertEquals(
+        TemplatePickerUiEffect.Navigate(NavRoute.ManualBranchBuilder(branchId = "branch_1")),
+        awaitItem(),
+      )
+
+      vm.onEvent(TemplatePickerUiEvent.EditTemplateClicked("tpl_upper"))
+      assertEquals(
+        TemplatePickerUiEffect.Navigate(NavRoute.ManualTemplateBuilder(templateId = "tpl_upper")),
+        awaitItem(),
+      )
+
       vm.onEvent(TemplatePickerUiEvent.CopyCommitClicked)
       assertEquals(
         TemplatePickerUiEffect.Navigate(NavRoute.WorkoutHistory(pickerMode = true)),

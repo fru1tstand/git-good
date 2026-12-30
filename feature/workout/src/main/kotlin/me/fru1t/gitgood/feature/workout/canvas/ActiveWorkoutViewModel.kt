@@ -147,6 +147,14 @@ class ActiveWorkoutViewModel @Inject constructor(
 
       is ActiveWorkoutUiEvent.EffortSliderCommitted ->
         commands.runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
+      is ActiveWorkoutUiEvent.LockAndApplyEffortGoal -> {
+        flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
+        commands.runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(event.value0to10) }
+      }
+      ActiveWorkoutUiEvent.DismissEffortCard ->
+        commands.runMutation { mutateDraftUseCase.setEffortLocked(true) }
+      ActiveWorkoutUiEvent.UnlockEffortSlider ->
+        commands.runMutation { mutateDraftUseCase.setEffortLocked(false) }
       ActiveWorkoutUiEvent.ToggleSetCountMode -> commands.toggleSetCountMode()
       ActiveWorkoutUiEvent.ResetManualPins -> {
         flagsFlow.update { it.copy(pendingTargetPropagation = null) }

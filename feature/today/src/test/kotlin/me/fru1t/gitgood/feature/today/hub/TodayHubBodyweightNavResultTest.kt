@@ -242,7 +242,7 @@ class TodayHubBodyweightNavResultTest {
     composeRule.onNodeWithTag("today_hub_list").performScrollToNode(hasTestTag("today_character_card"))
     composeRule.onNodeWithTag("today_bodyweight_card").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("bodyweight_cancel_button").performScrollTo().performClick()
+    composeRule.onNodeWithTag("scrim_dismiss").performClick()
     composeRule.waitForIdle()
 
     assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<NavRoute.TodayHub>() == true)

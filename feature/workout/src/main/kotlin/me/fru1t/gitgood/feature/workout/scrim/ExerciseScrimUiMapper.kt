@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.displayLabel
 import me.fru1t.gitgood.core.ui.shortLabel
+import me.fru1t.gitgood.feature.workout.canvas.PendingTargetPropagation
 
 /** Pure domain-to-UI mapping, validation, and localization helpers for View 8 (`scrim/`). */
 internal object ExerciseScrimUiMapper {
@@ -34,6 +35,7 @@ internal object ExerciseScrimUiMapper {
     priorContent: ExerciseScrimContent?,
     ghostPreview: GhostOverloadPreview?,
     activeOverlayTarget: ScrimOverlayTarget? = null,
+    pendingTargetPropagation: PendingTargetPropagation? = null,
   ): ExerciseScrimContent {
     val profile = context.activeVersion.measurementProfile
     val reactiveDim = profile.reactiveDimension
@@ -138,6 +140,7 @@ internal object ExerciseScrimUiMapper {
       versionHistory = ExerciseScrimContextMapper.mapVersions(context),
       versionHistoryExpanded = sameExercise && priorContent.versionHistoryExpanded,
       activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget, unitSystem),
+      targetPropagationPrompt = ScrimSetActionsHandler.resolvePropagationPrompt(context, pendingTargetPropagation),
       pendingUndoToken = if (sameExercise) priorContent.pendingUndoToken else null,
       bannerMessage = if (sameExercise) priorContent.bannerMessage else null,
     )

@@ -71,6 +71,22 @@ class CommitDetailScreenTest {
                       prTypes = setOf(PrType.ESTIMATED_MAX),
                       stimulusLabel = "12.5",
                     ),
+                    CommitSetDisplayUi(
+                      setId = "cs_2",
+                      setNumber = 2,
+                      rawLabel = "145 lb",
+                      effectiveLoadLabel = "145 lb",
+                      reactiveLabel = "6:6",
+                      attributeTags = emptyList(),
+                      prTypes = setOf(PrType.ANCHOR_AT_REACTIVE, PrType.REACTIVE_AT_ANCHOR),
+                      stimulusLabel = "14.0",
+                      anchorValueLabel = "145",
+                      anchorUnitLabel = "lb",
+                      reactiveValueLabel = "6:6",
+                      reactiveUnitLabel = "L:R",
+                      achievedBoxLabel = "✓ 6:6",
+                      isUnilateralSplit = true,
+                    ),
                   ),
                 ),
               ),
@@ -90,6 +106,10 @@ class CommitDetailScreenTest {
     composeRule.onNodeWithTag("commit_segment_replay_seg_1").assertDoesNotExist()
     composeRule.onNodeWithTag("commit_detail_copy_to_today_button").performClick()
     assertTrue(events.contains(CommitDetailUiEvent.CopyToTodayClicked))
+    composeRule.onNodeWithTag("commit_set_cs_1_e1rm_pr_badge", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_set_cs_2_anchor_pr", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_set_cs_2_reactive_pr", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("commit_set_cs_2_e1rm_pr_badge", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("commit_detail_amend_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("commit_detail_delete_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("commit_detail_amend_button").performClick()

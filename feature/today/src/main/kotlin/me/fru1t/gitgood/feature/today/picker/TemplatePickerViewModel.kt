@@ -177,6 +177,18 @@ class TemplatePickerViewModel @Inject constructor(
           TemplatePickerUiEffect.Navigate(NavRoute.ManualBranchBuilder()),
         )
       }
+
+      is TemplatePickerUiEvent.EditRotationClicked -> {
+        _effects.tryEmit(
+          TemplatePickerUiEffect.Navigate(NavRoute.ManualBranchBuilder(branchId = event.branchId)),
+        )
+      }
+
+      is TemplatePickerUiEvent.EditTemplateClicked -> {
+        _effects.tryEmit(
+          TemplatePickerUiEffect.Navigate(NavRoute.ManualTemplateBuilder(templateId = event.templateId)),
+        )
+      }
     }
   }
 

@@ -126,6 +126,24 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
     return nextUnitResult
   }
 
+  override suspend fun setEffortLocked(locked: Boolean): AppResult<Unit> {
+    recordedCalls.add("setEffortLocked($locked)")
+    return nextUnitResult
+  }
+
+  override suspend fun lockAndApplyEffortGoal(value0to10: Int): AppResult<Unit> {
+    recordedCalls.add("lockAndApplyEffortGoal($value0to10)")
+    return nextUnitResult
+  }
+
+  override suspend fun setExerciseSetupNotesOverride(
+    draftExerciseId: String,
+    notes: String?,
+  ): AppResult<Unit> {
+    recordedCalls.add("setExerciseSetupNotesOverride($draftExerciseId, $notes)")
+    return nextUnitResult
+  }
+
   override suspend fun setExerciseRir(draftExerciseId: String, rir: RirFeedback?): AppResult<Unit> {
     recordedCalls.add("setExerciseRir($draftExerciseId, $rir)")
     return nextUnitResult

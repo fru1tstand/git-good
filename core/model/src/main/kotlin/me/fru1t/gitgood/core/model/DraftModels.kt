@@ -109,6 +109,7 @@ data class Draft(
   val firstSetTimestampUtc: Long? = null,
   val elapsedMs: Long = 0L,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
+  val isEffortLocked: Boolean = false,
 )
 
 /** Ordered exercise group (single exercise or merged superset) inside a [Draft]. */
@@ -136,6 +137,7 @@ data class DraftExercise(
   val rirFeedback: RirFeedback? = null,
   val autoFilledFromMuscleSlotId: String? = null,
   val isSetCountManuallyEdited: Boolean = false,
+  val setupNotesOverride: String? = null,
 )
 
 /** Planned or completed set row inside a [DraftExercise]. */

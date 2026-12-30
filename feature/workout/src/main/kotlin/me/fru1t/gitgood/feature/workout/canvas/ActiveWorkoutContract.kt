@@ -67,6 +67,8 @@ data class ActiveWorkoutSuccessContent(
   val draftState: DraftState,
   val copiedFromTemplateName: String?,
   val effortSlider: Int = 5,
+  val isEffortLocked: Boolean = false,
+  val effortCascadeToken: Int = 0,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   val hasManualPins: Boolean = false,
   val sections: List<ActiveDraftSectionItem>,
@@ -131,6 +133,9 @@ sealed interface ActiveWorkoutUiEvent {
 
   // Draft effort, set count mode, pins & muscle slots
   data class EffortSliderCommitted(val value0to10: Int) : ActiveWorkoutUiEvent
+  data class LockAndApplyEffortGoal(val value0to10: Int) : ActiveWorkoutUiEvent
+  data object DismissEffortCard : ActiveWorkoutUiEvent
+  data object UnlockEffortSlider : ActiveWorkoutUiEvent
   data object ToggleSetCountMode : ActiveWorkoutUiEvent
   data object ResetManualPins : ActiveWorkoutUiEvent
   data class AddMuscleSlot(val muscle: MajorMuscleGroup) : ActiveWorkoutUiEvent

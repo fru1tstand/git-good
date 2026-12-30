@@ -28,6 +28,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -40,19 +41,24 @@ import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Top badge strip for superset exercise label, PR anticipation, cardio zone, L/R, and swap status. */
+internal fun shouldShowE1rmHeaderPr(prTypes: Set<PrType>): Boolean =
+  PrType.ESTIMATED_MAX in prTypes &&
+    PrType.ANCHOR_AT_REACTIVE !in prTypes &&
+    PrType.REACTIVE_AT_ANCHOR !in prTypes
+
+/** Top badge strip for superset exercise label, subtle e1RM PR pill, cardio zone, L:R, and swap status. */
 @Composable
 internal fun SetRowHeaderBadges(
   set: ActiveDraftSetItem,
   isSupersetGroup: Boolean,
   supersetAccent: Color,
-  isPrAnticipation: Boolean,
   exercise: ActiveDraftExerciseItem? = null,
   tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val effectiveZone = set.targetZone ?: exercise?.targetZone
+  val showE1rmPr = shouldShowE1rmHeaderPr(set.prTypes)
   Row(
     horizontalArrangement = Arrangement.spacedBy(6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -65,31 +71,12 @@ internal fun SetRowHeaderBadges(
         modifier = Modifier.testTag("${tagPrefix}_${set.setId}_superset_label"),
       )
     }
-    if (isPrAnticipation) {
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.xs),
-        color = colors.legendarySoftFill,
-        border = BorderStroke(1.dp, colors.legendarySoftBorder),
+    if (showE1rmPr) {
+      SetStatusTagPill(
+        label = "e1RM PR",
+        accent = colors.legendaryHi,
         modifier = Modifier.testTag("${tagPrefix}_${set.setId}_pr_badge"),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          GitGoodIcon(
-            icon = GitGoodIconType.SPARKLE,
-            contentDescription = null,
-            tint = colors.legendaryHi,
-            size = 11.dp,
-          )
-          Text(
-            text = "GET READY — PR!",
-            style = typography.monoMicro.copy(fontWeight = FontWeight.ExtraBold),
-            color = colors.legendaryHi,
-          )
-        }
-      }
+      )
     }
     if (effectiveZone != null) {
       SetStatusTagPill(
@@ -102,7 +89,7 @@ internal fun SetRowHeaderBadges(
     }
     if (exercise?.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit) {
       SetStatusTagPill(
-        label = "L/R",
+        label = "L:R",
         accent = colors.xpHi,
         modifier = Modifier
           .semantics(mergeDescendants = true) {}

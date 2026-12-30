@@ -21,6 +21,7 @@ import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -133,19 +134,31 @@ class TemplatePickerScreenTest {
     composeRule.onNodeWithTag("picker_guard_badge").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_copy_commit_button").assertIsDisplayed()
 
-    // Rotations tab: root tag, active rotation + expandable inactive rotation
+    // Rotations tab: root tag, active rotation + edit buttons + expandable inactive rotation
     composeRule.onNodeWithTag("picker_rotations_tab").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rotation_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_active_rotation_edit").performClick()
+    assertTrue(events.contains(TemplatePickerUiEvent.EditRotationClicked("b_active")))
     composeRule.onNodeWithTag("picker_next_expected").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_next_expected_edit").performClick()
+    assertTrue(events.contains(TemplatePickerUiEvent.EditTemplateClicked("tpl_1")))
+    composeRule.onNodeWithTag("picker_active_rot_muscle_overflow", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("picker_list").performScrollToNode(hasTestTag("picker_inactive_rotation_b_ppl"))
+    composeRule.onNodeWithTag("picker_inactive_rotation_edit_b_ppl").performClick()
+    assertTrue(events.contains(TemplatePickerUiEvent.EditRotationClicked("b_ppl")))
+    composeRule.onNodeWithTag("picker_inactive_tpl_tpl_3").assertDoesNotExist()
     composeRule.onNodeWithTag("picker_inactive_rotation_toggle_b_ppl").performClick()
     composeRule.onNodeWithTag("picker_list").performScrollToNode(hasTestTag("picker_inactive_tpl_tpl_3"))
     composeRule.onNodeWithTag("picker_inactive_tpl_tpl_3").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_inactive_tpl_tpl_3_edit").performClick()
+    assertTrue(events.contains(TemplatePickerUiEvent.EditTemplateClicked("tpl_3")))
 
-    // Workouts tab: unified 7 muscle filters + All, search, filters drawer
+    // Workouts tab: unified 7 muscle filters + All, search, filters drawer, edit icon
     composeRule.onNodeWithTag("picker_list").performScrollToNode(hasTestTag("picker_mode_deck"))
     composeRule.onNodeWithTag("picker_tab_workouts").performClick()
     composeRule.onNodeWithTag("picker_workouts_search").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_template_tpl_1_edit").performClick()
+    assertFalse(events.contains(TemplatePickerUiEvent.TemplateSelected("tpl_1", isBranchTemplate = false)))
     composeRule.onNodeWithTag("picker_filter_muscle_ALL").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_filter_muscle_ARMS").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_filter_muscle_BICEPS").assertDoesNotExist()

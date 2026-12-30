@@ -175,11 +175,27 @@ private fun pickerNormalRotationsState(): TemplatePickerUiState {
           MuscleSetCount(MajorMuscleGroup.LEGS, 11),
           MuscleSetCount(MajorMuscleGroup.CHEST, 6),
           MuscleSetCount(MajorMuscleGroup.BACK, 6),
+          MuscleSetCount(MajorMuscleGroup.SHOULDERS, 4),
+          MuscleSetCount(MajorMuscleGroup.BICEPS, 3),
+          MuscleSetCount(MajorMuscleGroup.TRICEPS, 3),
+          MuscleSetCount(MajorMuscleGroup.CORE, 3),
         ),
         preselectedTemplateId = "tpl_upper_a",
         nextExpectedTemplate = branchCards.first(),
         bestFitTemplate = branchCards.first(),
         branchTemplates = branchCards,
+        inactiveBranches = listOf(
+          InactiveBranchUi(
+            branchId = "br_ppl",
+            branchName = "Push Pull Legs",
+            templates = listOf(sampleWorkoutCard("tpl_ppl_push", "PPL Push", 15, 48, MajorMuscleGroup.CHEST, MajorMuscleGroup.SHOULDERS)),
+            aggregatedMuscleCounts = listOf(
+              MuscleSetCount(MajorMuscleGroup.CHEST, 9), MuscleSetCount(MajorMuscleGroup.BACK, 9),
+              MuscleSetCount(MajorMuscleGroup.LEGS, 12), MuscleSetCount(MajorMuscleGroup.SHOULDERS, 6),
+              MuscleSetCount(MajorMuscleGroup.BICEPS, 4), MuscleSetCount(MajorMuscleGroup.TRICEPS, 4),
+            ),
+          ),
+        ),
         standaloneTemplates = listOf(sampleWorkoutCard("tpl_express", "Express Arms", 10, 32)),
         totalWorkoutsCount = 3,
         hasAnyCommitsForCopy = true,
@@ -235,14 +251,9 @@ private fun pickerVibesState(): TemplatePickerUiState {
       else -> 96f
     }
     group to MuscleNodeUi(
-      muscleId = group,
-      label = group.displayName,
-      nonagonScore = 0.85f + idx * 0.03f,
-      nonagonScoreLabel = "0.90x",
-      freshnessPct = fresh,
-      freshnessLabel = "${fresh.toInt()}% fresh",
-      seasonalLevel = 6 + idx,
-      lifetimeLevel = 18 + idx,
+      muscleId = group, label = group.displayName, nonagonScore = 0.85f + idx * 0.03f,
+      nonagonScoreLabel = "0.90x", freshnessPct = fresh, freshnessLabel = "${fresh.toInt()}% fresh",
+      seasonalLevel = 6 + idx, lifetimeLevel = 18 + idx,
       neglectState = if (group == MajorMuscleGroup.FOREARMS) NeglectState.WARNING else NeglectState.NONE,
       isColdStart = false,
     )
@@ -252,18 +263,10 @@ private fun pickerVibesState(): TemplatePickerUiState {
       TemplatePickerContent(
         selectedMode = PickerDeckMode.VIBES,
         bestFitTemplate = bestFit,
-        selectedVibeMuscles = listOf(
-          MajorLiftingMuscle.BACK,
-          MajorLiftingMuscle.ARMS,
-          MajorLiftingMuscle.CORE,
-        ),
+        selectedVibeMuscles = listOf(MajorLiftingMuscle.BACK, MajorLiftingMuscle.ARMS, MajorLiftingMuscle.CORE),
         vibeMuscleReadinessPct = mapOf(
-          MajorLiftingMuscle.CHEST to 96,
-          MajorLiftingMuscle.BACK to 85,
-          MajorLiftingMuscle.LEGS to 55,
-          MajorLiftingMuscle.SHOULDERS to 96,
-          MajorLiftingMuscle.ARMS to 46,
-          MajorLiftingMuscle.CORE to 96,
+          MajorLiftingMuscle.CHEST to 96, MajorLiftingMuscle.BACK to 85, MajorLiftingMuscle.LEGS to 55,
+          MajorLiftingMuscle.SHOULDERS to 96, MajorLiftingMuscle.ARMS to 46, MajorLiftingMuscle.CORE to 96,
         ),
         vibeMuscleNodes = vibeNodes,
         vibeArmsNode = SharedMuscleNodeMapper.aggregateArmsNode(vibeNodes),

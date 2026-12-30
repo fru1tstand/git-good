@@ -232,6 +232,15 @@ class TemplateBuilderExerciseSheetTest {
       }
     }
 
+    composeRule.onNodeWithTag("template_builder_min_reps_minus_i_dur").assertTextEquals("−5s")
+    composeRule.onNodeWithTag("template_builder_min_reps_plus_i_dur").assertTextEquals("+5s")
+    composeRule.onNodeWithTag("template_builder_max_reps_minus_i_dur").assertTextEquals("−5s")
+    composeRule.onNodeWithTag("template_builder_max_reps_plus_i_dur").assertTextEquals("+5s")
+
+    val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i_dur").fetchSemanticsNode().boundsInRoot
+    val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i_dur").fetchSemanticsNode().boundsInRoot
+    assertTrue(abs(minPlusBounds.top - maxPlusBounds.top) < 8f)
+
     composeRule.onNodeWithTag("template_builder_min_reps_plus_i_dur").performScrollTo().performClick()
     composeRule.onNodeWithTag("template_builder_max_reps_minus_i_dur").performScrollTo().performClick()
     assertEquals(TemplateBuilderUiEvent.ItemReactiveMinChanged("i_dur", "00:50"), events[0])

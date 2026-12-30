@@ -108,6 +108,7 @@ interface DatabaseModule {
       GitGoodDatabase::class.java,
       GitGoodDatabase.DATABASE_NAME,
     )
+      .addMigrations(GitGoodDatabase.MIGRATION_1_2)
       .addCallback(
         object : RoomDatabase.Callback() {
           override fun onOpen(db: SupportSQLiteDatabase) {

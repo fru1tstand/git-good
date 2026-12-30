@@ -163,6 +163,7 @@ class CompleteSetUseCaseImpl @Inject constructor(
           state = nextDraftState,
           firstSetTimestampUtc = d.draft.firstSetTimestampUtc ?: nowUtc,
           lastActivityAtUtc = nowUtc,
+          isEffortLocked = true,
         ),
         sections = d.sections.mapIndexed { idx, secAgg ->
           if (idx == loc.sectionIndex) {

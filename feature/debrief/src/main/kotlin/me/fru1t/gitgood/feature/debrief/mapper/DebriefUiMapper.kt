@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.RirDisplayFormatters
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.MuscleDiffUi
@@ -196,11 +197,7 @@ internal object DebriefUiMapper {
     return if (snapshot.segmentIndex == 0) 1 else snapshot.segmentIndex.coerceAtLeast(1)
   }
 
-  fun rirLabel(rir: RirFeedback): String = when (rir) {
-    RirFeedback.EASY -> "Easy 4+"
-    RirFeedback.MODERATE -> "Med ~2"
-    RirFeedback.HARD -> "Hard 0–1"
-  }
+  fun rirLabel(rir: RirFeedback): String = RirDisplayFormatters.fullLabel(rir)
 
   fun sentimentLabel(sentiment: WorkoutSentiment): String = when (sentiment) {
     WorkoutSentiment.DRAINED -> "Rough"

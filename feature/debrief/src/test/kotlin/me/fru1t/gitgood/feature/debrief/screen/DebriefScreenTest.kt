@@ -1,8 +1,11 @@
 package me.fru1t.gitgood.feature.debrief.screen
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,12 +13,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.DebriefTestFixtures.uiPendingContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiState
+import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -116,9 +123,12 @@ class DebriefScreenTest {
     composeRule.onNodeWithTag("debrief_data_lab_fact_banner").performClick()
 
     composeRule.onNodeWithTag("debrief_effort_card").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("Easy 4+").assertIsDisplayed()
-    composeRule.onNodeWithText("Med ~2").assertIsDisplayed()
-    composeRule.onNodeWithText("Hard 0–1").assertIsDisplayed()
+    composeRule.onNodeWithText("Easy").assertIsDisplayed()
+    composeRule.onNodeWithText("(4+ RIR)").assertIsDisplayed()
+    composeRule.onNodeWithText("Moderate").assertIsDisplayed()
+    composeRule.onNodeWithText("(~2 RIR)").assertIsDisplayed()
+    composeRule.onNodeWithText("Hard").assertIsDisplayed()
+    composeRule.onNodeWithText("(0–1 RIR)").assertIsDisplayed()
     composeRule.onNodeWithText("Rough").assertIsDisplayed()
     composeRule.onNodeWithText("Dialed").assertIsDisplayed()
 
@@ -127,5 +137,40 @@ class DebriefScreenTest {
 
     composeRule.onNodeWithTag("debrief_template_diff_preview").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("Finalize & Open XP Loot Chest →").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  @Config(qualifiers = "w344dp-h760dp")
+  fun inputPhase_twoLineRirAndTightSegmentPillsFitFoldedWidthWithoutExcessHeight() {
+    assertEquals("Easy (4+ RIR)", DebriefUiMapper.rirLabel(RirFeedback.EASY))
+    assertEquals("Moderate (~2 RIR)", DebriefUiMapper.rirLabel(RirFeedback.MODERATE))
+    assertEquals("Hard (0–1 RIR)", DebriefUiMapper.rirLabel(RirFeedback.HARD))
+
+    val state = DebriefUiState(
+      loadState = UiLoadState.Success(
+        uiPendingContent(canUpdateTemplate = false, totalSegments = 2),
+      ),
+    )
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          DebriefScreen(state = state, onEvent = {})
+        }
+      }
+    }
+
+    val segPillBounds = composeRule.onNodeWithTag("debrief_segment_tab_seg_1").fetchSemanticsNode().boundsInRoot
+    val maxCompactPillPx = with(composeRule.density) { 47.dp.toPx() }
+    assertTrue(
+      "Expected segment pill height (${segPillBounds.height}) < M3 48dp minimum ($maxCompactPillPx)",
+      segPillBounds.height < maxCompactPillPx,
+    )
+
+    composeRule.onNodeWithTag("debrief_rir_ce_1_MODERATE").performScrollTo().assertIsDisplayed()
+    val rirBounds = composeRule.onNodeWithTag("debrief_rir_ce_1_MODERATE").fetchSemanticsNode().boundsInRoot
+    val rootWidthPx = with(composeRule.density) { 344.dp.toPx() }
+    assertTrue(rirBounds.right <= rootWidthPx + 0.5f)
+    composeRule.onNodeWithText("Moderate", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("(~2 RIR)", useUnmergedTree = true).assertIsDisplayed()
   }
 }

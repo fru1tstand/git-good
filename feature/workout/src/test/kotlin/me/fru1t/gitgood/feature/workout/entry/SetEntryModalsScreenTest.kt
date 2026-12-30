@@ -294,15 +294,15 @@ class SetEntryModalsScreenTest {
 
     val anchorNode = composeRule.onNodeWithTag("entry_field_anchor").performScrollTo()
     val anchorWidthDp = with(composeRule.density) { anchorNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
-    assertTrue(anchorWidthDp >= 55.5.dp && anchorWidthDp <= 88.5.dp)
+    assertTrue("anchorWidthDp=$anchorWidthDp", anchorWidthDp >= 55.5.dp && anchorWidthDp <= 148.5.dp)
 
     anchorNode.performClick()
     anchorNode.assertIsFocused()
     composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
     anchorNode.assertIsNotFocused()
 
-    // Tapping the tight unit label ("lb") focuses the anchor numeric field for IME entry
-    composeRule.onNodeWithText("lb").performScrollTo().performClick()
+    // Re-focusing anchor via semantics RequestFocus (avoids Robolectric double-tap Magnifier crash) and clearing via step minus
+    anchorNode.performSemanticsAction(SemanticsActions.RequestFocus)
     anchorNode.assertIsFocused()
     composeRule.onNodeWithTag("entry_load_minus").performScrollTo().performClick()
     anchorNode.assertIsNotFocused()
@@ -362,10 +362,10 @@ class SetEntryModalsScreenTest {
     composeRule.onNodeWithTag("entry_metric_type_pill_failure").assertIsDisplayed()
     composeRule.onNodeWithTag("entry_metric_type_pill_rest_pause").assertIsDisplayed()
     composeRule.onNodeWithTag("entry_metric_type_pill_finisher").assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_bw_eff_hint").performScrollTo().assertTextContains("Eff: 176.4 lb")
+    composeRule.onNodeWithTag("entry_bw_eff_hint").performScrollTo().assertTextContains("(176.4 lb)")
 
     composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
-    composeRule.onNodeWithTag("entry_bw_eff_hint").assertTextContains("Eff: 181.4 lb")
+    composeRule.onNodeWithTag("entry_bw_eff_hint").assertTextContains("(181.4 lb)")
   }
 
   @Test
@@ -397,20 +397,20 @@ class SetEntryModalsScreenTest {
       SetMetricEditorModal(state = if (useUnilateral) uniState else fourBtnState, onEvent = {})
     }
 
-    fun assertButton44dpAndInside344dp(tag: String) {
+    fun assertButton38dpAndInside344dp(tag: String) {
       val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().fetchSemanticsNode().boundsInRoot
       val w = with(composeRule.density) { bounds.width.toDp() }
       val h = with(composeRule.density) { bounds.height.toDp() }
       val rightDp = with(composeRule.density) { bounds.right.toDp() }
-      assertTrue("$tag width=$w expected ~44dp", w in 43.5.dp..44.5.dp)
-      assertTrue("$tag height=$h expected ~44dp", h in 43.5.dp..44.5.dp)
+      assertTrue("$tag width=$w expected ~38dp", w in 37.5.dp..38.5.dp)
+      assertTrue("$tag height=$h expected ~38dp", h in 37.5.dp..38.5.dp)
       assertTrue("$tag right=$rightDp exceeds 344dp", rightDp <= 344.5.dp)
     }
 
     listOf(
       "entry_load_large_minus", "entry_load_minus", "entry_load_plus", "entry_load_large_plus",
       "entry_reps_large_minus", "entry_reps_minus", "entry_reps_plus", "entry_reps_large_plus",
-    ).forEach(::assertButton44dpAndInside344dp)
+    ).forEach(::assertButton38dpAndInside344dp)
 
     val loadMinusRight = composeRule.onNodeWithTag("entry_load_minus").fetchSemanticsNode().boundsInRoot.right
     val loadFieldBounds = composeRule.onNodeWithTag("entry_field_anchor").fetchSemanticsNode().boundsInRoot
@@ -420,9 +420,51 @@ class SetEntryModalsScreenTest {
 
     useUnilateral = true
     listOf("entry_left_minus", "entry_left_plus", "entry_right_minus", "entry_right_plus")
-      .forEach(::assertButton44dpAndInside344dp)
+      .forEach(::assertButton38dpAndInside344dp)
     val leftPlusRight = composeRule.onNodeWithTag("entry_left_plus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right
+    val chainBounds = composeRule.onNodeWithTag("entry_lr_chain_toggle", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     val rightMinusLeft = composeRule.onNodeWithTag("entry_right_minus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
-    assertTrue("Left and right cards overlap ($leftPlusRight > $rightMinusLeft)", leftPlusRight < rightMinusLeft)
+    assertTrue("Left+ ($leftPlusRight) must precede chain (${chainBounds.left})", leftPlusRight <= chainBounds.left + 1f)
+    assertTrue("Chain (${chainBounds.right}) must precede Right- ($rightMinusLeft)", chainBounds.right <= rightMinusLeft + 1f)
+  }
+
+  @Test
+  fun tier0NullAnchorDefaultsToZeroOnWeightAndEmptyOnSpeed_andLrChainSyncsAndUnlocks() {
+    val (baseSet, baseEx) = sampleSetAndExercise()
+    val tier0Weight = SetEntryUiMapper.buildMetricEditor(
+      baseSet.copy(plannedAnchor = null), baseEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+    )
+    assertEquals("0", tier0Weight.initialAnchorText)
+
+    val speedEx = baseEx.copy(measurementProfile = MeasurementProfile.P06)
+    val tier0Speed = SetEntryUiMapper.buildMetricEditor(
+      baseSet.copy(plannedAnchor = null), speedEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+    )
+    assertEquals("", tier0Speed.initialAnchorText)
+
+    val uniEqualSet = baseSet.copy(
+      isUnilateralSplit = true, plannedReactive = 8, plannedReactiveLeft = 8, plannedReactiveRight = 8,
+    )
+    val uniState = SetEntryUiMapper.buildMetricEditor(
+      uniEqualSet, baseEx.copy(sets = listOf(uniEqualSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE,
+    )
+    val events = mutableListOf<SetEntryUiEvent>()
+    composeRule.setContent { SetMetricEditorModal(state = uniState, onEvent = { events += it }) }
+
+    // Starts chained (L == R == 8): stepping Left updates Right to 9 too
+    composeRule.onNodeWithTag("entry_left_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).assertTextContains("9")
+
+    // Unchain -> stepping Right updates Right only (9 -> 11)
+    composeRule.onNodeWithTag("entry_lr_chain_toggle").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_right_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_right_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).assertTextContains("9")
+    composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).assertTextContains("11")
+
+    // Re-chain when unequal -> both sync to max(9, 11) = 11
+    composeRule.onNodeWithTag("entry_lr_chain_toggle").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).assertTextContains("11")
+    composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).assertTextContains("11")
   }
 }

@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
-import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -165,96 +164,6 @@ fun WorkoutSessionWarningsBanner(
           color = colors.roughDayInk,
           modifier = Modifier.testTag("workout_synergist_warning_${warning.muscleId.name.lowercase()}"),
         )
-      }
-    }
-  }
-}
-
-/** Per-exercise Quick RIR selector (`Easy 4+` / `Med ~2` / `Hard 0–1`), collapsing cleanly after choice. */
-@Composable
-fun QuickRirSelectorRow(
-  draftExerciseId: String,
-  exerciseName: String,
-  selectedRir: RirFeedback?,
-  onHeaderClick: () -> Unit,
-  onSelect: (RirFeedback?) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  val isAnswered = selectedRir != null
-  ObsidianCard(
-    containerColor = if (isAnswered) colors.card.copy(alpha = 0.55f) else colors.card,
-    borderColor = if (isAnswered) colors.border.copy(alpha = 0.6f) else colors.commitSoftBorder,
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isAnswered) 6.dp else 10.dp),
-    modifier = modifier.fillMaxWidth().testTag("workout_rir_$draftExerciseId"),
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(if (isAnswered) 4.dp else 8.dp)) {
-      Text(
-        text = exerciseName,
-        style = if (isAnswered) {
-          typography.labelSm
-        } else {
-          typography.bodyMd.copy(fontWeight = FontWeight.Bold)
-        },
-        color = if (isAnswered) colors.inkMuted else colors.inkPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.clickable(onClick = onHeaderClick),
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        listOf(
-          Triple(RirFeedback.EASY, "Easy 4+", colors.commit),
-          Triple(RirFeedback.MODERATE, "Med ~2", colors.xp),
-          Triple(RirFeedback.HARD, "Hard 0–1", colors.failure),
-        ).forEach { (rir, label, accent) ->
-          val selected = selectedRir == rir
-          val nextValue = if (selected) null else rir
-          val btnContainer = when {
-            selected && isAnswered -> colors.softFill(accent, 0.14f)
-            selected -> colors.softFill(accent, 0.24f)
-            isAnswered -> colors.canvas.copy(alpha = 0.45f)
-            else -> colors.interactive
-          }
-          val btnBorder = when {
-            selected && isAnswered -> colors.softBorder(accent, 0.35f)
-            selected -> accent
-            isAnswered -> colors.border.copy(alpha = 0.45f)
-            else -> colors.borderStrong
-          }
-          val btnInk = when {
-            selected && isAnswered -> accent.copy(alpha = 0.78f)
-            selected -> accent
-            isAnswered -> colors.inkMuted
-            else -> colors.inkSecondary
-          }
-          Surface(
-            onClick = { onSelect(nextValue) },
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            color = btnContainer,
-            border = BorderStroke(1.dp, btnBorder),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("workout_rir_${draftExerciseId}_${rir.name.lowercase()}"),
-          ) {
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier.padding(vertical = if (isAnswered) 5.dp else 8.dp),
-            ) {
-              Text(
-                text = label,
-                style = typography.monoLabelSm.copy(
-                  fontSize = if (isAnswered) 10.sp else 12.sp,
-                  fontWeight = if (selected || !isAnswered) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = btnInk,
-              )
-            }
-          }
-        }
       }
     }
   }

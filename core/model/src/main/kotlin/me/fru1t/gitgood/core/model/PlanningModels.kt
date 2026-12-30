@@ -67,6 +67,8 @@ data class TemplateItem(
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
   val targetZone: CardioZone? = null,
+  val stationPresetOverrideId: String? = null,
+  val setupNotesOverride: String? = null,
 )
 
 /** Lifecycle status of a [BranchCycle]. */

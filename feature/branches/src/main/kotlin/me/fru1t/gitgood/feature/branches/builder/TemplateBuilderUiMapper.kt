@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -33,6 +34,8 @@ internal data class EditableTemplateItem(
   val restSecondsOverride: Int? = null,
   val supersetGroupId: String? = null,
   val targetZone: CardioZone? = null,
+  val stationPresetOverrideId: String? = null,
+  val setupNotesOverride: String? = null,
   val originSlotMajorMuscle: MajorMuscleGroup? = null,
 )
 
@@ -70,6 +73,8 @@ internal object TemplateBuilderUiMapper {
       restSecondsOverride = item.restSecondsOverride,
       supersetGroupId = item.supersetGroupId,
       targetZone = item.targetZone,
+      stationPresetOverrideId = item.stationPresetOverrideId,
+      setupNotesOverride = item.setupNotesOverride,
     )
   }
 
@@ -86,6 +91,8 @@ internal object TemplateBuilderUiMapper {
     rotationContextName: String? = null,
     hasRotationContext: Boolean = false,
     isComputingPreview: Boolean = false,
+    stationPresetsById: Map<String, StationPreset> = emptyMap(),
+    stationLabelsFallback: Map<String, String> = emptyMap(),
   ): TemplateBuilderContent {
     val nameError = if (name.isBlank()) "Workout name is required." else null
     val mappedItems = items.mapIndexed { idx, item ->
@@ -95,6 +102,8 @@ internal object TemplateBuilderUiMapper {
         exercisesById = exercisesById,
         familiesById = familiesById,
         defaultRestSeconds = defaultRestSeconds,
+        stationPresetsById = stationPresetsById,
+        stationLabelsFallback = stationLabelsFallback,
       )
     }
     val targetedMuscles = deriveTargetedMuscles(items, exercisesById, familiesById)
@@ -194,6 +203,8 @@ internal object TemplateBuilderUiMapper {
         restSecondsOverride = item.restSecondsOverride,
         supersetGroupId = item.supersetGroupId,
         targetZone = item.targetZone,
+        stationPresetOverrideId = item.stationPresetOverrideId,
+        setupNotesOverride = item.setupNotesOverride?.trim()?.takeIf { it.isNotEmpty() },
       )
     }
     return TemplateDraft(

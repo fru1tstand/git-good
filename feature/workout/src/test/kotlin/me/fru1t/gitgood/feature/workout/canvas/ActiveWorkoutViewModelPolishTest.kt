@@ -190,7 +190,7 @@ class ActiveWorkoutViewModelPolishTest {
     advanceUntilIdle()
 
     val prompt = successOf(vm).targetPropagationPrompt
-    assertEquals(TargetPropagationPromptUi("set_1", 1, "Apply 115 lb to 1 remaining set?"), prompt)
+    assertEquals(TargetPropagationPromptUi("set_1", 1, "Apply 115 lb × 8 reps to 1 remaining set?"), prompt)
 
     vm.onEvent(ActiveWorkoutUiEvent.ApplyTargetPropagation)
     advanceUntilIdle()
@@ -321,5 +321,30 @@ class ActiveWorkoutViewModelPolishTest {
     advanceUntilIdle()
     assertEquals(listOf("set_1", "set_2"), successOf(vm).sections.first().plannedSets.map { it.setId })
     assertEquals("set_1", successOf(vm).nextUncompletedSetId)
+  }
+
+  @Test
+  fun effortLockDismissAndUnlockDispatchUseCaseMethods() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val mutate = FakeMutateDraftUseCase()
+    val vm = ActiveWorkoutViewModel(
+      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)),
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      mutateDraftUseCase = mutate,
+      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+      timerServiceController = FakeTimerServiceController(),
+      preferencesStore = FakePreferencesStore(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(8))
+    vm.onEvent(ActiveWorkoutUiEvent.DismissEffortCard)
+    vm.onEvent(ActiveWorkoutUiEvent.UnlockEffortSlider)
+    advanceUntilIdle()
+
+    assertTrue(mutate.recordedCalls.contains("lockAndApplyEffortGoal(8)"))
+    assertTrue(mutate.recordedCalls.contains("setEffortLocked(true)"))
+    assertTrue(mutate.recordedCalls.contains("setEffortLocked(false)"))
   }
 }

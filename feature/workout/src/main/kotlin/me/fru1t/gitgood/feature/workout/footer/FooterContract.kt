@@ -22,6 +22,7 @@ data class FooterUiState(
   val totalSets: Int = 0,
   val completedReps: Int = 0,
   val effortSlider: Int = 5,
+  val isEffortLocked: Boolean = false,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   val hasManualPins: Boolean = false,
   val showDoneButton: Boolean = false,
@@ -39,6 +40,9 @@ sealed interface FooterUiEvent {
   data object DoneClicked : FooterUiEvent
   data object FinishEarlyClicked : FooterUiEvent
   data class EffortSliderCommitted(val value0to10: Int) : FooterUiEvent
+  data class LockAndApplyEffortGoal(val value0to10: Int) : FooterUiEvent
+  data object DismissEffortCard : FooterUiEvent
+  data object UnlockEffortSlider : FooterUiEvent
   data object ToggleSetCountMode : FooterUiEvent
   data object ResetManualPins : FooterUiEvent
   data class SelectTimerMode(val mode: TimerMode) : FooterUiEvent

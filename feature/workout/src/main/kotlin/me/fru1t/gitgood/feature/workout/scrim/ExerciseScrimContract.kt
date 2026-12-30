@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
@@ -72,6 +73,7 @@ data class ExerciseScrimContent(
   val versionHistory: List<ScrimVersionUi>,
   val versionHistoryExpanded: Boolean = false,
   val activeSetOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
+  val targetPropagationPrompt: TargetPropagationPromptUi? = null,
   val pendingUndoToken: UndoToken? = null,
   val bannerMessage: String? = null,
 ) {
@@ -116,6 +118,12 @@ data class ScrimQuickAddPillUi(
   val previewSummary: String,
   val enabled: Boolean,
   val visible: Boolean,
+  val anchorValue: String = "—",
+  val anchorUnit: String = "",
+  val reactiveValue: String = "—",
+  val reactiveUnit: String = "",
+  val isWarmup: Boolean = false,
+  val countPrefix: String? = null,
 )
 
 @Immutable
@@ -245,6 +253,8 @@ sealed interface ExerciseScrimUiEvent {
   data class ToggleSetAttribute(val setId: String, val attribute: SetAttribute) : ExerciseScrimUiEvent
   data class DeleteSet(val setId: String) : ExerciseScrimUiEvent
   data object UndoDeleteSet : ExerciseScrimUiEvent
+  data object ApplyTargetPropagation : ExerciseScrimUiEvent
+  data object DismissTargetPropagation : ExerciseScrimUiEvent
   data class ApplyLiveAdjustment(val setId: String) : ExerciseScrimUiEvent
   data class DismissLiveAdjustment(val setId: String) : ExerciseScrimUiEvent
 

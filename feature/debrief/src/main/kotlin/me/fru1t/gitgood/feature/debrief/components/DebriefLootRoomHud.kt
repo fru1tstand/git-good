@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,21 +81,25 @@ internal fun RoomBottomXpHud(
 
   val lvPopScale = remember { Animatable(1f) }
   val lvPopRot = remember { Animatable(0f) }
-  val barSlideIn = remember { Animatable(0f) }
+  val barSlideIn = remember { Animatable(-1.08f) }
   val barExplodeProgress = remember { Animatable(0f) }
   val shardProgress = remember { Animatable(0f) }
+  var replacedBarReady by remember { mutableStateOf(false) }
 
   LaunchedEffect(lvUpStage, skipAnimations) {
     if (skipAnimations) {
       lvPopScale.snapTo(1f)
       lvPopRot.snapTo(0f)
       barSlideIn.snapTo(0f)
+      replacedBarReady = true
       barExplodeProgress.snapTo(0f)
       shardProgress.snapTo(0f)
       return@LaunchedEffect
     }
     when (lvUpStage) {
       RoomLevelUpStage.EXPLODING -> {
+        replacedBarReady = false
+        barSlideIn.snapTo(-1.08f)
         launch {
           lvPopScale.snapTo(1f)
           lvPopScale.animateTo(1.9f, tween(140, easing = HUD_ROOM_EASE))
@@ -117,9 +123,11 @@ internal fun RoomBottomXpHud(
       }
       RoomLevelUpStage.REPLACED -> {
         barSlideIn.snapTo(-1.08f)
+        replacedBarReady = true
         barSlideIn.animateTo(0f, tween(420, easing = HUD_ROOM_EASE))
       }
       else -> {
+        replacedBarReady = false
         barExplodeProgress.snapTo(0f)
         shardProgress.snapTo(0f)
       }
@@ -167,11 +175,7 @@ internal fun RoomBottomXpHud(
         if (lvUpStage == RoomLevelUpStage.EXPLODING) {
           SeasonBarExplosionShards(rawProgress = shardProgress.value)
         }
-        val explode = if (lvUpStage == RoomLevelUpStage.EXPLODING) {
-          evaluateBarExplodeOut(barExplodeProgress.value)
-        } else {
-          null
-        }
+        val explode = if (lvUpStage == RoomLevelUpStage.EXPLODING) evaluateBarExplodeOut(barExplodeProgress.value) else null
         val haloAlpha = when (lvUpStage) {
           RoomLevelUpStage.CHARGING_MAX -> 0.55f
           RoomLevelUpStage.EXPLODING -> (explode?.glowStrength ?: 0f) * 0.85f
@@ -179,7 +183,11 @@ internal fun RoomBottomXpHud(
         }
         val isBurstStage = lvUpStage == RoomLevelUpStage.CHARGING_MAX || lvUpStage == RoomLevelUpStage.EXPLODING
         val barBefore = if (lvUpStage == RoomLevelUpStage.NORMAL) seasonBeforeFraction else 0f
-        val barAfter = if (isBurstStage) 1f else animSeason
+        val barAfter = when {
+          isBurstStage -> 1f
+          lvUpStage == RoomLevelUpStage.REPLACED -> seasonFraction.coerceIn(0f, 1f)
+          else -> animSeason
+        }
         val barAddedColors = when {
           isBurstStage -> listOf(Color.White, Color(0xFFFDE047), colors.legendary)
           lvUpStage == RoomLevelUpStage.REPLACED -> listOf(colors.legendary, colors.commitHi, colors.xp)
@@ -207,11 +215,9 @@ internal fun RoomBottomXpHud(
                 drawRoundRect(
                   brush = Brush.verticalGradient(
                     colors = listOf(
-                      Color.Transparent,
-                      Color(0xFFFEF08A).copy(alpha = haloAlpha),
+                      Color.Transparent, Color(0xFFFEF08A).copy(alpha = haloAlpha),
                       Color.White.copy(alpha = haloAlpha * 0.72f),
-                      Color(0xFFFEF08A).copy(alpha = haloAlpha),
-                      Color.Transparent,
+                      Color(0xFFFEF08A).copy(alpha = haloAlpha), Color.Transparent,
                     ),
                     startY = -padY,
                     endY = size.height + padY,
@@ -228,7 +234,7 @@ internal fun RoomBottomXpHud(
                 translationX = explode.translationXFraction * size.width
                 alpha = explode.alpha
               } else if (lvUpStage == RoomLevelUpStage.REPLACED) {
-                translationX = barSlideIn.value * size.width
+                translationX = (if (skipAnimations) 0f else if (replacedBarReady) barSlideIn.value else -1.08f) * size.width
               }
             },
         ) {
@@ -244,6 +250,7 @@ internal fun RoomBottomXpHud(
           )
 
           if (explode != null && explode.glowStrength > 0.05f) {
+            val g = explode.glowStrength
             Box(
               modifier = Modifier
                 .fillMaxWidth()
@@ -251,11 +258,7 @@ internal fun RoomBottomXpHud(
                 .clip(RoundedCornerShape(GitGoodRadii.full))
                 .background(
                   Brush.horizontalGradient(
-                    listOf(
-                      Color.White.copy(alpha = 0.88f * explode.glowStrength),
-                      Color(0xFFFEF08A).copy(alpha = 0.65f * explode.glowStrength),
-                      Color.Transparent,
-                    ),
+                    listOf(Color.White.copy(alpha = 0.88f * g), Color(0xFFFEF08A).copy(alpha = 0.65f * g), Color.Transparent),
                   ),
                 ),
             )
@@ -265,22 +268,10 @@ internal fun RoomBottomXpHud(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "Lifetime",
-          style = typography.monoMicro.copy(fontWeight = FontWeight.Medium),
-          color = colors.inkMuted,
-        )
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(text = "Lifetime", style = typography.monoMicro.copy(fontWeight = FontWeight.Medium), color = colors.inkMuted)
         if (!lifetimeLevelLabel.isNullOrBlank()) {
-          Text(
-            text = lifetimeLevelLabel,
-            style = typography.monoMicro,
-            color = colors.inkSecondary,
-          )
+          Text(text = lifetimeLevelLabel, style = typography.monoMicro, color = colors.inkSecondary)
         }
       }
       GlowingDeltaXpBar(

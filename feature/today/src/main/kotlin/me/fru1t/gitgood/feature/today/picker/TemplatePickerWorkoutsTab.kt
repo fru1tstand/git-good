@@ -222,6 +222,7 @@ internal fun PickerWorkoutsTab(
             item = item,
             enabled = !content.isLaunching,
             tagPrefix = "picker_template_${item.templateId}",
+            onEditClick = { onEvent(TemplatePickerUiEvent.EditTemplateClicked(item.templateId)) },
             rightPill = {
               if (item.branchName != null) {
                 val isActive = item.branchId == content.activeBranchId

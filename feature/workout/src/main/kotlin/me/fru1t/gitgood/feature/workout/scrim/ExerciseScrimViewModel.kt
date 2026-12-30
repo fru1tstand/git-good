@@ -30,6 +30,7 @@ import me.fru1t.gitgood.core.contracts.workout.ObserveExerciseScrimUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.canvas.PendingTargetPropagation
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 
 @HiltViewModel
@@ -56,6 +57,7 @@ class ExerciseScrimViewModel @Inject constructor(
   private var latestUnitSystem: UnitSystem = UnitSystem.IMPERIAL
   private var latestGhostPreview: GhostOverloadPreview? = null
   private var activeOverlayTarget: ScrimOverlayTarget? = null
+  private var pendingTargetPropagation: PendingTargetPropagation? = null
   private var observeJob: Job? = null
 
   private val setActions = ScrimSetActionsHandler(
@@ -68,6 +70,7 @@ class ExerciseScrimViewModel @Inject constructor(
     currentContent = ::currentSuccess,
     updateContent = ::updateSuccess,
     setOverlayTarget = ::setOverlayTarget,
+    onPendingPropagationChanged = ::setPendingPropagation,
   )
 
   private val builderActions = ScrimBuilderActionsHandler(
@@ -95,6 +98,7 @@ class ExerciseScrimViewModel @Inject constructor(
           requestedTupleKey = null
           latestGhostPreview = null
           activeOverlayTarget = null
+          pendingTargetPropagation = null
           builderActions.cancelGhost()
           startObserving(event.draftExerciseId, null)
         }
@@ -156,6 +160,8 @@ class ExerciseScrimViewModel @Inject constructor(
       is ExerciseScrimUiEvent.ToggleSetAttribute -> setActions.toggleSetAttribute(event.setId, event.attribute)
       is ExerciseScrimUiEvent.DeleteSet -> setActions.deleteSet(event.setId)
       ExerciseScrimUiEvent.UndoDeleteSet -> setActions.undoDeleteSet()
+      ExerciseScrimUiEvent.ApplyTargetPropagation -> setActions.applyTargetPropagation(pendingTargetPropagation)
+      ExerciseScrimUiEvent.DismissTargetPropagation -> setActions.dismissTargetPropagation()
       is ExerciseScrimUiEvent.ApplyLiveAdjustment -> builderActions.runMutation {
         mutateDraftUseCase.applyLiveAdjustmentChip(event.setId)
       }
@@ -219,10 +225,20 @@ class ExerciseScrimViewModel @Inject constructor(
               priorContent = currentSuccess(),
               ghostPreview = latestGhostPreview,
               activeOverlayTarget = activeOverlayTarget,
+              pendingTargetPropagation = pendingTargetPropagation,
             )
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Success(mapped))
           }
         }
+    }
+  }
+
+  private fun setPendingPropagation(pending: PendingTargetPropagation?) {
+    pendingTargetPropagation = pending
+    val ctx = latestContext
+    updateSuccess { content ->
+      val prompt = if (ctx != null) ScrimSetActionsHandler.resolvePropagationPrompt(ctx, pending) else null
+      content.copy(targetPropagationPrompt = prompt)
     }
   }
 

@@ -91,7 +91,7 @@ internal class ScrimBuilderActionsHandler(
     }
     updateContent { it.copy(isSavingNotes = true, setupNotesDirty = false) }
     scope.launch(dispatchers.io) {
-      persistSetupNotes(content.exerciseId, newNotes)
+      persistSetupNotes(content.draftExerciseId, content.exerciseId, newNotes)
     }
   }
 
@@ -116,7 +116,7 @@ internal class ScrimBuilderActionsHandler(
 
     scope.launch(dispatchers.io) {
       if (notesNeedSave) {
-        persistSetupNotes(content.exerciseId, newNotes)
+        persistSetupNotes(content.draftExerciseId, content.exerciseId, newNotes)
       }
       if (restToSave != null) {
         updateContent { it.copy(restInput = restToSave.toString(), restInputDirty = false) }
@@ -126,7 +126,16 @@ internal class ScrimBuilderActionsHandler(
     }
   }
 
-  private suspend fun persistSetupNotes(exerciseId: String, newNotes: String?) {
+  private suspend fun persistSetupNotes(draftExerciseId: String, exerciseId: String, newNotes: String?) {
+    if (latestContext()?.hasSetupNotesOverride == true) {
+      when (val res = mutateDraftUseCase.setExerciseSetupNotesOverride(draftExerciseId, newNotes)) {
+        is AppResult.Ok -> updateContent { it.copy(isSavingNotes = false, setupNotesDirty = false, setupNotesStatus = "Saved") }
+        is AppResult.Err -> updateContent {
+          it.copy(isSavingNotes = false, bannerMessage = ExerciseScrimUiMapper.formatAppError(res.error))
+        }
+      }
+      return
+    }
     val detail = exerciseStore.getExerciseWithVersions(exerciseId)
     if (detail == null) {
       updateContent { it.copy(isSavingNotes = false, bannerMessage = "Exercise not found.") }

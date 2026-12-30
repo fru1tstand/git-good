@@ -28,6 +28,12 @@ internal fun handleActiveWorkoutFooterEvent(
     FooterUiEvent.CloseDrawer -> flagsFlow.update { it.copy(isDrawerOpen = false) }
     FooterUiEvent.DoneClicked, FooterUiEvent.FinishEarlyClicked -> onFinishWorkout()
     is FooterUiEvent.EffortSliderCommitted -> runMutation { mutateDraftUseCase.setEffortSlider(event.value0to10) }
+    is FooterUiEvent.LockAndApplyEffortGoal -> {
+      flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
+      runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(event.value0to10) }
+    }
+    FooterUiEvent.DismissEffortCard -> runMutation { mutateDraftUseCase.setEffortLocked(true) }
+    FooterUiEvent.UnlockEffortSlider -> runMutation { mutateDraftUseCase.setEffortLocked(false) }
     FooterUiEvent.ToggleSetCountMode -> onToggleSetCountMode()
     FooterUiEvent.ResetManualPins -> {
       flagsFlow.update { it.copy(pendingTargetPropagation = null) }

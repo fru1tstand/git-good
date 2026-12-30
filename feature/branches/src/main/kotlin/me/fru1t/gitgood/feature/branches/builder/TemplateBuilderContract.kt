@@ -61,6 +61,11 @@ data class TemplateBuilderItemUi(
   val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
   val isSteadyStateCardio: Boolean = false,
   val targetZone: CardioZone? = null,
+  val stationLabel: String = "None",
+  val isStationOverridden: Boolean = false,
+  val setupNotesText: String = "",
+  val inheritedSetupNotesHint: String? = null,
+  val isSetupNotesOverridden: Boolean = false,
   val isHiddenExercise: Boolean,
   val slotMajorMuscle: MajorMuscleGroup?,
   val slotSubRegion: MuscleSubRegion?,
@@ -149,6 +154,18 @@ sealed interface TemplateBuilderUiEvent {
   data class ItemTargetZoneChanged(
     val localId: String,
     val zone: CardioZone?,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemPickStationClicked(val localId: String) : TemplateBuilderUiEvent
+  data class ItemClearStationOverride(val localId: String) : TemplateBuilderUiEvent
+  data class ItemStationSnapshotPicked(
+    val localId: String,
+    val snapshotJson: String,
+  ) : TemplateBuilderUiEvent
+
+  data class ItemSetupNotesChanged(
+    val localId: String,
+    val text: String,
   ) : TemplateBuilderUiEvent
 
   data class ItemRestOverrideSet(

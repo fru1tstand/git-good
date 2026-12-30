@@ -2,6 +2,7 @@ package me.fru1t.gitgood.feature.branches.builder
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.branches.ManageBranchCycleUseCase
 import me.fru1t.gitgood.core.contracts.branches.TemplateDraft
@@ -12,6 +13,8 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.StationSnapshot
 
 internal data class TemplateBuilderSeed(
   val exercisesById: Map<String, ExerciseWithActiveVersion>,
@@ -19,6 +22,7 @@ internal data class TemplateBuilderSeed(
   val defaultRestSeconds: Int,
   val existing: WorkoutTemplateWithItems?,
   val rotationContext: TemplateBuilderRotationHelper.RotationContext?,
+  val stationPresetsById: Map<String, StationPreset> = emptyMap(),
 )
 
 internal object TemplateBuilderLoadHelper {
@@ -31,6 +35,7 @@ internal object TemplateBuilderLoadHelper {
   ): TemplateBuilderSeed {
     val exMap = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
     val famMap = exerciseStore.observeFamilies().first().associateBy { it.id }
+    val presetMap = exerciseStore.observeStationPresets().first().associateBy { it.id }
     val restSec = preferencesStore.getPreferences().defaultRestSeconds
     val existing = routeArgs.templateId?.let { branchTemplateStore.getTemplate(it) }
     val rotCtx = TemplateBuilderRotationHelper.resolveRotationContext(
@@ -38,7 +43,19 @@ internal object TemplateBuilderLoadHelper {
       branchTemplateStore = branchTemplateStore,
       preferencesStore = preferencesStore,
     )
-    return TemplateBuilderSeed(exMap, famMap, restSec, existing, rotCtx)
+    return TemplateBuilderSeed(exMap, famMap, restSec, existing, rotCtx, presetMap)
+  }
+
+  fun decodeStationSnapshot(rawJson: String): StationSnapshot? = runCatching {
+    Json.decodeFromString(StationSnapshot.serializer(), rawJson)
+  }.getOrNull()
+
+  fun applyStationSnapshot(
+    items: List<EditableTemplateItem>,
+    localId: String,
+    snapshot: StationSnapshot,
+  ): List<EditableTemplateItem> = items.map { item ->
+    if (item.localId == localId) item.copy(stationPresetOverrideId = snapshot.presetId) else item
   }
 
   suspend fun fetchExerciseEntry(
@@ -80,6 +97,10 @@ internal object TemplateBuilderLoadHelper {
         updateOne(event.localId) { it.copy(reactiveGoalMaxText = event.text) } to true
       is TemplateBuilderUiEvent.ItemTargetZoneChanged ->
         updateOne(event.localId) { it.copy(targetZone = event.zone) } to true
+      is TemplateBuilderUiEvent.ItemClearStationOverride ->
+        updateOne(event.localId) { it.copy(stationPresetOverrideId = null) } to false
+      is TemplateBuilderUiEvent.ItemSetupNotesChanged ->
+        updateOne(event.localId) { it.copy(setupNotesOverride = event.text.ifEmpty { null }) } to false
       is TemplateBuilderUiEvent.ItemRestOverrideSet ->
         updateOne(event.localId) { it.copy(restSecondsOverride = event.seconds.coerceIn(0, 3600)) } to false
       is TemplateBuilderUiEvent.ItemRestOverrideCleared ->
@@ -148,6 +169,8 @@ internal object TemplateBuilderLoadHelper {
     rotationPreview: me.fru1t.gitgood.core.contracts.branches.BalancePreview?,
     rotationContext: TemplateBuilderRotationHelper.RotationContext?,
     isComputingPreview: Boolean,
+    stationPresetsById: Map<String, StationPreset> = emptyMap(),
+    stationLabelsFallback: Map<String, String> = emptyMap(),
   ): TemplateBuilderContent = TemplateBuilderUiMapper.mapContent(
     name = name,
     items = items,
@@ -161,5 +184,7 @@ internal object TemplateBuilderLoadHelper {
     rotationContextName = rotationContext?.name,
     hasRotationContext = rotationContext != null,
     isComputingPreview = isComputingPreview,
+    stationPresetsById = stationPresetsById,
+    stationLabelsFallback = stationLabelsFallback,
   )
 }

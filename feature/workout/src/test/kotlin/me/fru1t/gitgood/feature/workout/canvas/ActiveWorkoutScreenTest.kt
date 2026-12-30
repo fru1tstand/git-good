@@ -169,7 +169,9 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_synergist_warnings").assertIsDisplayed()
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
-    composeRule.onNodeWithTag("workout_set_set_p1_tier0_hint").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dismiss_dex_1").performClick()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
     composeRule.onNodeWithTag("workout_set_set_p1_reactive_metric")
       .assertTextContains("∞")
     composeRule.onNodeWithTag("workout_set_set_p1_live_chip_apply").performClick()
@@ -479,11 +481,13 @@ class ActiveWorkoutScreenTest {
         ActiveDraftSectionItem("sec_pull", 0, false, listOf(pullEx), listOf(pullSet0), listOf(pullSetPlus)),
         ActiveDraftSectionItem("sec_push", 1, false, listOf(pushEx), emptyList(), listOf(pushSetFrac)),
       ),
+      isEffortLocked = true,
     )
     val state = ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
     composeRule.setContent { ActiveWorkoutContent(state = state, onEvent = {}) }
 
-    composeRule.onNodeWithTag("workout_set_bw_0_anchor_metric", useUnmergedTree = true).assertTextContains("BW")
+    composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_bw_0"))
+    composeRule.onNodeWithTag("workout_set_bw_0_anchor_metric").assertTextContains("BW")
     composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_bw_plus"))
     composeRule.onNodeWithTag("workout_set_bw_plus_anchor_metric").assertTextContains("BW + 25")
     composeRule.onNodeWithTag("workout_canvas_list").performScrollToNode(hasTestTag("workout_set_bw_frac"))

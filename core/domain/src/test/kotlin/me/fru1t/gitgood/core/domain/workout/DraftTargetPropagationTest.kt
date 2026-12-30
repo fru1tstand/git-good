@@ -27,9 +27,8 @@ class DraftTargetPropagationTest {
     val sets0 = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(3, sets0.size)
     val origAnchor1 = sets0[1].plannedAnchor!!
-    val origReactive1 = sets0[1].plannedReactive
+    val origReactive0 = sets0[0].plannedReactive
     val origAnchor2 = sets0[2].plannedAnchor!!
-    val origReactive2 = sets0[2].plannedReactive
 
     assertTrue(
       harness.mutateDraftUseCase.savePlannedSetTarget(
@@ -48,15 +47,15 @@ class DraftTargetPropagationTest {
 
     val afterProp = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(165.0, afterProp[1].plannedAnchor!!, 1e-6)
-    assertEquals(origReactive1, afterProp[1].plannedReactive)
+    assertEquals(origReactive0, afterProp[1].plannedReactive)
     assertTrue(afterProp[1].isAnchorPinned)
-    assertFalse(afterProp[1].isReactivePinned)
+    assertTrue(afterProp[1].isReactivePinned)
     assertEquals(origAnchor1, afterProp[1].basePlannedAnchor!!, 1e-6)
 
     assertEquals(165.0, afterProp[2].plannedAnchor!!, 1e-6)
-    assertEquals(origReactive2, afterProp[2].plannedReactive)
+    assertEquals(origReactive0, afterProp[2].plannedReactive)
     assertTrue(afterProp[2].isAnchorPinned)
-    assertFalse(afterProp[2].isReactivePinned)
+    assertTrue(afterProp[2].isReactivePinned)
     assertEquals(origAnchor2, afterProp[2].basePlannedAnchor!!, 1e-6)
 
     assertTrue(harness.mutateDraftUseCase.resetManualPins() is AppResult.Ok)
@@ -68,7 +67,7 @@ class DraftTargetPropagationTest {
   }
 
   @Test
-  fun reactiveOnlyPropagation_updatesAndPinsRepsWhileKeepingWeightsIntact() = runTest {
+  fun reactiveOnlyPropagation_copiesSourceAnchorAndEditedRepsAndPinsBoth() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
     harness.startBlankAndAddExercises("ex_press_1")
     val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
@@ -87,16 +86,18 @@ class DraftTargetPropagationTest {
 
     val updated = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(8, updated[0].plannedReactive)
-    assertEquals(130.0, updated[1].plannedAnchor!!, 1e-6)
+    assertEquals(120.0, updated[1].plannedAnchor!!, 1e-6)
     assertEquals(12, updated[1].plannedReactive)
-    assertFalse(updated[1].isAnchorPinned)
+    assertTrue(updated[1].isAnchorPinned)
     assertTrue(updated[1].isReactivePinned)
+    assertEquals(130.0, updated[1].basePlannedAnchor!!, 1e-6)
     assertEquals(8, updated[1].basePlannedReactive)
 
-    assertEquals(140.0, updated[2].plannedAnchor!!, 1e-6)
+    assertEquals(120.0, updated[2].plannedAnchor!!, 1e-6)
     assertEquals(12, updated[2].plannedReactive)
-    assertFalse(updated[2].isAnchorPinned)
+    assertTrue(updated[2].isAnchorPinned)
     assertTrue(updated[2].isReactivePinned)
+    assertEquals(140.0, updated[2].basePlannedAnchor!!, 1e-6)
   }
 
   @Test

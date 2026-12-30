@@ -144,9 +144,9 @@ internal fun InactiveRotationCard(
     containerColor = colors.card,
     borderColor = if (expanded) colors.xpSoftBorder else colors.border,
     cornerRadius = GitGoodRadii.lg,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = PaddingValues(0.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
       Surface(
         onClick = onToggle,
         color = colors.card,
@@ -155,7 +155,10 @@ internal fun InactiveRotationCard(
           .heightIn(min = 48.dp)
           .testTag("picker_inactive_rotation_toggle_${branch.branchId}"),
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+          modifier = Modifier.padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -169,23 +172,33 @@ internal fun InactiveRotationCard(
                 color = colors.inkSecondary,
               )
             }
-            Box(
-              modifier = Modifier.size(36.dp),
-              contentAlignment = Alignment.Center,
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              GitGoodIcon(
-                icon = GitGoodIconType.CHEVRON_DOWN,
-                contentDescription = if (expanded) "Collapse" else "Expand",
-                tint = if (expanded) colors.xp else colors.inkSecondary,
-                size = 18.dp,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+              PickerEditIconButton(
+                onClick = { onEvent(TemplatePickerUiEvent.EditRotationClicked(branch.branchId)) },
+                contentDescription = "Edit ${branch.branchName}",
+                tag = "picker_inactive_rotation_edit_${branch.branchId}",
+                enabled = !isLaunching,
               )
+              Box(
+                modifier = Modifier.size(36.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                GitGoodIcon(
+                  icon = GitGoodIconType.CHEVRON_DOWN,
+                  contentDescription = if (expanded) "Collapse" else "Expand",
+                  tint = if (expanded) colors.xp else colors.inkSecondary,
+                  size = 18.dp,
+                  modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+                )
+              }
             }
           }
           if (branch.aggregatedMuscleCounts.isNotEmpty()) {
             MuscleSetChips(
               counts = branch.aggregatedMuscleCounts,
-              maxVisible = 5,
               tagPrefix = "picker_inactive_rot_muscle_${branch.branchId}",
             )
           }
@@ -193,13 +206,17 @@ internal fun InactiveRotationCard(
       }
 
       AnimatedVisibility(visible = expanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+          modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           HorizontalDivider(color = colors.border)
           branch.templates.forEach { item ->
             UnifiedWorkoutLaunchCard(
               item = item,
               enabled = !isLaunching,
               tagPrefix = "picker_inactive_tpl_${item.templateId}",
+              onEditClick = { onEvent(TemplatePickerUiEvent.EditTemplateClicked(item.templateId)) },
               onClick = {
                 onEvent(
                   TemplatePickerUiEvent.TemplateSelected(

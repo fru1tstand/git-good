@@ -112,6 +112,7 @@ data class ExerciseScrimContext(
   val volumeTrend: List<TrendPoint>,
   val calibrationCard: ScrimCalibrationCard,
   val versionHistory: List<ScrimVersionSummary>,
+  val hasSetupNotesOverride: Boolean = false,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

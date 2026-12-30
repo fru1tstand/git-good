@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -102,10 +102,15 @@ internal fun MetricLoadStepperCard(
         bodyweightFraction = state.bodyweightFraction,
         bwEffKg = state.bwEffKg,
       )
-      "Eff: ${UnitFormatters.formatWeight(effKg, state.unitSystem)}"
+      "(${UnitFormatters.formatWeight(effKg, state.unitSystem)})"
     }
   } else {
     null
+  }
+  val bwPrefix = if (state.bodyweightFraction >= 0.999) {
+    "BW"
+  } else {
+    "${(state.bodyweightFraction * 100.0).let { kotlin.math.round(it).toInt() }.coerceIn(1, 99)}% BW"
   }
 
   ObsidianCard(
@@ -198,16 +203,43 @@ internal fun MetricLoadStepperCard(
           onClick = { onStep(-fineStep) },
           modifier = Modifier.testTag("entry_load_minus"),
         )
-        Box(
+        BoxWithConstraints(
           modifier = Modifier.weight(1f),
           contentAlignment = Alignment.Center,
         ) {
+          val fontSizing = resolveAnchorFontSizing(
+            anchorText = anchorText,
+            isBodyweightRelative = state.isBodyweightRelative,
+            bodyweightFraction = state.bodyweightFraction,
+            isWeightDimension = state.anchorDimension == AnchorDimension.WEIGHT,
+            unitDisplay = unitDisplay,
+            availableWidthDp = maxWidth.value,
+          )
+          val anchorTransform = remember(
+            state.isBodyweightRelative,
+            state.bodyweightFraction,
+            state.anchorDimension,
+            unitDisplay,
+            colors.inkSecondary,
+            fontSizing.bwPrefixSp,
+            fontSizing.unitSp,
+          ) {
+            AnchorUnitVisualTransformation(
+              isBodyweightRelative = state.isBodyweightRelative,
+              bodyweightFraction = state.bodyweightFraction,
+              anchorDimension = state.anchorDimension,
+              unitDisplay = unitDisplay,
+              unitColor = colors.inkSecondary,
+              bwPrefixFontSize = fontSizing.bwPrefixSp,
+              unitFontSize = fontSizing.unitSp,
+            )
+          }
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val tapInteraction = remember { MutableInteractionSource() }
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
               modifier = Modifier
-                .padding(horizontal = 2.dp, vertical = 2.dp)
+                .padding(vertical = 2.dp)
                 .clickable(
                   interactionSource = tapInteraction,
                   indication = null,
@@ -222,19 +254,16 @@ internal fun MetricLoadStepperCard(
                 keyboardType = KeyboardType.Decimal,
                 allowNegative = state.allowNegativeAnchor,
                 allowColonTime = isTimeAnchor,
+                placeholder = if (state.isBodyweightRelative && state.anchorDimension == AnchorDimension.WEIGHT) bwPrefix else "—",
+                visualTransformation = anchorTransform,
                 textStyle = typography.monoDisplayLg.copy(
-                  fontSize = if (anchorText.length >= 5) 26.sp else 30.sp,
+                  fontSize = fontSizing.numberSp,
                   fontWeight = FontWeight.ExtraBold,
                 ),
                 focusRequester = anchorFocusRequester,
                 modifier = Modifier
-                  .widthIn(min = 56.dp, max = if (isTimeAnchor) 104.dp else 88.dp)
+                  .widthIn(min = 56.dp, max = if (isTimeAnchor) 120.dp else 148.dp)
                   .testTag("entry_field_anchor"),
-              )
-              Text(
-                text = unitDisplay,
-                style = typography.labelSm,
-                color = colors.inkSecondary,
               )
             }
             liveEffLabel?.let { eff ->

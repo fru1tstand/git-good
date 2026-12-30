@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,13 +107,6 @@ private fun QuickBodyweightForm(
       .testTag("bodyweight_form"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Text(
-      text = content.callerContextNote,
-      style = typography.bodyMd,
-      color = colors.inkSecondary,
-      modifier = Modifier.testTag("bodyweight_context_note"),
-    )
-
     if (content.bwEffLabel != null && content.bwEffSourceLabel != null) {
       ObsidianCard(
         modifier = Modifier
@@ -145,9 +136,9 @@ private fun QuickBodyweightForm(
       }
     }
 
-    WeightInputWellWithRibbon(
+    BodyweightInputCard(
       content = content,
-      onInputChange = { onEvent(QuickBodyweightUiEvent.WeightInputChanged(it)) },
+      onEvent = onEvent,
     )
 
     content.weightError?.let { error ->
@@ -159,18 +150,7 @@ private fun QuickBodyweightForm(
       )
     }
 
-    BodyweightSteppersRow(
-      enabled = !content.isSaving,
-      onStep = { delta -> onEvent(QuickBodyweightUiEvent.StepWeight(delta)) },
-    )
-
-    UnitToggleRow(
-      selectedUnit = content.selectedUnit,
-      enabled = !content.isSaving,
-      onSelectUnit = { onEvent(QuickBodyweightUiEvent.UnitChanged(it)) },
-    )
-
-    DateControlRow(
+    DateControlCard(
       content = content,
       onEvent = onEvent,
     )
@@ -214,21 +194,9 @@ private fun QuickBodyweightForm(
         .testTag("bodyweight_save_button"),
     ) {
       Text(
-        text = if (content.isSaving) "Saving…" else "Save Bodyweight",
+        text = if (content.isSaving) "Logging…" else "Log",
         style = typography.titleMd,
       )
-    }
-
-    TextButton(
-      onClick = { onEvent(QuickBodyweightUiEvent.DismissClicked) },
-      enabled = !content.isSaving,
-      colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
-      modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = 44.dp)
-        .testTag("bodyweight_cancel_button"),
-    ) {
-      Text(text = "Cancel", style = typography.bodyMd)
     }
   }
 }

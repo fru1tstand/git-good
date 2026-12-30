@@ -70,6 +70,12 @@ private fun DebriefFoldedPreview() {
   GitGoodTheme { DebriefScreen(state = debriefDenseFinalizedState(), onEvent = {}) }
 }
 
+@Preview(name = "Debrief Pending Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun DebriefPendingFoldedPreview() {
+  GitGoodTheme { DebriefScreen(state = debriefNormalPendingState(), onEvent = {}) }
+}
+
 @Preview(name = "Debrief Unfolded (674dp)", widthDp = 674, heightDp = 844, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
 private fun DebriefUnfoldedPreview() {

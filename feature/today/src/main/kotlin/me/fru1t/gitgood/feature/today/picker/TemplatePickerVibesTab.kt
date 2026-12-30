@@ -102,7 +102,6 @@ internal fun PickerVibesTab(
           if (bestFit.muscleSetCounts.isNotEmpty()) {
             MuscleSetChips(
               counts = bestFit.muscleSetCounts,
-              maxVisible = 5,
               tagPrefix = "picker_best_fit_chip",
             )
           }

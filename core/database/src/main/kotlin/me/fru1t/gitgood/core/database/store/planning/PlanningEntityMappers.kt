@@ -66,6 +66,8 @@ internal fun TemplateItemEntity.toDomain(): TemplateItem = TemplateItem(
   restSecondsOverride = restSecondsOverride,
   supersetGroupId = supersetGroupId,
   targetZone = targetZone,
+  stationPresetOverrideId = stationPresetOverrideId,
+  setupNotesOverride = setupNotesOverride,
 )
 
 internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): TemplateItemEntity =
@@ -88,6 +90,8 @@ internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): Tem
     restSecondsOverride = restSecondsOverride,
     supersetGroupId = supersetGroupId,
     targetZone = targetZone,
+    stationPresetOverrideId = stationPresetOverrideId,
+    setupNotesOverride = setupNotesOverride,
   )
 
 internal fun BranchCycleEntity.toDomain(): BranchCycle = BranchCycle(

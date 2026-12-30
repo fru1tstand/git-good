@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.displayName
@@ -20,6 +21,8 @@ internal object TemplateBuilderItemMapper {
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     familiesById: Map<String, ExerciseFamily>,
     defaultRestSeconds: Int,
+    stationPresetsById: Map<String, StationPreset> = emptyMap(),
+    stationLabelsFallback: Map<String, String> = emptyMap(),
   ): TemplateBuilderItemUi {
     val exerciseWithVersion = item.exerciseId?.let { exercisesById[it] }
     val family = item.slotFamilyId?.let { familiesById[it] } ?: exerciseWithVersion?.family
@@ -58,6 +61,27 @@ internal object TemplateBuilderItemMapper {
     val effectiveRest = item.restSecondsOverride
       ?: exerciseWithVersion?.exercise?.defaultRestSeconds
       ?: defaultRestSeconds
+    val canonicalEx = exerciseWithVersion?.exercise
+    val isStationOverridden = item.itemType == TemplateItemType.EXACT_EXERCISE &&
+      item.stationPresetOverrideId != null
+    val stationLabel = if (item.itemType == TemplateItemType.EXACT_EXERCISE) {
+      resolveStationLabel(
+        overrideId = item.stationPresetOverrideId,
+        defaultId = canonicalEx?.defaultStationPresetId,
+        stationPresetsById = stationPresetsById,
+        stationLabelsFallback = stationLabelsFallback,
+      )
+    } else {
+      "None"
+    }
+    val inheritedSetupNotesHint = if (item.itemType == TemplateItemType.EXACT_EXERCISE) {
+      canonicalEx?.setupNotes?.takeIf { it.isNotBlank() }
+    } else {
+      null
+    }
+    val isSetupNotesOverridden = item.itemType == TemplateItemType.EXACT_EXERCISE &&
+      item.setupNotesOverride != null
+    val setupNotesText = item.setupNotesOverride.orEmpty()
 
     val totalRows = max(1, item.targetSetCount) + max(0, item.warmupSetCount)
     var warmupNum = 0
@@ -85,6 +109,11 @@ internal object TemplateBuilderItemMapper {
       reactiveDimension = reactive,
       isSteadyStateCardio = isSteadyCardio,
       targetZone = item.targetZone,
+      stationLabel = stationLabel,
+      isStationOverridden = isStationOverridden,
+      setupNotesText = setupNotesText,
+      inheritedSetupNotesHint = inheritedSetupNotesHint,
+      isSetupNotesOverridden = isSetupNotesOverridden,
       isHiddenExercise = exerciseWithVersion?.exercise?.isHidden == true,
       slotMajorMuscle = item.slotMajorMuscle,
       slotSubRegion = item.slotSubRegion,
@@ -203,5 +232,20 @@ internal object TemplateBuilderItemMapper {
     ReactiveDimension.DURATION -> "Duration"
     ReactiveDimension.DISTANCE -> "Distance"
     ReactiveDimension.CYCLES -> "Cycles"
+  }
+
+  private fun resolveStationLabel(
+    overrideId: String?,
+    defaultId: String?,
+    stationPresetsById: Map<String, StationPreset>,
+    stationLabelsFallback: Map<String, String>,
+  ): String {
+    fun lookup(id: String): String =
+      stationPresetsById[id]?.name ?: stationLabelsFallback[id] ?: id
+    return when {
+      overrideId != null -> lookup(overrideId)
+      defaultId != null -> "${lookup(defaultId)} (Default)"
+      else -> "None"
+    }
   }
 }

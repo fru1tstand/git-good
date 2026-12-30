@@ -62,7 +62,7 @@ internal object CommitDetailSetMapper {
       set.actualReactiveLeft != null &&
       set.actualReactiveRight != null
     val (reactiveValueLabel, reactiveUnitLabel) = when {
-      isSplit -> "${set.actualReactiveLeft}/${set.actualReactiveRight}" to "L/R"
+      isSplit -> "${set.actualReactiveLeft}:${set.actualReactiveRight}" to "L:R"
       reactiveDim == ReactiveDimension.DURATION ->
         UnitFormatters.formatDurationMmSs(set.rawReactive) to ""
       reactiveDim == ReactiveDimension.DISTANCE -> {
@@ -99,7 +99,7 @@ internal object CommitDetailSetMapper {
     }
     val effectiveLabel = UnitFormatters.formatWeight(set.effectiveLoadSi, unitSystem)
     val reactiveLabel = if (isSplit) {
-      "L ${set.actualReactiveLeft} / R ${set.actualReactiveRight}"
+      "L ${set.actualReactiveLeft} : R ${set.actualReactiveRight}"
     } else {
       "${set.rawReactive}"
     }

@@ -47,6 +47,8 @@ data class DraftEntity(
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   @ColumnInfo(name = "muscle_slots_json", defaultValue = "'[]'")
   val muscleSlots: List<DraftMuscleSlot> = emptyList(),
+  @ColumnInfo(name = "effort_locked", defaultValue = "0")
+  val isEffortLocked: Boolean = false,
 )
 
 @Entity(
@@ -120,6 +122,8 @@ data class DraftExerciseEntity(
   val autoFilledFromMuscleSlotId: String?,
   @ColumnInfo(name = "is_set_count_manually_edited", defaultValue = "0")
   val isSetCountManuallyEdited: Boolean = false,
+  @ColumnInfo(name = "setup_notes_override")
+  val setupNotesOverride: String? = null,
 )
 
 @Entity(

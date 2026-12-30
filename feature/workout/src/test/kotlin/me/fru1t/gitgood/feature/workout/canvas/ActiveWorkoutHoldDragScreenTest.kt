@@ -64,6 +64,7 @@ class ActiveWorkoutHoldDragScreenTest {
         ActiveDraftSectionItem("sec_1", 0, false, listOf(ex1), emptyList(), listOf(p1, p2)),
         ActiveDraftSectionItem("sec_2", 1, false, listOf(ex2), emptyList(), listOf(p3)),
       ),
+      isEffortLocked = true,
     )
     return ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
   }
@@ -108,6 +109,8 @@ class ActiveWorkoutHoldDragScreenTest {
 
     // Stationary hold-drag on planned set_p1 down past set_p2 -> ReorderRowsInSection
     events.clear()
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_set_set_p1"))
     composeRule.mainClock.autoAdvance = false
     composeRule.onNodeWithTag("workout_set_set_p1").performTouchInput {
       down(Offset(16f, centerY))
@@ -125,6 +128,8 @@ class ActiveWorkoutHoldDragScreenTest {
 
     // Stationary hold-drag on section header sec_1 down past sec_2 -> CanvasItemsReordered
     events.clear()
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_section_sec_1_header"))
     composeRule.mainClock.autoAdvance = false
     composeRule.onNodeWithTag("workout_section_sec_1_header").performTouchInput {
       down(center)

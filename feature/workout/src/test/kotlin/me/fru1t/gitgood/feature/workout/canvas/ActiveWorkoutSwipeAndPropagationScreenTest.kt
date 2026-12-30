@@ -143,7 +143,7 @@ class ActiveWorkoutSwipeAndPropagationScreenTest {
     val prompt = TargetPropagationPromptUi(
       sourceSetId = "set_p1",
       remainingCount = 1,
-      summaryLabel = "Apply 115 lb to 1 remaining set?",
+      summaryLabel = "Apply 115 lb × 8 reps to 1 remaining set?",
     )
     composeRule.setContent {
       GitGoodTheme {
@@ -152,7 +152,7 @@ class ActiveWorkoutSwipeAndPropagationScreenTest {
     }
 
     composeRule.onNodeWithTag("workout_set_set_p1_propagate_drawer").assertIsDisplayed()
-    composeRule.onNodeWithText("Apply 115 lb to 1 remaining set?").assertIsDisplayed()
+    composeRule.onNodeWithText("Apply 115 lb × 8 reps to 1 remaining set?").assertIsDisplayed()
 
     composeRule.onNodeWithTag("workout_set_set_p1_propagate_apply").performClick()
     assertEquals(ActiveWorkoutUiEvent.ApplyTargetPropagation, events.last())

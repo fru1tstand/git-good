@@ -33,6 +33,7 @@ import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.rememberResponsiveSquareStepperSize
 import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -171,6 +172,7 @@ internal fun SmallChipButton(
 internal fun SetMetricEditorFooter(
   isCompleted: Boolean,
   isShortfall: Boolean,
+  validationErrorCount: Int = 0,
   onSaveTarget: () -> Unit,
   onHoldToLog: () -> Unit,
   onSaveCompleted: () -> Unit,
@@ -194,7 +196,8 @@ internal fun SetMetricEditorFooter(
       HoldFillButton(
         onHoldComplete = onHoldToLog,
         holdDurationMs = 400L,
-        resetFillOnComplete = true,
+        resetFillOnComplete = false,
+        resetTrigger = validationErrorCount,
         containerColor = colors.commitSoftFill,
         fillColor = colors.commit,
         borderColor = colors.commit.copy(alpha = 0.65f),
@@ -246,6 +249,7 @@ internal fun StepperSquareButton(
   val colors = GitGoodTheme.colors
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val buttonSize = rememberResponsiveSquareStepperSize()
   val isSingleSymbol = label == "−" || label == "+"
   CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
     OutlinedButton(
@@ -258,7 +262,7 @@ internal fun StepperSquareButton(
       border = BorderStroke(1.dp, colors.borderStrong),
       colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.interactive, contentColor = colors.inkPrimary),
       contentPadding = PaddingValues(horizontal = 2.dp),
-      modifier = modifier.size(44.dp),
+      modifier = modifier.size(buttonSize),
     ) {
       Text(
         text = label,

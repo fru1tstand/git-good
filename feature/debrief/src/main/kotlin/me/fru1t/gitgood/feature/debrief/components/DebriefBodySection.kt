@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.SubRegionWindow
@@ -140,34 +143,36 @@ internal fun DebriefBodySection(
           enter = expandVertically(tween(200, easing = SKILL_EASE), expandFrom = Alignment.Top) +
             fadeIn(tween(200, easing = SKILL_EASE)),
         ) {
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            content.capacityHighMuscles.forEach { muscle ->
-              Surface(
-                onClick = { onEvent(DebriefUiEvent.TapMuscleRow(muscle)) },
-                shape = RoundedCornerShape(GitGoodRadii.full),
-                color = colors.legendarySoftFill,
-                border = BorderStroke(1.dp, colors.legendarySoftBorder),
-                modifier = Modifier.testTag("debrief_capacity_high_badge_${muscle.name}"),
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  verticalAlignment = Alignment.CenterVertically,
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              content.capacityHighMuscles.forEach { muscle ->
+                Surface(
+                  onClick = { onEvent(DebriefUiEvent.TapMuscleRow(muscle)) },
+                  shape = RoundedCornerShape(GitGoodRadii.full),
+                  color = colors.legendarySoftFill,
+                  border = BorderStroke(1.dp, colors.legendarySoftBorder),
+                  modifier = Modifier.testTag("debrief_capacity_high_badge_${muscle.name}"),
                 ) {
-                  GitGoodIcon(
-                    icon = GitGoodIconType.STAR,
-                    contentDescription = null,
-                    tint = colors.legendaryHi,
-                    size = 11.dp,
-                  )
-                  Text(
-                    text = "Capacity High · ${muscle.displayName}",
-                    style = typography.monoMicro,
-                    color = colors.legendaryHi,
-                  )
+                  Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    GitGoodIcon(
+                      icon = GitGoodIconType.STAR,
+                      contentDescription = null,
+                      tint = colors.legendaryHi,
+                      size = 11.dp,
+                    )
+                    Text(
+                      text = "Capacity High · ${muscle.displayName}",
+                      style = typography.monoMicro,
+                      color = colors.legendaryHi,
+                    )
+                  }
                 }
               }
             }

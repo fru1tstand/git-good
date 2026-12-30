@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -90,7 +92,27 @@ internal fun rememberLootRoomPlaybackState(
     allItems.forEachIndexed { idx, item ->
       state.spitKey++
       state.visibleCardCount = idx + 1
-      launch { listState.animateScrollToItem(idx) }
+      launch {
+        withFrameNanos {}
+        val layoutInfo = listState.layoutInfo
+        val viewportEnd = layoutInfo.viewportEndOffset
+        val targetItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
+        val overflowPx = if (targetItem != null) {
+          (targetItem.offset + targetItem.size - viewportEnd).toFloat()
+        } else {
+          val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
+          if (lastVisible != null && idx > lastVisible.index) {
+            val pastLast = (lastVisible.offset + lastVisible.size - viewportEnd).toFloat()
+            val stepPx = (lastVisible.size + layoutInfo.mainAxisItemSpacing).toFloat()
+            pastLast + (idx - lastVisible.index) * stepPx
+          } else {
+            0f
+          }
+        }
+        if (overflowPx > 0.5f) {
+          listState.animateScrollBy(overflowPx, tween(280, easing = ROOM_EASE))
+        }
+      }
 
       val itemAccent = roomItemAccent(item.category, colors)
       launch {

@@ -5,11 +5,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.WorkoutSetMetricPair
 
-/** Single-line mock-matched Load × Boxed Reactive metric pair with implicit pin amber dots. */
+/** Single-line mock-matched Load × Boxed Reactive metric pair with manual-override icons & PR pills. */
 @Composable
 internal fun SetRowMetricsRow(
   set: ActiveDraftSetItem,
@@ -17,6 +18,8 @@ internal fun SetRowMetricsRow(
   callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  anchorPopTrigger: Int = 0,
+  reactivePopTrigger: Int = 0,
   tagPrefix: String = "workout_set",
 ) {
   val isTooLight = !set.isCompleted &&
@@ -29,12 +32,18 @@ internal fun SetRowMetricsRow(
     modifier = modifier,
     isAnchorPinned = set.isAnchorPinned,
     isReactivePinned = set.isReactivePinned,
+    isAnchorPr = PrType.ANCHOR_AT_REACTIVE in set.prTypes,
+    isReactivePr = PrType.REACTIVE_AT_ANCHOR in set.prTypes,
     isUnilateralSplit = set.isUnilateralSplit,
     isTooLightReactive = isTooLight,
+    anchorPopTrigger = anchorPopTrigger,
+    reactivePopTrigger = reactivePopTrigger,
     anchorModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_metric"),
     reactiveModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_metric"),
     anchorPinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_pin_dot"),
     reactivePinDotModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_pin_dot"),
+    anchorPrModifier = Modifier.testTag("${tagPrefix}_${set.setId}_anchor_pr"),
+    reactivePrModifier = Modifier.testTag("${tagPrefix}_${set.setId}_reactive_pr"),
     onAnchorClick = { callbacks.onOpenInlineMetricEditor(set.setId, true) },
     onReactiveClick = { callbacks.onOpenInlineMetricEditor(set.setId, false) },
     onReactiveLongClick = { callbacks.onToggleUnilateralSplit(set.setId) },

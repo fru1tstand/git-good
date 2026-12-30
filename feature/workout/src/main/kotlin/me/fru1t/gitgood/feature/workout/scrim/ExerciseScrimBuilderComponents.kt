@@ -1,19 +1,13 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,13 +20,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutSetRow
 import me.fru1t.gitgood.feature.workout.canvas.CompletedCanvasSetRow
 import me.fru1t.gitgood.feature.workout.canvas.CompletedWorkoutSetRow
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScrimSetBuilderSection(
   content: ExerciseScrimContent,
@@ -156,7 +148,7 @@ internal fun ScrimSetBuilderSection(
           canMoveDown = false,
           callbacks = rowCallbacks,
           unitSystem = content.unitSystem,
-          showTier0Hint = content.showTier0Notice && idx == 0 && set.plannedAnchor == null,
+          showTier0Hint = false,
           isSwipeDeleteEnabled = true,
           isDeleteRevealed = revealedDeleteSetId == set.setId,
           onDeleteRevealChanged = { open ->
@@ -168,6 +160,7 @@ internal fun ScrimSetBuilderSection(
               revealedDeleteSetId
             }
           },
+          targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
           enableDragReorder = false,
           tagPrefix = "scrim_set",
         )
@@ -179,31 +172,15 @@ internal fun ScrimSetBuilderSection(
       style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
       color = colors.inkSecondary,
     )
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
       verticalArrangement = Arrangement.spacedBy(8.dp),
-      modifier = Modifier.testTag("scrim_quick_add_row"),
+      modifier = Modifier.fillMaxWidth().testTag("scrim_quick_add_row"),
     ) {
       content.quickAddPills.filter { it.visible }.forEach { pill ->
-        OutlinedButton(
+        QuickAddDottedSetCard(
+          pill = pill,
           onClick = { onEvent(ExerciseScrimUiEvent.QuickAddClicked(pill.type)) },
-          enabled = pill.enabled,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.borderStrong),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkPrimary,
-          ),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-          modifier = Modifier
-            .heightIn(min = 38.dp)
-            .testTag("scrim_quick_add_${pill.type.name}"),
-        ) {
-          Text(
-            text = "${pill.label} (${pill.previewSummary})",
-            style = typography.monoBodyMd.copy(fontWeight = FontWeight.SemiBold),
-          )
-        }
+        )
       }
     }
 

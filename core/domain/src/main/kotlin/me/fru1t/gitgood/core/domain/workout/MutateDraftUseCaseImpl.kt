@@ -47,12 +47,8 @@ class MutateDraftUseCaseImpl @Inject constructor(
   override suspend fun addExerciseSection(exerciseId: String): AppResult<String> =
     withContext(dispatcherProvider.io) { structureActions.addExerciseSection(exerciseId) }
 
-  override suspend fun addPlannedSets(
-    draftExerciseId: String,
-    request: AddSetsRequest,
-  ): AppResult<List<String>> = withContext(dispatcherProvider.io) {
-    structureActions.addPlannedSets(draftExerciseId, request)
-  }
+  override suspend fun addPlannedSets(draftExerciseId: String, request: AddSetsRequest): AppResult<List<String>> =
+    withContext(dispatcherProvider.io) { structureActions.addPlannedSets(draftExerciseId, request) }
 
   override suspend fun editSetMetrics(setId: String, patch: MetricPatch): AppResult<Unit> =
     withContext(dispatcherProvider.io) { setActions.editSetMetrics(setId, patch) }
@@ -75,26 +71,14 @@ class MutateDraftUseCaseImpl @Inject constructor(
   override suspend fun reorderCanvasItems(orderedItems: List<CanvasOrderEntry>): AppResult<Unit> =
     withContext(dispatcherProvider.io) { structureActions.reorderCanvasItems(orderedItems) }
 
-  override suspend fun reorderRowsInSection(
-    sectionId: String,
-    orderedSetIds: List<String>,
-  ): AppResult<Unit> = withContext(dispatcherProvider.io) {
-    structureActions.reorderRowsInSection(sectionId, orderedSetIds)
-  }
+  override suspend fun reorderRowsInSection(sectionId: String, orderedSetIds: List<String>): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { structureActions.reorderRowsInSection(sectionId, orderedSetIds) }
 
-  override suspend fun mergeSuperset(
-    sourceSectionId: String,
-    targetSectionId: String,
-  ): AppResult<Unit> = withContext(dispatcherProvider.io) {
-    structureActions.mergeSuperset(sourceSectionId, targetSectionId)
-  }
+  override suspend fun mergeSuperset(sourceSectionId: String, targetSectionId: String): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { structureActions.mergeSuperset(sourceSectionId, targetSectionId) }
 
-  override suspend fun extractFromSuperset(
-    sectionId: String,
-    draftExerciseId: String,
-  ): AppResult<Unit> = withContext(dispatcherProvider.io) {
-    structureActions.extractFromSuperset(sectionId, draftExerciseId)
-  }
+  override suspend fun extractFromSuperset(sectionId: String, draftExerciseId: String): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { structureActions.extractFromSuperset(sectionId, draftExerciseId) }
 
   override suspend fun applyLiveAdjustmentChip(setId: String): AppResult<Unit> =
     withContext(dispatcherProvider.io) {
@@ -128,6 +112,42 @@ class MutateDraftUseCaseImpl @Inject constructor(
         defaultWorkingSets = prefs.defaultWorkingSets,
       )
       persistDraft(updated)
+      AppResult.Ok(Unit)
+    }
+
+  override suspend fun setEffortLocked(locked: Boolean): AppResult<Unit> =
+    withContext(dispatcherProvider.io) {
+      val draftAgg = draftStore.getActiveDraft() ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
+      if (draftAgg.draft.isEffortLocked != locked) {
+        persistDraft(draftAgg.copy(draft = draftAgg.draft.copy(isEffortLocked = locked)))
+      }
+      AppResult.Ok(Unit)
+    }
+
+  override suspend fun lockAndApplyEffortGoal(value0to10: Int): AppResult<Unit> =
+    withContext(dispatcherProvider.io) {
+      val draftAgg = draftStore.getActiveDraft() ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
+      val prefs = preferencesStore.getPreferences()
+      val updated = targetHelpers.recomputeUncompletedPlannedSets(
+        draftAgg = draftAgg,
+        newEffort = value0to10.coerceIn(0, 10),
+        adjustSetCounts = draftAgg.draft.setCountMode == DraftSetCountMode.AUTO,
+        defaultWorkingSets = prefs.defaultWorkingSets,
+      )
+      persistDraft(updated.copy(draft = updated.draft.copy(isEffortLocked = true)))
+      AppResult.Ok(Unit)
+    }
+
+  override suspend fun setExerciseSetupNotesOverride(draftExerciseId: String, notes: String?): AppResult<Unit> =
+    withContext(dispatcherProvider.io) {
+      val draftAgg = draftStore.getActiveDraft() ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
+      if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
+        return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
+      }
+      val normalized = notes?.trim()?.takeIf { it.isNotEmpty() }
+      persistDraft(DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) {
+        it.copy(exercise = it.exercise.copy(setupNotesOverride = normalized))
+      })
       AppResult.Ok(Unit)
     }
 
@@ -228,29 +248,15 @@ class MutateDraftUseCaseImpl @Inject constructor(
   }
 
   override suspend fun savePlannedSetTarget(
-    setId: String,
-    anchor: Double?,
-    reactive: Int?,
-    left: Int?,
-    right: Int?,
-    pinAnchor: Boolean,
-    pinReactive: Boolean,
+    setId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?, pinAnchor: Boolean, pinReactive: Boolean,
   ): AppResult<Unit> = withContext(dispatcherProvider.io) {
     planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive)
   }
 
   override suspend fun propagatePlannedTargetToRemainingSets(
-    sourceSetId: String,
-    anchor: Double?,
-    reactive: Int?,
-    left: Int?,
-    right: Int?,
-    pinAnchor: Boolean,
-    pinReactive: Boolean,
+    sourceSetId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?, pinAnchor: Boolean, pinReactive: Boolean,
   ): AppResult<Int> = withContext(dispatcherProvider.io) {
-    planningActions.propagatePlannedTargetToRemainingSets(
-      sourceSetId, anchor, reactive, left, right, pinAnchor, pinReactive,
-    )
+    planningActions.propagatePlannedTargetToRemainingSets(sourceSetId, anchor, reactive, left, right, pinAnchor, pinReactive)
   }
 
   override suspend fun resetManualPins(): AppResult<Unit> =

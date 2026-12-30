@@ -127,6 +127,8 @@ sealed interface TemplatePickerUiEvent {
   data class CommitPicked(val commitId: String) : TemplatePickerUiEvent
   data object CreateTemplateClicked : TemplatePickerUiEvent
   data object CreateRotationClicked : TemplatePickerUiEvent
+  data class EditRotationClicked(val branchId: String) : TemplatePickerUiEvent
+  data class EditTemplateClicked(val templateId: String) : TemplatePickerUiEvent
 }
 
 sealed interface TemplatePickerUiEffect {

@@ -115,4 +115,47 @@ class WorkoutSetPrimitivesTest {
     composeRule.onNodeWithText("🏆 PR", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("status_pill").assertIsDisplayed()
   }
+
+  @Test
+  fun workoutSetMetricPair_rendersPerMetricDiagonalPrPillsAndBwNarrowSpacing() {
+    composeRule.setContent {
+      GitGoodTheme {
+        Column {
+          WorkoutSetMetricPair(
+            anchorValue = "BW + 25",
+            anchorUnit = "lb",
+            reactiveValue = "10",
+            reactiveUnit = "reps",
+            isAnchorPinned = true,
+            isReactivePinned = false,
+            isAnchorPr = true,
+            isReactivePr = true,
+            anchorPinDotModifier = Modifier.testTag("bw_anchor_manual_icon"),
+            anchorPrModifier = Modifier.testTag("bw_anchor_pr"),
+            reactivePrModifier = Modifier.testTag("bw_reactive_pr"),
+          )
+          WorkoutSetMetricPair(
+            anchorValue = "BW",
+            anchorUnit = "",
+            reactiveValue = "8",
+            reactiveUnit = "reps",
+            isAnchorPinned = true,
+            isAnchorPr = false,
+            isReactivePr = false,
+            anchorPinDotModifier = Modifier.testTag("pure_bw_manual_icon"),
+            anchorPrModifier = Modifier.testTag("pure_bw_anchor_pr"),
+            reactivePrModifier = Modifier.testTag("pure_bw_reactive_pr"),
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithText("BW + 25").assertIsDisplayed()
+    composeRule.onNodeWithTag("bw_anchor_manual_icon", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("bw_anchor_pr", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("bw_reactive_pr", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("pure_bw_manual_icon", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("pure_bw_anchor_pr").assertDoesNotExist()
+    composeRule.onNodeWithTag("pure_bw_reactive_pr").assertDoesNotExist()
+  }
 }

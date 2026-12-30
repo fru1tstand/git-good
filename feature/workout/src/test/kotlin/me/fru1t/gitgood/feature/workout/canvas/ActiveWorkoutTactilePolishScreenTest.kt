@@ -22,6 +22,7 @@ import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -58,6 +59,7 @@ class ActiveWorkoutTactilePolishScreenTest {
     index: Int,
     completed: Boolean,
     isPr: Boolean,
+    prTypes: Set<PrType> = if (isPr) setOf(PrType.ANCHOR_AT_REACTIVE) else emptySet(),
   ): ActiveDraftSetItem = ActiveDraftSetItem(
     setId = id,
     draftExerciseId = "dex_1",
@@ -72,7 +74,8 @@ class ActiveWorkoutTactilePolishScreenTest {
     actualAnchor = if (completed) 135.0 else null,
     actualReactive = if (completed) 6 else null,
     stationSnapshot = StationSnapshot(),
-    isPrFlagged = isPr,
+    prTypes = prTypes,
+    isPrFlagged = prTypes.isNotEmpty() || isPr,
   )
 
   private fun buildUiState(sets: List<ActiveDraftSetItem>): ActiveWorkoutUiState {
@@ -134,9 +137,11 @@ class ActiveWorkoutTactilePolishScreenTest {
     composeRule.onNodeWithTag("workout_footer_status_dot", useUnmergedTree = true)
       .assertIsDisplayed()
 
-    // Planned PR set displays PR READY badge and tilted CURRENT ribbon (fits on 411x891 without scrolling)
-    composeRule.onNodeWithTag("workout_set_set_live_pr_badge", useUnmergedTree = true)
+    // Planned PR set displays diagonal anchor PR corner pill (no "GET READY — PR!") and tilted CURRENT ribbon
+    composeRule.onNodeWithTag("workout_set_set_live_anchor_pr", useUnmergedTree = true)
       .assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_set_set_live_pr_badge", useUnmergedTree = true)
+      .assertDoesNotExist()
     composeRule.onNodeWithTag("workout_set_set_live_current_ribbon", useUnmergedTree = true)
       .assertIsDisplayed()
 
@@ -158,6 +163,28 @@ class ActiveWorkoutTactilePolishScreenTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_set_set_live_pr_burst", useUnmergedTree = true)
       .assertDoesNotExist()
+
+    // Uncomplete then re-complete set_live -> PR burst fires again
+    uiState = buildUiState(
+      listOf(
+        buildSet(id = "set_hist", index = 0, completed = true, isPr = true),
+        buildSet(id = "set_live", index = 1, completed = false, isPr = true),
+      ),
+    )
+    composeRule.mainClock.advanceTimeBy(100L)
+    composeRule.waitForIdle()
+    uiState = buildUiState(
+      listOf(
+        buildSet(id = "set_hist", index = 0, completed = true, isPr = true),
+        buildSet(id = "set_live", index = 1, completed = true, isPr = true),
+      ),
+    )
+    composeRule.mainClock.advanceTimeBy(350L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_set_set_live_pr_burst", useUnmergedTree = true)
+      .assertIsDisplayed()
+    composeRule.mainClock.advanceTimeBy(1_200L)
+    composeRule.waitForIdle()
   }
 
   @Test

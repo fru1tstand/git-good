@@ -391,7 +391,62 @@ class ExerciseScrimViewModelTest {
       unitSystem = UnitSystem.IMPERIAL,
       bodyweightFraction = 0.0,
     )
-    assertEquals("5r", tier0Pill.previewSummary)
+    assertEquals("0 lb × 5r", tier0Pill.previewSummary)
+    assertEquals("0", tier0Pill.anchorValue)
+    assertEquals("lb", tier0Pill.anchorUnit)
+    assertEquals("5", tier0Pill.reactiveValue)
+    assertEquals("reps", tier0Pill.reactiveUnit)
+  }
+
+  @Test
+  fun setupNotesOverride_updatesDraftOverrideWithoutMutatingGlobalExercise_andTargetPropagationWorks() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val exStore = FakeExerciseStore(
+      initialExercises = listOf(ex),
+      initialVersions = listOf(ver),
+      initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
+    )
+    val mutateDraft = FakeMutateDraftUseCase()
+    val baseCtx = sampleContext(setupNotes = "Template specific cue")
+    val overrideCtx = baseCtx.copy(
+      hasSetupNotesOverride = true,
+      todaySets = baseCtx.todaySets + baseCtx.todaySets.first().copy(setId = "set_2", sequenceIndex = 1),
+    )
+    val vm = ExerciseScrimViewModel(
+      observeExerciseScrimUseCase = FakeObserveExerciseScrimUseCase(overrideCtx),
+      mutateDraftUseCase = mutateDraft,
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      exerciseStore = exStore,
+      preferencesStore = FakePreferencesStore(),
+      timerServiceController = FakeTimerServiceController(),
+      savedStateHandle = SavedStateHandle(mapOf("draftExerciseId" to "dex_1")),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ExerciseScrimUiEvent.SetupNotesChanged("Updated template cue"))
+    vm.onEvent(ExerciseScrimUiEvent.SaveSetupNotes)
+    advanceUntilIdle()
+    assertTrue(mutateDraft.recordedCalls.contains("setExerciseSetupNotesOverride(dex_1, Updated template cue)"))
+    assertEquals(ex.setupNotes, exStore.getExerciseWithVersions(ex.uuid)?.exercise?.setupNotes)
+
+    // Saving planned target on set_1 when set_2 remains triggers propagation prompt in Scrim
+    vm.onEvent(
+      ExerciseScrimUiEvent.SetEntry(
+        SetEntryUiEvent.SavePlannedTarget(
+          setId = "set_1", anchorValue = 145.0, reactiveValue = 8,
+          leftReactive = null, rightReactive = null, pinAnchor = true, pinReactive = false,
+        ),
+      ),
+    )
+    advanceUntilIdle()
+    val prompt = (vm.uiState.value.loadState as UiLoadState.Success).data.targetPropagationPrompt
+    assertEquals("Apply 145 lb × 8 reps to 1 remaining set?", prompt?.summaryLabel)
+
+    vm.onEvent(ExerciseScrimUiEvent.ApplyTargetPropagation)
+    advanceUntilIdle()
+    assertTrue(mutateDraft.recordedCalls.any { it.startsWith("propagatePlannedTargetToRemainingSets(set_1") })
   }
 
   @Test

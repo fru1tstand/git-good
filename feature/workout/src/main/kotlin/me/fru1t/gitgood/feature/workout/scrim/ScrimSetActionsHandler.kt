@@ -1,9 +1,12 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
@@ -11,12 +14,18 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
+import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutOptimisticHelper
+import me.fru1t.gitgood.feature.workout.canvas.PendingTargetPropagation
+import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 
 /**
  * Encapsulates set-row completions, View 7 overlay actions, attribute toggles, L/R unilateral
- * splitting, and undo-delete mutations for [ExerciseScrimViewModel].
+ * splitting, target propagation, and undo-delete mutations for [ExerciseScrimViewModel].
  */
 internal class ScrimSetActionsHandler(
   private val mutateDraftUseCase: MutateDraftUseCase,
@@ -28,6 +37,7 @@ internal class ScrimSetActionsHandler(
   private val currentContent: () -> ExerciseScrimContent?,
   private val updateContent: ((ExerciseScrimContent) -> ExerciseScrimContent) -> Unit,
   private val setOverlayTarget: (ScrimOverlayTarget?) -> Unit,
+  private val onPendingPropagationChanged: (PendingTargetPropagation?) -> Unit = {},
 ) {
 
   fun toggleSetComplete(setId: String) {
@@ -39,6 +49,7 @@ internal class ScrimSetActionsHandler(
   }
 
   fun completeSetAsPlanned(setId: String) {
+    onPendingPropagationChanged(null)
     scope.launch(dispatchers.io) {
       when (val res = completeSetUseCase.completeAsPlanned(setId)) {
         is AppResult.Ok -> {
@@ -61,6 +72,7 @@ internal class ScrimSetActionsHandler(
   }
 
   fun openMetricEditor(setId: String, focusAnchor: Boolean, isCustomAchievedCompletion: Boolean) {
+    onPendingPropagationChanged(null)
     setOverlayTarget(
       ScrimOverlayTarget.MetricEditor(
         setId = setId,
@@ -114,6 +126,7 @@ internal class ScrimSetActionsHandler(
   }
 
   fun deleteSet(setId: String) {
+    onPendingPropagationChanged(null)
     scope.launch(dispatchers.io) {
       when (val res = mutateDraftUseCase.deleteSetWithUndo(setId)) {
         is AppResult.Ok -> updateContent { it.copy(pendingUndoToken = res.value, bannerMessage = "Set deleted") }
@@ -193,9 +206,76 @@ internal class ScrimSetActionsHandler(
         pinReactive = event.pinReactive,
       )
       when (result) {
-        is AppResult.Ok -> setOverlayTarget(null)
+        is AppResult.Ok -> {
+          setOverlayTarget(null)
+          val pending = if (event.pinAnchor || event.pinReactive) {
+            val ctx = latestContext()
+            val draftSnapshot = ctx?.let(::toSyntheticDraftState)
+            ActiveWorkoutOptimisticHelper.buildPendingPropagation(draftSnapshot, event)
+          } else {
+            null
+          }
+          onPendingPropagationChanged(pending)
+        }
         is AppResult.Err -> showError(ExerciseScrimUiMapper.formatAppError(result.error))
       }
+    }
+  }
+
+  fun applyTargetPropagation(pending: PendingTargetPropagation?) {
+    if (pending == null) return
+    onPendingPropagationChanged(null)
+    runMutation {
+      mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
+        sourceSetId = pending.sourceSetId,
+        anchor = pending.anchorValue,
+        reactive = pending.reactiveValue,
+        left = pending.leftReactive,
+        right = pending.rightReactive,
+        pinAnchor = pending.pinAnchor,
+        pinReactive = pending.pinReactive,
+      )
+    }
+  }
+
+  fun dismissTargetPropagation() {
+    onPendingPropagationChanged(null)
+  }
+
+  companion object {
+    fun resolvePropagationPrompt(
+      ctx: ExerciseScrimContext,
+      pending: PendingTargetPropagation?,
+    ): TargetPropagationPromptUi? {
+      if (pending == null) return null
+      return ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
+        draft = toSyntheticDraftState(ctx),
+        pending = pending,
+      )
+    }
+
+    private fun toSyntheticDraftState(ctx: ExerciseScrimContext): ActiveDraftState {
+      val exItem = ScrimSetOverlayMapper.toDraftExerciseItem(ctx)
+      val section = ActiveDraftSectionItem(
+        sectionId = "scrim_${ctx.draftExerciseId}",
+        sortOrder = 0,
+        isSupersetGroup = false,
+        exercises = listOf(exItem),
+        completedSets = ctx.todaySets.filter { it.isCompleted },
+        plannedSets = ctx.todaySets.filter { !it.isCompleted },
+      )
+      return ActiveDraftState(
+        draftId = "scrim_${ctx.draftExerciseId}",
+        state = DraftState.ACTIVE,
+        originType = OriginType.BLANK,
+        originLocalDate = LocalDate.MIN,
+        effortSlider = 5,
+        completedSetRowsCount = section.completedSets.size,
+        totalSetRowsCount = ctx.todaySets.size,
+        totalCompletedExercises = 0,
+        totalCompletedReps = 0,
+        sections = listOf(section),
+      )
     }
   }
 

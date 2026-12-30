@@ -122,6 +122,7 @@ class StartDraftTemplateBuilder @Inject constructor(
         activeVersion = resolved.activeVersion,
         presetsById = ctx.presetsById,
         unitSystem = ctx.unitSystem,
+        stationPresetOverrideId = item.stationPresetOverrideId,
       )
       val workingSetCount = if (ctx.deloadActive) {
         max(1, (item.targetSetCount.coerceAtLeast(1) * (1.0 - XpEconomyConfig.Default.deloadSetReductionFraction)).roundToInt())
@@ -181,6 +182,7 @@ class StartDraftTemplateBuilder @Inject constructor(
             } else {
               null
             },
+            setupNotesOverride = item.setupNotesOverride,
           ),
           sets = DraftSectionBuilderSupport.buildPlannedSets(
             exId, resolved.activeVersion.id, station, workingSetCount, warmupCount, target, item.targetZone,

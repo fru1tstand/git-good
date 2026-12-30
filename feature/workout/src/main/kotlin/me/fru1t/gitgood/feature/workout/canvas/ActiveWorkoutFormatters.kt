@@ -20,7 +20,27 @@ internal object ActiveWorkoutFormatters {
     unitSystem: UnitSystem,
   ): String {
     val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
-    if (raw == null) return "—"
+    if (raw == null) {
+      if (exercise.bodyweightFraction > 0.0 &&
+        exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+      ) {
+        return UnitFormatters.formatBodyweightAnchorFull(
+          rawAnchor = 0.0,
+          bodyweightFraction = exercise.bodyweightFraction,
+          inputUnit = set.stationSnapshot.inputUnit,
+        ) ?: "BW"
+      }
+      return if (exercise.measurementProfile.anchorDimension == AnchorDimension.SPEED) {
+        "—"
+      } else {
+        UnitFormatters.formatAnchorValue(
+          rawAnchor = 0.0,
+          profile = exercise.measurementProfile,
+          inputUnit = set.stationSnapshot.inputUnit,
+          unitSystem = unitSystem,
+        )
+      }
+    }
     if (exercise.bodyweightFraction > 0.0 &&
       exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
     ) {
@@ -50,7 +70,7 @@ internal object ActiveWorkoutFormatters {
       if (set.isUnilateralSplit && left != null && right != null) {
         val l = formatSingleReactiveScalar(left, dim)
         val r = formatSingleReactiveScalar(right, dim)
-        return if (dim == ReactiveDimension.DURATION) "L $l / R $r" else "L $l / R $r $unit"
+        return if (dim == ReactiveDimension.DURATION) "L $l : R $r" else "L $l : R $r $unit"
       }
       val r = set.actualReactive ?: set.plannedReactive ?: 0
       return if (dim == ReactiveDimension.DURATION) UnitFormatters.formatDurationMmSs(r) else "$r $unit"
@@ -61,7 +81,7 @@ internal object ActiveWorkoutFormatters {
       set.isUnilateralSplit -> {
         val left = formatSingleReactiveScalar(set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned, dim)
         val right = formatSingleReactiveScalar(set.plannedReactiveRight ?: set.actualReactiveRight ?: planned, dim)
-        if (dim == ReactiveDimension.DURATION) "L $left / R $right" else "L $left / R $right $unit"
+        if (dim == ReactiveDimension.DURATION) "L $left : R $right" else "L $left : R $right $unit"
       }
       dim == ReactiveDimension.DURATION -> UnitFormatters.formatDurationMmSs(planned)
       else -> "$planned $unit"
@@ -74,7 +94,15 @@ internal object ActiveWorkoutFormatters {
     unitSystem: UnitSystem,
   ): String {
     val raw = if (set.isCompleted) set.actualAnchor ?: set.plannedAnchor else set.plannedAnchor
-    if (raw == null) return "—"
+    if (raw == null) {
+      if (exercise != null &&
+        exercise.bodyweightFraction > 0.0 &&
+        exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+      ) {
+        return UnitFormatters.formatBodyweightAnchorValue(0.0, exercise.bodyweightFraction) ?: "BW"
+      }
+      return if (exercise?.measurementProfile?.anchorDimension == AnchorDimension.SPEED) "—" else "0"
+    }
     if (exercise != null &&
       exercise.bodyweightFraction > 0.0 &&
       exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
@@ -100,7 +128,7 @@ internal object ActiveWorkoutFormatters {
       val left = set.actualReactiveLeft
       val right = set.actualReactiveRight
       if (set.isUnilateralSplit && left != null && right != null) {
-        return "${formatSingleReactiveScalar(left, dim)}/${formatSingleReactiveScalar(right, dim)}"
+        return "${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
       return formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)
     }
@@ -113,7 +141,7 @@ internal object ActiveWorkoutFormatters {
       set.isUnilateralSplit -> {
         val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
         val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "${formatSingleReactiveScalar(left, dim)}/${formatSingleReactiveScalar(right, dim)}"
+        "${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
       else -> formatSingleReactiveScalar(planned, dim)
     }
@@ -129,7 +157,7 @@ internal object ActiveWorkoutFormatters {
     ) {
       return "heavier!"
     }
-    if (set.isUnilateralSplit) return "L / R"
+    if (set.isUnilateralSplit) return "L:R"
     return SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
   }
 
@@ -142,7 +170,7 @@ internal object ActiveWorkoutFormatters {
       val left = set.actualReactiveLeft
       val right = set.actualReactiveRight
       return if (set.isUnilateralSplit && left != null && right != null) {
-        "✓ ${formatSingleReactiveScalar(left, dim)}/${formatSingleReactiveScalar(right, dim)}"
+        "✓ ${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       } else {
         "✓ ${formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)}"
       }
@@ -156,7 +184,7 @@ internal object ActiveWorkoutFormatters {
       set.isUnilateralSplit -> {
         val left = set.plannedReactiveLeft ?: set.actualReactiveLeft ?: planned
         val right = set.plannedReactiveRight ?: set.actualReactiveRight ?: planned
-        "${formatSingleReactiveScalar(left, dim)}/${formatSingleReactiveScalar(right, dim)}"
+        "${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
       else -> formatSingleReactiveScalar(planned, dim)
     }

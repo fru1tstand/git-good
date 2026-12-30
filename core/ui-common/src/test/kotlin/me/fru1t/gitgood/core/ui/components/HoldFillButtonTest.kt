@@ -1,6 +1,9 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -89,5 +92,42 @@ class HoldFillButtonTest {
       assertEquals(0, shortTaps)
       assertEquals(expectedIndex + 1, holdCompletions)
     }
+  }
+
+  @Test
+  fun resetTrigger_resetsFillWithoutDroppingHoldCallback() {
+    var holdCompletions = 0
+    var resetTrigger by mutableIntStateOf(0)
+
+    composeRule.setContent {
+      GitGoodTheme {
+        HoldFillButton(
+          onHoldComplete = { holdCompletions++ },
+          holdDurationMs = 200L,
+          resetFillOnComplete = false,
+          resetTrigger = resetTrigger,
+          modifier = Modifier.testTag("hold_btn_trigger"),
+        ) {
+          Text(text = "Log")
+        }
+      }
+    }
+
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onNodeWithTag("hold_btn_trigger").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(240L)
+    composeRule.onNodeWithTag("hold_btn_trigger").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(60L)
+    assertEquals(1, holdCompletions)
+
+    resetTrigger++
+    composeRule.mainClock.advanceTimeBy(200L)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("hold_btn_trigger").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(240L)
+    composeRule.onNodeWithTag("hold_btn_trigger").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(60L)
+    assertEquals(2, holdCompletions)
   }
 }

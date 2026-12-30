@@ -125,50 +125,45 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
         )
         val effLoadPreview = dualLoad.totalEffectiveLoadSi
 
-          var isPr = false
-          if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
-            hasManualPins = true
+        val setExId = setExInfo?.exercise?.uuid ?: exAgg.exercise.exerciseId
+        val setHistory = historyByExercise.getOrPut(setExId) {
+          WorkoutAnalyticsHelpers.extractHistorySets(commits, setExId, null)
+        }.filter { it.pinnedTupleKey == dSet.pinnedTupleKey }
+        val ke = calib.exerciseCalibrations.firstOrNull {
+          it.exerciseId == setExId && it.pinnedTupleKey == dSet.pinnedTupleKey
+        }?.ke ?: PredictionMath.DEFAULT_DECAY_KE
+        val baselines = PrEvaluationHelper.toHistoryBaselineRecords(setHistory) + completedBefore
+
+        val evaluatedPrTypes = PrEvaluationHelper.evaluateDraftSetPrTypes(
+          set = dSet,
+          effectiveSi = effLoadPreview,
+          anchorUnitClass = setUnitClass,
+          bodyweightFraction = setBwFrac,
+          priorBaselines = baselines,
+          ke = ke,
+          isCutShort = exAgg.exercise.isCutShort,
+        )
+        if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
+          hasManualPins = true
+        }
+        if (dSet.isCompleted) {
+          completedRows += 1
+          completedReps += if (
+            dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null
+          ) {
+            ((dSet.actualReactiveLeft!! + dSet.actualReactiveRight!!) / 2.0).roundToInt()
+          } else {
+            dSet.actualReactive ?: 0
           }
-          if (dSet.isCompleted) {
-            completedRows += 1
-            completedReps += if (
-              dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null
-            ) {
-              ((dSet.actualReactiveLeft!! + dSet.actualReactiveRight!!) / 2.0).roundToInt()
+          if (dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
+            val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
+              min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
             } else {
               dSet.actualReactive ?: 0
             }
-
-            val setExId = setExInfo?.exercise?.uuid ?: exAgg.exercise.exerciseId
-            val setHistory = historyByExercise.getOrPut(setExId) {
-              WorkoutAnalyticsHelpers.extractHistorySets(commits, setExId, null)
-            }.filter { it.pinnedTupleKey == dSet.pinnedTupleKey }
-            val ke = calib.exerciseCalibrations.firstOrNull {
-              it.exerciseId == setExId && it.pinnedTupleKey == dSet.pinnedTupleKey
-            }?.ke ?: PredictionMath.DEFAULT_DECAY_KE
-            val baselines = PrEvaluationHelper.toHistoryBaselineRecords(setHistory) + completedBefore
-            val r = dSet.actualReactive ?: 0
-            isPr = PrEvaluationHelper.evaluatePrFlags(
-              candidateEffectiveSi = effLoadPreview,
-              candidateReactive = r,
-              isUnilateralSplit = dSet.isUnilateralSplit,
-              leftReactive = dSet.actualReactiveLeft,
-              rightReactive = dSet.actualReactiveRight,
-              anchorUnitClass = setUnitClass,
-              priorBaselines = baselines,
-              ke = ke,
-              isEligibleByAttribute = dSet.attributes.isEligibleForPr,
-              isCutShort = exAgg.exercise.isCutShort,
-            ).isNotEmpty()
-            if (dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
-              val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
-                min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
-              } else {
-                r
-              }
-              if (effR > 0) completedBefore.add(PrBaselineRecord(effLoadPreview, effR))
-            }
+            if (effR > 0) completedBefore.add(PrBaselineRecord(effLoadPreview, effR))
           }
+        }
 
           ActiveDraftSetItem(
             setId = dSet.id,
@@ -196,7 +191,8 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
             attributes = dSet.attributes,
             autoFailureTriggered = dSet.autoFailureTriggered,
             wasSwapped = dSet.wasSwapped,
-            isPrFlagged = isPr,
+            prTypes = evaluatedPrTypes,
+            isPrFlagged = evaluatedPrTypes.isNotEmpty(),
             predictionTier = dSet.predictionTier,
             liveAdjustmentChip = if (!dSet.isCompleted) chips[dSet.id] else null,
             isAnchorPinned = dSet.isAnchorPinned,
@@ -216,7 +212,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           exerciseVersionId = exAgg.exercise.exerciseVersionId,
           canonicalName = canonicalEx?.canonicalName ?: exAgg.exercise.exerciseId,
           customSectionTitle = exAgg.exercise.customSectionTitle,
-          setupNotes = canonicalEx?.setupNotes,
+          setupNotes = exAgg.exercise.setupNotesOverride ?: canonicalEx?.setupNotes,
           restSecondsEffective = restEffective,
           restSecondsOverride = exAgg.exercise.restSecondsOverride,
           stationSnapshot = exAgg.exercise.stationSnapshot,
@@ -273,6 +269,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
       setCountMode = draft.setCountMode,
       hasManualPins = hasManualPins,
       muscleSlots = mapperHelper.mapMuscleSlots(draftAgg, catalog, injuries),
+      isEffortLocked = draft.isEffortLocked,
     )
   }
 }

@@ -27,6 +27,7 @@ internal fun DraftEntity.toDomain(): Draft = Draft(
   firstSetTimestampUtc = firstSetTimestampUtc,
   elapsedMs = elapsedMs,
   setCountMode = setCountMode,
+  isEffortLocked = isEffortLocked,
 )
 
 internal fun Draft.toEntity(
@@ -46,6 +47,7 @@ internal fun Draft.toEntity(
   elapsedMs = elapsedMs,
   setCountMode = setCountMode,
   muscleSlots = muscleSlots,
+  isEffortLocked = isEffortLocked,
 )
 
 internal fun DraftSectionEntity.toDomain(): DraftSection = DraftSection(
@@ -77,6 +79,7 @@ internal fun DraftExerciseEntity.toDomain(): DraftExercise = DraftExercise(
   rirFeedback = rirFeedback,
   autoFilledFromMuscleSlotId = autoFilledFromMuscleSlotId,
   isSetCountManuallyEdited = isSetCountManuallyEdited,
+  setupNotesOverride = setupNotesOverride,
 )
 
 internal fun DraftExercise.toEntity(sectionIdOverride: String = sectionId): DraftExerciseEntity =
@@ -94,6 +97,7 @@ internal fun DraftExercise.toEntity(sectionIdOverride: String = sectionId): Draf
     rirFeedback = rirFeedback,
     autoFilledFromMuscleSlotId = autoFilledFromMuscleSlotId,
     isSetCountManuallyEdited = isSetCountManuallyEdited,
+    setupNotesOverride = setupNotesOverride,
   )
 
 internal fun DraftSetEntity.toDomain(): DraftSet = DraftSet(

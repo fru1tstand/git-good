@@ -1,8 +1,10 @@
 package me.fru1t.gitgood.core.ui
 
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.InputUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BodyweightAnchorFormattersTest {
@@ -33,5 +35,25 @@ class BodyweightAnchorFormattersTest {
     assertEquals("BW + 25 lb", UnitFormatters.formatBodyweightAnchorFull(25.0, 1.0, InputUnit.LB))
     assertEquals("BW - 30 lb", UnitFormatters.formatBodyweightAnchorFull(-30.0, 1.0, InputUnit.LB))
     assertEquals("65% BW + 20 kg", UnitFormatters.formatBodyweightAnchorFull(20.0, 0.65, InputUnit.KG))
+  }
+
+  @Test
+  fun formatBodyweightAnchorAnnotated_usesHalvedOperatorSpaceSpansWithAsciiParity() {
+    val added = UnitFormatters.formatBodyweightAnchorAnnotated(25.0, 1.0)!!
+    assertEquals("BW + 25", added.text)
+    assertEquals(2, added.spanStyles.size)
+    assertTrue(added.spanStyles.all { it.item.fontSize == 5.sp })
+    assertEquals(" ", added.text.substring(added.spanStyles[0].start, added.spanStyles[0].end))
+    assertEquals(" ", added.text.substring(added.spanStyles[1].start, added.spanStyles[1].end))
+
+    val assisted = UnitFormatters.formatBodyweightAnchorAnnotated(-30.0, 0.65)!!
+    assertEquals("65% BW - 30", assisted.text)
+    assertEquals(2, assisted.spanStyles.size)
+
+    val pureBw = UnitFormatters.formatBodyweightAnchorAnnotated(0.0, 1.0)!!
+    assertEquals("BW", pureBw.text)
+    assertTrue(pureBw.spanStyles.isEmpty())
+
+    assertNull(UnitFormatters.formatBodyweightAnchorAnnotated(135.0, 0.0))
   }
 }

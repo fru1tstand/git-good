@@ -125,7 +125,18 @@ class ExerciseScrimScreenTest {
         ),
       ),
       quickAddPills = listOf(
-        ScrimQuickAddPillUi(QuickAddPillType.WARMUP_SINGLE, "Warmup", "95 lb × 8r", enabled = true, visible = true),
+        ScrimQuickAddPillUi(
+          type = QuickAddPillType.WARMUP_SINGLE,
+          label = "Warmup",
+          previewSummary = "95 lb × 8r",
+          enabled = true,
+          visible = true,
+          anchorValue = "95",
+          anchorUnit = "lb",
+          reactiveValue = "8",
+          reactiveUnit = "reps",
+          isWarmup = true,
+        ),
         ScrimQuickAddPillUi(QuickAddPillType.LAST_SET, "Last Set", "—", enabled = false, visible = false),
       ),
       showTier0Notice = tier0,
@@ -199,6 +210,7 @@ class ExerciseScrimScreenTest {
     assertTrue(events.contains(ExerciseScrimUiEvent.OpenQuickBodyweight))
 
     composeRule.onNodeWithTag("scrim_tier0_notice").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_quick_add_WARMUP_SINGLE").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_quick_add_LAST_SET").assertDoesNotExist()
     composeRule.onNodeWithTag("scrim_ghost_summary").performScrollTo().assertTextContains("∞", substring = true)
     composeRule.onNodeWithTag("scrim_add_set_button").performScrollTo().assertIsEnabled()

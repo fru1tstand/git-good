@@ -52,6 +52,7 @@ private fun ScrimScaffoldHintPreview() {
         anchorUnit = "lb",
         reactiveValue = "6",
         reactiveUnit = "reps",
+        isAnchorPr = true,
       )
     }
   }
@@ -71,6 +72,19 @@ private fun CoreUiPrimitivesPreviewBody() {
         onToggleSetCountMode = {},
         hasManualPins = true,
         onResetManualPins = {},
+        onLockAndApply = {},
+        onDismissEffort = {},
+      )
+      CompactEffortStrip(
+        effortValue = 7f,
+        onEffortChange = {},
+        isFixedThreeSets = true,
+        onToggleSetCountMode = {},
+        hasManualPins = false,
+        onResetManualPins = {},
+        isLocked = true,
+        onUnlockEffort = {},
+        tagPrefix = "effort_strip_locked_preview",
       )
       MuscleSlotCard(
         muscle = MajorMuscleGroup.CHEST,
@@ -104,12 +118,37 @@ private fun CoreUiPrimitivesPreviewBody() {
               reactiveValue = "8",
               reactiveUnit = "reps",
               isAnchorPinned = true,
+              isReactivePr = true,
             )
             SetAttributePills(
               attributes = SetAttributes(failure = true),
               showInactiveWdf = false,
             )
             SetAchievedBadge(label = "✓ 8", isPr = true)
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            WorkoutSetMetricPair(
+              anchorValue = "BW + 25",
+              anchorUnit = "lb",
+              reactiveValue = "10",
+              reactiveUnit = "reps",
+              isAnchorPr = true,
+              isReactivePinned = true,
+            )
+            MuscleSetChips(
+              counts = listOf(
+                MuscleSetCount(MajorMuscleGroup.CHEST, 6),
+                MuscleSetCount(MajorMuscleGroup.TRICEPS, 4),
+                MuscleSetCount(MajorMuscleGroup.SHOULDERS, 3),
+                MuscleSetCount(MajorMuscleGroup.BACK, 5),
+                MuscleSetCount(MajorMuscleGroup.BICEPS, 3),
+              ),
+              modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
           }
         }
       }

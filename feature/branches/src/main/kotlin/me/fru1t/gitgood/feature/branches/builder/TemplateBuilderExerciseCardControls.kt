@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.ui.components.FlankedNumericStepper
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -138,6 +139,10 @@ internal fun TemplateBuilderExerciseCardControls(
 
     if (item.isSteadyStateCardio) {
       CardioZoneRow(item = item, onEvent = onEvent)
+    }
+
+    if (item.itemType == TemplateItemType.EXACT_EXERCISE) {
+      TemplateBuilderStationNotesSection(item = item, onEvent = onEvent)
     }
   }
 }

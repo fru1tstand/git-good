@@ -2,10 +2,15 @@ package me.fru1t.gitgood.feature.debrief.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
@@ -15,6 +20,7 @@ import me.fru1t.gitgood.core.contracts.debrief.TrackXpProgress
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.debrief.contract.TrainedMuscleBadgeUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -139,6 +145,99 @@ class DebriefLootRoomCoinsAndSpacingTest {
     composeRule.onNodeWithTag("debrief_coin_wave_2").assertDoesNotExist()
     composeRule.onNodeWithTag("debrief_coin_wave_3").assertDoesNotExist()
     composeRule.onNodeWithTag("debrief_loot_room_continue").assertIsDisplayed()
+  }
+
+  @Test
+  fun lootRoomOverlay_overflowCardsSlideUpAndContinueExpandsSmoothly() {
+    composeRule.mainClock.autoAdvance = false
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.size(390.dp, 844.dp)) {
+          DebriefLootRoomOverlay(
+            loot = syntheticTenItemLootSummary(),
+            seasonProgressBefore = 0.25f,
+            seasonProgressAfter = 0.72f,
+            lifetimeProgressAfter = 0.55f,
+            onClose = {},
+          )
+        }
+      }
+    }
+
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(4_500L)
+    composeRule.mainClock.advanceTimeByFrame()
+    // All 10 cards slammed and final card scrolled smoothly into viewport
+    composeRule.onNodeWithText("Volume Milestone").assertIsDisplayed()
+
+    val seasonBarBeforeContinue = composeRule.onNodeWithTag("debrief_loot_room_season_bar")
+      .fetchSemanticsNode().boundsInRoot.top
+
+    // Complete remaining wait into roomDone so Continue starts expanding smoothly
+    composeRule.mainClock.advanceTimeBy(1_000L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithTag("debrief_loot_room_continue").assertExists()
+
+    val midContinueTop = composeRule.onNodeWithTag("debrief_loot_room_season_bar")
+      .fetchSemanticsNode().boundsInRoot.top
+    composeRule.mainClock.advanceTimeBy(420L)
+    composeRule.mainClock.advanceTimeByFrame()
+    val endContinueTop = composeRule.onNodeWithTag("debrief_loot_room_season_bar")
+      .fetchSemanticsNode().boundsInRoot.top
+
+    assertTrue(
+      "Expected Continue expansion to push season bar upward smoothly (start=$seasonBarBeforeContinue, mid=$midContinueTop, end=$endContinueTop)",
+      endContinueTop < seasonBarBeforeContinue - 30f && midContinueTop >= endContinueTop - 1f,
+    )
+  }
+
+  @Test
+  fun levelUpTransition_preSnapsProgressBarOffscreenLeftOnReplacedFrameZero() {
+    var cardStage by mutableStateOf(SkillCardAnimStage.EXPLODING)
+    var roomStage by mutableStateOf(RoomLevelUpStage.EXPLODING)
+    val badge = TrainedMuscleBadgeUi(
+      muscleId = MajorMuscleGroup.CHEST,
+      seasonalLevel = 5,
+      xpGainLabel = "+120 XP",
+      progressFraction = 0.22f,
+      leveledUp = true,
+      seasonalLevelBefore = 4,
+      beforeProgressFraction = 0.78f,
+    )
+
+    composeRule.mainClock.autoAdvance = false
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.size(344.dp, 400.dp)) {
+          DebriefSkillGainCard(badge = badge, stage = cardStage, onClick = {})
+          RoomBottomXpHud(
+            seasonLabel = "Season",
+            seasonFraction = 0.22f,
+            lifetimeFraction = 0.55f,
+            seasonBeforeFraction = 0.78f,
+            lifetimeBeforeFraction = 0.45f,
+            hudFlashing = false,
+            lvUpStage = roomStage,
+            seasonLevelLabel = "Lv.5",
+            lifetimeLevelLabel = "Lv.20",
+          )
+        }
+      }
+    }
+
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(320L)
+    composeRule.mainClock.advanceTimeByFrame()
+
+    Snapshot.withMutableSnapshot {
+      cardStage = SkillCardAnimStage.REPLACED
+      roomStage = RoomLevelUpStage.REPLACED
+    }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(480L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithTag("debrief_skill_badge_chest").assertIsDisplayed()
+    composeRule.onNodeWithTag("debrief_loot_room_season_bar").assertIsDisplayed()
   }
 
   private fun syntheticThreeItemLootSummary(): LootChestSummary = LootChestSummary(

@@ -44,7 +44,7 @@ internal fun ReactiveGoalRangeRow(
   val onMinChange: (String) -> Unit = { onEvent(TemplateBuilderUiEvent.ItemReactiveMinChanged(item.localId, it)) }
   val onMaxChange: (String) -> Unit = { onEvent(TemplateBuilderUiEvent.ItemReactiveMaxChanged(item.localId, it)) }
 
-  val singleLineMinWidth = if (isDuration) 356.dp else 326.dp
+  val singleLineMinWidth = if (isDuration) 396.dp else 326.dp
 
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     if (maxWidth > singleLineMinWidth) {
@@ -153,6 +153,8 @@ private fun ReactiveGoalStepper(
     onDecrement = { onValueChange(stepReactiveGoalText(value, reactiveDimension, -1)) },
     onIncrement = { onValueChange(stepReactiveGoalText(value, reactiveDimension, 1)) },
     label = label,
+    decrementLabel = if (isDuration) "−5s" else "−",
+    incrementLabel = if (isDuration) "+5s" else "+",
     decrementEnabled = canStepDownReactiveGoal(value, reactiveDimension),
     keyboardType = if (isDuration) KeyboardType.Text else KeyboardType.Number,
     allowColonTime = isDuration,
@@ -163,7 +165,10 @@ private fun ReactiveGoalStepper(
     inputMaxWidth = inputMaxWidth,
     fillCenterSpace = fillCenterSpace,
     inputTextStyle = typography.monoTitleMd.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
-    buttonTextStyle = typography.monoTitleMd.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+    buttonTextStyle = typography.monoTitleMd.copy(
+      fontSize = if (isDuration) 13.sp else 16.sp,
+      fontWeight = FontWeight.ExtraBold,
+    ),
     minusTestTag = "${tagPrefix}_minus_${localId}",
     plusTestTag = "${tagPrefix}_plus_${localId}",
     inputTestTag = "${tagPrefix}_${localId}",

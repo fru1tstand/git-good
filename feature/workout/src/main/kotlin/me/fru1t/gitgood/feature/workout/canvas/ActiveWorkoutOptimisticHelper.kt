@@ -48,6 +48,7 @@ data class CanvasInteractionFlags(
   val optimisticCompletedOrder: Map<String, Long> = emptyMap(),
   val optimisticUncompletedIds: Set<String> = emptySet(),
   val pendingTargetPropagation: PendingTargetPropagation? = null,
+  val effortCascadeToken: Int = 0,
 )
 
 /** Pure helpers for optimistic set completion transitions and target-propagation prompts. */
@@ -108,6 +109,7 @@ internal object ActiveWorkoutOptimisticHelper {
       totalCompletedExercises = completedExercises,
       showDoneButton = totalCount >= 1 && completedCount == totalCount,
       state = if (completedCount > 0 && draft.state == DraftState.DRAFT) DraftState.ACTIVE else draft.state,
+      isEffortLocked = if (completedCount > 0) true else draft.isEffortLocked,
     )
   }
 
@@ -198,8 +200,6 @@ internal object ActiveWorkoutOptimisticHelper {
       exercise = exercise,
       source = source,
       pending = pending,
-      effectivePinAnchor = effectivePinAnchor,
-      effectivePinReactive = effectivePinReactive,
       remainingCount = remainingCount,
     )
     return TargetPropagationPromptUi(
@@ -250,12 +250,10 @@ internal object ActiveWorkoutOptimisticHelper {
     exercise: ActiveDraftExerciseItem,
     source: ActiveDraftSetItem,
     pending: PendingTargetPropagation,
-    effectivePinAnchor: Boolean,
-    effectivePinReactive: Boolean,
     remainingCount: Int,
   ): String {
-    val anchorPart = if (effectivePinAnchor) {
-      val anchorVal = pending.anchorValue!!
+    val anchorVal = pending.anchorValue ?: source.plannedAnchor
+    val anchorPart = if (anchorVal != null) {
       if (exercise.bodyweightFraction > 0.0 &&
         exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
       ) {
@@ -274,17 +272,18 @@ internal object ActiveWorkoutOptimisticHelper {
     } else {
       null
     }
-    val reactivePart = if (effectivePinReactive) {
-      if (pending.leftReactive != null && pending.rightReactive != null) {
-        "${pending.leftReactive}/${pending.rightReactive} L/R"
-      } else if (exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION) {
-        UnitFormatters.formatDurationMmSs(pending.reactiveValue!!)
-      } else {
+    val leftVal = pending.leftReactive ?: source.plannedReactiveLeft
+    val rightVal = pending.rightReactive ?: source.plannedReactiveRight
+    val reactiveVal = pending.reactiveValue ?: source.plannedReactive
+    val reactivePart = when {
+      leftVal != null && rightVal != null -> "$leftVal:$rightVal L:R"
+      reactiveVal != null && exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION ->
+        UnitFormatters.formatDurationMmSs(reactiveVal)
+      reactiveVal != null -> {
         val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
-        "${pending.reactiveValue!!} $unit"
+        "$reactiveVal $unit"
       }
-    } else {
-      null
+      else -> null
     }
     val valueSummary = listOfNotNull(anchorPart, reactivePart).joinToString(" × ")
     val setNoun = if (remainingCount == 1) "remaining set" else "remaining sets"

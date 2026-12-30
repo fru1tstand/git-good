@@ -129,6 +129,10 @@ data class TemplateItemEntity(
   val supersetGroupId: String?,
   @ColumnInfo(name = "target_zone")
   val targetZone: CardioZone? = null,
+  @ColumnInfo(name = "station_preset_override_id")
+  val stationPresetOverrideId: String? = null,
+  @ColumnInfo(name = "setup_notes_override")
+  val setupNotesOverride: String? = null,
 )
 
 @Entity(

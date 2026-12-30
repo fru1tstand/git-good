@@ -1,11 +1,15 @@
 package me.fru1t.gitgood.feature.library.editor
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -131,5 +135,36 @@ class ExerciseEditorScreenTest {
     composeRule.onNodeWithTag("editor_subregion_error_CHEST").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("editor_profile_error").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("editor_systemic_cost_error").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun editorScreenAt344dp_pickStationAndSetRestRemainSingleLineWithLongStationLabel() {
+    val content = ExerciseEditorContent(
+      canonicalName = "Cable Fly",
+      muscleWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
+      defaultStationPresetId = "st_long",
+      defaultStationLabel = "Dual Pulley Functional Trainer Cable Tower 2:1",
+      defaultRestSeconds = 120,
+    )
+
+    composeRule.setContent {
+      Box(modifier = Modifier.width(344.dp)) {
+        ExerciseEditorScreenContent(
+          state = ExerciseEditorUiState(UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
+    }
+
+    val pickStationBounds = composeRule.onNodeWithTag("editor_station_pick_button")
+      .performScrollTo()
+      .fetchSemanticsNode().boundsInRoot
+    val setRestBounds = composeRule.onNodeWithTag("editor_rest_pick_button")
+      .performScrollTo()
+      .fetchSemanticsNode().boundsInRoot
+    val maxSingleLineHeightPx = 56f * composeRule.density.density
+    assertTrue(pickStationBounds.height <= maxSingleLineHeightPx)
+    assertTrue(setRestBounds.height <= maxSingleLineHeightPx)
+    assertTrue(pickStationBounds.width >= 60f * composeRule.density.density)
   }
 }

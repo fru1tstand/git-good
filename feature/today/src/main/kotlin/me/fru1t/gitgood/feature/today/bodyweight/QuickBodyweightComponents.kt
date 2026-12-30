@@ -5,77 +5,140 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import me.fru1t.gitgood.core.model.WeightUnit
+import me.fru1t.gitgood.core.ui.components.InlineNumericInputField
+import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.rememberResponsiveSquareStepperSize
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
-internal fun WeightInputWellWithRibbon(
+internal fun BodyweightInputCard(
   content: QuickBodyweightContent,
-  onInputChange: (String) -> Unit,
+  onEvent: (QuickBodyweightUiEvent) -> Unit,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val unitSuffix = content.selectedUnit.name.lowercase()
+  val buttonSize = rememberResponsiveSquareStepperSize()
+  val isCompact = buttonSize < 44.dp
+  val unitSuffix = " ${content.selectedUnit.name.lowercase()}"
+  val spacing = if (isCompact) 4.dp else 6.dp
+  val inputTextStyle = typography.monoTitleLg.copy(
+    fontSize = if (isCompact) 19.sp else 22.sp,
+    fontWeight = FontWeight.ExtraBold,
+  )
+  val showXpSticker = content.todayCheckinXpAvailable && !content.isEditMode
 
-  Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-    OutlinedTextField(
-      value = content.weightInput,
-      onValueChange = onInputChange,
-      placeholder = {
-        Text(
-          text = if (content.selectedUnit == WeightUnit.KG) "79.0" else "174.0",
-          style = typography.monoDisplayLg,
-          color = colors.inkMuted,
-        )
-      },
-      suffix = {
-        Text(
-          text = unitSuffix,
-          style = typography.monoTitleMd,
-          color = colors.inkSecondary,
-        )
-      },
-      textStyle = typography.monoDisplayLg.copy(color = colors.inkPrimary),
-      singleLine = true,
-      isError = content.weightError != null,
-      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-      shape = RoundedCornerShape(GitGoodRadii.md),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.canvas,
-        unfocusedContainerColor = colors.canvas,
-        errorContainerColor = colors.canvas,
-        focusedBorderColor = colors.xp,
-        unfocusedBorderColor = colors.borderStrong,
-        errorBorderColor = colors.destructive,
-        cursorColor = colors.xp,
-      ),
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(top = if (showXpSticker) 8.dp else 0.dp),
+  ) {
+    ObsidianCard(
       modifier = Modifier
         .fillMaxWidth()
-        .testTag("bodyweight_weight_input"),
-    )
+        .testTag("bodyweight_weight_card"),
+      containerColor = colors.card,
+      borderColor = if (content.weightError != null) colors.destructive else colors.border,
+      cornerRadius = GitGoodRadii.md,
+      contentPadding = PaddingValues(12.dp),
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        UnitToggleRow(
+          selectedUnit = content.selectedUnit,
+          enabled = !content.isSaving,
+          onSelectUnit = { onEvent(QuickBodyweightUiEvent.UnitChanged(it)) },
+        )
 
-    if (content.todayCheckinXpAvailable && !content.isEditMode) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bodyweight_steppers"),
+          horizontalArrangement = Arrangement.spacedBy(spacing),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          BodyweightStepperSquareButton(
+            label = "−1",
+            enabled = !content.isSaving,
+            buttonSize = buttonSize,
+            compact = isCompact,
+            tag = "bodyweight_step_minus_1",
+            onClick = { onEvent(QuickBodyweightUiEvent.StepWeight(-1.0)) },
+          )
+          BodyweightStepperSquareButton(
+            label = "−0.1",
+            enabled = !content.isSaving,
+            buttonSize = buttonSize,
+            compact = isCompact,
+            tag = "bodyweight_step_minus_0_1",
+            onClick = { onEvent(QuickBodyweightUiEvent.StepWeight(-0.1)) },
+          )
+          Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center,
+          ) {
+            InlineNumericInputField(
+              value = content.weightInput,
+              onValueChange = { onEvent(QuickBodyweightUiEvent.WeightInputChanged(it)) },
+              keyboardType = KeyboardType.Decimal,
+              textStyle = inputTextStyle,
+              placeholder = if (content.selectedUnit == WeightUnit.KG) "79.0" else "174.0",
+              isError = content.weightError != null,
+              suffix = unitSuffix,
+              suffixColor = colors.inkSecondary,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("bodyweight_weight_input"),
+            )
+          }
+          BodyweightStepperSquareButton(
+            label = "+0.1",
+            enabled = !content.isSaving,
+            buttonSize = buttonSize,
+            compact = isCompact,
+            tag = "bodyweight_step_plus_0_1",
+            onClick = { onEvent(QuickBodyweightUiEvent.StepWeight(0.1)) },
+          )
+          BodyweightStepperSquareButton(
+            label = "+1",
+            enabled = !content.isSaving,
+            buttonSize = buttonSize,
+            compact = isCompact,
+            tag = "bodyweight_step_plus_1",
+            onClick = { onEvent(QuickBodyweightUiEvent.StepWeight(1.0)) },
+          )
+        }
+      }
+    }
+
+    if (showXpSticker) {
       Box(
         modifier = Modifier
           .align(Alignment.TopEnd)
@@ -102,43 +165,47 @@ internal fun WeightInputWellWithRibbon(
 }
 
 @Composable
-internal fun BodyweightSteppersRow(
+internal fun BodyweightStepperSquareButton(
+  label: String,
   enabled: Boolean,
-  onStep: (Double) -> Unit,
+  buttonSize: Dp,
+  compact: Boolean,
+  tag: String,
+  onClick: () -> Unit,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  val steps = listOf(
-    Triple("−1", -1.0, "bodyweight_step_minus_1"),
-    Triple("−0.1", -0.1, "bodyweight_step_minus_0_1"),
-    Triple("+0.1", 0.1, "bodyweight_step_plus_0_1"),
-    Triple("+1", 1.0, "bodyweight_step_plus_1"),
-  )
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag("bodyweight_steppers"),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    steps.forEach { (label, delta, tag) ->
-      Surface(
-        onClick = { onStep(delta) },
-        enabled = enabled,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        color = colors.interactive,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        modifier = Modifier
-          .weight(1f)
-          .height(48.dp)
-          .testTag(tag),
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        onClick()
+      },
+      enabled = enabled,
+      shape = RoundedCornerShape(GitGoodRadii.sm),
+      color = if (enabled) colors.interactive else colors.canvas.copy(alpha = 0.65f),
+      border = BorderStroke(1.dp, if (enabled) colors.borderStrong else colors.border),
+      modifier = Modifier
+        .size(buttonSize)
+        .testTag(tag),
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.padding(horizontal = if (compact) 2.dp else 4.dp),
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Text(
-            text = label,
-            style = typography.monoLabelSm,
-            color = colors.inkPrimary,
-          )
-        }
+        Text(
+          text = label,
+          style = typography.monoLabelSm.copy(
+            fontSize = if (compact && label.length > 2) 10.5.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
+          ),
+          color = if (enabled) colors.inkPrimary else colors.inkMuted,
+          maxLines = 1,
+          softWrap = false,
+        )
       }
     }
   }
@@ -163,94 +230,26 @@ internal fun UnitToggleRow(
   ) {
     WeightUnit.entries.forEach { unit ->
       val selected = selectedUnit == unit
-      Surface(
-        onClick = { onSelectUnit(unit) },
-        enabled = enabled,
-        shape = RoundedCornerShape(GitGoodRadii.xs),
-        color = if (selected) colors.xpSoftFill else colors.canvas,
-        border = if (selected) BorderStroke(1.dp, colors.xpSoftBorder) else null,
-        modifier = Modifier
-          .weight(1f)
-          .height(44.dp)
-          .testTag("bodyweight_unit_${unit.name}"),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Text(
-            text = unit.name,
-            style = typography.monoLabelSm,
-            color = if (selected) colors.xpHi else colors.inkSecondary,
-          )
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Surface(
+          onClick = { onSelectUnit(unit) },
+          enabled = enabled,
+          shape = RoundedCornerShape(GitGoodRadii.xs),
+          color = if (selected) colors.xpSoftFill else colors.canvas,
+          border = if (selected) BorderStroke(1.dp, colors.xpSoftBorder) else null,
+          modifier = Modifier
+            .weight(1f)
+            .height(40.dp)
+            .testTag("bodyweight_unit_${unit.name}"),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text(
+              text = unit.name,
+              style = typography.monoLabelSm,
+              color = if (selected) colors.xpHi else colors.inkSecondary,
+            )
+          }
         }
-      }
-    }
-  }
-}
-
-@Composable
-internal fun DateControlRow(
-  content: QuickBodyweightContent,
-  onEvent: (QuickBodyweightUiEvent) -> Unit,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Surface(
-      onClick = { onEvent(QuickBodyweightUiEvent.StepDateBack) },
-      enabled = !content.isSaving,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      color = colors.interactive,
-      border = BorderStroke(1.dp, colors.borderStrong),
-      modifier = Modifier
-        .height(48.dp)
-        .testTag("bodyweight_date_prev"),
-    ) {
-      Box(
-        modifier = Modifier.padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(text = "−1d", style = typography.monoLabelSm, color = colors.inkPrimary)
-      }
-    }
-
-    OutlinedTextField(
-      value = content.dateInputText,
-      onValueChange = { onEvent(QuickBodyweightUiEvent.DateInputChanged(it)) },
-      label = { Text(text = "Date", style = typography.monoLabelSm) },
-      textStyle = typography.monoBodyMd.copy(color = colors.inkPrimary),
-      singleLine = true,
-      isError = content.dateError != null,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = colors.canvas,
-        unfocusedContainerColor = colors.canvas,
-        focusedBorderColor = colors.xp,
-        unfocusedBorderColor = colors.border,
-        errorBorderColor = colors.destructive,
-      ),
-      modifier = Modifier
-        .weight(1f)
-        .testTag("bodyweight_date_input"),
-    )
-
-    Surface(
-      onClick = { onEvent(QuickBodyweightUiEvent.StepDateForward) },
-      enabled = !content.isSaving,
-      shape = RoundedCornerShape(GitGoodRadii.sm),
-      color = colors.interactive,
-      border = BorderStroke(1.dp, colors.borderStrong),
-      modifier = Modifier
-        .height(48.dp)
-        .testTag("bodyweight_date_next"),
-    ) {
-      Box(
-        modifier = Modifier.padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(text = "+1d", style = typography.monoLabelSm, color = colors.inkPrimary)
       }
     }
   }

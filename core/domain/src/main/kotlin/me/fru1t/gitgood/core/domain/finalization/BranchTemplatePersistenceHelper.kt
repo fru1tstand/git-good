@@ -89,6 +89,8 @@ internal object BranchTemplatePersistenceHelper {
       restSecondsOverride = item.restSecondsOverride,
       supersetGroupId = item.supersetGroupId,
       targetZone = item.targetZone,
+      stationPresetOverrideId = item.stationPresetOverrideId,
+      setupNotesOverride = item.setupNotesOverride,
     )
   }
 

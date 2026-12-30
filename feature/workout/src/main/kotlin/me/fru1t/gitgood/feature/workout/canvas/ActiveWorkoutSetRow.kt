@@ -69,6 +69,8 @@ fun ActiveWorkoutSetRow(
   onDeleteRevealChanged: (Boolean) -> Unit = {},
   targetPropagationPrompt: TargetPropagationPromptUi? = null,
   enableDragReorder: Boolean = true,
+  anchorPopTrigger: Int = 0,
+  reactivePopTrigger: Int = 0,
   tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
@@ -120,6 +122,7 @@ fun ActiveWorkoutSetRow(
   )
   val showZoneBadge = (set.targetZone ?: exercise.targetZone) != null
   val showLrBadge = exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit
+  val showE1rmPr = shouldShowE1rmHeaderPr(set.prTypes)
 
   Column(
     modifier = modifier
@@ -186,8 +189,8 @@ fun ActiveWorkoutSetRow(
               modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 7.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              if (isSupersetGroup || isPrAnticipation || set.wasSwapped || showZoneBadge || showLrBadge) {
-                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, isPrAnticipation, exercise, tagPrefix = tagPrefix)
+              if (isSupersetGroup || showE1rmPr || set.wasSwapped || showZoneBadge || showLrBadge) {
+                SetRowHeaderBadges(set, isSupersetGroup, supersetAccent, exercise, tagPrefix = tagPrefix)
               }
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,6 +202,8 @@ fun ActiveWorkoutSetRow(
                   exercise = exercise,
                   callbacks = callbacks,
                   unitSystem = unitSystem,
+                  anchorPopTrigger = anchorPopTrigger,
+                  reactivePopTrigger = reactivePopTrigger,
                   tagPrefix = tagPrefix,
                   modifier = Modifier.weight(1f),
                 )
