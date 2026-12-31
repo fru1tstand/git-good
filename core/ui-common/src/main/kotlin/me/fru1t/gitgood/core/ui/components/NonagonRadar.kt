@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -70,12 +71,14 @@ fun NonagonRadar(
   actualLegendLabel: String = "Actual 42d",
   onAxisClick: ((MajorMuscleGroup) -> Unit)? = null,
   tagPrefix: String = "nonagon_radar",
+  detailAlpha: Float = 1f,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val density = LocalDensity.current
   val muscles = MajorMuscleGroup.entries
   val clampedMorph = morphProgress.coerceIn(0f, 1f)
+  val clampedDetail = detailAlpha.coerceIn(0f, 1f)
 
   val spinTransition = rememberInfiniteTransition(label = "nonagon_hud_spin")
   val outerRingDegState = spinTransition.animateFloat(
@@ -155,6 +158,7 @@ fun NonagonRadar(
               neglectedMuscles = neglectedMuscles,
               highlightedMuscles = highlightedMuscles,
               clampedMorph = clampedMorph,
+              detailAlpha = clampedDetail,
             )
           },
         content = {
@@ -166,10 +170,13 @@ fun NonagonRadar(
               color = if (isNeglected) colors.neglectedInk else colors.roughDayInk,
               textAlign = TextAlign.Center,
               modifier = Modifier
+                .graphicsLayer { alpha = clampedDetail }
                 .clip(RoundedCornerShape(GitGoodRadii.xs))
                 .then(
                   if (onAxisClick != null) {
-                    Modifier.clickable(role = Role.Button) { onAxisClick(muscle) }
+                    Modifier.clickable(enabled = clampedDetail > 0.5f, role = Role.Button) {
+                      onAxisClick(muscle)
+                    }
                   } else {
                     Modifier
                   },
@@ -229,6 +236,7 @@ fun NonagonRadar(
 
     if (showLegend && !mini) {
       Row(
+        modifier = Modifier.graphicsLayer { alpha = clampedDetail },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {

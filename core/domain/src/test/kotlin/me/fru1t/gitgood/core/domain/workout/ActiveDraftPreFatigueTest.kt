@@ -13,20 +13,29 @@ import org.junit.Test
 class ActiveDraftPreFatigueTest {
 
   @Test
-  fun preFatigueWarnings_triggerBelow45ReadinessOrIntraFatigueAtMost090AndStayQuietWhenFresh() = runTest {
+  fun preFatigueWarnings_excludeSelfSetsAndTriggerOnPriorReadinessBelow45OrCrossExercisePhiAtMost085() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
     val today = harness.clock.currentLocalDate()
-    harness.startBlankAndAddExercises("ex_press_1")
-    val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
-    // Stage an uncompleted planned set so ex_press_1 counts as upcoming work for pre-fatigue alerts
+    harness.startBlankAndAddExercises("ex_press_1", "ex_press_db")
+    val exercises = harness.draftStore.getActiveDraft()!!.sections.flatMap { it.exercises }
+    val dexPrimaryId = exercises[0].exercise.id
+    val dexSiblingId = exercises[1].exercise.id
+
+    // Stage uncompleted planned sets on both exercises so both count as upcoming work
+    val primarySetIds = (
+      harness.mutateDraftUseCase.addPlannedSets(
+        dexPrimaryId,
+        AddSetsRequest.Manual(anchor = 200.0, reactive = 12, count = 7),
+      ) as AppResult.Ok
+      ).value
     assertTrue(
       harness.mutateDraftUseCase.addPlannedSets(
-        dexId,
-        AddSetsRequest.Manual(anchor = 100.0, reactive = 8, count = 1),
+        dexSiblingId,
+        AddSetsRequest.Manual(anchor = 60.0, reactive = 10, count = 1),
       ) is AppResult.Ok,
     )
 
-    // Fresh: 70% readiness (cap=10, acute=6 -> 1 - 6/10/2 = 70%), phi=1.0 -> ZERO warnings
+    // 1. Fresh: 70% readiness (cap=10, acute=6 -> 70%), phi=1.0 -> ZERO warnings
     harness.derivedCacheStore.replaceSnapshotsFrom(
       today,
       listOf(
@@ -41,9 +50,9 @@ class ActiveDraftPreFatigueTest {
     )
     val freshState = harness.observeActiveDraftUseCase.observe().first()!!
     assertTrue(freshState.synergistPreFatigueWarnings.isEmpty())
-    assertTrue(freshState.sections.single().exercises.single().preFatigueWarnings.isEmpty())
+    assertTrue(freshState.sections.flatMap { it.exercises }.all { it.preFatigueWarnings.isEmpty() })
 
-    // Fatigued: 40% readiness (cap=10, acute=12 -> 1 - 12/10/2 = 40% < 45%) -> warns on exercise & session
+    // 2. Prior-day fatigued: 40% readiness (< 45%, otherStim = 0.0) -> warns with readinessPct == 40f
     harness.derivedCacheStore.replaceSnapshotsFrom(
       today,
       listOf(
@@ -62,29 +71,38 @@ class ActiveDraftPreFatigueTest {
       ),
     )
     val fatiguedState = harness.observeActiveDraftUseCase.observe().first()!!
-    val exWarnings = fatiguedState.sections.single().exercises.single().preFatigueWarnings
-    assertEquals(listOf(MajorMuscleGroup.CHEST), exWarnings.map { it.muscleId })
-    assertEquals(40f, exWarnings.single().readinessPct, 1e-4f)
+    val ex1Warnings = fatiguedState.sections[0].exercises.single().preFatigueWarnings
+    assertEquals(listOf(MajorMuscleGroup.CHEST), ex1Warnings.map { it.muscleId })
+    assertEquals(40f, ex1Warnings.single().readinessPct, 1e-4f)
     assertEquals(listOf(MajorMuscleGroup.CHEST), fatiguedState.synergistPreFatigueWarnings.map { it.muscleId })
 
-    // Intra-session fatigue <= 0.90 triggers even at 100% readiness
+    // 3. Moderate volume on ex_press_1 (0.85 < crossIntraFatigue <= 0.90) at 100% readiness -> ZERO warnings on both
     harness.derivedCacheStore.replaceSnapshotsFrom(
       today,
       listOf(
         DerivedDailySnapshot(localDate = today, muscleId = MajorMuscleGroup.CHEST, capacity42d = 10.0, acute7d = 0.0),
       ),
     )
-    val highStimIds = (
-      harness.mutateDraftUseCase.addPlannedSets(
-        dexId,
-        AddSetsRequest.Manual(anchor = 200.0, reactive = 12, count = 5),
-      ) as AppResult.Ok
-      ).value
     for (i in 0 until 4) {
-      assertTrue(harness.completeSetUseCase.completeAsPlanned(highStimIds[i]) is AppResult.Ok)
+      assertTrue(harness.completeSetUseCase.completeAsPlanned(primarySetIds[i]) is AppResult.Ok)
     }
-    val intraState = harness.observeActiveDraftUseCase.observe().first()!!
-    val intraWarnings = intraState.sections.single().exercises.single().preFatigueWarnings
-    assertTrue(intraWarnings.any { it.muscleId == MajorMuscleGroup.CHEST && it.intraSessionFatigue <= 0.90 })
+    val moderateState = harness.observeActiveDraftUseCase.observe().first()!!
+    assertTrue(moderateState.sections[0].exercises.single().preFatigueWarnings.isEmpty())
+    assertTrue(moderateState.sections[1].exercises.single().preFatigueWarnings.isEmpty())
+    assertTrue(moderateState.synergistPreFatigueWarnings.isEmpty())
+
+    // 4. High volume on ex_press_1 (6 completed sets, 1 remaining -> crossIntraFatigue <= 0.85):
+    //    ex_press_1 itself still has ZERO warnings (self-sets excluded), while ex_press_db receives CHEST warning <= 85%
+    for (i in 4 until 6) {
+      assertTrue(harness.completeSetUseCase.completeAsPlanned(primarySetIds[i]) is AppResult.Ok)
+    }
+    val crossState = harness.observeActiveDraftUseCase.observe().first()!!
+    assertTrue(crossState.sections[0].exercises.single().preFatigueWarnings.isEmpty())
+    val siblingChest = crossState.sections[1].exercises.single().preFatigueWarnings
+      .single { it.muscleId == MajorMuscleGroup.CHEST }
+    assertTrue(siblingChest.intraSessionFatigue <= 0.85)
+    assertTrue(siblingChest.readinessPct <= 85f)
+    assertTrue(siblingChest.readinessPct < 100f)
+    assertEquals(siblingChest.readinessPct, crossState.synergistPreFatigueWarnings.single().readinessPct, 1e-4f)
   }
 }

@@ -286,7 +286,7 @@ internal fun LootRoomCardFeedLayer(
           instant = skipped,
           restingBlend = validNestle?.borderRestingBlend ?: 0f,
           modifier = Modifier
-            .animateItem()
+            .animateItem(fadeOutSpec = null)
             .onGloballyPositioned { coords ->
               onCardPositioned(idx, coords.boundsInRoot())
             },

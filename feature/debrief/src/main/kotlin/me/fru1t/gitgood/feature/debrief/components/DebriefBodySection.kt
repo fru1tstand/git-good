@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.SubRegionWindow
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -39,7 +38,6 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
-import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 import me.fru1t.gitgood.feature.debrief.screen.DebriefScrollAnchors
 import me.fru1t.gitgood.feature.debrief.screen.debriefScrollAnchor
 
@@ -47,8 +45,8 @@ import me.fru1t.gitgood.feature.debrief.screen.debriefScrollAnchor
  * Phase B `Body` card (`ObsidianCard`):
  * - Smooth choreographed entry + live-morphing Before/After [DebriefBodyRadarBox]
  * - Capacity High pills (`accent.legendary`)
- * - Sequential full-width animated [DebriefSkillGainCard]s (Z-drop `+XP` -> suck-in -> bar/level explosion)
- * - Sub-region balance L1 error shift summary.
+ * - Sequential full-width animated [DebriefSkillGainCard]s (Z-drop `+XP` -> suck-in -> bar/level explosion
+ *   followed by sequential sub-muscle share cascade).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,7 +57,6 @@ internal fun DebriefBodySection(
   nonagonMorphProgress: Float = 1f,
   capacityHighVisible: Boolean = true,
   skillStages: Map<MajorMuscleGroup, SkillCardAnimStage> = emptyMap(),
-  subRegionSummaryVisible: Boolean = true,
   scrollOffsetPx: () -> Float = { 0f },
   scrollAnchors: DebriefScrollAnchors? = null,
   scrollValue: () -> Int = { 0 },
@@ -213,53 +210,6 @@ internal fun DebriefBodySection(
           style = typography.labelSm,
           color = colors.roughDayInk,
         )
-      }
-
-      content.subRegionShift?.let { shift ->
-        val windowLabel = when (shift.window) {
-          SubRegionWindow.DAYS_7 -> "7d"
-          SubRegionWindow.DAYS_42 -> "42d"
-          SubRegionWindow.SEASON -> "Season"
-        }
-        val improved = shift.afterL1Error <= shift.beforeL1Error
-        AnimatedVisibility(
-          visible = subRegionSummaryVisible,
-          enter = expandVertically(tween(180, easing = SKILL_EASE), expandFrom = Alignment.Top) +
-            fadeIn(tween(180, easing = SKILL_EASE)),
-        ) {
-          Surface(
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            color = colors.canvas,
-            border = BorderStroke(
-              width = 1.dp,
-              color = if (improved) colors.commitSoftBorder else colors.border,
-            ),
-            modifier = Modifier
-              .fillMaxWidth()
-              .debriefScrollAnchor("subregion_summary", scrollAnchors, scrollValue)
-              .testTag("debrief_body_subregion_summary"),
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "Sub-Region Balance ($windowLabel)",
-                style = typography.labelSm,
-                color = colors.inkSecondary,
-              )
-              Text(
-                text = "L1 ${DebriefUiMapper.formatDecimal3(shift.beforeL1Error)} → " +
-                  DebriefUiMapper.formatDecimal3(shift.afterL1Error),
-                style = typography.monoLabelSm,
-                color = if (improved) colors.commitHi else colors.roughDayInk,
-              )
-            }
-          }
-        }
       }
     }
   }

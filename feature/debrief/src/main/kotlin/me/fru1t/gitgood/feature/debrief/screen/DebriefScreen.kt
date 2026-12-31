@@ -206,7 +206,6 @@ private fun DebriefSuccessHost(
             nonagonMorphProgress = intro.nonagonMorph.value,
             capacityHighVisible = intro.capacityHighVisible,
             skillStages = intro.skillStages,
-            subRegionSummaryVisible = intro.subRegionSummaryVisible,
             scrollAnchors = scrollAnchors,
             scrollValue = { scrollState.value },
           )

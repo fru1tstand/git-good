@@ -149,7 +149,7 @@ class DebriefFinalizedScreenTest {
     )
     composeRule.onNodeWithTag("debrief_skill_badge_chest").performScrollTo().performClick()
     assertTrue(events.contains(DebriefUiEvent.TapMuscleRow(MajorMuscleGroup.CHEST)))
-    composeRule.onNodeWithTag("debrief_body_subregion_summary").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("debrief_body_subregion_summary").assertDoesNotExist()
 
     // Unopened portal has zero pre-open chrome; HoldFillButton semantics long-press reveals XP Loot Chest
     composeRule.onNodeWithTag("debrief_loot_skip_button").assertDoesNotExist()

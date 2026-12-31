@@ -80,7 +80,13 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
     val warningsByExercise = if (isStale) {
       emptyMap()
     } else {
-      mapperHelper.computePreFatigueWarningsByExercise(draftAgg, byExerciseId, calib, snapshots)
+      mapperHelper.computePreFatigueWarningsByExercise(
+        draftAgg = draftAgg,
+        byExerciseId = byExerciseId,
+        calib = calib,
+        snapshots = snapshots,
+        bwEffKg = bwEffKg,
+      )
     }
 
     val historyByExercise = HashMap<String, List<CommitSet>>()
@@ -253,8 +259,8 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
     val warnings = warningsByExercise.values
       .asSequence()
       .flatten()
-      .distinctBy { it.muscleId }
       .sortedBy { it.readinessPct }
+      .distinctBy { it.muscleId }
       .toList()
 
     return ActiveDraftState(

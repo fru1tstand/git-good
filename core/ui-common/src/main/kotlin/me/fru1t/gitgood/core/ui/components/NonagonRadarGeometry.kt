@@ -76,15 +76,17 @@ internal fun DrawScope.drawNonagonRadarCanvas(
   neglectedMuscles: Set<MajorMuscleGroup>,
   highlightedMuscles: Set<MajorMuscleGroup>,
   clampedMorph: Float,
+  detailAlpha: Float = 1f,
 ) {
   val cx = size.width / 2f
   val cy = size.height / 2f
   val outerPath = polygonPath(cx, cy, muscles.size) { maxR }
+  val safeDetail = detailAlpha.coerceIn(0f, 1f)
 
-  if (!mini) {
+  if (!mini && safeDetail > 0.01f) {
     rotate(degrees = outerRingDegState.value, pivot = Offset(cx, cy)) {
       drawCircle(
-        color = colors.xp.copy(alpha = 0.22f),
+        color = colors.xp.copy(alpha = 0.22f * safeDetail),
         radius = maxR + 3.dp.toPx(),
         center = Offset(cx, cy),
         style = Stroke(
@@ -101,10 +103,10 @@ internal fun DrawScope.drawNonagonRadarCanvas(
     style = Stroke(width = if (mini) 1.dp.toPx() else 1.2.dp.toPx()),
   )
 
-  if (!mini) {
+  if (!mini && safeDetail > 0.01f) {
     muscles.indices.forEach { i ->
       drawLine(
-        color = Color(0xFF1B2537),
+        color = Color(0xFF1B2537).copy(alpha = safeDetail),
         start = Offset(cx, cy),
         end = vertexOffset(cx, cy, maxR, i, muscles.size),
         strokeWidth = 1.dp.toPx(),
@@ -156,7 +158,7 @@ internal fun DrawScope.drawNonagonRadarCanvas(
     ),
   )
 
-  if (!mini) {
+  if (!mini && safeDetail > 0.01f) {
     muscles.forEachIndexed { i, muscle ->
       val pt = vertexOffset(cx, cy, shareToRadius(animatedShares[i], maxR), i, muscles.size)
       val style = ReadinessStyle.from(
@@ -165,11 +167,16 @@ internal fun DrawScope.drawNonagonRadarCanvas(
       )
       val isHighlighted = muscle in highlightedMuscles
       if (isHighlighted && clampedMorph > 0.2f) {
-        drawCircle(color = style.stroke.copy(alpha = 0.28f), radius = 7.dp.toPx(), center = pt)
+        drawCircle(color = style.stroke.copy(alpha = 0.28f * safeDetail), radius = 7.dp.toPx(), center = pt)
       }
       val dotRadius = if (isHighlighted) 4.4.dp.toPx() else 3.8.dp.toPx()
-      drawCircle(color = style.stroke, radius = dotRadius, center = pt)
-      drawCircle(color = colors.canvas, radius = dotRadius, center = pt, style = Stroke(width = 1.2.dp.toPx()))
+      drawCircle(color = style.stroke.copy(alpha = safeDetail), radius = dotRadius, center = pt)
+      drawCircle(
+        color = colors.canvas.copy(alpha = safeDetail),
+        radius = dotRadius,
+        center = pt,
+        style = Stroke(width = 1.2.dp.toPx()),
+      )
     }
   }
 }

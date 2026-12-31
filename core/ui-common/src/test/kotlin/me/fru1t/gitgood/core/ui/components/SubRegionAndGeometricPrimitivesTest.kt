@@ -12,7 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -194,5 +196,48 @@ class SubRegionAndGeometricPrimitivesTest {
     assertEquals(1.00f, depthFixedFactor(0.38f), 0.0001f)
     assertEquals(0.90f, depthFixedFactor(0.68f), 0.0001f)
     assertEquals(0.80f, depthFixedFactor(1.00f), 0.0001f)
+  }
+
+  @Test
+  fun compactSubRegionDeltaBarRow_respectsStaggerDelayAndNonagonZeroDetailAlpha() {
+    var absorbed by mutableStateOf(false)
+    composeRule.setContent {
+      val colors = GitGoodTheme.colors
+      GitGoodTheme {
+        Column(modifier = Modifier.width(344.dp).padding(12.dp)) {
+          CompactSubRegionDeltaBarRow(
+            title = "Upper Back",
+            beforePct = 20,
+            afterPct = 55,
+            deltaPct = 35,
+            deltaLabel = "+35%",
+            hasAbsorbedXp = absorbed,
+            accentColor = colors.xp,
+            rowTestTag = "delayed_sub_row",
+            animationDelayMillis = 160,
+          )
+          NonagonRadar(
+            shares = defaultNonagonTargetShares(),
+            detailAlpha = 0f,
+            tagPrefix = "zero_detail_nonagon",
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("20%", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("zero_detail_nonagon").assertExists()
+
+    composeRule.mainClock.autoAdvance = false
+    Snapshot.withMutableSnapshot { absorbed = true }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(80L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithText("20%", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("55%", useUnmergedTree = true).assertDoesNotExist()
+
+    composeRule.mainClock.advanceTimeBy(340L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithText("55%", useUnmergedTree = true).assertIsDisplayed()
   }
 }

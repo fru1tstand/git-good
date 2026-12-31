@@ -295,5 +295,5 @@ fun TemplateBuilderScreenContent(
 private fun LazyItemScope.templateBuilderAnimateItem(): Modifier = Modifier.animateItem(
   fadeInSpec = tween(180, easing = ItemListEase),
   placementSpec = tween(220, easing = ItemListEase),
-  fadeOutSpec = tween(180, easing = ItemListEase),
+  fadeOutSpec = null,
 )

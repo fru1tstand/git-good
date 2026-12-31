@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -154,6 +155,7 @@ fun CompactSubRegionDeltaBarRow(
   modifier: Modifier = Modifier,
   scaleMax: Float = 1f,
   animationLabel: String = "subregion_delta_$title",
+  animationDelayMillis: Int = 0,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -161,17 +163,33 @@ fun CompactSubRegionDeltaBarRow(
   val beforeFraction = ((beforePct / 100f) / safeScale).coerceIn(0f, 1f)
   val livePct = if (hasAbsorbedXp) afterPct else beforePct
   val targetFraction = ((livePct / 100f) / safeScale).coerceIn(0f, 1f)
+  val effectiveDelay = if (hasAbsorbedXp) animationDelayMillis.coerceAtLeast(0) else 0
 
   val animatedFraction by animateFloatAsState(
     targetValue = targetFraction,
-    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+    animationSpec = tween(
+      durationMillis = if (hasAbsorbedXp) 220 else 0,
+      delayMillis = effectiveDelay,
+      easing = FastOutSlowInEasing,
+    ),
     label = animationLabel,
   )
   val deltaAlpha by animateFloatAsState(
     targetValue = if (hasAbsorbedXp) 1f else 0f,
-    animationSpec = tween(durationMillis = 220),
+    animationSpec = tween(
+      durationMillis = if (hasAbsorbedXp) 180 else 0,
+      delayMillis = effectiveDelay,
+    ),
     label = "${animationLabel}_alpha",
   )
+  val displayPct = when {
+    !hasAbsorbedXp -> beforePct
+    afterPct == beforePct || animatedFraction == targetFraction -> afterPct
+    else -> (animatedFraction * safeScale * 100f).roundToInt().coerceIn(
+      minOf(beforePct, afterPct),
+      maxOf(beforePct, afterPct),
+    )
+  }
 
   Row(
     modifier = modifier
@@ -208,9 +226,9 @@ fun CompactSubRegionDeltaBarRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        text = "$livePct%",
+        text = "$displayPct%",
         style = typography.monoMicro.copy(fontWeight = FontWeight.Bold),
-        color = if (deltaPct > 0 && hasAbsorbedXp) colors.inkPrimary else colors.inkSecondary,
+        color = if (deltaPct > 0 && hasAbsorbedXp && deltaAlpha > 0.05f) colors.inkPrimary else colors.inkSecondary,
         maxLines = 1,
         softWrap = false,
       )

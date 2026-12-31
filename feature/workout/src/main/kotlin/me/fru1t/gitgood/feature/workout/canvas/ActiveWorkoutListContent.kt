@@ -49,7 +49,7 @@ private val ListItemFadeSpec = tween<Float>(durationMillis = 180, easing = ListI
 private fun LazyItemScope.workoutAnimateItem(): Modifier = Modifier.animateItem(
   fadeInSpec = ListItemFadeSpec,
   placementSpec = ListItemPlacementSpec,
-  fadeOutSpec = ListItemFadeSpec,
+  fadeOutSpec = null,
 )
 
 /**

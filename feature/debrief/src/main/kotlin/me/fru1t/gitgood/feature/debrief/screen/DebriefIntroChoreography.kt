@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.feature.debrief.components.SKILL_EASE
 import me.fru1t.gitgood.feature.debrief.components.SkillCardAnimStage
+import me.fru1t.gitgood.feature.debrief.components.computeSubAreaCascadeDurationMs
 import me.fru1t.gitgood.feature.debrief.contract.DebriefContent
 
 internal class DebriefIntroState(
@@ -29,7 +30,6 @@ internal class DebriefIntroState(
     val initialStage = if (shouldAnimateIntro) SkillCardAnimStage.PRE_ENTER else SkillCardAnimStage.FINAL
     muscles.forEach { muscle -> put(muscle, initialStage) }
   }
-  var subRegionSummaryVisible by mutableStateOf(!shouldAnimateIntro)
   var portalHatchOpen by mutableStateOf(!shouldAnimateIntro)
   var predictionCardVisible by mutableStateOf(!shouldAnimateIntro)
   var staminaCardVisible by mutableStateOf(!shouldAnimateIntro)
@@ -45,7 +45,7 @@ internal fun rememberDebriefIntroState(
   scrollState: ScrollState,
   scrollAnchors: DebriefScrollAnchors,
 ): DebriefIntroState {
-  // Phase B Intro Choreography State (Body + Nonagon -> Capacity High -> Skill Cards -> SubRegion -> Lootbox -> Post-Lootbox)
+  // Phase B Intro Choreography State (Body + Nonagon -> Capacity High -> Skill Cards -> Lootbox -> Post-Lootbox)
   val shouldAnimateIntro = isFinalized && (replayUnopenedChest || !content.lootboxOpened)
   val state = remember(content.segmentId, isFinalized, replayKey) {
     DebriefIntroState(
@@ -63,7 +63,6 @@ internal fun rememberDebriefIntroState(
       content.trainedMuscleBadges.forEach { b ->
         state.skillStages[b.muscleId] = SkillCardAnimStage.FINAL
       }
-      state.subRegionSummaryVisible = true
       state.portalHatchOpen = true
       state.predictionCardVisible = true
       state.staminaCardVisible = true
@@ -77,7 +76,6 @@ internal fun rememberDebriefIntroState(
     state.bodyVisible = false
     state.nonagonMorph.snapTo(0f)
     state.capacityHighVisible = false
-    state.subRegionSummaryVisible = false
     state.portalHatchOpen = false
     state.predictionCardVisible = false
     state.staminaCardVisible = false
@@ -119,22 +117,18 @@ internal fun rememberDebriefIntroState(
         delay(300L)
       } else {
         state.skillStages[badge.muscleId] = SkillCardAnimStage.FILLED
-        delay(300L)
+        delay(280L)
       }
-      delay(90L)
+      val cascadeDurationMs = computeSubAreaCascadeDurationMs(badge.muscleId, badge.subAreaShifts)
+      if (cascadeDurationMs > 0L) {
+        state.skillStages[badge.muscleId] = SkillCardAnimStage.SUBAREAS_CASCADING
+        delay(cascadeDurationMs)
+      }
+      state.skillStages[badge.muscleId] = SkillCardAnimStage.FINAL
+      delay(80L)
     }
 
-    // Stage 4: Sub-Region Balance summary
-    if (content.subRegionShift != null) {
-      state.subRegionSummaryVisible = true
-      delay(200L)
-      centerScrollToAnchor("subregion_summary", scrollAnchors, scrollState, state)
-      delay(90L)
-    } else {
-      state.subRegionSummaryVisible = true
-    }
-
-    // Stage 5: Unfold Lootbox Portal Hatch and center it (auto-scroll stops permanently afterward)
+    // Stage 4: Unfold Lootbox Portal Hatch and center it (auto-scroll stops permanently afterward)
     state.portalHatchOpen = true
     if (content.lootChest != null) {
       delay(340L)

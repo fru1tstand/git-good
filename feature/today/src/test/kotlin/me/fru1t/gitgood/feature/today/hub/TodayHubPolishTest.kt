@@ -1,9 +1,12 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,10 +19,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import kotlin.math.abs
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -264,5 +269,65 @@ class TodayHubPolishTest {
     composeRule.onNodeWithTag("today_muscle_detail_panel").assertIsDisplayed()
     composeRule.onNodeWithTag("today_muscle_detail_open").performClick()
     assertEquals(MajorMuscleGroup.TRICEPS, deepDiveMuscle)
+  }
+
+  @Test
+  fun muscleBalanceStrip_placesMiniNonagonRightOfTitleAndKeepsTitleStationaryOnExpand() {
+    var expanded by mutableStateOf(false)
+    val shares = defaultNonagonTargetShares()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          MuscleBalanceExpandableStrip(
+            balancePercent = 94,
+            shares = shares,
+            targetShares = shares,
+            readinessByMuscle = emptyMap(),
+            neglectedMuscles = emptySet(),
+            expanded = expanded,
+            dimmedForSkill = false,
+            onToggle = { expanded = !expanded },
+            onAxisClick = {},
+          )
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("today_muscle_balance_title", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("today_nonagon_mini", useUnmergedTree = true).assertIsDisplayed()
+    val titleBoundsCollapsed = composeRule.onNodeWithTag("today_muscle_balance_title", useUnmergedTree = true)
+      .getBoundsInRoot()
+    val miniBounds = composeRule.onNodeWithTag("today_nonagon_mini", useUnmergedTree = true)
+      .getBoundsInRoot()
+    assertTrue(
+      "Expected mini nonagon (${miniBounds.left}) to the right of title (${titleBoundsCollapsed.right})",
+      miniBounds.left >= titleBoundsCollapsed.right,
+    )
+
+    composeRule.onNodeWithTag("today_muscle_balance_card").performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("today_nonagon_expanded", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("today_nonagon_full", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("today_nonagon_mini", useUnmergedTree = true).assertDoesNotExist()
+    val titleBoundsExpanded = composeRule.onNodeWithTag("today_muscle_balance_title", useUnmergedTree = true)
+      .getBoundsInRoot()
+    val fullBounds = composeRule.onNodeWithTag("today_nonagon_full", useUnmergedTree = true)
+      .getBoundsInRoot()
+    assertTrue(fullBounds.top >= titleBoundsExpanded.bottom)
+    assertTrue(
+      "Expected stationary title left (${titleBoundsCollapsed.left} -> ${titleBoundsExpanded.left})",
+      abs(titleBoundsExpanded.left.value - titleBoundsCollapsed.left.value) <= 1f,
+    )
+    assertTrue(
+      "Expected stationary title top (${titleBoundsCollapsed.top} -> ${titleBoundsExpanded.top})",
+      abs(titleBoundsExpanded.top.value - titleBoundsCollapsed.top.value) <= 1f,
+    )
+
+    composeRule.onNodeWithTag("today_muscle_balance_card").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("today_nonagon_mini", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("today_nonagon_expanded", useUnmergedTree = true).assertDoesNotExist()
   }
 }

@@ -28,8 +28,15 @@ class ActiveDraftMapperHelper @Inject constructor(
     byExerciseId: Map<String, ExerciseWithActiveVersion>,
     calib: CalibrationSnapshot,
     snapshots: List<DerivedDailySnapshot>,
+    bwEffKg: Double? = null,
   ): List<SynergistPreFatigueWarning> =
-    computeMuscleWarningMap(draftAgg, byExerciseId, calib, snapshots).values
+    computePreFatigueWarningsByExercise(draftAgg, byExerciseId, calib, snapshots, bwEffKg = bwEffKg)
+      .values
+      .asSequence()
+      .flatten()
+      .groupBy { it.muscleId }
+      .values
+      .mapNotNull { warnings -> warnings.minByOrNull { it.readinessPct } }
       .sortedBy { it.readinessPct }
 
   fun computePreFatigueWarningsByExercise(
@@ -37,47 +44,17 @@ class ActiveDraftMapperHelper @Inject constructor(
     byExerciseId: Map<String, ExerciseWithActiveVersion>,
     calib: CalibrationSnapshot,
     snapshots: List<DerivedDailySnapshot>,
+    bwEffKg: Double? = null,
   ): Map<String, List<SynergistPreFatigueWarning>> {
-    val warningByMuscle = computeMuscleWarningMap(draftAgg, byExerciseId, calib, snapshots)
-    if (warningByMuscle.isEmpty()) return emptyMap()
-    val result = LinkedHashMap<String, List<SynergistPreFatigueWarning>>()
-    for (sec in draftAgg.sections) {
-      for (ex in sec.exercises) {
-        if (ex.sets.none { !it.isCompleted }) continue
-        val muscles = byExerciseId[ex.exercise.exerciseId]
-          ?.activeVersion
-          ?.majorSubregionRatios
-          ?.majorWeights
-          ?.keys
-          .orEmpty()
-        val warnings = muscles.mapNotNull { warningByMuscle[it] }.sortedBy { it.readinessPct }
-        if (warnings.isNotEmpty()) {
-          result[ex.exercise.id] = warnings
-        }
-      }
+    val hasUpcomingWork = draftAgg.sections.any { sec ->
+      sec.exercises.any { ex -> ex.sets.any { !it.isCompleted } }
     }
-    return result
-  }
+    if (!hasUpcomingWork) return emptyMap()
 
-  private fun computeMuscleWarningMap(
-    draftAgg: DraftAggregate,
-    byExerciseId: Map<String, ExerciseWithActiveVersion>,
-    calib: CalibrationSnapshot,
-    snapshots: List<DerivedDailySnapshot>,
-  ): Map<MajorMuscleGroup, SynergistPreFatigueWarning> {
     val snapByMuscle = snapshots.associateBy { it.muscleId }
-    val upcomingMuscles = LinkedHashSet<MajorMuscleGroup>()
-    for (sec in draftAgg.sections) {
-      for (ex in sec.exercises) {
-        if (ex.sets.any { !it.isCompleted }) {
-          byExerciseId[ex.exercise.exerciseId]?.activeVersion?.majorSubregionRatios?.majorWeights?.keys
-            ?.let { upcomingMuscles.addAll(it) }
-        }
-      }
-    }
-    if (upcomingMuscles.isEmpty()) return emptyMap()
+    val stimulusByExercise = LinkedHashMap<String, MutableMap<MajorMuscleGroup, Double>>()
+    val totalStimulusByMuscle = LinkedHashMap<MajorMuscleGroup, Double>()
 
-    val stimulusByMuscle = LinkedHashMap<MajorMuscleGroup, Double>()
     for (sec in draftAgg.sections) {
       for (ex in sec.exercises) {
         val info = byExerciseId[ex.exercise.exerciseId] ?: continue
@@ -92,7 +69,7 @@ class ActiveDraftMapperHelper @Inject constructor(
             station = set.stationSnapshot,
             anchorUnitClass = info.activeVersion.measurementProfile.anchorUnitClass,
             bodyweightFraction = info.exercise.bodyweightFraction,
-            bwEffKg = null,
+            bwEffKg = bwEffKg,
           )
           val stim = capacityEngine.computeSetStimulus(
             set = CommitSet(
@@ -113,38 +90,74 @@ class ActiveDraftMapperHelper @Inject constructor(
             preFinalizationCalib = calib,
             effectiveRir = rir,
           ) * set.attributes.fatigueMultiplier
+          val exStim = stimulusByExercise.getOrPut(ex.exercise.id) { LinkedHashMap() }
           for ((m, w) in info.activeVersion.majorSubregionRatios.majorWeights) {
-            stimulusByMuscle[m] = (stimulusByMuscle[m] ?: 0.0) + stim * w
+            val weighted = stim * w
+            exStim[m] = (exStim[m] ?: 0.0) + weighted
+            totalStimulusByMuscle[m] = (totalStimulusByMuscle[m] ?: 0.0) + weighted
           }
         }
       }
     }
 
-    val warningByMuscle = LinkedHashMap<MajorMuscleGroup, SynergistPreFatigueWarning>()
-    for (muscle in upcomingMuscles) {
-      val snap = snapByMuscle[muscle]
-      val freshness = snap?.freshness ?: 0.0
-      val readinessPct = ReadinessCalculator.computeReadinessPercent(
-        capacity42d = snap?.capacity42d ?: 0.0,
-        acute7d = snap?.acute7d ?: 0.0,
-      )
-      val intraFatigue = PredictionMath.computeIntraSessionFatigue(stimulusByMuscle[muscle] ?: 0.0)
-      if (readinessPct < READINESS_WARNING_THRESHOLD || intraFatigue <= INTRA_FATIGUE_WARNING_THRESHOLD) {
-        warningByMuscle[muscle] = SynergistPreFatigueWarning(
-          muscleId = muscle,
-          freshness = freshness,
-          intraSessionFatigue = intraFatigue,
-          message = "${muscle.name} readiness ${readinessPct.roundToInt()}% (session phi ${"%.2f".format(intraFatigue)})",
-          readinessPct = readinessPct,
-        )
+    val alphaCap = XpEconomyConfig.Default.ewmaAlpha(XpEconomyConfig.Default.capacityTauDays)
+    val alphaAcute = XpEconomyConfig.Default.ewmaAlpha(XpEconomyConfig.Default.acuteTauDays)
+    val result = LinkedHashMap<String, List<SynergistPreFatigueWarning>>()
+
+    for (sec in draftAgg.sections) {
+      for (ex in sec.exercises) {
+        if (ex.sets.none { !it.isCompleted }) continue
+        val muscles = byExerciseId[ex.exercise.exerciseId]
+          ?.activeVersion
+          ?.majorSubregionRatios
+          ?.majorWeights
+          ?.keys
+          .orEmpty()
+        val exWarnings = ArrayList<SynergistPreFatigueWarning>()
+        for (muscle in muscles) {
+          val selfStim = stimulusByExercise[ex.exercise.id]?.get(muscle) ?: 0.0
+          val otherStim = ((totalStimulusByMuscle[muscle] ?: 0.0) - selfStim).coerceAtLeast(0.0)
+          val crossIntraFatigue = PredictionMath.computeIntraSessionFatigue(otherStim)
+          val snap = snapByMuscle[muscle]
+          val baseCap = (snap?.capacity42d ?: 0.0).coerceAtLeast(0.0)
+          val baseAcute = (snap?.acute7d ?: 0.0).coerceAtLeast(0.0)
+          val preReadinessPct = ReadinessCalculator.computeReadinessPercent(baseCap, baseAcute)
+          val liveReadinessPct = if (otherStim > 0.0) {
+            minOf(
+              ReadinessCalculator.computeReadinessPercent(
+                capacity42d = baseCap + alphaCap * DAYS_PER_WEEK * otherStim,
+                acute7d = baseAcute + alphaAcute * DAYS_PER_WEEK * otherStim,
+              ),
+              preReadinessPct,
+            )
+          } else {
+            preReadinessPct
+          }
+          val effectiveReadinessPct = minOf(liveReadinessPct, (crossIntraFatigue * 100.0).toFloat())
+          if (liveReadinessPct < READINESS_WARNING_THRESHOLD ||
+            (otherStim > 0.0 && crossIntraFatigue <= INTRA_FATIGUE_WARNING_THRESHOLD)
+          ) {
+            exWarnings += SynergistPreFatigueWarning(
+              muscleId = muscle,
+              freshness = snap?.freshness ?: 0.0,
+              intraSessionFatigue = crossIntraFatigue,
+              message = "${muscle.name} readiness ${effectiveReadinessPct.roundToInt()}% (session phi ${"%.2f".format(crossIntraFatigue)})",
+              readinessPct = effectiveReadinessPct,
+            )
+          }
+        }
+        if (exWarnings.isNotEmpty()) {
+          result[ex.exercise.id] = exWarnings.sortedBy { it.readinessPct }
+        }
       }
     }
-    return warningByMuscle
+    return result
   }
 
   private companion object {
     const val READINESS_WARNING_THRESHOLD: Float = 45f
-    const val INTRA_FATIGUE_WARNING_THRESHOLD: Double = 0.90
+    const val INTRA_FATIGUE_WARNING_THRESHOLD: Double = 0.85
+    const val DAYS_PER_WEEK: Double = 7.0
   }
 
   internal fun mapMuscleSlots(

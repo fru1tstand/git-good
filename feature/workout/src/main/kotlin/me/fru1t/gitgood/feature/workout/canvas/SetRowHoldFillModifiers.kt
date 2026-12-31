@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +18,31 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
+
+internal fun resolveFirstTier0WorkingSetId(canvasItems: List<CanvasListItem>): String? =
+  canvasItems.asSequence()
+    .filterIsInstance<CanvasListItem.SectionItem>()
+    .mapNotNull { sec ->
+      val completedWorkingExIds = sec.section.completedSets
+        .asSequence()
+        .filter { !it.attributes.warmup }
+        .mapTo(HashSet()) { it.draftExerciseId }
+      val seenWorkingExIds = HashSet<String>()
+      sec.section.plannedSets.firstOrNull { set ->
+        if (set.attributes.warmup || set.draftExerciseId in completedWorkingExIds) {
+          return@firstOrNull false
+        }
+        val isFirstWorkingForEx = seenWorkingExIds.add(set.draftExerciseId)
+        isFirstWorkingForEx &&
+          set.predictionTier == 0 &&
+          set.plannedAnchor == null &&
+          !set.isAnchorPinned &&
+          !set.isReactivePinned &&
+          !set.isCompleted
+      }
+    }
+    .firstOrNull()
+    ?.setId
 
 /**
  * Tracks whether the floating Tier-0 baseline tooltip should be shown over Set 1 of the first
@@ -38,21 +62,7 @@ internal fun rememberTier0TooltipTargetSetId(
   var tier0TooltipArmed by remember(draftId) { mutableStateOf(false) }
   var prevCompletedCount by remember(draftId) { mutableIntStateOf(completedSetRowsCount) }
 
-  val firstTier0SetId = remember(canvasItems) {
-    canvasItems.asSequence()
-      .filterIsInstance<CanvasListItem.SectionItem>()
-      .mapNotNull { sec ->
-        sec.section.plannedSets.firstOrNull()?.takeIf { set ->
-          set.predictionTier == 0 &&
-            set.plannedAnchor == null &&
-            !set.isAnchorPinned &&
-            !set.isReactivePinned &&
-            !set.isCompleted
-        }
-      }
-      .firstOrNull()
-      ?.setId
-  }
+  val firstTier0SetId = remember(canvasItems) { resolveFirstTier0WorkingSetId(canvasItems) }
 
   LaunchedEffect(popState.cascadeFinishedToken) {
     if (popState.cascadeFinishedToken > lastFinishedCascadeToken) {

@@ -45,6 +45,7 @@ internal enum class SkillCardAnimStage {
   EXPLODING,
   REPLACED,
   FILLED,
+  SUBAREAS_CASCADING,
   FINAL,
 }
 
@@ -70,13 +71,16 @@ internal fun DebriefSkillGainCard(
   val readinessStyle = ReadinessStyle.from(readinessPct = badge.readinessPct)
 
   val isFinal = stage == SkillCardAnimStage.FINAL
+  val isSubAreasCascading = stage == SkillCardAnimStage.SUBAREAS_CASCADING
+  val isSettled = isFinal || isSubAreasCascading
   val isPreEnter = stage == SkillCardAnimStage.PRE_ENTER
   val isChargingMax = stage == SkillCardAnimStage.CHARGING_MAX
   val isExploding = stage == SkillCardAnimStage.EXPLODING
-  val isReplaced = if (isFinal) badge.leveledUp else stage == SkillCardAnimStage.REPLACED
-  val isLeveledVisual = if (isFinal) badge.leveledUp else (isExploding || isReplaced)
-  val isFilled = isFinal || stage == SkillCardAnimStage.FILLED
-  val hasAbsorbedXp = isFinal || isChargingMax || isExploding || isReplaced || isFilled
+  val isReplaced = if (isSettled) badge.leveledUp else stage == SkillCardAnimStage.REPLACED
+  val isLeveledVisual = if (isSettled) badge.leveledUp else (isExploding || isReplaced)
+  val isFilled = isSettled || stage == SkillCardAnimStage.FILLED
+  val hasAbsorbedXp = isSettled || isChargingMax || isExploding || isReplaced || isFilled
+  val subAreasRevealed = isSettled
   val showXpDrop = stage == SkillCardAnimStage.XP_DROPPED || stage == SkillCardAnimStage.SUCKING
 
   val parsedXp = remember(badge.xpGainLabel) {
@@ -150,7 +154,7 @@ internal fun DebriefSkillGainCard(
       barSlideInX.snapTo(-1f)
       replacedBarArmed = true
       barSlideInX.animateTo(0f, tween(260, easing = SKILL_EASE))
-    } else if (stage == SkillCardAnimStage.FINAL) {
+    } else if (stage == SkillCardAnimStage.SUBAREAS_CASCADING || stage == SkillCardAnimStage.FINAL) {
       replacedBarArmed = true
       lvScale.snapTo(1f)
       lvRot.snapTo(0f)
@@ -234,7 +238,7 @@ internal fun DebriefSkillGainCard(
         badge = badge,
         accentColor = accentColor,
         isLeveledVisual = isLeveledVisual,
-        isFinal = isFinal,
+        isFinal = isSettled,
         parsedXp = parsedXp,
         animatedXpCount = animatedXpCount,
         lvScale = { lvScale.value },
@@ -246,8 +250,8 @@ internal fun DebriefSkillGainCard(
         isChargingMax = isChargingMax,
         isExploding = isExploding,
         isReplaced = isReplaced,
-        isFinal = isFinal,
-        animatedBarWidth = if (isReplaced || isFinal) afterBarPct else animatedBarWidth,
+        isFinal = isSettled,
+        animatedBarWidth = if (isReplaced || isSettled) afterBarPct else animatedBarWidth,
         shardProgress = { shardProgress.value },
         barSlideInX = { if (replacedBarArmed) barSlideInX.value else -1f },
       )
@@ -255,7 +259,8 @@ internal fun DebriefSkillGainCard(
       SkillGainSubAreaStrip(
         muscleId = badge.muscleId,
         subAreaShifts = badge.subAreaShifts,
-        hasAbsorbedXp = hasAbsorbedXp,
+        subAreasRevealed = subAreasRevealed,
+        staggerCascade = isSubAreasCascading,
         accentColor = accentColor,
       )
     }
