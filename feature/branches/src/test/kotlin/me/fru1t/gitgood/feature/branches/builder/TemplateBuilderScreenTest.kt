@@ -265,10 +265,10 @@ class TemplateBuilderScreenTest {
     val warmupsPlus = composeRule.onNodeWithTag("template_builder_warmups_plus_item_family_cardio").fetchSemanticsNode().boundsInRoot
     assertTrue(setsPlus.right <= cardBounds.right && warmupsPlus.right <= cardBounds.right)
 
-    composeRule.onNodeWithTag("template_builder_zone_item_family_cardio_ZONE_5").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_zone_item_family_cardio_ZONE_5").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemTargetZoneChanged("item_family_cardio", CardioZone.ZONE_5)))
 
-    composeRule.onNodeWithTag("template_builder_remove_item_family_cardio").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_remove_item_family_cardio").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRemoved("item_family_cardio")))
   }
 

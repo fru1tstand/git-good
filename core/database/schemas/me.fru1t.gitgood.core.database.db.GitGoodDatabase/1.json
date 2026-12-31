@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f3d4d457e0d735932d0d49240b813948",
+    "identityHash": "c54e7e9e2e4f8e529066ad83789e2b1f",
     "entities": [
       {
         "tableName": "station_presets",
@@ -641,7 +641,7 @@
       },
       {
         "tableName": "template_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `template_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `item_type` TEXT NOT NULL, `exercise_id` TEXT, `slot_family_id` TEXT, `slot_major_muscle_id` TEXT, `slot_sub_region_id` TEXT, `slot_movement_verb` TEXT, `custom_section_title` TEXT, `target_set_count` INTEGER NOT NULL, `reactive_goal_min` INTEGER NOT NULL, `reactive_goal_max` INTEGER NOT NULL, `warmup_set_count` INTEGER NOT NULL, `warmup_flags_json` TEXT NOT NULL, `rest_seconds_override` INTEGER, `superset_group_id` TEXT, `target_zone` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`template_id`) REFERENCES `workout_templates`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `template_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `item_type` TEXT NOT NULL, `exercise_id` TEXT, `slot_family_id` TEXT, `slot_major_muscle_id` TEXT, `slot_sub_region_id` TEXT, `slot_movement_verb` TEXT, `custom_section_title` TEXT, `target_set_count` INTEGER NOT NULL, `reactive_goal_min` INTEGER NOT NULL, `reactive_goal_max` INTEGER NOT NULL, `warmup_set_count` INTEGER NOT NULL, `warmup_flags_json` TEXT NOT NULL, `rest_seconds_override` INTEGER, `superset_group_id` TEXT, `target_zone` TEXT, `station_preset_override_id` TEXT, `setup_notes_override` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`template_id`) REFERENCES `workout_templates`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -740,6 +740,16 @@
           {
             "fieldPath": "targetZone",
             "columnName": "target_zone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "stationPresetOverrideId",
+            "columnName": "station_preset_override_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "setupNotesOverride",
+            "columnName": "setup_notes_override",
             "affinity": "TEXT"
           }
         ],
@@ -965,7 +975,7 @@
       },
       {
         "tableName": "drafts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `state` TEXT NOT NULL, `origin_type` TEXT NOT NULL, `origin_local_date` TEXT NOT NULL, `workout_template_id` TEXT, `branch_id` TEXT, `copied_from_template_name` TEXT, `effort_slider` INTEGER NOT NULL, `started_at_utc` INTEGER NOT NULL, `last_activity_at_utc` INTEGER NOT NULL, `first_set_timestamp_utc` INTEGER, `elapsed_ms` INTEGER NOT NULL, `set_count_mode` TEXT NOT NULL DEFAULT 'FIXED_3', `muscle_slots_json` TEXT NOT NULL DEFAULT '[]', PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `state` TEXT NOT NULL, `origin_type` TEXT NOT NULL, `origin_local_date` TEXT NOT NULL, `workout_template_id` TEXT, `branch_id` TEXT, `copied_from_template_name` TEXT, `effort_slider` INTEGER NOT NULL, `started_at_utc` INTEGER NOT NULL, `last_activity_at_utc` INTEGER NOT NULL, `first_set_timestamp_utc` INTEGER, `elapsed_ms` INTEGER NOT NULL, `set_count_mode` TEXT NOT NULL DEFAULT 'FIXED_3', `muscle_slots_json` TEXT NOT NULL DEFAULT '[]', `effort_locked` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1048,6 +1058,13 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "'[]'"
+          },
+          {
+            "fieldPath": "isEffortLocked",
+            "columnName": "effort_locked",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -1129,7 +1146,7 @@
       },
       {
         "tableName": "draft_exercises",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `section_id` TEXT NOT NULL, `exercise_id` TEXT NOT NULL, `exercise_version_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `custom_section_title` TEXT, `rest_seconds_override` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `is_cut_short` INTEGER NOT NULL, `rir_feedback` TEXT, `auto_filled_from_muscle_slot_id` TEXT, `is_set_count_manually_edited` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), FOREIGN KEY(`section_id`) REFERENCES `draft_sections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `section_id` TEXT NOT NULL, `exercise_id` TEXT NOT NULL, `exercise_version_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `custom_section_title` TEXT, `rest_seconds_override` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `is_cut_short` INTEGER NOT NULL, `rir_feedback` TEXT, `auto_filled_from_muscle_slot_id` TEXT, `is_set_count_manually_edited` INTEGER NOT NULL DEFAULT 0, `setup_notes_override` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`section_id`) REFERENCES `draft_sections`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -1204,6 +1221,11 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "setupNotesOverride",
+            "columnName": "setup_notes_override",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -1258,7 +1280,7 @@
       },
       {
         "tableName": "draft_sets",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `draft_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `planned_anchor` REAL, `planned_reactive` INTEGER, `actual_anchor` REAL, `actual_reactive` INTEGER, `is_completed` INTEGER NOT NULL, `completed_at_utc` INTEGER, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `auto_failure_triggered` INTEGER NOT NULL, `was_swapped` INTEGER NOT NULL, `prediction_tier` INTEGER NOT NULL, `is_anchor_pinned` INTEGER NOT NULL DEFAULT 0, `is_reactive_pinned` INTEGER NOT NULL DEFAULT 0, `base_planned_anchor` REAL, `base_planned_reactive` INTEGER, `planned_reactive_left` INTEGER, `planned_reactive_right` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`draft_exercise_id`) REFERENCES `draft_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `draft_exercise_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `exercise_version_id` TEXT NOT NULL, `pinned_tuple_key` TEXT NOT NULL, `pinned_values_json` TEXT NOT NULL, `planned_anchor` REAL, `planned_reactive` INTEGER, `actual_anchor` REAL, `actual_reactive` INTEGER, `is_completed` INTEGER NOT NULL, `completed_at_utc` INTEGER, `is_unilateral_split` INTEGER NOT NULL, `actual_reactive_left` INTEGER, `actual_reactive_right` INTEGER, `station_snapshot_json` TEXT NOT NULL, `target_zone` TEXT, `attributes_json` TEXT NOT NULL, `auto_failure_triggered` INTEGER NOT NULL, `was_swapped` INTEGER NOT NULL, `prediction_tier` INTEGER NOT NULL, `is_anchor_pinned` INTEGER NOT NULL DEFAULT 0, `is_reactive_pinned` INTEGER NOT NULL DEFAULT 0, `base_planned_anchor` REAL, `base_planned_reactive` INTEGER, `planned_reactive_left` INTEGER, `planned_reactive_right` INTEGER, `target_reactive_min` INTEGER, `target_reactive_max` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`draft_exercise_id`) REFERENCES `draft_exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -1410,6 +1432,16 @@
           {
             "fieldPath": "plannedReactiveRight",
             "columnName": "planned_reactive_right",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "targetReactiveMin",
+            "columnName": "target_reactive_min",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "targetReactiveMax",
+            "columnName": "target_reactive_max",
             "affinity": "INTEGER"
           }
         ],
@@ -3139,7 +3171,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f3d4d457e0d735932d0d49240b813948')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c54e7e9e2e4f8e529066ad83789e2b1f')"
     ]
   }
 }

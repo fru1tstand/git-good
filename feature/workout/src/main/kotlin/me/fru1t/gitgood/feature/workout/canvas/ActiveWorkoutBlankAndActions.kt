@@ -3,8 +3,11 @@ package me.fru1t.gitgood.feature.workout.canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,11 +42,17 @@ fun BlankSlateWorkoutContent(
   modifier: Modifier = Modifier,
 ) {
   var draftSlider by remember(footerState.effortSlider) { mutableFloatStateOf(footerState.effortSlider.toFloat()) }
+  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   Column(
     modifier = modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 10.dp)
+      .padding(
+        start = GitGoodSpacing.screenHorizontal,
+        end = GitGoodSpacing.screenHorizontal,
+        top = 10.dp,
+        bottom = 112.dp + navBarBottom,
+      )
       .testTag("workout_blank_slate"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {

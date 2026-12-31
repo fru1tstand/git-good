@@ -128,6 +128,8 @@ internal fun DraftSetEntity.toDomain(): DraftSet = DraftSet(
   basePlannedReactive = basePlannedReactive,
   plannedReactiveLeft = plannedReactiveLeft,
   plannedReactiveRight = plannedReactiveRight,
+  targetReactiveMin = targetReactiveMin,
+  targetReactiveMax = targetReactiveMax,
 )
 
 internal fun DraftSet.toEntity(draftExerciseIdOverride: String = draftExerciseId): DraftSetEntity =
@@ -159,6 +161,8 @@ internal fun DraftSet.toEntity(draftExerciseIdOverride: String = draftExerciseId
     basePlannedReactive = basePlannedReactive,
     plannedReactiveLeft = plannedReactiveLeft,
     plannedReactiveRight = plannedReactiveRight,
+    targetReactiveMin = targetReactiveMin,
+    targetReactiveMax = targetReactiveMax,
   )
 
 internal fun assembleDraftAggregate(

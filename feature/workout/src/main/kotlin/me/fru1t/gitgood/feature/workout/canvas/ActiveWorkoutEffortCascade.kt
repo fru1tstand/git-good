@@ -57,14 +57,15 @@ internal data class SetPopTriggerState(
 @Composable
 internal fun rememberEffortCascadeController(
   content: ActiveWorkoutSuccessContent,
-  state: ActiveWorkoutUiState,
   listState: LazyListState,
 ): SetPopTriggerState {
   val currentContent by rememberUpdatedState(content)
-  val currentState by rememberUpdatedState(state)
 
   var popState by remember(content.draftId) { mutableStateOf(SetPopTriggerState()) }
   var lastHandledToken by remember(content.draftId) { mutableIntStateOf(content.effortCascadeToken) }
+  var lastHandledPropagationToken by remember(content.draftId) {
+    mutableIntStateOf(content.propagationPopEvent?.token ?: 0)
+  }
   var lastUnlockedMetrics by remember(content.draftId) {
     mutableStateOf<Map<String, Pair<Double?, Int?>>>(
       content.sections.flatMap { it.plannedSets }.associate { it.setId to (it.plannedAnchor to it.plannedReactive) },
@@ -85,54 +86,66 @@ internal fun rememberEffortCascadeController(
     withFrameNanos { }
 
     val snapshot = currentContent
-    val allPlanned = snapshot.sections.flatMap { it.plannedSets }
-    val changedTargets = allPlanned.mapNotNull { set ->
+    val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
+    val visibleWorking = snapshot.sections
+      .flatMap { it.plannedSets }
+      .filter { !it.attributes.warmup && "set_${it.setId}" in visibleKeys }
+
+    val targets = visibleWorking.mapNotNull { set ->
       val prev = lastUnlockedMetrics[set.setId]
       val popAnchor = !set.isAnchorPinned && (prev == null || set.plannedAnchor != prev.first)
-      val popReactive = !set.isReactivePinned && (prev == null || set.plannedReactive != prev.second)
+      val popReactive = !set.isReactivePinned
       if (popAnchor || popReactive) Triple(set.setId, popAnchor, popReactive) else null
     }
-    val effectiveTargets = changedTargets.ifEmpty {
-      allPlanned.mapNotNull { set ->
-        val popAnchor = !set.isAnchorPinned
-        val popReactive = !set.isReactivePinned
-        if (popAnchor || popReactive) Triple(set.setId, popAnchor, popReactive) else null
-      }
-    }
 
-    val flatKeys = computeFlatListKeys(currentState)
-    for ((setId, popAnchor, popReactive) in effectiveTargets) {
-      if (listState.isScrollInProgress) return@LaunchedEffect
-      val idx = flatKeys.indexOf("set_$setId")
-      if (idx >= 0) {
-        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "set_$setId" }
-        val isComfortablyVisible = visible != null &&
-          visible.offset >= 0 &&
-          (visible.offset + visible.size) <= listState.layoutInfo.viewportEndOffset
-        if (!isComfortablyVisible) {
-          listState.animateScrollToItem(idx, scrollOffset = -120)
-        }
-        val nextAnchors = if (popAnchor) {
-          popState.anchorPopTriggers + (setId to ((popState.anchorPopTriggers[setId] ?: 0) + 1))
-        } else {
-          popState.anchorPopTriggers
-        }
-        val nextReactives = if (popReactive) {
-          popState.reactivePopTriggers + (setId to ((popState.reactivePopTriggers[setId] ?: 0) + 1))
-        } else {
-          popState.reactivePopTriggers
-        }
-        popState = popState.copy(
-          anchorPopTriggers = nextAnchors,
-          reactivePopTriggers = nextReactives,
-        )
-        delay(150L)
+    for ((setId, popAnchor, popReactive) in targets) {
+      val nextAnchors = if (popAnchor) {
+        popState.anchorPopTriggers + (setId to ((popState.anchorPopTriggers[setId] ?: 0) + 1))
+      } else {
+        popState.anchorPopTriggers
       }
-    }
-    if (!listState.isScrollInProgress) {
-      listState.animateScrollToItem(0)
+      val nextReactives = if (popReactive) {
+        popState.reactivePopTriggers + (setId to ((popState.reactivePopTriggers[setId] ?: 0) + 1))
+      } else {
+        popState.reactivePopTriggers
+      }
+      popState = popState.copy(
+        anchorPopTriggers = nextAnchors,
+        reactivePopTriggers = nextReactives,
+      )
+      delay(105L)
     }
     popState = popState.copy(cascadeFinishedToken = popState.cascadeFinishedToken + 1)
+  }
+
+  LaunchedEffect(content.draftId, content.propagationPopEvent?.token) {
+    val propEvent = content.propagationPopEvent ?: return@LaunchedEffect
+    if (propEvent.token <= lastHandledPropagationToken) return@LaunchedEffect
+    lastHandledPropagationToken = propEvent.token
+    withFrameNanos { }
+
+    val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
+    for (setId in propEvent.orderedSetIds) {
+      if ("set_$setId" !in visibleKeys) continue
+      val popAnchor = setId in propEvent.anchorSetIds
+      val popReactive = setId in propEvent.reactiveSetIds
+      if (!popAnchor && !popReactive) continue
+      val nextAnchors = if (popAnchor) {
+        popState.anchorPopTriggers + (setId to ((popState.anchorPopTriggers[setId] ?: 0) + 1))
+      } else {
+        popState.anchorPopTriggers
+      }
+      val nextReactives = if (popReactive) {
+        popState.reactivePopTriggers + (setId to ((popState.reactivePopTriggers[setId] ?: 0) + 1))
+      } else {
+        popState.reactivePopTriggers
+      }
+      popState = popState.copy(
+        anchorPopTriggers = nextAnchors,
+        reactivePopTriggers = nextReactives,
+      )
+      delay(105L)
+    }
   }
 
   return popState

@@ -74,6 +74,19 @@ object SetEntryUiMapper {
     val bwFraction = exercise.bodyweightFraction
     val largeStep = (set.largeIncrementStep ?: set.stationSnapshot.largeIncrementStep)
       ?.takeIf { it > 0.0 && it != (set.stationSnapshot.incrementStep.takeIf { s -> s > 0.0 } ?: 1.0) }
+    val (resolvedRangeMin, resolvedRangeMax) = if (set.attributes.warmup) {
+      null to null
+    } else {
+      val (defMin, defMax) = when (profile.reactiveDimension) {
+        ReactiveDimension.REPS -> 8 to 12
+        ReactiveDimension.DURATION -> if (profile.isSteadyStateCardio) 720 to 720 else 45 to 60
+        ReactiveDimension.DISTANCE -> 40 to 40
+        ReactiveDimension.CYCLES -> 3 to 3
+      }
+      val minVal = (set.targetReactiveMin ?: defMin).coerceAtLeast(1)
+      val maxVal = (set.targetReactiveMax ?: defMax).coerceAtLeast(minVal)
+      minVal to maxVal
+    }
 
     return SetEntryOverlayState.MetricEditor(
       setId = set.setId,
@@ -117,6 +130,10 @@ object SetEntryUiMapper {
       initialReactiveText = formatReactiveInputText(reactiveSource, profile.reactiveDimension),
       initialReactiveLeftText = formatReactiveInputText(leftSource, profile.reactiveDimension),
       initialReactiveRightText = formatReactiveInputText(rightSource, profile.reactiveDimension),
+      targetReactiveMin = resolvedRangeMin,
+      targetReactiveMax = resolvedRangeMax,
+      initialReactiveMinText = formatReactiveInputText(resolvedRangeMin, profile.reactiveDimension),
+      initialReactiveMaxText = formatReactiveInputText(resolvedRangeMax, profile.reactiveDimension),
       pinnedDimensions = profile.pinnedTrackedDimensions,
       initialPinnedValues = pinnedStrings,
       isAnchorPinned = set.isAnchorPinned,

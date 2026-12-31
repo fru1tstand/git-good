@@ -83,6 +83,10 @@ sealed interface SetEntryOverlayState {
     val initialReactiveText: String,
     val initialReactiveLeftText: String,
     val initialReactiveRightText: String,
+    val targetReactiveMin: Int? = null,
+    val targetReactiveMax: Int? = null,
+    val initialReactiveMinText: String = "",
+    val initialReactiveMaxText: String = "",
     val pinnedDimensions: List<MetricDimension> = emptyList(),
     val initialPinnedValues: Map<MetricDimension, String> = emptyMap(),
     val isAnchorPinned: Boolean = false,
@@ -131,6 +135,8 @@ sealed interface SetEntryUiEvent {
     val unpinAnchor: Boolean = false,
     val unpinReactive: Boolean = false,
     val pinnedValues: Map<MetricDimension, Double>? = null,
+    val targetReactiveMin: Int? = null,
+    val targetReactiveMax: Int? = null,
   ) : SetEntryUiEvent
 
   data class RequestEffortPreview(
@@ -142,6 +148,8 @@ sealed interface SetEntryUiEvent {
     val rightReactive: Int?,
     val isAnchorManual: Boolean,
     val isReactiveManual: Boolean,
+    val targetReactiveMin: Int? = null,
+    val targetReactiveMax: Int? = null,
   ) : SetEntryUiEvent
 
   data class ToggleLrSplit(val setId: String) : SetEntryUiEvent

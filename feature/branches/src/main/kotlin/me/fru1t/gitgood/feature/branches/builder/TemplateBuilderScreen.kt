@@ -3,26 +3,36 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -37,7 +47,6 @@ import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.AddExerciseMuscleCard
-import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -124,44 +133,18 @@ fun TemplateBuilderScreenContent(
     Scaffold(
       containerColor = colors.canvas,
       contentColor = colors.inkPrimary,
+      contentWindowInsets = WindowInsets.statusBars,
       topBar = {
-        GitGoodTopHeader(
-          title = if (state.isEditMode) "Edit Workout" else "New Workout",
-          onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
-          backButtonTestTag = "template_builder_back_button",
-          titleTestTag = "template_builder_header_title",
-          onTitleClick = {
+        TemplateBuilderTopBar(
+          isEditMode = state.isEditMode,
+          successContent = successContent,
+          isSubmitting = state.isSubmitting,
+          onClearFocus = {
             focusManager.clearFocus()
             keyboardController?.hide()
-            onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName)
           },
-          actions = {
-            BuilderHeaderSaveButton(
-              enabled = successContent?.isSaveEnabled == true,
-              isSubmitting = state.isSubmitting,
-              testTag = "template_builder_save_button",
-              disabledWarningMessage = successContent?.validationErrorSummary,
-              onClick = {
-                focusManager.clearFocus()
-                keyboardController?.hide()
-                onEvent(TemplateBuilderUiEvent.SaveClicked)
-              },
-            )
-          },
+          onEvent = onEvent,
         )
-      },
-      bottomBar = {
-        if (successContent != null) {
-          TemplateBuilderFooterBar(
-            content = successContent,
-            isDrawerOpen = state.isSettingsDrawerOpen,
-            onOpenDrawer = {
-              focusManager.clearFocus()
-              keyboardController?.hide()
-              onEvent(TemplateBuilderUiEvent.OpenSettingsDrawer)
-            },
-          )
-        }
       },
     ) { innerPadding ->
       Column(
@@ -206,33 +189,44 @@ fun TemplateBuilderScreenContent(
                 }
               },
           ) {
-            LazyColumn(
-              modifier = Modifier
-                .fillMaxSize()
-                .testTag("template_builder_list"),
-              userScrollEnabled = dragController.dragState == null,
-              contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              itemsIndexed(content.items, key = { _, item -> item.localId }) { index, item ->
-                TemplateBuilderDraggableItem(
-                  item = item,
-                  itemIndex = index,
-                  items = content.items,
-                  supersetSlotIndex = item.supersetGroupId?.let { supersetSlotByGroupId[it] } ?: 0,
-                  controller = dragController,
-                  onEvent = onEvent,
-                  modifier = templateBuilderAnimateItem(),
-                )
-              }
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val footerClearancePx = with(LocalDensity.current) { (96.dp + navBarBottom).toPx() }
+            val bringIntoViewSpec = remember(footerClearancePx) { FloatingFooterBringIntoViewSpec(footerClearancePx) }
+            @OptIn(ExperimentalFoundationApi::class)
+            CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
+              LazyColumn(
+                modifier = Modifier
+                  .fillMaxSize()
+                  .testTag("template_builder_list"),
+                userScrollEnabled = dragController.dragState == null,
+                contentPadding = PaddingValues(
+                  start = GitGoodSpacing.screenHorizontal,
+                  end = GitGoodSpacing.screenHorizontal,
+                  top = 8.dp,
+                  bottom = 96.dp + navBarBottom,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                itemsIndexed(content.items, key = { _, item -> item.localId }) { index, item ->
+                  TemplateBuilderDraggableItem(
+                    item = item,
+                    itemIndex = index,
+                    items = content.items,
+                    supersetSlotIndex = item.supersetGroupId?.let { supersetSlotByGroupId[it] } ?: 0,
+                    controller = dragController,
+                    onEvent = onEvent,
+                    modifier = templateBuilderAnimateItem(),
+                  )
+                }
 
-              item(key = "add_exercise_card") {
-                AddExerciseMuscleCard(
-                  onMuscleClick = { onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(it)) },
-                  onSearchAllClick = { onEvent(TemplateBuilderUiEvent.AddExerciseOrSlotClicked) },
-                  tagPrefix = "template_builder_add_exercise_card",
-                  modifier = templateBuilderAnimateItem(),
-                )
+                item(key = "add_exercise_card") {
+                  AddExerciseMuscleCard(
+                    onMuscleClick = { onEvent(TemplateBuilderUiEvent.QuickAddMuscleSlot(it)) },
+                    onSearchAllClick = { onEvent(TemplateBuilderUiEvent.AddExerciseOrSlotClicked) },
+                    tagPrefix = "template_builder_add_exercise_card",
+                    modifier = templateBuilderAnimateItem(),
+                  )
+                }
               }
             }
 
@@ -244,6 +238,22 @@ fun TemplateBuilderScreenContent(
           }
         }
       }
+    }
+
+    if (successContent != null) {
+      TemplateBuilderFooterBar(
+        content = successContent,
+        isDrawerOpen = state.isSettingsDrawerOpen,
+        onOpenDrawer = {
+          focusManager.clearFocus()
+          keyboardController?.hide()
+          onEvent(TemplateBuilderUiEvent.OpenSettingsDrawer)
+        },
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .navigationBarsPadding(),
+      )
     }
 
     if (state.isSettingsDrawerOpen && successContent != null) {

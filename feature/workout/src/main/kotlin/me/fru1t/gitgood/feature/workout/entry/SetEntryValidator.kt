@@ -130,7 +130,39 @@ internal object SetEntryValidator {
     unpinAnchor: Boolean = false,
     unpinReactive: Boolean = false,
     paceUnit: PaceUnit = state.defaultPaceUnit,
+    isReactiveManual: Boolean = true,
+    reactiveMinText: String = "",
+    reactiveMaxText: String = "",
   ): ParsedPlannedTarget {
+    if (!state.isCompleted && !state.isWarmup && !state.isEffortLocked && !isReactiveManual) {
+      val parsedAnchor = parseOptionalAnchor(state, anchorText, paceUnit)
+        ?: return ParsedPlannedTarget.Invalid("Invalid ${state.anchorDimension.name.lowercase()}")
+      val parsedMin = parseReactiveValue(reactiveMinText, state.reactiveDimension)?.takeIf { it >= 1 }
+        ?: return ParsedPlannedTarget.Invalid("Enter valid min ${state.reactiveUnitLabel}")
+      val parsedMax = parseReactiveValue(reactiveMaxText, state.reactiveDimension)?.takeIf { it >= 1 }
+        ?: return ParsedPlannedTarget.Invalid("Enter valid max ${state.reactiveUnitLabel}")
+      if (parsedMin > parsedMax) {
+        return ParsedPlannedTarget.Invalid("Min ${state.reactiveUnitLabel} must be <= Max")
+      }
+      val parsedPinned = parsePinnedDimensions(state, pinnedTexts)
+        ?: return ParsedPlannedTarget.Invalid("Invalid pinned metric value")
+      return ParsedPlannedTarget.Valid(
+        SetEntryUiEvent.SavePlannedTarget(
+          setId = state.setId,
+          anchorValue = parsedAnchor.value,
+          reactiveValue = state.plannedReactive,
+          leftReactive = if (state.isUnilateralSplit) state.plannedReactiveLeft else null,
+          rightReactive = if (state.isUnilateralSplit) state.plannedReactiveRight else null,
+          pinAnchor = pinAnchor,
+          pinReactive = false,
+          unpinAnchor = unpinAnchor,
+          unpinReactive = unpinReactive,
+          pinnedValues = parsedPinned.value,
+          targetReactiveMin = parsedMin,
+          targetReactiveMax = parsedMax,
+        ),
+      )
+    }
     return when (
       val parsed = validateAndBuildMetricSave(
         state = state,
@@ -162,6 +194,49 @@ internal object SetEntryValidator {
         )
       }
     }
+  }
+
+  private data class OptionalAnchorHolder(val value: Double?)
+  private data class OptionalPinnedHolder(val value: Map<MetricDimension, Double>?)
+
+  private fun parseOptionalAnchor(
+    state: SetEntryOverlayState.MetricEditor,
+    anchorText: String,
+    paceUnit: PaceUnit,
+  ): OptionalAnchorHolder? {
+    if (anchorText.isBlank()) return OptionalAnchorHolder(null)
+    val anchorMode = anchorNumpadMode(state.anchorDimension)
+    return when (
+      val res = NumpadValidator.validate(
+        rawText = anchorText,
+        mode = anchorMode,
+        allowNegativeLoad = state.allowNegativeAnchor,
+        paceUnit = paceUnit,
+      )
+    ) {
+      is NumpadValidationResult.Valid -> OptionalAnchorHolder(res.value)
+      is NumpadValidationResult.Invalid -> null
+    }
+  }
+
+  private fun parsePinnedDimensions(
+    state: SetEntryOverlayState.MetricEditor,
+    pinnedTexts: Map<MetricDimension, String>,
+  ): OptionalPinnedHolder? {
+    if (state.pinnedDimensions.isEmpty()) return OptionalPinnedHolder(null)
+    val map = LinkedHashMap<MetricDimension, Double>()
+    for (dim in state.pinnedDimensions) {
+      val raw = pinnedTexts[dim].orEmpty()
+      if (raw.isNotBlank()) {
+        val v = if (dim == MetricDimension.DURATION) {
+          NumpadValidator.parseDurationSeconds(raw)?.toDouble()
+        } else {
+          raw.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+        } ?: return null
+        map[dim] = v
+      }
+    }
+    return OptionalPinnedHolder(map)
   }
 
   fun parseReactiveValue(raw: String, dimension: ReactiveDimension): Int? {

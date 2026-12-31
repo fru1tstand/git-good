@@ -90,18 +90,18 @@ class TemplateBuilderExerciseSheetTest {
     assertTrue(minPlusBounds.right <= cardBounds.right)
     assertTrue(maxPlusBounds.right <= cardBounds.right)
 
-    composeRule.onNodeWithTag("template_builder_rest_i1_plus_15").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_rest_i1_plus_15").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 135)))
 
-    composeRule.onNodeWithTag("template_builder_rest_i1_input").performScrollTo().performTextReplacement("95")
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_rest_i1_input").performTextReplacement("95")
     composeRule.waitForIdle()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 95)))
 
-    composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_item_i1_overflow_trigger").performClick()
     composeRule.onNodeWithTag("template_builder_item_i1_overflow_superset").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemToggleSupersetWithNext("i1")))
 
-    composeRule.onNodeWithTag("template_builder_remove_i1").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_remove_i1").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ClearExerciseToSlot("i1")))
   }
 

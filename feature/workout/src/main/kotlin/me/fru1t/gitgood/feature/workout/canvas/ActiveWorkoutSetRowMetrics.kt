@@ -17,18 +17,20 @@ internal fun SetRowMetricsRow(
   exercise: ActiveDraftExerciseItem,
   callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
+  isEffortLocked: Boolean = true,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   anchorPopTrigger: Int = 0,
   reactivePopTrigger: Int = 0,
   tagPrefix: String = "workout_set",
 ) {
-  val isTooLight = !set.isCompleted &&
+  val showingPreLockRange = ActiveWorkoutFormatters.shouldShowPreLockRange(set, isEffortLocked)
+  val isTooLight = !showingPreLockRange && !set.isCompleted &&
     set.plannedReactive?.let { ReactiveScaling.isReactiveInfinity(it, exercise.measurementProfile) } == true
   WorkoutSetMetricPair(
     anchorValue = ActiveWorkoutUiMapper.formatAnchorValueOnly(set, exercise, unitSystem),
     anchorUnit = ActiveWorkoutUiMapper.formatAnchorUnitOnly(set, exercise, unitSystem),
-    reactiveValue = ActiveWorkoutUiMapper.formatReactiveValueOnly(set, exercise),
-    reactiveUnit = ActiveWorkoutUiMapper.formatReactiveUnitOnly(set, exercise),
+    reactiveValue = ActiveWorkoutUiMapper.formatReactiveValueOnly(set, exercise, isEffortLocked),
+    reactiveUnit = ActiveWorkoutUiMapper.formatReactiveUnitOnly(set, exercise, isEffortLocked),
     modifier = modifier,
     isAnchorPinned = set.isAnchorPinned,
     isReactivePinned = set.isReactivePinned,

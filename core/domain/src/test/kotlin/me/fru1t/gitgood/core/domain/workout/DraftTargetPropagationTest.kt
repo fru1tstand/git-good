@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
+import me.fru1t.gitgood.core.contracts.workout.TargetPropagationResult
 import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
@@ -44,17 +45,19 @@ class DraftTargetPropagationTest {
       pinAnchor = true,
       pinReactive = false,
     )
-    assertEquals(AppResult.Ok(2), res)
+    val prop = (res as AppResult.Ok).value
+    assertEquals(2, prop.updatedCount)
+    assertEquals(setOf(sets0[1].id, sets0[2].id), prop.anchorChangedSetIds)
 
     val afterProp = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(165.0, afterProp[1].plannedAnchor!!, 1e-6)
-    assertEquals(origReactive0, afterProp[1].plannedReactive)
+    assertTrue(afterProp[1].plannedReactive!! < origReactive0!!)
     assertTrue(afterProp[1].isAnchorPinned)
     assertFalse(afterProp[1].isReactivePinned)
     assertEquals(origAnchor1, afterProp[1].basePlannedAnchor!!, 1e-6)
 
     assertEquals(165.0, afterProp[2].plannedAnchor!!, 1e-6)
-    assertEquals(origReactive0, afterProp[2].plannedReactive)
+    assertTrue(afterProp[2].plannedReactive!! < origReactive0)
     assertTrue(afterProp[2].isAnchorPinned)
     assertFalse(afterProp[2].isReactivePinned)
     assertEquals(origAnchor2, afterProp[2].basePlannedAnchor!!, 1e-6)
@@ -65,6 +68,7 @@ class DraftTargetPropagationTest {
     assertTrue(afterReset.all { it.basePlannedAnchor == null && it.basePlannedReactive == null })
     assertEquals(origAnchor1, afterReset[1].plannedAnchor!!, 1e-6)
     assertEquals(origAnchor2, afterReset[2].plannedAnchor!!, 1e-6)
+    assertEquals(origReactive0, afterReset[1].plannedReactive)
   }
 
   @Test
@@ -83,7 +87,9 @@ class DraftTargetPropagationTest {
       pinAnchor = true,
       pinReactive = false,
     )
-    assertEquals(AppResult.Ok(2), res)
+    val prop = (res as AppResult.Ok).value
+    assertEquals(2, prop.updatedCount)
+    assertEquals(setOf(sets0[1].id, sets0[2].id), prop.reactiveChangedSetIds)
 
     val afterProp = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     for (idx in 1..2) {
@@ -110,7 +116,7 @@ class DraftTargetPropagationTest {
       pinAnchor = false,
       pinReactive = true,
     )
-    assertEquals(AppResult.Ok(2), res)
+    assertEquals(2, (res as AppResult.Ok).value.updatedCount)
 
     val updated = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(8, updated[0].plannedReactive)
@@ -149,7 +155,7 @@ class DraftTargetPropagationTest {
       pinAnchor = true,
       pinReactive = true,
     )
-    assertEquals(AppResult.Ok(2), res)
+    assertEquals(2, (res as AppResult.Ok).value.updatedCount)
 
     val updated = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     for (idx in 1..2) {
@@ -203,7 +209,7 @@ class DraftTargetPropagationTest {
       pinAnchor = true,
       pinReactive = true,
     )
-    assertEquals(AppResult.Ok(2), res)
+    assertEquals(2, (res as AppResult.Ok).value.updatedCount)
 
     val draftAfter = harness.draftStore.getActiveDraft()!!
     val afterPress = draftAfter.sections[0].exercises.single().sets.associateBy { it.id }
@@ -250,7 +256,7 @@ class DraftTargetPropagationTest {
     assertTrue(negReactiveRes is AppResult.Err && negReactiveRes.error is AppError.ValidationError)
 
     assertEquals(
-      AppResult.Ok(0),
+      AppResult.Ok(TargetPropagationResult()),
       harness.mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
         sourceSetId = pressIds[0],
         anchor = 110.0,
@@ -264,7 +270,7 @@ class DraftTargetPropagationTest {
       anchor = -35.0,
       pinAnchor = true,
     )
-    assertEquals(AppResult.Ok(1), bwRes)
+    assertEquals(1, (bwRes as AppResult.Ok).value.updatedCount)
     val bwAfter = harness.draftStore.getActiveDraft()!!.sections[1].exercises.single().sets
     assertEquals(-35.0, bwAfter[1].plannedAnchor!!, 1e-6)
     assertTrue(bwAfter[1].isAnchorPinned)

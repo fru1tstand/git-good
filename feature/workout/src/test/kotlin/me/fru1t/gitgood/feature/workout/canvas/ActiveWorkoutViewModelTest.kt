@@ -86,6 +86,7 @@ class ActiveWorkoutViewModelTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = completedSetCount,
       totalSetRowsCount = total,
       totalCompletedExercises = if (total > 0 && completedSetCount == total) 1 else 0,

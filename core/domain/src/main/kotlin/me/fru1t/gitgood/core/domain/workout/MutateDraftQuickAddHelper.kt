@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.engine.prediction.PredictionMath
 
 /**
  * Builds [DraftSet] rows for [AddSetsRequest.QuickAdd], preserving the active `pinnedTupleKey`,
@@ -81,6 +82,12 @@ internal object MutateDraftQuickAddHelper {
     val isWarmup = request.pillType == QuickAddPillType.WARMUP_SINGLE ||
       request.pillType == QuickAddPillType.WARMUP_RAMP
     val appendBaseSeq = (exAgg.sets.maxOfOrNull { it.sequenceIndex } ?: -1) + 1
+    val existingWorking = exAgg.sets.firstOrNull {
+      it.attributes.isWorkingSet && it.targetReactiveMin != null && it.targetReactiveMax != null
+    }
+    val (defaultMin, defaultMax) = PredictionMath.defaultReactiveRange(exInfo.activeVersion.measurementProfile)
+    val workingMin = if (isWarmup) null else (existingWorking?.targetReactiveMin ?: defaultMin)
+    val workingMax = if (isWarmup) null else (existingWorking?.targetReactiveMax ?: defaultMax)
 
     return pill.previewSets.mapIndexed { offset, target ->
       val sequenceIndex = if (isWarmup) {
@@ -104,6 +111,8 @@ internal object MutateDraftQuickAddHelper {
         targetZone = draftEx.targetZone,
         attributes = SetAttributes(warmup = isWarmup),
         predictionTier = target.predictionTier,
+        targetReactiveMin = workingMin,
+        targetReactiveMax = workingMax,
       )
     }
   }

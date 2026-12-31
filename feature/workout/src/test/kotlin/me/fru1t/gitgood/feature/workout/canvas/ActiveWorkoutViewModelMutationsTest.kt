@@ -77,6 +77,7 @@ class ActiveWorkoutViewModelMutationsTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = 0,
       totalSetRowsCount = 2,
       totalCompletedExercises = 0,

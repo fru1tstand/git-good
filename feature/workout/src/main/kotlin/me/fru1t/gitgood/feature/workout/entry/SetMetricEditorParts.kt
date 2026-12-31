@@ -56,7 +56,8 @@ internal fun MetricLoadStepperCard(
   onAnchorTextChange: (String) -> Unit,
   onToggleAnchorSign: () -> Unit = {},
   isAnchorManual: Boolean = false,
-  onResetAnchorToEffort: () -> Unit = {},
+  onSelectAnchorEffort: () -> Unit = {},
+  onSelectAnchorManual: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -83,25 +84,7 @@ internal fun MetricLoadStepperCard(
   } else {
     state.anchorUnitLabel
   }
-  val liveEffLabel = if (state.isBodyweightRelative &&
-    state.bwEffKg != null &&
-    state.anchorDimension == AnchorDimension.WEIGHT
-  ) {
-    val parsedAnchor = if (anchorText.isBlank()) 0.0 else {
-      (NumpadValidator.validate(anchorText, NumpadMode.ANCHOR_DECIMAL, state.allowNegativeAnchor) as? NumpadValidationResult.Valid)?.value
-    }
-    parsedAnchor?.let { raw ->
-      val effKg = EffectiveLoad.computeTotal(
-        rawInputSi = SiConversions.inputToSi(raw, state.stationSnapshot.inputUnit),
-        pulleyRatio = state.stationSnapshot.pulleyRatio,
-        implementCount = state.stationSnapshot.implementCount,
-        baseWeightSi = state.stationSnapshot.baseWeightSi,
-        bodyweightFraction = state.bodyweightFraction,
-        bwEffKg = state.bwEffKg,
-      )
-      "(${UnitFormatters.formatWeight(effKg, state.unitSystem)})"
-    }
-  } else null
+  val liveEffLabel = computeLiveEffectiveLoadLabel(state, anchorText)
   val bwPrefix = if (state.bodyweightFraction >= 0.999) {
     "BW"
   } else {
@@ -116,10 +99,11 @@ internal fun MetricLoadStepperCard(
     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           text = "${state.anchorDimension.name} ($unitDisplay)",
@@ -142,8 +126,11 @@ internal fun MetricLoadStepperCard(
             isCompleted = state.isCompleted,
             isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null,
             isManual = isAnchorManual,
-            onResetToEffort = onResetAnchorToEffort,
+            onSelectEffort = onSelectAnchorEffort,
+            onSelectManual = onSelectAnchorManual,
             tagPrefix = "entry_anchor",
+            isWarmup = state.isWarmup,
+            showNoBaselineWhenTier0 = true,
           )
           if (state.allowNegativeAnchor) {
             SmallChipButton(

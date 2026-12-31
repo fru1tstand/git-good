@@ -78,6 +78,7 @@ class ActiveWorkoutBackPressViewModelTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 12),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = completedCount,
       totalSetRowsCount = sets.size,
       totalCompletedExercises = if (sets.isNotEmpty() && completedCount == sets.size) 1 else 0,

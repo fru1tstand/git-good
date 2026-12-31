@@ -179,5 +179,8 @@ class DataLabOverviewScreenTest {
     composeRule.onNodeWithTag("datalab_overview_list")
       .performScrollToNode(hasTestTag("datalab_todo_card_powerlaw_overload"))
     composeRule.onNodeWithTag("datalab_todo_card_powerlaw_overload", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("datalab_overview_list")
+      .performScrollToNode(hasTestTag("datalab_todo_card_warmup_pap"))
+    composeRule.onNodeWithTag("datalab_todo_card_warmup_pap", useUnmergedTree = true).assertIsDisplayed()
   }
 }

@@ -58,6 +58,8 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
     rightOverride: Int?,
     isAnchorManual: Boolean,
     isReactiveManual: Boolean,
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
   ): AppResult<SetMetricEffortPreview> {
     val loc = DraftTransformHelpers.findSetLocation(draftAgg, setId)
       ?: return AppResult.Err(AppError.NotFound("DraftSet", setId))
@@ -73,47 +75,28 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
       )
     }
 
+    val (candMin, candMax) = normalizeRange(
+      min = targetReactiveMin ?: oldSet.targetReactiveMin,
+      max = targetReactiveMax ?: oldSet.targetReactiveMax,
+    )
     val restoredAnchor = baselineAnchor(oldSet)
     val restoredReactive = baselineReactive(oldSet)
 
     if (isAnchorManual && !isReactiveManual) {
-      if (!draftAgg.draft.isEffortLocked && reactiveOverride != null) {
-        return AppResult.Ok(
-          SetMetricEffortPreview(
-            anchor = anchorOverride,
-            reactive = reactiveOverride,
-            leftReactive = leftOverride,
-            rightReactive = rightOverride,
-          ),
-        )
-      }
       val candidate = oldSet.copy(
         plannedAnchor = anchorOverride,
+        targetReactiveMin = candMin,
+        targetReactiveMax = candMax,
         isAnchorPinned = true,
         isReactivePinned = false,
       )
-      val recomputed = recomputeSingleSetForEffort(draftAgg, setId, candidate)
-      return AppResult.Ok(
-        SetMetricEffortPreview(
-          anchor = anchorOverride,
-          reactive = recomputed.plannedReactive,
-          leftReactive = recomputed.plannedReactiveLeft,
-          rightReactive = recomputed.plannedReactiveRight,
-        ),
-      )
+      return AppResult.Ok(recomputeSingleSetForEffort(draftAgg, setId, candidate).toPreview(anchorOverride = anchorOverride))
     }
 
     if (!isAnchorManual && isReactiveManual) {
-      if (anchorOverride != null) {
-        // Strictly one-way Anchor -> Reactive: editing Reactive never mutates Anchor.
-        return AppResult.Ok(
-          SetMetricEffortPreview(
-            anchor = anchorOverride,
-            reactive = reactiveOverride,
-            leftReactive = leftOverride,
-            rightReactive = rightOverride,
-          ),
-        )
+      if (draftAgg.draft.isEffortLocked && anchorOverride != null) {
+        // Post-lock failure-safe path: editing Reactive never mutates Anchor.
+        return AppResult.Ok(SetMetricEffortPreview(anchorOverride, reactiveOverride, leftOverride, rightOverride))
       }
       val candidate = oldSet.copy(
         plannedAnchor = restoredAnchor,
@@ -141,28 +124,15 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
         plannedReactive = restoredReactive,
         plannedReactiveLeft = if (oldSet.isUnilateralSplit) restoredReactive else null,
         plannedReactiveRight = if (oldSet.isUnilateralSplit) restoredReactive else null,
+        targetReactiveMin = candMin,
+        targetReactiveMax = candMax,
         isAnchorPinned = false,
         isReactivePinned = false,
       )
-      val recomputed = recomputeSingleSetForEffort(draftAgg, setId, candidate)
-      return AppResult.Ok(
-        SetMetricEffortPreview(
-          anchor = recomputed.plannedAnchor,
-          reactive = recomputed.plannedReactive,
-          leftReactive = recomputed.plannedReactiveLeft,
-          rightReactive = recomputed.plannedReactiveRight,
-        ),
-      )
+      return AppResult.Ok(recomputeSingleSetForEffort(draftAgg, setId, candidate).toPreview())
     }
 
-    return AppResult.Ok(
-      SetMetricEffortPreview(
-        anchor = anchorOverride,
-        reactive = reactiveOverride,
-        leftReactive = leftOverride,
-        rightReactive = rightOverride,
-      ),
-    )
+    return AppResult.Ok(SetMetricEffortPreview(anchorOverride, reactiveOverride, leftOverride, rightOverride))
   }
 
   suspend fun resolveUpdatedSetOnSave(
@@ -176,6 +146,8 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
     pinReactive: Boolean,
     unpinAnchor: Boolean,
     unpinReactive: Boolean,
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
   ): DraftSet {
     val nextAnchorPinned = if (unpinAnchor) false else (oldSet.isAnchorPinned || pinAnchor)
     val nextReactivePinned = if (unpinReactive) false else (oldSet.isReactivePinned || pinReactive)
@@ -197,6 +169,15 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
       candidateReactive = resolveReactive(oldSet, reactive, candidateLeft, candidateRight)
     }
 
+    val (normMin, normMax) = if (oldSet.attributes.warmup) {
+      oldSet.targetReactiveMin to oldSet.targetReactiveMax
+    } else {
+      normalizeRange(
+        min = targetReactiveMin ?: oldSet.targetReactiveMin,
+        max = targetReactiveMax ?: oldSet.targetReactiveMax,
+      )
+    }
+
     val candidate = oldSet.copy(
       plannedAnchor = candidateAnchor,
       plannedReactive = candidateReactive,
@@ -207,12 +188,17 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
       isReactivePinned = nextReactivePinned,
       basePlannedAnchor = if (!nextAnchorPinned && !nextReactivePinned) null else baseAnchor,
       basePlannedReactive = if (!nextAnchorPinned && !nextReactivePinned) null else baseReactive,
+      targetReactiveMin = normMin,
+      targetReactiveMax = normMax,
     )
 
     if (oldSet.attributes.warmup) return candidate
+    val rangeUpdated = (targetReactiveMin != null || targetReactiveMax != null) && !nextReactivePinned
     val shouldRecompute = unpinAnchor ||
       unpinReactive ||
-      (draftAgg.draft.isEffortLocked && pinAnchor && !nextReactivePinned)
+      rangeUpdated ||
+      (pinAnchor && !nextReactivePinned) ||
+      (!draftAgg.draft.isEffortLocked && pinReactive && !nextAnchorPinned)
     if (!shouldRecompute) return candidate
 
     val recomputed = recomputeSingleSetForEffort(draftAgg, oldSet.id, candidate)
@@ -221,10 +207,12 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
       isReactivePinned = nextReactivePinned,
       basePlannedAnchor = if (!nextAnchorPinned && !nextReactivePinned) null else baseAnchor,
       basePlannedReactive = if (!nextAnchorPinned && !nextReactivePinned) null else baseReactive,
+      targetReactiveMin = normMin,
+      targetReactiveMax = normMax,
     )
   }
 
-  suspend fun recomputeUnpinnedReactiveAfterPropagation(
+  suspend fun recomputeUnpinnedAfterPropagation(
     draftAgg: DraftAggregate,
     updatedSetIds: Set<String>,
   ): DraftAggregate {
@@ -233,14 +221,10 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
     for (id in updatedSetIds) {
       val loc = DraftTransformHelpers.findSetLocation(current, id) ?: continue
       val set = loc.set
-      if (set.isCompleted || set.attributes.warmup || set.isReactivePinned) continue
-      val recomputed = recomputeSingleSetForEffort(
-        draftAgg = current,
-        setId = id,
-        candidateSet = set.copy(isReactivePinned = false),
-      )
+      if (set.isCompleted || set.attributes.warmup || (set.isAnchorPinned && set.isReactivePinned)) continue
+      val recomputed = recomputeSingleSetForEffort(current, id, set)
       current = DraftTransformHelpers.updateSetInDraft(current, id) {
-        recomputed.copy(isReactivePinned = false)
+        recomputed.copy(isAnchorPinned = set.isAnchorPinned, isReactivePinned = set.isReactivePinned)
       }
     }
     return current
@@ -270,6 +254,20 @@ class MutateDraftEffortPreviewHelper @Inject constructor(
           },
         )
       },
+    )
+
+  private fun normalizeRange(min: Int?, max: Int?): Pair<Int?, Int?> {
+    val normMin = min?.coerceAtLeast(1)
+    val normMax = max?.let { maxR -> if (normMin != null) maxR.coerceAtLeast(normMin) else maxR.coerceAtLeast(1) }
+    return normMin to normMax
+  }
+
+  private fun DraftSet.toPreview(anchorOverride: Double? = plannedAnchor): SetMetricEffortPreview =
+    SetMetricEffortPreview(
+      anchor = anchorOverride,
+      reactive = plannedReactive,
+      leftReactive = plannedReactiveLeft,
+      rightReactive = plannedReactiveRight,
     )
 
   private fun baselineAnchor(oldSet: DraftSet): Double? =

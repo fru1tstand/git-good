@@ -11,11 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -160,53 +161,12 @@ fun ActiveWorkoutContent(
   }
 
   Box(modifier = modifier.fillMaxSize().testTag("workout_canvas_root")) {
-    Scaffold(
-      containerColor = colors.canvas,
+    Surface(
+      modifier = Modifier.fillMaxSize(),
+      color = colors.canvas,
       contentColor = colors.inkPrimary,
-      snackbarHost = {
-        SnackbarHost(
-          hostState = snackbarHostState,
-          modifier = Modifier.testTag("workout_snackbar_host"),
-        )
-      },
-      bottomBar = {
-        if (state.loadState is UiLoadState.Success || state.isBlankSlateDraft) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            val showJump = success?.nextUncompletedSetId != null &&
-              !isCurrentSetVisible &&
-              !state.footerState.showDoneButton &&
-              !state.footerState.isDrawerOpen
-            if (showJump) {
-              Box(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Surface(
-                  onClick = { onEvent(ActiveWorkoutUiEvent.JumpToCurrentSetClicked) },
-                  shape = RoundedCornerShape(GitGoodRadii.full),
-                  color = colors.elevated,
-                  border = BorderStroke(1.dp, colors.xpSoftBorder),
-                  shadowElevation = 8.dp,
-                  modifier = Modifier.testTag("workout_jump_to_current_set"),
-                ) {
-                  Text(
-                    text = "↑ Jump to current set",
-                    style = typography.monoLabelSm,
-                    color = colors.xpHi,
-                    modifier = Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 7.dp)),
-                  )
-                }
-              }
-            }
-            PinnedWorkoutFooterBar(
-              state = state.footerState,
-              onEvent = { onEvent(ActiveWorkoutUiEvent.Footer(it)) },
-            )
-          }
-        }
-      },
-    ) { innerPadding ->
-      Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+    ) {
+      Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         if (state.statusMessage != null) {
           WorkoutStatusBanner(message = state.statusMessage, onEvent = onEvent)
         }
@@ -235,6 +195,50 @@ fun ActiveWorkoutContent(
         ) { content ->
           ActiveWorkoutSetList(content = content, state = state, listState = listState, onEvent = onEvent)
         }
+      }
+    }
+
+    Column(
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .navigationBarsPadding(),
+    ) {
+      SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.testTag("workout_snackbar_host"),
+      )
+      if (state.loadState is UiLoadState.Success || state.isBlankSlateDraft) {
+        val showJump = success?.nextUncompletedSetId != null &&
+          !isCurrentSetVisible &&
+          !state.footerState.showDoneButton &&
+          !state.footerState.isDrawerOpen
+        if (showJump) {
+          Box(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Surface(
+              onClick = { onEvent(ActiveWorkoutUiEvent.JumpToCurrentSetClicked) },
+              shape = RoundedCornerShape(GitGoodRadii.full),
+              color = colors.elevated,
+              border = BorderStroke(1.dp, colors.xpSoftBorder),
+              shadowElevation = 8.dp,
+              modifier = Modifier.testTag("workout_jump_to_current_set"),
+            ) {
+              Text(
+                text = "↑ Jump to current set",
+                style = typography.monoLabelSm,
+                color = colors.xpHi,
+                modifier = Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 7.dp)),
+              )
+            }
+          }
+        }
+        PinnedWorkoutFooterBar(
+          state = state.footerState,
+          onEvent = { onEvent(ActiveWorkoutUiEvent.Footer(it)) },
+        )
       }
     }
 

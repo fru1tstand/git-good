@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -31,109 +34,114 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /**
- * Per-metric Effort/Manual status badge with 1-tap Reset-to-Effort chip when manually overridden,
- * or muted `No baseline` pill on Tier-0 uncalibrated sets (`Q6` & `Q10`).
+ * Compact 2-segment `[ Effort | Manual ]` pill toggle (or muted `No baseline` on Tier-0 Anchor).
+ * Hidden on completed sets and `[W]` warmup sets (`Q7` & `Q11`).
  */
 @Composable
 internal fun MetricEffortStatusBadge(
   isCompleted: Boolean,
   isTier0Uncalibrated: Boolean,
   isManual: Boolean,
-  onResetToEffort: () -> Unit,
+  onSelectEffort: () -> Unit,
+  onSelectManual: () -> Unit,
   tagPrefix: String,
   modifier: Modifier = Modifier,
+  isWarmup: Boolean = false,
+  showNoBaselineWhenTier0: Boolean = true,
 ) {
-  if (isCompleted) return
+  if (isCompleted || isWarmup) return
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
 
-  when {
-    isManual -> {
-      Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
+  if (isTier0Uncalibrated && showNoBaselineWhenTier0) {
+    Surface(
+      shape = RoundedCornerShape(GitGoodRadii.full),
+      color = colors.interactive,
+      border = BorderStroke(1.dp, colors.border),
+      modifier = modifier.testTag("${tagPrefix}_no_baseline"),
+    ) {
+      Text(
+        text = "No baseline",
+        style = typography.monoMicro.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.inkMuted,
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+      )
+    }
+    return
+  }
+
+  Surface(
+    shape = RoundedCornerShape(GitGoodRadii.full),
+    color = colors.canvas.copy(alpha = 0.7f),
+    border = BorderStroke(1.dp, colors.borderStrong),
+    modifier = modifier.testTag("${tagPrefix}_mode_toggle"),
+  ) {
+    Row(
+      modifier = Modifier.padding(2.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Surface(
+          onClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onSelectEffort()
+          },
           shape = RoundedCornerShape(GitGoodRadii.full),
-          color = colors.xpSoftFill,
-          border = BorderStroke(1.dp, colors.xpSoftBorder),
-          modifier = Modifier.testTag("${tagPrefix}_manual_badge"),
+          color = if (!isManual) colors.interactive else Color.Transparent,
+          modifier = Modifier.heightIn(min = 24.dp).testTag("${tagPrefix}_effort_option"),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            GitGoodIcon(GitGoodIconType.EFFORT_MANUAL, contentDescription = null, tint = colors.xpHi, size = 11.dp)
+            GitGoodIcon(
+              GitGoodIconType.EFFORT_AUTO,
+              contentDescription = null,
+              tint = if (!isManual) colors.inkPrimary else colors.inkMuted,
+              size = 11.dp,
+            )
             Text(
-              text = "Manual",
-              style = typography.monoMicro.copy(fontWeight = FontWeight.Bold),
-              color = colors.xpHi,
+              text = "Effort",
+              style = typography.monoMicro.copy(fontWeight = if (!isManual) FontWeight.Bold else FontWeight.SemiBold),
+              color = if (!isManual) colors.inkPrimary else colors.inkMuted,
               maxLines = 1,
             )
           }
         }
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-          Surface(
-            onClick = onResetToEffort,
-            shape = RoundedCornerShape(GitGoodRadii.full),
-            color = colors.interactive,
-            border = BorderStroke(1.dp, colors.borderStrong),
-            modifier = Modifier.heightIn(min = 26.dp).testTag("${tagPrefix}_reset_effort"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              GitGoodIcon(GitGoodIconType.EFFORT_AUTO, contentDescription = null, tint = colors.inkPrimary, size = 11.dp)
-              Text(
-                text = "Reset",
-                style = typography.monoMicro.copy(fontWeight = FontWeight.Bold),
-                color = colors.inkPrimary,
-                maxLines = 1,
-              )
-            }
-          }
-        }
-      }
-    }
-    isTier0Uncalibrated -> {
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.full),
-        color = colors.interactive,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = modifier.testTag("${tagPrefix}_no_baseline"),
-      ) {
-        Text(
-          text = "No baseline",
-          style = typography.monoMicro.copy(fontWeight = FontWeight.SemiBold),
-          color = colors.inkMuted,
-          maxLines = 1,
-          modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-        )
-      }
-    }
-    else -> {
-      Surface(
-        shape = RoundedCornerShape(GitGoodRadii.full),
-        color = colors.interactive,
-        border = BorderStroke(1.dp, colors.border),
-        modifier = modifier.testTag("${tagPrefix}_effort_auto"),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalAlignment = Alignment.CenterVertically,
+        Surface(
+          onClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onSelectManual()
+          },
+          shape = RoundedCornerShape(GitGoodRadii.full),
+          color = if (isManual) colors.xpSoftFill else Color.Transparent,
+          modifier = Modifier.heightIn(min = 24.dp).testTag("${tagPrefix}_manual_option"),
         ) {
-          GitGoodIcon(GitGoodIconType.EFFORT_AUTO, contentDescription = null, tint = colors.inkSecondary, size = 11.dp)
-          Text(
-            text = "Effort",
-            style = typography.monoMicro.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.inkSecondary,
-            maxLines = 1,
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              GitGoodIconType.EFFORT_MANUAL,
+              contentDescription = null,
+              tint = if (isManual) colors.xpHi else colors.inkMuted,
+              size = 11.dp,
+            )
+            Text(
+              text = "Manual",
+              style = typography.monoMicro.copy(fontWeight = if (isManual) FontWeight.Bold else FontWeight.SemiBold),
+              color = if (isManual) colors.xpHi else colors.inkMuted,
+              maxLines = 1,
+            )
+          }
         }
       }
     }
@@ -144,11 +152,12 @@ internal fun MetricEffortStatusBadge(
 @Composable
 internal fun UnilateralReactiveHeaderRow(
   unitLabel: String,
-  isShortfall: Boolean,
   isCompleted: Boolean,
+  isWarmup: Boolean,
   isTier0Uncalibrated: Boolean,
   isReactiveManual: Boolean,
-  onResetReactiveToEffort: () -> Unit,
+  onSelectReactiveEffort: () -> Unit,
+  onSelectReactiveManual: () -> Unit,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -162,19 +171,16 @@ internal fun UnilateralReactiveHeaderRow(
       style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
       color = colors.inkSecondary,
     )
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (isShortfall) AutoFailureShortfallBadge()
-      MetricEffortStatusBadge(
-        isCompleted = isCompleted,
-        isTier0Uncalibrated = isTier0Uncalibrated,
-        isManual = isReactiveManual,
-        onResetToEffort = onResetReactiveToEffort,
-        tagPrefix = "entry_reactive",
-      )
-    }
+    MetricEffortStatusBadge(
+      isCompleted = isCompleted,
+      isTier0Uncalibrated = isTier0Uncalibrated,
+      isManual = isReactiveManual,
+      onSelectEffort = onSelectReactiveEffort,
+      onSelectManual = onSelectReactiveManual,
+      tagPrefix = "entry_reactive",
+      isWarmup = isWarmup,
+      showNoBaselineWhenTier0 = false,
+    )
   }
 }
 
@@ -238,6 +244,8 @@ internal fun buildEffortPreviewRequestEvent(
   paceUnit: PaceUnit,
   anchorManual: Boolean,
   reactiveManual: Boolean,
+  reactiveMinText: String = "",
+  reactiveMaxText: String = "",
 ): SetEntryUiEvent.RequestEffortPreview? {
   val isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null
   if (state.isCompleted || state.isWarmup || isTier0Uncalibrated) return null
@@ -248,6 +256,13 @@ internal fun buildEffortPreviewRequestEvent(
   val reactiveVal = if (reactiveManual && !state.isUnilateralSplit) SetEntryValidator.parseReactiveValue(reactiveText, rDim) else null
   val leftVal = if (reactiveManual && state.isUnilateralSplit) SetEntryValidator.parseReactiveValue(leftText, rDim) else null
   val rightVal = if (reactiveManual && state.isUnilateralSplit) SetEntryValidator.parseReactiveValue(rightText, rDim) else null
+  val (rangeMin, rangeMax) = if (!reactiveManual && !state.isEffortLocked) {
+    val minParsed = SetEntryValidator.parseReactiveValue(reactiveMinText, rDim)?.takeIf { it >= 1 }
+    val maxParsed = SetEntryValidator.parseReactiveValue(reactiveMaxText, rDim)?.takeIf { it >= 1 }
+    if (minParsed != null && maxParsed != null && maxParsed >= minParsed) minParsed to maxParsed else null to null
+  } else {
+    null to null
+  }
   return SetEntryUiEvent.RequestEffortPreview(
     requestId = requestId,
     setId = state.setId,
@@ -257,6 +272,8 @@ internal fun buildEffortPreviewRequestEvent(
     rightReactive = rightVal,
     isAnchorManual = anchorManual,
     isReactiveManual = reactiveManual,
+    targetReactiveMin = rangeMin,
+    targetReactiveMax = rangeMax,
   )
 }
 

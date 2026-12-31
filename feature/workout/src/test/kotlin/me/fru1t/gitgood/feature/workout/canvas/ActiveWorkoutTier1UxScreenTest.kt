@@ -202,10 +202,8 @@ class ActiveWorkoutTier1UxScreenTest {
 
     // Must render Success canvas (not generic empty state) when Draft only has muscleSlots
     composeRule.onNodeWithTag("state_success").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_muscle_slot_slot_chest_1"))
-
-    composeRule.onNodeWithTag("workout_muscle_slot_slot_chest_1_autofill").performClick()
+    composeRule.scrollWorkoutNodeAboveFooter("workout_muscle_slot_slot_chest_1", "workout_muscle_slot_slot_chest_1_autofill")
+      .performClick()
     assertEquals(ActiveWorkoutUiEvent.AutoFillMuscleSlot("slot_chest_1"), events.last())
 
     composeRule.onNodeWithTag("workout_muscle_slot_slot_chest_1_pick").performClick()
@@ -215,8 +213,7 @@ class ActiveWorkoutTier1UxScreenTest {
     assertEquals(ActiveWorkoutUiEvent.RemoveMuscleSlot("slot_chest_1"), events.last())
 
     // Unified AddExerciseMuscleCard at bottom dispatches AddMuscleSlot & AddExerciseClicked
-    composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_add_exercise_card"))
+    composeRule.scrollWorkoutNodeAboveFooter("workout_add_exercise_card", "workout_add_exercise_card_search")
     composeRule.onNodeWithTag("workout_add_exercise_card_muscle_back").performClick()
     assertEquals(ActiveWorkoutUiEvent.AddMuscleSlot(MajorMuscleGroup.BACK), events.last())
 
@@ -234,12 +231,7 @@ class ActiveWorkoutTier1UxScreenTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
 
-    // Dismissing Effort (isEffortLocked = true without cascade token) must NOT arm tooltip
-    uiState = buildDraftState(completedCount = 0, isEffortLocked = true, effortCascadeToken = 0, tier0NoBaseline = true)
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
-
-    // Lock & Set Goal (effortCascadeToken increments) arms tooltip after cascade completes
+    // Dismissing Effort now locks at 0% (NEUTRAL) and increments effortCascadeToken -> arms tooltip
     uiState = buildDraftState(completedCount = 0, isEffortLocked = true, effortCascadeToken = 1, tier0NoBaseline = true)
     composeRule.mainClock.advanceTimeBy(500L)
     composeRule.waitForIdle()
@@ -248,5 +240,13 @@ class ActiveWorkoutTier1UxScreenTest {
     composeRule.onNodeWithTag("workout_tier0_tooltip_dismiss_dex_1").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
+
+    // Lock & Set Goal (effortCascadeToken increments again) re-arms tooltip after cascade completes
+    uiState = buildDraftState(completedCount = 0, isEffortLocked = false, effortCascadeToken = 1, tier0NoBaseline = true)
+    composeRule.waitForIdle()
+    uiState = buildDraftState(completedCount = 0, isEffortLocked = true, effortCascadeToken = 2, tier0NoBaseline = true)
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertIsDisplayed()
   }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
@@ -202,4 +203,36 @@ internal fun TemplateBuilderNavResultEffects(
       }
     }
   }
+}
+
+@Composable
+internal fun TemplateBuilderTopBar(
+  isEditMode: Boolean,
+  successContent: TemplateBuilderContent?,
+  isSubmitting: Boolean,
+  onClearFocus: () -> Unit,
+  onEvent: (TemplateBuilderUiEvent) -> Unit,
+) {
+  GitGoodTopHeader(
+    title = if (isEditMode) "Edit Workout" else "New Workout",
+    onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
+    backButtonTestTag = "template_builder_back_button",
+    titleTestTag = "template_builder_header_title",
+    onTitleClick = {
+      onClearFocus()
+      onEvent(TemplateBuilderUiEvent.OpenSettingsDrawerFocusName)
+    },
+    actions = {
+      BuilderHeaderSaveButton(
+        enabled = successContent?.isSaveEnabled == true,
+        isSubmitting = isSubmitting,
+        testTag = "template_builder_save_button",
+        disabledWarningMessage = successContent?.validationErrorSummary,
+        onClick = {
+          onClearFocus()
+          onEvent(TemplateBuilderUiEvent.SaveClicked)
+        },
+      )
+    },
+  )
 }

@@ -11,9 +11,9 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
-import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutOptimisticHelper
+import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutTargetPropagationHelper
 import me.fru1t.gitgood.feature.workout.canvas.PendingTargetPropagation
-import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
+import me.fru1t.gitgood.feature.workout.canvas.PropagationPopEvent
 import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
@@ -45,6 +45,7 @@ internal class ScrimSetActionsHandler(
   }
 
   fun completeSetAsPlanned(setId: String) {
+    if (latestContext()?.isEffortLocked == false) return
     onPendingPropagationChanged(null)
     scope.launch(dispatchers.io) {
       when (val res = completeSetUseCase.completeAsPlanned(setId)) {
@@ -139,6 +140,7 @@ internal class ScrimSetActionsHandler(
   }
 
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
+    if (event.isCustomAchievedCompletion && latestContext()?.isEffortLocked == false) return
     scope.launch(dispatchers.io) {
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
         if (event.targetZone != null || event.clearTargetZone) {
@@ -148,11 +150,7 @@ internal class ScrimSetActionsHandler(
           )
         }
         completeSetUseCase.completeWithCustom(
-          setId = event.setId,
-          actualAnchor = event.anchorValue,
-          actualReactive = event.reactiveValue,
-          actualReactiveLeft = event.leftReactive,
-          actualReactiveRight = event.rightReactive,
+          event.setId, event.anchorValue, event.reactiveValue, event.leftReactive, event.rightReactive,
         ).also { res ->
           if (res is AppResult.Ok) {
             if (res.value.triggeredDraftActivation) timerServiceController.startWorkoutTimer()
@@ -163,23 +161,15 @@ internal class ScrimSetActionsHandler(
         val isCompleted = latestContext()?.todaySets?.firstOrNull { it.setId == event.setId }?.isCompleted == true
         val patch = if (isCompleted) {
           MetricPatch(
-            actualAnchor = event.anchorValue,
-            actualReactive = event.reactiveValue,
-            actualReactiveLeft = event.leftReactive,
-            actualReactiveRight = event.rightReactive,
-            pinnedValues = event.pinnedValues,
-            targetZone = event.targetZone,
-            clearTargetZone = event.clearTargetZone,
+            actualAnchor = event.anchorValue, actualReactive = event.reactiveValue,
+            actualReactiveLeft = event.leftReactive, actualReactiveRight = event.rightReactive,
+            pinnedValues = event.pinnedValues, targetZone = event.targetZone, clearTargetZone = event.clearTargetZone,
           )
         } else {
           MetricPatch(
-            plannedAnchor = event.anchorValue,
-            plannedReactive = event.reactiveValue,
-            actualReactiveLeft = event.leftReactive,
-            actualReactiveRight = event.rightReactive,
-            pinnedValues = event.pinnedValues,
-            targetZone = event.targetZone,
-            clearTargetZone = event.clearTargetZone,
+            plannedAnchor = event.anchorValue, plannedReactive = event.reactiveValue,
+            actualReactiveLeft = event.leftReactive, actualReactiveRight = event.rightReactive,
+            pinnedValues = event.pinnedValues, targetZone = event.targetZone, clearTargetZone = event.clearTargetZone,
           )
         }
         mutateDraftUseCase.editSetMetrics(event.setId, patch)
@@ -194,31 +184,19 @@ internal class ScrimSetActionsHandler(
   private fun requestEffortPreview(event: SetEntryUiEvent.RequestEffortPreview) {
     scope.launch(dispatchers.io) {
       val res = mutateDraftUseCase.previewSetMetricForEffort(
-        setId = event.setId,
-        anchorOverride = event.anchorValue,
-        reactiveOverride = event.reactiveValue,
-        leftOverride = event.leftReactive,
-        rightOverride = event.rightReactive,
-        isAnchorManual = event.isAnchorManual,
-        isReactiveManual = event.isReactiveManual,
+        event.setId, event.anchorValue, event.reactiveValue, event.leftReactive, event.rightReactive,
+        event.isAnchorManual, event.isReactiveManual, event.targetReactiveMin, event.targetReactiveMax,
       )
       if (res is AppResult.Ok) {
         val p = res.value
         updateOverlayTarget { target ->
-          val editor = target as? ScrimOverlayTarget.MetricEditor
-          if (editor != null && editor.setId == event.setId) {
-            editor.copy(
-              effortPreview = MetricEffortPreviewUi(
-                requestId = event.requestId,
-                anchor = p.anchor,
-                reactive = p.reactive,
-                leftReactive = p.leftReactive,
-                rightReactive = p.rightReactive,
-              ),
-            )
-          } else {
-            target
-          }
+          val editor = target as? ScrimOverlayTarget.MetricEditor ?: return@updateOverlayTarget target
+          if (editor.setId != event.setId) return@updateOverlayTarget target
+          editor.copy(
+            effortPreview = MetricEffortPreviewUi(
+              event.requestId, p.anchor, p.reactive, p.leftReactive, p.rightReactive,
+            ),
+          )
         }
       }
     }
@@ -236,13 +214,17 @@ internal class ScrimSetActionsHandler(
         pinReactive = event.pinReactive,
         unpinAnchor = event.unpinAnchor,
         unpinReactive = event.unpinReactive,
+        targetReactiveMin = event.targetReactiveMin,
+        targetReactiveMax = event.targetReactiveMax,
       )
       when (result) {
         is AppResult.Ok -> {
           setOverlayTarget(null)
-          val pending = if (event.pinAnchor || event.pinReactive) {
+          val shouldPrompt = event.pinAnchor || event.pinReactive ||
+            (event.targetReactiveMin != null && event.targetReactiveMax != null)
+          val pending = if (shouldPrompt) {
             val draftSnapshot = latestContext()?.let(ScrimSetOverlayMapper::toSyntheticDraftState)
-            ActiveWorkoutOptimisticHelper.buildPendingPropagation(draftSnapshot, event)
+            ActiveWorkoutTargetPropagationHelper.buildPendingPropagation(draftSnapshot, event)
           } else {
             null
           }
@@ -256,33 +238,41 @@ internal class ScrimSetActionsHandler(
   fun applyTargetPropagation(pending: PendingTargetPropagation?) {
     if (pending == null) return
     onPendingPropagationChanged(null)
-    runMutation {
-      mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
-        sourceSetId = pending.sourceSetId,
-        anchor = pending.anchorValue,
-        reactive = pending.reactiveValue,
-        left = pending.leftReactive,
-        right = pending.rightReactive,
-        pinAnchor = pending.pinAnchor,
-        pinReactive = pending.pinReactive,
-      )
+    scope.launch(dispatchers.io) {
+      when (
+        val res = mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
+          sourceSetId = pending.sourceSetId,
+          anchor = pending.anchorValue,
+          reactive = pending.reactiveValue,
+          left = pending.leftReactive,
+          right = pending.rightReactive,
+          pinAnchor = pending.pinAnchor,
+          pinReactive = pending.pinReactive,
+          targetReactiveMin = pending.targetReactiveMin,
+          targetReactiveMax = pending.targetReactiveMax,
+        )
+      ) {
+        is AppResult.Ok -> {
+          val prop = res.value
+          if (prop.updatedSetIds.isNotEmpty()) {
+            updateContent { cur ->
+              cur.copy(
+                propagationPopEvent = PropagationPopEvent(
+                  token = (cur.propagationPopEvent?.token ?: 0) + 1,
+                  orderedSetIds = prop.updatedSetIds,
+                  anchorSetIds = prop.anchorChangedSetIds,
+                  reactiveSetIds = prop.reactiveChangedSetIds,
+                ),
+              )
+            }
+          }
+        }
+        is AppResult.Err -> showError(ExerciseScrimUiMapper.formatAppError(res.error))
+      }
     }
   }
 
   fun dismissTargetPropagation() = onPendingPropagationChanged(null)
-
-  companion object {
-    fun resolvePropagationPrompt(
-      ctx: ExerciseScrimContext,
-      pending: PendingTargetPropagation?,
-    ): TargetPropagationPromptUi? {
-      if (pending == null) return null
-      return ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
-        draft = ScrimSetOverlayMapper.toSyntheticDraftState(ctx),
-        pending = pending,
-      )
-    }
-  }
 
   private fun runMutation(block: suspend () -> AppResult<*>) {
     scope.launch(dispatchers.io) {

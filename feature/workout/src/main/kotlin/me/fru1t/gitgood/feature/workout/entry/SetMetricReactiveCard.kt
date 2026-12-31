@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -34,10 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.core.ui.components.GitGoodIcon
-import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
-import me.fru1t.gitgood.core.ui.components.rememberResponsiveSquareStepperSize
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -49,8 +45,10 @@ internal fun MetricReactiveStepperCard(
   reactiveText: String,
   leftText: String,
   rightText: String,
+  reactiveMinText: String,
+  reactiveMaxText: String,
   isLrChained: Boolean,
-  isShortfall: Boolean,
+  effortPreviewLine: String?,
   onStepSingle: (Int) -> Unit,
   onSelectPreset: (Int) -> Unit,
   onReactiveTextChange: (String) -> Unit,
@@ -58,10 +56,13 @@ internal fun MetricReactiveStepperCard(
   onStepRight: (Int) -> Unit,
   onLeftTextChange: (String) -> Unit,
   onRightTextChange: (String) -> Unit,
+  onReactiveMinChange: (String) -> Unit,
+  onReactiveMaxChange: (String) -> Unit,
   onToggleLrChain: () -> Unit = {},
   onToggleLrSplit: () -> Unit = {},
   isReactiveManual: Boolean = false,
-  onResetReactiveToEffort: () -> Unit = {},
+  onSelectReactiveEffort: () -> Unit = {},
+  onSelectReactiveManual: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -72,83 +73,44 @@ internal fun MetricReactiveStepperCard(
   val isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null
   val keyboardController = LocalSoftwareKeyboardController.current
 
+  if (!state.isCompleted && !state.isWarmup && !state.isEffortLocked && !isReactiveManual) {
+    SetMetricReactiveRangeSection(
+      state = state,
+      reactiveMinText = reactiveMinText,
+      reactiveMaxText = reactiveMaxText,
+      isReactiveManual = false,
+      isTier0Uncalibrated = isTier0Uncalibrated,
+      effortPreviewLine = effortPreviewLine,
+      onMinChange = onReactiveMinChange,
+      onMaxChange = onReactiveMaxChange,
+      onSelectReactiveEffort = onSelectReactiveEffort,
+      onSelectReactiveManual = onSelectReactiveManual,
+      onToggleLrSplit = onToggleLrSplit,
+      modifier = modifier,
+    )
+    return
+  }
+
   if (state.isUnilateralSplit) {
-    val focusManager = LocalFocusManager.current
-    val chainHeight = rememberResponsiveSquareStepperSize()
-    ObsidianCard(
-      modifier = modifier.fillMaxWidth().testTag("entry_lr_unified_card"),
-      containerColor = colors.card,
-      borderColor = colors.border,
-      borderWidth = 1.dp,
-      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        UnilateralReactiveHeaderRow(
-          unitLabel = state.reactiveUnitLabel,
-          isShortfall = isShortfall,
-          isCompleted = state.isCompleted,
-          isTier0Uncalibrated = isTier0Uncalibrated,
-          isReactiveManual = isReactiveManual,
-          onResetReactiveToEffort = onResetReactiveToEffort,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalAlignment = Alignment.Bottom,
-        ) {
-          UnilateralSideInputColumn(
-            label = "LEFT ${state.reactiveUnitLabel.uppercase()}",
-            valueText = leftText,
-            isDuration = isDuration,
-            fineDelta = fineDelta,
-            fineLabel = fineLabel,
-            onStep = onStepLeft,
-            onTextChange = onLeftTextChange,
-            fieldTag = "entry_field_left",
-            stepMinusTag = "entry_left_minus",
-            stepPlusTag = "entry_left_plus",
-            modifier = Modifier.weight(1f),
-          )
-          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            Surface(
-              onClick = {
-                focusManager.clearFocus()
-                keyboardController?.hide()
-                onToggleLrChain()
-              },
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (isLrChained) colors.xpSoftFill else colors.interactive,
-              border = BorderStroke(1.dp, if (isLrChained) colors.xpSoftBorder else colors.borderStrong),
-              modifier = Modifier
-                .size(width = 30.dp, height = chainHeight)
-                .testTag("entry_lr_chain_toggle"),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                GitGoodIcon(
-                  icon = if (isLrChained) GitGoodIconType.LINK else GitGoodIconType.LINK_OFF,
-                  contentDescription = if (isLrChained) "Unchain L and R" else "Chain L and R",
-                  tint = if (isLrChained) colors.xpHi else colors.inkSecondary,
-                  size = 16.dp,
-                )
-              }
-            }
-          }
-          UnilateralSideInputColumn(
-            label = "RIGHT ${state.reactiveUnitLabel.uppercase()}",
-            valueText = rightText,
-            isDuration = isDuration,
-            fineDelta = fineDelta,
-            fineLabel = fineLabel,
-            onStep = onStepRight,
-            onTextChange = onRightTextChange,
-            fieldTag = "entry_field_right",
-            stepMinusTag = "entry_right_minus",
-            stepPlusTag = "entry_right_plus",
-            modifier = Modifier.weight(1f),
-          )
-        }
-      }
-    }
+    UnilateralReactiveCard(
+      state = state,
+      leftText = leftText,
+      rightText = rightText,
+      isDuration = isDuration,
+      fineDelta = fineDelta,
+      fineLabel = fineLabel,
+      isLrChained = isLrChained,
+      isTier0Uncalibrated = isTier0Uncalibrated,
+      isReactiveManual = isReactiveManual,
+      onStepLeft = onStepLeft,
+      onStepRight = onStepRight,
+      onLeftTextChange = onLeftTextChange,
+      onRightTextChange = onRightTextChange,
+      onToggleLrChain = onToggleLrChain,
+      onSelectReactiveEffort = onSelectReactiveEffort,
+      onSelectReactiveManual = onSelectReactiveManual,
+      modifier = modifier,
+    )
     return
   }
 
@@ -183,13 +145,15 @@ internal fun MetricReactiveStepperCard(
           verticalArrangement = Arrangement.spacedBy(4.dp),
           itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-          if (isShortfall) AutoFailureShortfallBadge()
           MetricEffortStatusBadge(
             isCompleted = state.isCompleted,
             isTier0Uncalibrated = isTier0Uncalibrated,
             isManual = isReactiveManual,
-            onResetToEffort = onResetReactiveToEffort,
+            onSelectEffort = onSelectReactiveEffort,
+            onSelectManual = onSelectReactiveManual,
             tagPrefix = "entry_reactive",
+            isWarmup = state.isWarmup,
+            showNoBaselineWhenTier0 = false,
           )
           if (state.supportsLrSplit) {
             SmallChipButton(

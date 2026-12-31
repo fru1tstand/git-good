@@ -54,6 +54,8 @@ data class ActiveDraftSetItem(
   val isReactivePinned: Boolean = false,
   val plannedReactiveLeft: Int? = null,
   val plannedReactiveRight: Int? = null,
+  val targetReactiveMin: Int? = null,
+  val targetReactiveMax: Int? = null,
 )
 
 /** View-ready exercise metadata inside an [ActiveDraftSectionItem]. */
@@ -123,6 +125,16 @@ data class SetMetricEffortPreview(
   val leftReactive: Int? = null,
   val rightReactive: Int? = null,
 )
+
+/** Propagation summary identifying impacted set IDs and whether anchor/reactive values changed. */
+@Serializable
+data class TargetPropagationResult(
+  val updatedSetIds: List<String> = emptyList(),
+  val anchorChangedSetIds: Set<String> = emptySet(),
+  val reactiveChangedSetIds: Set<String> = emptySet(),
+) {
+  val updatedCount: Int get() = updatedSetIds.size
+}
 
 /** Complete reactive state for the Active Workout Canvas (`View 5`). */
 @Serializable

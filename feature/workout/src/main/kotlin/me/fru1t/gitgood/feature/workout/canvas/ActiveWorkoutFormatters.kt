@@ -61,6 +61,7 @@ internal object ActiveWorkoutFormatters {
   fun formatReactiveText(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
+    isEffortLocked: Boolean = true,
   ): String {
     val dim = exercise.measurementProfile.reactiveDimension
     val unit = SetEntryUiMapper.reactiveUnitLabel(dim)
@@ -74,6 +75,11 @@ internal object ActiveWorkoutFormatters {
       }
       val r = set.actualReactive ?: set.plannedReactive ?: 0
       return if (dim == ReactiveDimension.DURATION) UnitFormatters.formatDurationMmSs(r) else "$r $unit"
+    }
+    if (shouldShowPreLockRange(set, isEffortLocked)) {
+      formatRangeText(set, dim)?.let { rangeText ->
+        return if (dim == ReactiveDimension.DURATION) rangeText else "$rangeText $unit"
+      }
     }
     val planned = set.plannedReactive ?: return if (dim == ReactiveDimension.DURATION) "—" else "— $unit"
     return when {
@@ -122,6 +128,7 @@ internal object ActiveWorkoutFormatters {
   fun formatReactiveValueOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem?,
+    isEffortLocked: Boolean = true,
   ): String {
     val dim = exercise?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
     if (set.isCompleted) {
@@ -131,6 +138,9 @@ internal object ActiveWorkoutFormatters {
         return "${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
       return formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)
+    }
+    if (shouldShowPreLockRange(set, isEffortLocked)) {
+      formatRangeText(set, dim)?.let { return it }
     }
     val planned = set.plannedReactive ?: return "—"
     val isInfinity = exercise?.let {
@@ -150,9 +160,11 @@ internal object ActiveWorkoutFormatters {
   fun formatReactiveUnitOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
+    isEffortLocked: Boolean = true,
   ): String {
+    val showingPreLockRange = shouldShowPreLockRange(set, isEffortLocked)
     val planned = set.plannedReactive
-    if (!set.isCompleted && planned != null &&
+    if (!showingPreLockRange && !set.isCompleted && planned != null &&
       ReactiveScaling.isReactiveInfinity(planned, exercise.measurementProfile)
     ) {
       return "heavier!"
@@ -164,6 +176,7 @@ internal object ActiveWorkoutFormatters {
   fun formatAchievedBoxLabel(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem?,
+    isEffortLocked: Boolean = true,
   ): String {
     val dim = exercise?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
     if (set.isCompleted) {
@@ -175,6 +188,7 @@ internal object ActiveWorkoutFormatters {
         "✓ ${formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)}"
       }
     }
+    if (!isEffortLocked) return "—"
     val planned = set.plannedReactive ?: return "—"
     val isInfinity = exercise?.let {
       ReactiveScaling.isReactiveInfinity(planned, it.measurementProfile)
@@ -216,6 +230,25 @@ internal object ActiveWorkoutFormatters {
       if (set.attributes.restPause) add("[RP]")
     }
     return if (tags.isEmpty()) "+ Tags" else tags.joinToString(" ")
+  }
+
+  fun shouldShowPreLockRange(set: ActiveDraftSetItem, isEffortLocked: Boolean): Boolean =
+    !isEffortLocked && !set.isCompleted && !set.attributes.warmup && !set.isReactivePinned
+
+  fun formatCompactDuration(seconds: Int): String {
+    val formatted = UnitFormatters.formatDurationMmSs(seconds)
+    return if (formatted.length == 5 && formatted.startsWith("0")) formatted.drop(1) else formatted
+  }
+
+  private fun formatRangeText(set: ActiveDraftSetItem, dim: ReactiveDimension): String? {
+    val minR = set.targetReactiveMin ?: set.plannedReactive ?: return null
+    val maxR = set.targetReactiveMax ?: set.plannedReactive ?: return null
+    if (minR >= maxR) return null
+    return if (dim == ReactiveDimension.DURATION) {
+      "${formatCompactDuration(minR)}–${formatCompactDuration(maxR)}"
+    } else {
+      "$minR–$maxR"
+    }
   }
 
   private fun formatSingleReactiveScalar(value: Int, dimension: ReactiveDimension): String =

@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.canvas.PropagationPopEvent
 import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
 import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
@@ -49,6 +50,7 @@ data class ExerciseScrimContent(
   val bwEffLabel: String?,
   val exerciseItem: ActiveDraftExerciseItem? = null,
   val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+  val isEffortLocked: Boolean = true,
   val todayDraftSets: List<ActiveDraftSetItem> = emptyList(),
   val todaySets: List<ScrimTodaySetUi> = emptyList(),
   val quickAddPills: List<ScrimQuickAddPillUi>,
@@ -75,6 +77,7 @@ data class ExerciseScrimContent(
   val versionHistoryExpanded: Boolean = false,
   val activeSetOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
   val targetPropagationPrompt: TargetPropagationPromptUi? = null,
+  val propagationPopEvent: PropagationPopEvent? = null,
   val pendingUndoToken: UndoToken? = null,
   val bannerMessage: String? = null,
 ) {
@@ -244,7 +247,6 @@ sealed interface ExerciseScrimUiEvent {
   data class CompleteSetAsPlanned(val setId: String) : ExerciseScrimUiEvent
   data class UncompleteSet(val setId: String) : ExerciseScrimUiEvent
   data class OpenMetricEditor(val setId: String, val focusAnchor: Boolean, val isCustomAchievedCompletion: Boolean) : ExerciseScrimUiEvent
-
   data class OpenAttributesPopover(val setId: String) : ExerciseScrimUiEvent
   data class ToggleUnilateralSplit(val setId: String) : ExerciseScrimUiEvent
   data class SetEntry(val event: SetEntryUiEvent) : ExerciseScrimUiEvent
@@ -275,24 +277,9 @@ sealed interface ExerciseScrimUiEvent {
 /** One-shot navigation & feedback effects emitted by [ExerciseScrimViewModel]. */
 sealed interface ExerciseScrimUiEffect {
   data object Dismissed : ExerciseScrimUiEffect
-  data class OpenStationPresetSheet(
-    val mode: StationSheetMode,
-    val draftExerciseId: String,
-  ) : ExerciseScrimUiEffect
-
-  data class OpenExerciseEditor(
-    val exerciseId: String,
-    val isMidWorkout: Boolean,
-  ) : ExerciseScrimUiEffect
-
-  data class OpenBodyweightModal(
-    val callerContext: BodyweightCallerContext = BodyweightCallerContext.ACTIVE_WORKOUT,
-  ) : ExerciseScrimUiEffect
-
-  data class OpenSmartSwap(
-    val draftSetId: String,
-    val defaultSameFamilyOnly: Boolean = true,
-  ) : ExerciseScrimUiEffect
-
+  data class OpenStationPresetSheet(val mode: StationSheetMode, val draftExerciseId: String) : ExerciseScrimUiEffect
+  data class OpenExerciseEditor(val exerciseId: String, val isMidWorkout: Boolean) : ExerciseScrimUiEffect
+  data class OpenBodyweightModal(val callerContext: BodyweightCallerContext = BodyweightCallerContext.ACTIVE_WORKOUT) : ExerciseScrimUiEffect
+  data class OpenSmartSwap(val draftSetId: String, val defaultSameFamilyOnly: Boolean = true) : ExerciseScrimUiEffect
   data class ShowToast(val message: String) : ExerciseScrimUiEffect
 }

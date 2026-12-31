@@ -238,7 +238,11 @@ class ExerciseScrimViewModel @Inject constructor(
     pendingTargetPropagation = pending
     val ctx = latestContext
     updateSuccess { content ->
-      val prompt = if (ctx != null) ScrimSetActionsHandler.resolvePropagationPrompt(ctx, pending) else null
+      val prompt = if (ctx != null && pending != null) {
+        me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutTargetPropagationHelper.resolvePropagationPrompt(
+          ScrimSetOverlayMapper.toSyntheticDraftState(ctx), pending,
+        )
+      } else null
       content.copy(targetPropagationPrompt = prompt)
     }
   }

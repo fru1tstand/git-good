@@ -197,4 +197,8 @@ data class DraftSetEntity(
   val plannedReactiveLeft: Int? = null,
   @ColumnInfo(name = "planned_reactive_right")
   val plannedReactiveRight: Int? = null,
+  @ColumnInfo(name = "target_reactive_min")
+  val targetReactiveMin: Int? = null,
+  @ColumnInfo(name = "target_reactive_max")
+  val targetReactiveMax: Int? = null,
 )

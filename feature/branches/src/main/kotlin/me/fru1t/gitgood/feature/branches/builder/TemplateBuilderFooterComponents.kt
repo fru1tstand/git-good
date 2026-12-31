@@ -1,6 +1,9 @@
 package me.fru1t.gitgood.feature.branches.builder
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import kotlin.math.abs
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -219,6 +222,22 @@ internal fun TemplateBuilderFooterDrawer(
         showSubRegions = showSubRegions,
         onToggleSubRegions = { showSubRegions = !showSubRegions },
       )
+    }
+  }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+internal class FloatingFooterBringIntoViewSpec(
+  private val bottomClearancePx: Float,
+) : BringIntoViewSpec {
+  override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+    val safeBottom = (containerSize - bottomClearancePx).coerceAtLeast(1f)
+    val trailingEdge = offset + size
+    return when {
+      offset >= 0f && trailingEdge <= safeBottom -> 0f
+      offset < 0f && trailingEdge > safeBottom -> 0f
+      abs(offset) < abs(trailingEdge - safeBottom) -> offset
+      else -> trailingEdge - safeBottom
     }
   }
 }

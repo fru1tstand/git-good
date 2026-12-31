@@ -282,4 +282,42 @@ class TargetPredictionTest {
     assertEquals(50.0, recovery.predictedAnchor!!, 1e-6)
     assertTrue(recovery.predictedReactive!! < 8)
   }
+
+  @Test
+  fun discreteIncrementSolverPromotesAndUnloadsIntoTight4To8RepBand() {
+    val dbEx = PredictionTestFixtures.exercise(
+      id = "ex-db-press", name = "Dumbbell Press", equipment = EquipmentType.DUMBBELL, defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE,
+    )
+    val dbVer = PredictionTestFixtures.version(exerciseId = "ex-db-press")
+    val dbStation = StationSnapshot(
+      pulleyRatio = 1.0, implementCount = 2, loadMode = LoadMode.SYMMETRIC_PER_SIDE, incrementStep = 5.0, inputUnit = InputUnit.LB,
+    )
+    val calib = ExerciseCalibration(dbEx.uuid, "", ke = 0.075, sessionCount = 3, updatedAtUtc = 1L)
+
+    // 60 lb x 8 at +3.0% promotes +5 lb to 65 lb and lands reps inside 4..8
+    val promoteHistory = listOf(
+      PredictionTestFixtures.commitSet(rawAnchor = 60.0, rawReactive = 8, effectiveLoadSi = SiConversions.lbToKg(120.0), station = dbStation),
+    )
+    val promoted = engine.predictSetTargets(
+      exercise = dbEx, activeVersion = dbVer, pinnedTupleKey = "", history = promoteHistory,
+      exerciseCalibration = calib, muscleScales = emptyList(), muscleStrengthIndices = emptyList(),
+      muscleFreshness = emptyMap(), intraSessionFatigue = 1.0, effortSlider = 4, deloadActive = false,
+      targetReactiveMin = 4, targetReactiveMax = 8, stationSnapshot = dbStation,
+    )
+    assertEquals(65.0, promoted.predictedAnchor!!, 1e-6)
+    assertTrue(promoted.predictedReactive!! in 4..8)
+
+    // 50 lb x 5 on 4..8 at Recovery (-10%) unloads to 45 lb and lands reps inside 4..8
+    val unloadHistory = listOf(
+      PredictionTestFixtures.commitSet(rawAnchor = 50.0, rawReactive = 5, effectiveLoadSi = SiConversions.lbToKg(100.0), station = dbStation),
+    )
+    val unloaded = engine.predictSetTargets(
+      exercise = dbEx, activeVersion = dbVer, pinnedTupleKey = "", history = unloadHistory,
+      exerciseCalibration = calib, muscleScales = emptyList(), muscleStrengthIndices = emptyList(),
+      muscleFreshness = emptyMap(), intraSessionFatigue = 1.0, effortSlider = 0, deloadActive = false,
+      targetReactiveMin = 4, targetReactiveMax = 8, stationSnapshot = dbStation,
+    )
+    assertEquals(45.0, unloaded.predictedAnchor!!, 1e-6)
+    assertTrue(unloaded.predictedReactive!! in 4..8)
+  }
 }

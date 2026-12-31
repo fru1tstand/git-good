@@ -96,6 +96,7 @@ internal object ExerciseScrimUiMapper {
       bwEffLabel = context.bwEffKg?.let { UnitFormatters.formatWeight(it, unitSystem) },
       exerciseItem = ScrimSetOverlayMapper.toDraftExerciseItem(context),
       unitSystem = unitSystem,
+      isEffortLocked = context.isEffortLocked,
       todayDraftSets = context.todaySets,
       todaySets = context.todaySets.mapIndexed { idx, item ->
         ScrimSetOverlayMapper.mapTodaySet(item, idx + 1, context, unitSystem)
@@ -140,7 +141,12 @@ internal object ExerciseScrimUiMapper {
       versionHistory = ExerciseScrimContextMapper.mapVersions(context),
       versionHistoryExpanded = sameExercise && priorContent.versionHistoryExpanded,
       activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget, unitSystem),
-      targetPropagationPrompt = ScrimSetActionsHandler.resolvePropagationPrompt(context, pendingTargetPropagation),
+      targetPropagationPrompt = pendingTargetPropagation?.let {
+        me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutTargetPropagationHelper.resolvePropagationPrompt(
+          ScrimSetOverlayMapper.toSyntheticDraftState(context), it,
+        )
+      },
+      propagationPopEvent = if (sameExercise) priorContent.propagationPopEvent else null,
       pendingUndoToken = if (sameExercise) priorContent.pendingUndoToken else null,
       bannerMessage = if (sameExercise) priorContent.bannerMessage else null,
     )

@@ -3,11 +3,15 @@ package me.fru1t.gitgood.feature.branches.builder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
@@ -69,19 +73,33 @@ class TemplateBuilderStationNotesScreenTest {
       }
     }
 
-    composeRule.onNodeWithTag("template_builder_station_i_ex")
-      .performScrollTo()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_station_i_ex")
       .assertTextContains("Smith Rack", substring = true)
     composeRule.onNodeWithTag("template_builder_station_i_ex").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemPickStationClicked("i_ex")))
 
-    composeRule.onNodeWithTag("template_builder_station_reset_i_ex").performScrollTo().performClick()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_station_reset_i_ex").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemClearStationOverride("i_ex")))
 
-    composeRule.onNodeWithTag("template_builder_setup_notes_i_ex").performScrollTo().performTextInput("Narrow grip")
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_setup_notes_i_ex").performTextInput("Narrow grip")
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemSetupNotesChanged("i_ex", "Narrow grip")))
 
     composeRule.onNodeWithTag("template_builder_station_i_slot").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_setup_notes_i_slot").assertDoesNotExist()
   }
+}
+
+internal fun ComposeTestRule.scrollBuilderNodeAboveFooter(tag: String): SemanticsNodeInteraction {
+  val node = onNodeWithTag(tag)
+  node.performScrollTo()
+  val nodeBounds = node.fetchSemanticsNode().boundsInRoot
+  val footerTop = onNodeWithTag("template_builder_footer_bar").fetchSemanticsNode().boundsInRoot.top
+  if (nodeBounds.bottom > footerTop - 4f) {
+    val deltaY = (nodeBounds.bottom - footerTop) + 24f
+    onNodeWithTag("template_builder_list").performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+      action(0f, deltaY)
+    }
+    waitForIdle()
+  }
+  return node
 }

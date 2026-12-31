@@ -72,7 +72,9 @@ class SetEntryModalsScreenTest {
   @Test
   fun metricEditorOmitsNumpadShowsAchievedRepsAndAcceptsPresetsAndSteppers() {
     val (set, ex) = sampleSetAndExercise()
-    val state = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = true, initialField = MetricTargetField.REACTIVE)
+    val state = SetEntryUiMapper.buildMetricEditor(
+      set, ex, isCustomAchievedCompletion = true, initialField = MetricTargetField.REACTIVE, isEffortLocked = true,
+    )
     val events = mutableListOf<SetEntryUiEvent>()
 
     composeRule.setContent {
@@ -106,12 +108,12 @@ class SetEntryModalsScreenTest {
     val (baseSet, baseEx) = sampleSetAndExercise(isBodyweightRelative = false)
     val nonBwZeroSet = baseSet.copy(plannedAnchor = 0.0)
     val nonBwState = SetEntryUiMapper.buildMetricEditor(
-      nonBwZeroSet, baseEx.copy(sets = listOf(nonBwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+      nonBwZeroSet, baseEx.copy(sets = listOf(nonBwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
     )
     val (bwBaseSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
     val bwZeroSet = bwBaseSet.copy(plannedAnchor = 0.0)
     val bwState = SetEntryUiMapper.buildMetricEditor(
-      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
     )
     val events = mutableListOf<SetEntryUiEvent>()
     var useBw by mutableStateOf(false)
@@ -144,14 +146,17 @@ class SetEntryModalsScreenTest {
   @Test
   fun incompleteSetExposesSaveTargetWithImplicitPinAndHoldToLogAndShortfallBadge() {
     val (set, ex) = sampleSetAndExercise()
-    val state = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE)
+    val state = SetEntryUiMapper.buildMetricEditor(
+      set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE, isEffortLocked = true,
+    )
     val events = mutableListOf<SetEntryUiEvent>()
 
     composeRule.setContent { SetMetricEditorModal(state = state, onEvent = { events += it }) }
 
-    // Decrease reps below planned (10 -> 9) -> auto [F] shortfall badge appears
+    // Decrease reps below planned (10 -> 9) -> button text becomes "Hold to Log · [F]" with zero Auto-lights [F] pill
     composeRule.onNodeWithTag("entry_reps_minus").performScrollTo().performClick()
-    composeRule.onNodeWithTag("entry_auto_failure_badge").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_auto_failure_badge").assertDoesNotExist()
+    composeRule.onNodeWithText("Hold to Log · [F]", useUnmergedTree = true).assertIsDisplayed()
 
     // Save Target dispatches SavePlannedTarget with pinReactive = true, pinAnchor = false
     composeRule.onNodeWithTag("entry_metric_save_target").performClick()
@@ -193,11 +198,13 @@ class SetEntryModalsScreenTest {
   @Test
   fun metricEditorSupportsDirectNumericImeTypingForLoadRepsAndUnilateral() {
     val (baseSet, baseEx) = sampleSetAndExercise()
-    val stdState = SetEntryUiMapper.buildMetricEditor(baseSet, baseEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
+    val stdState = SetEntryUiMapper.buildMetricEditor(
+      baseSet, baseEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
+    )
     val (bwSet, bwEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
     val bwZeroSet = bwSet.copy(plannedAnchor = 30.0)
     val bwState = SetEntryUiMapper.buildMetricEditor(
-      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+      bwZeroSet, bwEx.copy(sets = listOf(bwZeroSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
     )
     val events = mutableListOf<SetEntryUiEvent>()
     var useBwUnilateral by mutableStateOf(false)
@@ -258,7 +265,9 @@ class SetEntryModalsScreenTest {
       measurementProfile = MeasurementProfile.P06, defaultLoadMode = LoadMode.WHOLE_BODY,
       bodyweightFraction = 0.0, targetZone = CardioZone.ZONE_2, sets = listOf(cardioSet),
     )
-    val state = SetEntryUiMapper.buildMetricEditor(cardioSet, cardioEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE)
+    val state = SetEntryUiMapper.buildMetricEditor(
+      cardioSet, cardioEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE, isEffortLocked = true,
+    )
     val events = mutableListOf<SetEntryUiEvent>()
 
     composeRule.setContent { SetMetricEditorModal(state = state, onEvent = { events += it }) }
@@ -283,9 +292,13 @@ class SetEntryModalsScreenTest {
   @Test
   fun metricEditorButtonsClearFocusAndInputsHaveNarrowBounds() {
     val (set, ex) = sampleSetAndExercise()
-    val stdState = SetEntryUiMapper.buildMetricEditor(set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
+    val stdState = SetEntryUiMapper.buildMetricEditor(
+      set, ex, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
+    )
     val (uniSet, uniEx) = sampleSetAndExercise(isBodyweightRelative = true, isUnilateralSplit = true)
-    val uniState = SetEntryUiMapper.buildMetricEditor(uniSet, uniEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR)
+    val uniState = SetEntryUiMapper.buildMetricEditor(
+      uniSet, uniEx, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
+    )
     var useUnilateral by mutableStateOf(false)
 
     composeRule.setContent {
@@ -385,11 +398,11 @@ class SetEntryModalsScreenTest {
       measurementProfile = durationProfile, bodyweightFraction = 1.0, sets = listOf(set4),
     )
     val fourBtnState = SetEntryUiMapper.buildMetricEditor(
-      set4, ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+      set4, ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR, isEffortLocked = true,
     )
     val uniState = SetEntryUiMapper.buildMetricEditor(
       set4.copy(isUnilateralSplit = true, plannedReactiveLeft = 630, plannedReactiveRight = 630),
-      ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE,
+      ex4, isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE, isEffortLocked = true,
     )
     var useUnilateral by mutableStateOf(false)
 
@@ -450,7 +463,7 @@ class SetEntryModalsScreenTest {
       isUnilateralSplit = true, plannedReactive = 8, plannedReactiveLeft = 8, plannedReactiveRight = 8,
     )
     val uniState = SetEntryUiMapper.buildMetricEditor(
-      uniEqualSet, baseEx.copy(sets = listOf(uniEqualSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE,
+      uniEqualSet, baseEx.copy(sets = listOf(uniEqualSet)), isCustomAchievedCompletion = false, initialField = MetricTargetField.LEFT_REACTIVE, isEffortLocked = true,
     )
     val events = mutableListOf<SetEntryUiEvent>()
     composeRule.setContent { SetMetricEditorModal(state = uniState, onEvent = { events += it }) }
@@ -484,23 +497,22 @@ class SetEntryModalsScreenTest {
 
     composeRule.setContent { SetMetricEditorModal(state = editorState, onEvent = { events += it }) }
 
-    // Q10: Tier-0 uncalibrated shows muted No baseline pill on both cards
+    // Q10: Tier-0 uncalibrated shows muted No baseline pill on Anchor; Reactive keeps [Effort | Manual] toggle
     composeRule.onNodeWithTag("entry_anchor_no_baseline").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_reactive_no_baseline").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reactive_mode_toggle").performScrollTo().assertIsDisplayed()
 
-    // Q6 & Q7: Locked Effort calibrated set -> Effort badge on both cards; editing Anchor requests preview
+    // Q6 & Q7: Locked Effort calibrated set -> [Effort | Manual] toggle on both cards; editing Anchor requests preview
     editorState = SetEntryUiMapper.buildMetricEditor(
       baseSet.copy(predictionTier = 1), baseEx,
       isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
       isEffortLocked = true,
     )
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("entry_anchor_effort_auto").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_reactive_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_anchor_effort_option").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reactive_effort_option").performScrollTo().assertIsDisplayed()
 
     composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
-    composeRule.onNodeWithTag("entry_anchor_manual_badge").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithTag("entry_anchor_reset_effort").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_anchor_manual_option").performScrollTo().assertIsDisplayed()
     val previewReq = events.last() as SetEntryUiEvent.RequestEffortPreview
     assertTrue(previewReq.isAnchorManual)
     assertFalse(previewReq.isReactiveManual)
@@ -511,7 +523,7 @@ class SetEntryModalsScreenTest {
     )
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("entry_field_reactive").performScrollTo().assertTextContains("8")
-    composeRule.onNodeWithTag("entry_reactive_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reactive_effort_option").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_auto_failure_badge").assertDoesNotExist()
 
     composeRule.onNodeWithTag("entry_metric_save_target").performClick()
@@ -519,11 +531,11 @@ class SetEntryModalsScreenTest {
     assertTrue(saveAfterAnchor.pinAnchor)
     assertFalse(saveAfterAnchor.pinReactive)
 
-    // Tapping Reset on Anchor dispatches RequestEffortPreview(isAnchorManual = false) and Save emits unpinAnchor = true
-    composeRule.onNodeWithTag("entry_anchor_reset_effort").performScrollTo().performClick()
+    // Tapping Effort on Anchor dispatches RequestEffortPreview(isAnchorManual = false) and Save emits unpinAnchor = true
+    composeRule.onNodeWithTag("entry_anchor_effort_option").performScrollTo().performClick()
     val resetReq = events.last() as SetEntryUiEvent.RequestEffortPreview
     assertFalse(resetReq.isAnchorManual)
-    composeRule.onNodeWithTag("entry_anchor_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_anchor_effort_option").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_metric_save_target").performClick()
     val saveAfterReset = events.last() as SetEntryUiEvent.SavePlannedTarget
     assertFalse(saveAfterReset.pinAnchor)
@@ -537,7 +549,7 @@ class SetEntryModalsScreenTest {
       isEffortLocked = true,
     )
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("entry_anchor_manual_badge").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_anchor_manual_option").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_reps_minus").performScrollTo().performClick()
     assertTrue(events.drop(eventsBeforeReps).none { it is SetEntryUiEvent.RequestEffortPreview })
     composeRule.onNodeWithTag("entry_metric_save_target").performClick()

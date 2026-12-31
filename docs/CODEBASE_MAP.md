@@ -75,8 +75,8 @@ All tunable constants are centralized in **`core/model/src/main/kotlin/me/fru1t/
 
 ## 5. Persistence, Secrets & Infra Adapters
 
-- **Room SQLite (`:core:database`):** `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/db/GitGoodDatabase.kt` (`git_good.db`, v2 with `MIGRATION_1_2` per ADR-022, `exportSchema = true`, 6 DAOs: `catalogDao`, `planningDao`, `draftDao`, `commitDao`, `progressionRecoveryDao`, `calibrationCacheDao`; catalog entities incl. `AppMetadataEntity` in `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/entity/CatalogEntities.kt`).
-  - Schema exports: `core/database/schemas/me.fru1t.gitgood.core.database.db.GitGoodDatabase/1.json` (`2.json` KSP-exported on build).
+- **Room SQLite (`:core:database`):** `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/db/GitGoodDatabase.kt` (`git_good.db`, v1 solo-dev zero-migration policy per ADR-018/024, `exportSchema = true`, 6 DAOs: `catalogDao`, `planningDao`, `draftDao`, `commitDao`, `progressionRecoveryDao`, `calibrationCacheDao`; catalog entities incl. `AppMetadataEntity` in `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/entity/CatalogEntities.kt`).
+  - Schema exports: `core/database/schemas/me.fru1t.gitgood.core.database.db.GitGoodDatabase/1.json`.
   - Store implementations: `core/database/src/main/kotlin/me/fru1t/gitgood/core/database/store/{analytics,history,planning}/`.
   - Bundled SSoT catalog & starter-plan JSONs: `core/database/src/main/assets/catalog/default_catalog.json` and `core/database/src/main/assets/catalog/default_starter_plans.json` (parsed via `DefaultCatalogSchema.kt`, seeded idempotently by `seedloader/CatalogSeedLoader.kt` with `AppMetadataEntity` guards).
 - **Preferences DataStore & Tink AEAD (`:core:prefs`):**

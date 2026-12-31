@@ -174,6 +174,8 @@ interface MutateDraftUseCase {
     pinReactive: Boolean = false,
     unpinAnchor: Boolean = false,
     unpinReactive: Boolean = false,
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
   ): AppResult<Unit>
 
   suspend fun previewSetMetricForEffort(
@@ -184,6 +186,8 @@ interface MutateDraftUseCase {
     rightOverride: Int?,
     isAnchorManual: Boolean,
     isReactiveManual: Boolean,
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
   ): AppResult<SetMetricEffortPreview>
 
   suspend fun propagatePlannedTargetToRemainingSets(
@@ -194,7 +198,9 @@ interface MutateDraftUseCase {
     right: Int? = null,
     pinAnchor: Boolean = false,
     pinReactive: Boolean = false,
-  ): AppResult<Int>
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
+  ): AppResult<TargetPropagationResult>
 
   suspend fun resetManualPins(): AppResult<Unit>
 

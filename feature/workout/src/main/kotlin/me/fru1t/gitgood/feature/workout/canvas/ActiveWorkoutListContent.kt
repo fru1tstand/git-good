@@ -6,8 +6,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -19,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +70,7 @@ fun ActiveWorkoutSetList(
   val dragController = rememberActiveWorkoutDragController()
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
   val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
-  val popState = rememberEffortCascadeController(content, state, listState)
+  val popState = rememberEffortCascadeController(content, listState)
 
   rememberNextSetAutoScroll(content = content, state = state, listState = listState)
 
@@ -112,11 +114,17 @@ fun ActiveWorkoutSetList(
         }
       },
   ) {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
       state = listState,
       userScrollEnabled = isUserScrollEnabled,
       modifier = Modifier.fillMaxSize().testTag("workout_canvas_list"),
-      contentPadding = PaddingValues(horizontal = GitGoodSpacing.screenHorizontal, vertical = 10.dp),
+      contentPadding = PaddingValues(
+        start = GitGoodSpacing.screenHorizontal,
+        end = GitGoodSpacing.screenHorizontal,
+        top = 10.dp,
+        bottom = 112.dp + navBarBottom,
+      ),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       item(key = "session_eyebrow") {
@@ -199,6 +207,7 @@ fun ActiveWorkoutSetList(
                   rowIndex = idx,
                   supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
                   isCurrentSet = set.setId == content.nextUncompletedSetId,
+                  isEffortLocked = content.isEffortLocked,
                   unitSystem = state.unitSystem,
                   showTier0Tooltip = showTier0Tooltip,
                   onDismissTier0Tooltip = dismissTier0Tooltip,

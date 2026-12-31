@@ -1,7 +1,11 @@
 package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,9 +15,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import kotlin.math.abs
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -157,5 +163,57 @@ class WorkoutSetPrimitivesTest {
     composeRule.onNodeWithTag("pure_bw_manual_icon", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("pure_bw_anchor_pr").assertDoesNotExist()
     composeRule.onNodeWithTag("pure_bw_reactive_pr").assertDoesNotExist()
+  }
+
+  @Test
+  fun workoutSetMetricPair_skipsPopOnNonZeroInitialTriggerAndAnimatesOnIncrement() {
+    var reactiveTrigger by mutableIntStateOf(0)
+    lateinit var anchorAnim: Animatable<Float, *>
+    lateinit var reactiveAnim: Animatable<Float, *>
+    composeRule.setContent {
+      GitGoodTheme {
+        anchorAnim = rememberPopScale(trigger = 1)
+        reactiveAnim = rememberPopScale(trigger = reactiveTrigger)
+        WorkoutSetMetricPair(
+          anchorValue = "100",
+          anchorUnit = "lb",
+          reactiveValue = "8",
+          reactiveUnit = "reps",
+          anchorPopTrigger = 1,
+          reactivePopTrigger = reactiveTrigger,
+          anchorModifier = Modifier.testTag("pop_anchor"),
+          reactiveModifier = Modifier.testTag("pop_reactive"),
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.mainClock.autoAdvance = false
+    composeRule.mainClock.advanceTimeBy(80L)
+    composeRule.waitForIdle()
+    assertTrue(
+      "Non-zero initial pop trigger must not animate on initial composition (was ${anchorAnim.value})",
+      abs(anchorAnim.value - 1f) < 0.001f,
+    )
+    assertTrue(
+      "Zero initial pop trigger must stay at 1.0x (was ${reactiveAnim.value})",
+      abs(reactiveAnim.value - 1f) < 0.001f,
+    )
+
+    composeRule.runOnUiThread { reactiveTrigger = 1 }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.waitForIdle()
+    composeRule.mainClock.advanceTimeBy(80L)
+    composeRule.waitForIdle()
+    assertTrue(
+      "Incrementing pop trigger from 0 -> 1 must scale reactive metric up (was ${reactiveAnim.value})",
+      reactiveAnim.value > 1.05f,
+    )
+
+    composeRule.mainClock.advanceTimeBy(200L)
+    composeRule.waitForIdle()
+    assertTrue(
+      "Pop animation should settle back to 1.0x (was ${reactiveAnim.value})",
+      abs(reactiveAnim.value - 1f) < 0.001f,
+    )
   }
 }

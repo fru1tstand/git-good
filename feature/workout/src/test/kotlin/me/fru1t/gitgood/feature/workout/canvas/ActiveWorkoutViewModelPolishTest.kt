@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -66,6 +67,7 @@ class ActiveWorkoutViewModelPolishTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 12),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = 0,
       totalSetRowsCount = 3,
       totalCompletedExercises = 0,
@@ -103,6 +105,7 @@ class ActiveWorkoutViewModelPolishTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 12),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = completed.size,
       totalSetRowsCount = 2,
       totalCompletedExercises = 0,
@@ -345,7 +348,7 @@ class ActiveWorkoutViewModelPolishTest {
     advanceUntilIdle()
 
     assertTrue(mutate.recordedCalls.contains("lockAndApplyEffortGoal(8)"))
-    assertTrue(mutate.recordedCalls.contains("setEffortLocked(true)"))
+    assertTrue(mutate.recordedCalls.contains("lockAndApplyEffortGoal(${EffortLevelSpec.NEUTRAL})"))
     assertTrue(mutate.recordedCalls.contains("setEffortLocked(false)"))
   }
 

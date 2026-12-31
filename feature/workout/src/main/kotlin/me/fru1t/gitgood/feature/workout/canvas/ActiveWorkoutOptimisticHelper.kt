@@ -1,19 +1,11 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import me.fru1t.gitgood.core.contracts.common.UndoToken
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
-import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
-import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
-import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 
 /** Internal overlay target tracked by [ActiveWorkoutViewModel]. */
 sealed interface OverlayTarget {
@@ -26,17 +18,6 @@ sealed interface OverlayTarget {
 
   data class AttributesPopover(val setId: String) : OverlayTarget
 }
-
-/** Pending inline target-propagation prompt anchored to an edited planned set card. */
-data class PendingTargetPropagation(
-  val sourceSetId: String,
-  val anchorValue: Double?,
-  val reactiveValue: Int?,
-  val leftReactive: Int?,
-  val rightReactive: Int?,
-  val pinAnchor: Boolean,
-  val pinReactive: Boolean,
-)
 
 /** Internal ephemeral UI flags combined with domain streams. */
 data class CanvasInteractionFlags(
@@ -51,9 +32,10 @@ data class CanvasInteractionFlags(
   val optimisticUncompletedIds: Set<String> = emptySet(),
   val pendingTargetPropagation: PendingTargetPropagation? = null,
   val effortCascadeToken: Int = 0,
+  val propagationPopEvent: PropagationPopEvent? = null,
 )
 
-/** Pure helpers for optimistic set completion transitions and target-propagation prompts. */
+/** Pure helpers for optimistic set completion transitions. */
 internal object ActiveWorkoutOptimisticHelper {
 
   fun applyOptimisticCompletions(
@@ -161,56 +143,6 @@ internal object ActiveWorkoutOptimisticHelper {
   fun rollbackOptimisticUncomplete(flags: CanvasInteractionFlags, setId: String): CanvasInteractionFlags =
     flags.copy(optimisticUncompletedIds = flags.optimisticUncompletedIds - setId)
 
-  fun buildPendingPropagation(
-    draft: ActiveDraftState?,
-    event: SetEntryUiEvent.SavePlannedTarget,
-  ): PendingTargetPropagation? {
-    if (draft == null) return null
-    val pending = PendingTargetPropagation(
-      sourceSetId = event.setId,
-      anchorValue = event.anchorValue,
-      reactiveValue = event.reactiveValue,
-      leftReactive = event.leftReactive,
-      rightReactive = event.rightReactive,
-      pinAnchor = event.pinAnchor,
-      pinReactive = event.pinReactive,
-    )
-    return if (resolvePropagationPrompt(draft, pending) != null) pending else null
-  }
-
-  fun resolvePropagationPrompt(
-    draft: ActiveDraftState,
-    pending: PendingTargetPropagation?,
-  ): TargetPropagationPromptUi? {
-    if (pending == null) return null
-    val (source, exercise) = ActiveWorkoutUiMapper.findSetAndExercise(draft, pending.sourceSetId) ?: return null
-    if (source.isCompleted) return null
-
-    val effectivePinAnchor = pending.pinAnchor && pending.anchorValue != null
-    val effectivePinReactive = pending.pinReactive &&
-      (pending.reactiveValue != null || (pending.leftReactive != null && pending.rightReactive != null))
-    if (!effectivePinAnchor && !effectivePinReactive) return null
-
-    val remainingCount = exercise.sets.count { target ->
-      target.sequenceIndex > source.sequenceIndex &&
-        !target.isCompleted &&
-        matchesPropagationCategory(source.attributes, target.attributes)
-    }
-    if (remainingCount <= 0) return null
-
-    val summaryLabel = formatPropagationSummary(
-      exercise = exercise,
-      source = source,
-      pending = pending,
-      remainingCount = remainingCount,
-    )
-    return TargetPropagationPromptUi(
-      sourceSetId = pending.sourceSetId,
-      remainingCount = remainingCount,
-      summaryLabel = summaryLabel,
-    )
-  }
-
   private fun projectSet(
     set: ActiveDraftSetItem,
     flags: CanvasInteractionFlags,
@@ -240,61 +172,5 @@ internal object ActiveWorkoutOptimisticHelper {
     } else {
       set.actualReactive ?: set.plannedReactive ?: 0
     }
-  }
-
-  private fun matchesPropagationCategory(source: SetAttributes, target: SetAttributes): Boolean = when {
-    source.warmup -> target.warmup
-    source.dropSet -> target.dropSet && !target.warmup
-    else -> !target.warmup && !target.dropSet
-  }
-
-  private fun formatPropagationSummary(
-    exercise: ActiveDraftExerciseItem,
-    source: ActiveDraftSetItem,
-    pending: PendingTargetPropagation,
-    remainingCount: Int,
-  ): String {
-    val anchorPart = if (pending.pinAnchor) {
-      val anchorVal = pending.anchorValue ?: source.plannedAnchor
-      anchorVal?.let {
-        if (exercise.bodyweightFraction > 0.0 &&
-          exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
-        ) {
-          UnitFormatters.formatBodyweightAnchorFull(
-            rawAnchor = it,
-            bodyweightFraction = exercise.bodyweightFraction,
-            inputUnit = source.stationSnapshot.inputUnit,
-          )
-        } else {
-          null
-        } ?: UnitFormatters.formatAnchorValue(
-          rawAnchor = it,
-          profile = exercise.measurementProfile,
-          inputUnit = source.stationSnapshot.inputUnit,
-        )
-      }
-    } else {
-      null
-    }
-    val reactivePart = if (pending.pinReactive) {
-      val leftVal = pending.leftReactive ?: source.plannedReactiveLeft
-      val rightVal = pending.rightReactive ?: source.plannedReactiveRight
-      val reactiveVal = pending.reactiveValue ?: source.plannedReactive
-      when {
-        leftVal != null && rightVal != null -> "$leftVal:$rightVal L:R"
-        reactiveVal != null && exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION ->
-          UnitFormatters.formatDurationMmSs(reactiveVal)
-        reactiveVal != null -> {
-          val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
-          "$reactiveVal $unit"
-        }
-        else -> null
-      }
-    } else {
-      null
-    }
-    val valueSummary = listOfNotNull(anchorPart, reactivePart).joinToString(" × ")
-    val setNoun = if (remainingCount == 1) "remaining set" else "remaining sets"
-    return "Apply $valueSummary to $remainingCount $setNoun?"
   }
 }

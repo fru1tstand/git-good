@@ -50,13 +50,16 @@ internal fun buildSetRowTalkBackActions(
   canMoveUp: Boolean,
   canMoveDown: Boolean,
   callbacks: WorkoutSetRowCallbacks,
+  isEffortLocked: Boolean = true,
 ): List<CustomAccessibilityAction> = buildList {
-  add(
-    CustomAccessibilityAction("Complete set as planned") {
-      callbacks.onCompleteAsPlanned(set.setId)
-      true
-    },
-  )
+  if (isEffortLocked) {
+    add(
+      CustomAccessibilityAction("Complete set as planned") {
+        callbacks.onCompleteAsPlanned(set.setId)
+        true
+      },
+    )
+  }
   add(
     CustomAccessibilityAction("Edit metrics") {
       callbacks.onOpenInlineMetricEditor(set.setId, true)

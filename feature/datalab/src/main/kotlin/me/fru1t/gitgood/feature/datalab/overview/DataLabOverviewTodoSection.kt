@@ -61,6 +61,17 @@ internal fun DataLabOverviewTodoNotesSection(
       ),
       cardTag = "datalab_todo_card_powerlaw_overload",
     )
+
+    TodoNoteCard(
+      title = "Specific Warmup & PAP Ramp Research",
+      bullets = listOf(
+        "Post-Activation Potentiation (PAP) & dose-response reviews (e.g. Viveiros et al., 2024): ramping load while dropping reps beats matching working reps at a single light weight.",
+        "Resistance ramps: 1 set = 50–60% x 6–8 (groove); 2 sets (<40 kg) = 55% x 8 -> 75% x 4; 3 sets (>=40 kg) = 50% x 8 -> 65% x 5 -> 80% x 3.",
+        "Modality divergence: cardio warmups are short easy-zone time (3–5m Z1–2), not 50% pace; isometric/BW warmups scale differently -> [W] sets stay manual after seeding.",
+        "TODO: surface evidence-based warmup guidance & modality notes in Data Lab.",
+      ),
+      cardTag = "datalab_todo_card_warmup_pap",
+    )
   }
 }
 

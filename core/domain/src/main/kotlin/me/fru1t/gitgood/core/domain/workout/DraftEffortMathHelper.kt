@@ -88,9 +88,16 @@ internal object DraftEffortMathHelper {
     if (set.isCompleted || set.attributes.warmup) return set
     if (set.isAnchorPinned && set.isReactivePinned) return set
 
-    val targetR = when {
-      set.isReactivePinned -> (set.plannedReactive ?: DEFAULT_TARGET_REACTIVE).coerceAtLeast(1)
-      else -> (set.basePlannedReactive ?: set.plannedReactive ?: DEFAULT_TARGET_REACTIVE).coerceAtLeast(1)
+    val (defaultMin, defaultMax) = PredictionMath.defaultReactiveRange(info.activeVersion.measurementProfile)
+    val effMin = if (set.isReactivePinned) {
+      (set.plannedReactive ?: DEFAULT_TARGET_REACTIVE).coerceAtLeast(1)
+    } else {
+      (set.targetReactiveMin ?: defaultMin).coerceAtLeast(1)
+    }
+    val effMax = if (set.isReactivePinned) {
+      effMin
+    } else {
+      (set.targetReactiveMax ?: defaultMax).coerceAtLeast(effMin)
     }
 
     val pred = predictionEngine.predictSetTargets(
@@ -105,8 +112,8 @@ internal object DraftEffortMathHelper {
       intraSessionFatigue = intraFatigue,
       effortSlider = newEffort,
       deloadActive = deloadActive,
-      targetReactiveMin = targetR,
-      targetReactiveMax = targetR,
+      targetReactiveMin = effMin,
+      targetReactiveMax = effMax,
       stationSnapshot = set.stationSnapshot,
       bwEffKg = bwEffKg,
     )
@@ -123,12 +130,16 @@ internal object DraftEffortMathHelper {
     }
 
     if (!set.isAnchorPinned && set.isReactivePinned) {
-      val nextAnchor = pred.predictedAnchor ?: scaleAnchorFallback(
-        baseAnchor = set.basePlannedAnchor ?: set.plannedAnchor,
-        newEffort = newEffort,
-        station = set.stationSnapshot,
-        config = config,
-      )
+      val nextAnchor = when {
+        pred.predictedAnchor != null -> pred.predictedAnchor
+        pred.predictionTier == 0 -> set.plannedAnchor
+        else -> scaleAnchorFallback(
+          baseAnchor = set.basePlannedAnchor ?: set.plannedAnchor,
+          newEffort = newEffort,
+          station = set.stationSnapshot,
+          config = config,
+        )
+      }
       return set.copy(
         plannedAnchor = nextAnchor,
         predictionTier = pred.predictionTier,
@@ -195,6 +206,8 @@ internal object DraftEffortMathHelper {
           targetZone = exAgg.exercise.targetZone,
           attributes = SetAttributes(),
           predictionTier = tier,
+          targetReactiveMin = templateSet?.targetReactiveMin,
+          targetReactiveMax = templateSet?.targetReactiveMax,
         )
       }
       return exAgg.copy(sets = exAgg.sets + extra)

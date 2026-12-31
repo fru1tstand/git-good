@@ -61,6 +61,7 @@ fun ActiveWorkoutSetRow(
   canMoveDown: Boolean,
   callbacks: WorkoutSetRowCallbacks,
   modifier: Modifier = Modifier,
+  isEffortLocked: Boolean = true,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   showTier0Hint: Boolean = false,
   isPrBursting: Boolean = false,
@@ -116,11 +117,9 @@ fun ActiveWorkoutSetRow(
     else -> BorderStroke(1.dp, colors.border)
   }
   val talkBackActions = buildSetRowTalkBackActions(
-    sectionId = sectionId,
-    set = set,
-    canMoveUp = enableDragReorder && canMoveUp,
-    canMoveDown = enableDragReorder && canMoveDown,
-    callbacks = callbacks,
+    sectionId = sectionId, set = set,
+    canMoveUp = enableDragReorder && canMoveUp, canMoveDown = enableDragReorder && canMoveDown,
+    callbacks = callbacks, isEffortLocked = isEffortLocked,
   )
   val showZoneBadge = (set.targetZone ?: exercise.targetZone) != null
   val showLrBadge = exercise.defaultLoadMode == LoadMode.INDEPENDENT_PER_SIDE && !set.isUnilateralSplit
@@ -211,6 +210,7 @@ fun ActiveWorkoutSetRow(
                   set = set,
                   exercise = exercise,
                   callbacks = callbacks,
+                  isEffortLocked = isEffortLocked,
                   unitSystem = unitSystem,
                   anchorPopTrigger = anchorPopTrigger,
                   reactivePopTrigger = reactivePopTrigger,
@@ -225,6 +225,7 @@ fun ActiveWorkoutSetRow(
                 HoldFillButton(
                   onHoldComplete = { callbacks.onCompleteAsPlanned(set.setId) },
                   onShortTap = { callbacks.onOpenCustomAchieved(set.setId) },
+                  enabled = isEffortLocked,
                   holdDurationMs = 450L,
                   resetFillOnComplete = false,
                   drawInternalFill = false,
@@ -243,7 +244,7 @@ fun ActiveWorkoutSetRow(
                   modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("${tagPrefix}_${set.setId}_complete_box"),
                 ) {
                   Text(
-                    text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise),
+                    text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise, isEffortLocked),
                     style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
                     modifier = Modifier.padding(horizontal = 8.dp),
                   )

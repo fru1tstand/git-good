@@ -80,6 +80,7 @@ class DraftStoreImplTest {
         firstSetTimestampUtc = 1_001_000L,
         elapsedMs = 300_000L,
         setCountMode = DraftSetCountMode.AUTO,
+        isEffortLocked = true,
       ),
       muscleSlots = listOf(
         DraftMuscleSlot(id = "ms_2", majorMuscleId = MajorMuscleGroup.BACK, targetWorkingSets = 4, sortOrder = 1),
@@ -101,6 +102,7 @@ class DraftStoreImplTest {
                 targetZone = CardioZone.ZONE_2,
                 rirFeedback = RirFeedback.MODERATE,
                 isSetCountManuallyEdited = true,
+                setupNotesOverride = "Low bench pin",
               ),
               sets = listOf(
                 DraftSet(
@@ -131,6 +133,8 @@ class DraftStoreImplTest {
                   basePlannedReactive = 10,
                   plannedReactiveLeft = 12,
                   plannedReactiveRight = 11,
+                  targetReactiveMin = 8,
+                  targetReactiveMax = 12,
                 ),
                 DraftSet(
                   id = "set_b1",
@@ -192,6 +196,7 @@ class DraftStoreImplTest {
     assertEquals("draft_main", loaded.draft.id)
     assertEquals(8, loaded.draft.effortSlider)
     assertEquals(DraftSetCountMode.AUTO, loaded.draft.setCountMode)
+    assertTrue(loaded.draft.isEffortLocked)
     assertEquals(listOf("ms_1", "ms_2"), loaded.muscleSlots.map { it.id })
     assertEquals(MajorMuscleGroup.CHEST, loaded.muscleSlots[0].majorMuscleId)
     assertEquals(4, loaded.muscleSlots[1].targetWorkingSets)
@@ -200,6 +205,7 @@ class DraftStoreImplTest {
     assertEquals(listOf("dex_a", "dex_b"), loaded.sections[1].exercises.map { it.exercise.id })
     assertEquals(CardioZone.ZONE_2, loaded.sections[1].exercises[1].exercise.targetZone)
     assertTrue(loaded.sections[1].exercises[1].exercise.isSetCountManuallyEdited)
+    assertEquals("Low bench pin", loaded.sections[1].exercises[1].exercise.setupNotesOverride)
     assertEquals(listOf("set_b1", "set_b2"), loaded.sections[1].exercises[1].sets.map { it.id })
 
     val setB2 = loaded.sections[1].exercises[1].sets[1]
@@ -215,6 +221,8 @@ class DraftStoreImplTest {
     assertEquals(10, setB2.basePlannedReactive)
     assertEquals(12, setB2.plannedReactiveLeft)
     assertEquals(11, setB2.plannedReactiveRight)
+    assertEquals(8, setB2.targetReactiveMin)
+    assertEquals(12, setB2.targetReactiveMax)
   }
 
   @Test

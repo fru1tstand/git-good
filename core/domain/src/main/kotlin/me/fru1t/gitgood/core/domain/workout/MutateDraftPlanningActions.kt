@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
+import me.fru1t.gitgood.core.contracts.workout.TargetPropagationResult
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
@@ -40,15 +41,9 @@ class MutateDraftPlanningActions @Inject constructor(
 ) {
 
   suspend fun savePlannedSetTarget(
-    setId: String,
-    anchor: Double? = null,
-    reactive: Int? = null,
-    left: Int? = null,
-    right: Int? = null,
-    pinAnchor: Boolean = false,
-    pinReactive: Boolean = false,
-    unpinAnchor: Boolean = false,
-    unpinReactive: Boolean = false,
+    setId: String, anchor: Double? = null, reactive: Int? = null, left: Int? = null, right: Int? = null,
+    pinAnchor: Boolean = false, pinReactive: Boolean = false, unpinAnchor: Boolean = false, unpinReactive: Boolean = false,
+    targetReactiveMin: Int? = null, targetReactiveMax: Int? = null,
   ): AppResult<Unit> {
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
@@ -60,24 +55,19 @@ class MutateDraftPlanningActions @Inject constructor(
 
     val exDetail = exerciseStore.getExerciseWithVersions(loc.exerciseAgg.exercise.exerciseId)
     val isBwRel = exDetail?.exercise?.isBodyweightRelative ?: false
-    if ((!unpinReactive && ((reactive != null && reactive < 0) || (left != null && left < 0) || (right != null && right < 0)))) {
+    if (!unpinReactive && ((reactive != null && reactive < 0) || (left != null && left < 0) || (right != null && right < 0))) {
       return AppResult.Err(AppError.ValidationError("reactive", "Planned reactive value must be >= 0."))
+    }
+    if (!unpinReactive && ((targetReactiveMin != null && targetReactiveMin < 1) || (targetReactiveMax != null && targetReactiveMax < 1))) {
+      return AppResult.Err(AppError.ValidationError("reactive", "Target reactive range must be >= 1."))
     }
     if (!unpinAnchor && anchor != null && anchor < 0.0 && !isBwRel) {
       return AppResult.Err(AppError.ValidationError("anchor", "Planned anchor cannot be negative."))
     }
 
     val resolvedSet = effortPreviewHelper.resolveUpdatedSetOnSave(
-      draftAgg = draftAgg,
-      oldSet = loc.set,
-      anchor = anchor,
-      reactive = reactive,
-      left = left,
-      right = right,
-      pinAnchor = pinAnchor,
-      pinReactive = pinReactive,
-      unpinAnchor = unpinAnchor,
-      unpinReactive = unpinReactive,
+      draftAgg, loc.set, anchor, reactive, left, right, pinAnchor, pinReactive,
+      unpinAnchor, unpinReactive, targetReactiveMin, targetReactiveMax,
     )
     val updated = DraftTransformHelpers.updateSetInDraft(draftAgg, setId) { resolvedSet }
     liveAdjustmentCache.removeChip(setId)
@@ -86,52 +76,46 @@ class MutateDraftPlanningActions @Inject constructor(
   }
 
   suspend fun previewSetMetricForEffort(
-    setId: String,
-    anchorOverride: Double?,
-    reactiveOverride: Int?,
-    leftOverride: Int?,
-    rightOverride: Int?,
-    isAnchorManual: Boolean,
-    isReactiveManual: Boolean,
+    setId: String, anchorOverride: Double?, reactiveOverride: Int?, leftOverride: Int?, rightOverride: Int?,
+    isAnchorManual: Boolean, isReactiveManual: Boolean, targetReactiveMin: Int? = null, targetReactiveMax: Int? = null,
   ): AppResult<SetMetricEffortPreview> {
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
     return effortPreviewHelper.previewSetMetricForEffort(
-      draftAgg = draftAgg,
-      setId = setId,
-      anchorOverride = anchorOverride,
-      reactiveOverride = reactiveOverride,
-      leftOverride = leftOverride,
-      rightOverride = rightOverride,
-      isAnchorManual = isAnchorManual,
-      isReactiveManual = isReactiveManual,
+      draftAgg, setId, anchorOverride, reactiveOverride, leftOverride, rightOverride,
+      isAnchorManual, isReactiveManual, targetReactiveMin, targetReactiveMax,
     )
   }
 
   suspend fun propagatePlannedTargetToRemainingSets(
     sourceSetId: String, anchor: Double? = null, reactive: Int? = null,
     left: Int? = null, right: Int? = null, pinAnchor: Boolean = false, pinReactive: Boolean = false,
-  ): AppResult<Int> {
+    targetReactiveMin: Int? = null, targetReactiveMax: Int? = null,
+  ): AppResult<TargetPropagationResult> {
     val draftAgg = draftStore.getActiveDraft() ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
     val loc = DraftTransformHelpers.findSetLocation(draftAgg, sourceSetId)
       ?: return AppResult.Err(AppError.NotFound("DraftSet", sourceSetId))
     val isBwRel = exerciseStore.getExerciseWithVersions(loc.exerciseAgg.exercise.exerciseId)?.exercise?.isBodyweightRelative ?: false
+    val beforeSetsById = loc.exerciseAgg.sets.associateBy { it.id }
     return when (val res = MutateDraftTargetPropagation.propagate(
-      draftAgg, loc, isBwRel, anchor, reactive, left, right, pinAnchor, pinReactive,
+      draftAgg, loc, isBwRel, anchor, reactive, left, right, pinAnchor, pinReactive, targetReactiveMin, targetReactiveMax,
     )) {
       is AppResult.Err -> res
       is AppResult.Ok -> {
         val updatedIds = res.value.updatedSetIds
         updatedIds.forEach(liveAdjustmentCache::removeChip)
-        if (updatedIds.isNotEmpty()) {
-          val finalDraft = if (draftAgg.draft.isEffortLocked && pinAnchor && !pinReactive) {
-            effortPreviewHelper.recomputeUnpinnedReactiveAfterPropagation(res.value.updatedDraft, updatedIds.toSet())
-          } else {
-            res.value.updatedDraft
-          }
-          persistDraft(finalDraft)
+        if (updatedIds.isEmpty()) return AppResult.Ok(TargetPropagationResult())
+        val hasRange = !pinReactive && targetReactiveMin != null && targetReactiveMax != null
+        val shouldRecompute = (pinAnchor && !pinReactive) ||
+          hasRange ||
+          (!draftAgg.draft.isEffortLocked && !pinAnchor && pinReactive)
+        val finalDraft = if (shouldRecompute) {
+          effortPreviewHelper.recomputeUnpinnedAfterPropagation(res.value.updatedDraft, updatedIds.toSet())
+        } else {
+          res.value.updatedDraft
         }
-        AppResult.Ok(updatedIds.size)
+        persistDraft(finalDraft)
+        AppResult.Ok(MutateDraftTargetPropagation.buildResult(beforeSetsById, finalDraft, loc.exerciseAgg.exercise.id, updatedIds))
       }
     }
   }

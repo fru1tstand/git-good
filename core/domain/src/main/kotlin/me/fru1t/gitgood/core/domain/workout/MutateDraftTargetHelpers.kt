@@ -152,6 +152,9 @@ class MutateDraftTargetHelpers @Inject constructor(
       workingCount = workingCount,
       warmupCount = 0,
       target = target,
+      measurementProfile = exerciseInfo.activeVersion.measurementProfile,
+      targetReactiveMin = minR,
+      targetReactiveMax = maxR,
     )
   }
 
@@ -195,9 +198,12 @@ class MutateDraftTargetHelpers @Inject constructor(
           if (!adjustSetCounts) {
             withRecomputed
           } else {
-            val fallbackR = withRecomputed.sets.lastOrNull { it.attributes.isWorkingSet }?.plannedReactive ?: 10
+            val lastWorking = withRecomputed.sets.lastOrNull { it.attributes.isWorkingSet }
+            val (defaultMin, defaultMax) = PredictionMath.defaultReactiveRange(info.activeVersion.measurementProfile)
+            val minR = lastWorking?.targetReactiveMin ?: lastWorking?.plannedReactive ?: defaultMin
+            val maxR = (lastWorking?.targetReactiveMax ?: lastWorking?.plannedReactive ?: defaultMax).coerceAtLeast(minR)
             val fallbackTarget = predictBaselineTarget(
-              info, ctx, intraFatigue, newEffort, fallbackR, fallbackR, exAgg.exercise.stationSnapshot,
+              info, ctx, intraFatigue, newEffort, minR, maxR, exAgg.exercise.stationSnapshot,
             )
             DraftEffortMathHelper.adjustWorkingSetCountForExercise(withRecomputed, desiredWorkingSets, fallbackTarget)
           }

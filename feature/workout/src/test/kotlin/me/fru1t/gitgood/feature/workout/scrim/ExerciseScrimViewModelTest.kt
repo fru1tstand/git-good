@@ -66,6 +66,7 @@ class ExerciseScrimViewModelTest {
       stationSnapshot = station,
       bodyweightFraction = if (isBodyweightRelative) 1.0 else 0.0,
       bwEffKg = bwEffKg,
+      isEffortLocked = true,
       todaySets = listOf(
         ActiveDraftSetItem(
           setId = "set_1",

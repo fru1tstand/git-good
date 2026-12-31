@@ -204,6 +204,8 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
             isReactivePinned = dSet.isReactivePinned,
             plannedReactiveLeft = dSet.plannedReactiveLeft,
             plannedReactiveRight = dSet.plannedReactiveRight,
+            targetReactiveMin = dSet.targetReactiveMin,
+            targetReactiveMax = dSet.targetReactiveMax,
           )
         }
 

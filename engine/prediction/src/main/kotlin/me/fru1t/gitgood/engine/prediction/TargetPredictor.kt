@@ -133,35 +133,44 @@ internal class TargetPredictor(
         if (roundedPerSideSi > 0.0) {
           val impliedBlocks = PredictionMath.impliedReactive(adjustedA1, baseline.ke, roundedPerSideSi)
           if (impliedBlocks.isFinite()) {
+            val effectiveMin = PredictionMath.clampRawReactiveForProfile(targetReactiveMin, profile)
+            val effectiveMax = PredictionMath.clampRawReactiveForProfile(targetReactiveMax, profile)
+              .coerceAtLeast(effectiveMin)
             val impliedRawR = ReactiveScaling.blocksToRaw(impliedBlocks, profile)
-            if (impliedRawR > targetReactiveMax) {
-              val steppedUpAnchor = PredictionMath.roundToIncrement(
-                value = roundedAnchor + station.incrementStep,
-                incrementStep = station.incrementStep,
-                allowNegative = exercise.bodyweightFraction > 0.0,
-              )
-              val steppedUpSi = PredictionMath.rawAnchorToEffectiveSi(
-                rawAnchor = steppedUpAnchor,
-                unitClass = unitClass,
-                station = station,
-                bodyweightFraction = exercise.bodyweightFraction,
-                bwEffKg = bwEffKg,
-              ).perSideEffectiveLoadSi
-              if (steppedUpSi > 0.0) {
-                val steppedUpBlocks = PredictionMath.impliedReactive(adjustedA1, baseline.ke, steppedUpSi)
-                if (steppedUpBlocks.isFinite()) {
-                  val steppedUpRawR = ReactiveScaling.blocksToRaw(steppedUpBlocks, profile)
-                  if (steppedUpRawR in targetReactiveMin..targetReactiveMax) {
-                    return PredictedSetTarget(
-                      predictedAnchor = steppedUpAnchor,
-                      predictedReactive = steppedUpRawR,
-                      isReactiveInfinity = ReactiveScaling.isReactiveInfinity(steppedUpRawR, profile) || isTargetInfinity,
-                      predictionTier = baseline.tier,
-                      estimated1RmSi = baseA1PerSide,
-                      rationale = buildRationale(baseline, deloadActive, isFloorClamped = false),
-                    )
-                  }
+            if (impliedRawR !in effectiveMin..effectiveMax) {
+              val allowNeg = exercise.bodyweightFraction > 0.0
+              val dir = if (impliedRawR > effectiveMax) 1 else -1
+              var prevAnchor = roundedAnchor
+              for (step in 1..MAX_INCREMENT_SEARCH_STEPS) {
+                val candAnchor = PredictionMath.roundToIncrement(
+                  value = roundedAnchor + dir * step * station.incrementStep,
+                  incrementStep = station.incrementStep,
+                  allowNegative = allowNeg,
+                )
+                if ((!allowNeg && candAnchor < 0.0) || candAnchor == prevAnchor) break
+                prevAnchor = candAnchor
+                val candSi = PredictionMath.rawAnchorToEffectiveSi(
+                  rawAnchor = candAnchor,
+                  unitClass = unitClass,
+                  station = station,
+                  bodyweightFraction = exercise.bodyweightFraction,
+                  bwEffKg = bwEffKg,
+                ).perSideEffectiveLoadSi
+                if (candSi <= 0.0) break
+                val candBlocks = PredictionMath.impliedReactive(adjustedA1, baseline.ke, candSi)
+                if (!candBlocks.isFinite()) break
+                val candRawR = ReactiveScaling.blocksToRaw(candBlocks, profile)
+                if (candRawR in effectiveMin..effectiveMax) {
+                  return PredictedSetTarget(
+                    predictedAnchor = candAnchor,
+                    predictedReactive = PredictionMath.clampRawReactiveForProfile(candRawR, profile),
+                    isReactiveInfinity = ReactiveScaling.isReactiveInfinity(candRawR, profile) || isTargetInfinity,
+                    predictionTier = baseline.tier,
+                    estimated1RmSi = baseA1PerSide,
+                    rationale = buildRationale(baseline, deloadActive, isFloorClamped = false),
+                  )
                 }
+                if ((dir > 0 && candRawR < effectiveMin) || (dir < 0 && candRawR > effectiveMax)) break
               }
             }
             val solvedRawR = PredictionMath.clampRawReactiveForProfile(impliedRawR, profile)
@@ -207,5 +216,6 @@ internal class TargetPredictor(
 
   companion object {
     const val TIER_0_MESSAGE: String = "No baseline yet — log Set 1 to calibrate"
+    private const val MAX_INCREMENT_SEARCH_STEPS: Int = 20
   }
 }

@@ -186,6 +186,7 @@ class StartDraftTemplateBuilder @Inject constructor(
           ),
           sets = DraftSectionBuilderSupport.buildPlannedSets(
             exId, resolved.activeVersion.id, station, workingSetCount, warmupCount, target, item.targetZone,
+            resolved.activeVersion.measurementProfile, item.reactiveGoalMin, item.reactiveGoalMax,
           ),
         ),
       )
@@ -270,12 +271,9 @@ class StartDraftTemplateBuilder @Inject constructor(
             stationSnapshot = station,
           ),
           sets = DraftSectionBuilderSupport.buildPlannedSets(
-            draftExerciseId = exId,
-            exerciseVersionId = resolved.activeVersion.id,
-            station = station,
-            workingCount = item.targetSetCount.coerceAtLeast(1),
-            warmupCount = item.warmupSetCount.coerceAtLeast(0),
-            target = target,
+            exId, resolved.activeVersion.id, station, item.targetSetCount.coerceAtLeast(1),
+            item.warmupSetCount.coerceAtLeast(0), target, null,
+            resolved.activeVersion.measurementProfile, item.reactiveGoalMin, item.reactiveGoalMax,
           ),
         ),
       )

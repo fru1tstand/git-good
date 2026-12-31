@@ -19,7 +19,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,9 +173,16 @@ fun WorkoutSetMetricPair(
           contentAlignment = Alignment.Center,
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val reactiveStyle = when {
+              reactiveValue.length >= 7 ->
+                typography.monoTitleMd.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+              reactiveValue.contains('–') && reactiveValue.length >= 4 ->
+                typography.monoTitleMd.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+              else -> typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold)
+            }
             Text(
               text = reactiveValue,
-              style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
+              style = reactiveStyle,
               color = reactiveInk,
               maxLines = 1,
               softWrap = false,
@@ -200,13 +210,15 @@ fun WorkoutSetMetricPair(
 }
 
 @Composable
-private fun rememberPopScale(trigger: Int): Animatable<Float, *> {
+internal fun rememberPopScale(trigger: Int): Animatable<Float, *> {
   val scale = remember { Animatable(1f) }
+  var lastConsumed by remember { mutableIntStateOf(trigger) }
   LaunchedEffect(trigger) {
-    if (trigger > 0) {
+    if (trigger > lastConsumed) {
+      lastConsumed = trigger
       scale.snapTo(1f)
-      scale.animateTo(1.14f, animationSpec = tween(140, easing = FastOutSlowInEasing))
-      scale.animateTo(1f, animationSpec = tween(140, easing = FastOutSlowInEasing))
+      scale.animateTo(1.14f, animationSpec = tween(100, easing = FastOutSlowInEasing))
+      scale.animateTo(1f, animationSpec = tween(100, easing = FastOutSlowInEasing))
     }
   }
   return scale

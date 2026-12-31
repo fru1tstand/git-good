@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 
@@ -151,8 +152,10 @@ class ActiveWorkoutViewModel @Inject constructor(
         flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
         commands.runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(event.value0to10) }
       }
-      ActiveWorkoutUiEvent.DismissEffortCard ->
-        commands.runMutation { mutateDraftUseCase.setEffortLocked(true) }
+      ActiveWorkoutUiEvent.DismissEffortCard -> {
+        flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
+        commands.runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(EffortLevelSpec.NEUTRAL) }
+      }
       ActiveWorkoutUiEvent.UnlockEffortSlider ->
         commands.runMutation { mutateDraftUseCase.setEffortLocked(false) }
       ActiveWorkoutUiEvent.ToggleSetCountMode -> commands.toggleSetCountMode()

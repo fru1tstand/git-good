@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
+import me.fru1t.gitgood.core.contracts.workout.TargetPropagationResult
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MuscleId
@@ -26,7 +27,12 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   var nextAddMuscleSlotResult: AppResult<String> = AppResult.Ok("mslot_new_1")
   var nextFillMuscleSlotResult: AppResult<String> = AppResult.Ok("sec_filled_1")
   var nextAddSetsResult: AppResult<List<String>> = AppResult.Ok(listOf("set_new_1"))
-  var nextPropagateTargetResult: AppResult<Int> = AppResult.Ok(1)
+  var nextPropagateTargetResult: AppResult<TargetPropagationResult> = AppResult.Ok(
+    TargetPropagationResult(
+      updatedSetIds = listOf("set_2"),
+      anchorChangedSetIds = setOf("set_2"),
+    ),
+  )
   var nextUnitResult: AppResult<Unit> = AppResult.Ok(Unit)
   var nextUndoTokenResult: AppResult<UndoToken>? = null
   var nextMetricPreviewResult: AppResult<SetMetricEffortPreview>? = null
@@ -182,77 +188,46 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   }
 
   override suspend fun savePlannedSetTarget(
-    setId: String,
-    anchor: Double?,
-    reactive: Int?,
-    left: Int?,
-    right: Int?,
-    pinAnchor: Boolean,
-    pinReactive: Boolean,
-    unpinAnchor: Boolean,
-    unpinReactive: Boolean,
+    setId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?,
+    pinAnchor: Boolean, pinReactive: Boolean, unpinAnchor: Boolean, unpinReactive: Boolean,
+    targetReactiveMin: Int?, targetReactiveMax: Int?,
   ): AppResult<Unit> {
-    val unpinSuffix = if (unpinAnchor || unpinReactive) {
-      ", unpinAnchor=$unpinAnchor, unpinReactive=$unpinReactive"
-    } else {
-      ""
-    }
+    val unpinSuffix = if (unpinAnchor || unpinReactive) ", unpinAnchor=$unpinAnchor, unpinReactive=$unpinReactive" else ""
+    val rangeSuffix = rangeLogSuffix(targetReactiveMin, targetReactiveMax)
     recordedCalls.add(
-      "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive$unpinSuffix)",
+      "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive$unpinSuffix$rangeSuffix)",
     )
     return nextUnitResult
   }
 
   override suspend fun previewSetMetricForEffort(
-    setId: String,
-    anchorOverride: Double?,
-    reactiveOverride: Int?,
-    leftOverride: Int?,
-    rightOverride: Int?,
-    isAnchorManual: Boolean,
-    isReactiveManual: Boolean,
+    setId: String, anchorOverride: Double?, reactiveOverride: Int?, leftOverride: Int?, rightOverride: Int?,
+    isAnchorManual: Boolean, isReactiveManual: Boolean, targetReactiveMin: Int?, targetReactiveMax: Int?,
   ): AppResult<SetMetricEffortPreview> {
+    val rangeSuffix = rangeLogSuffix(targetReactiveMin, targetReactiveMax)
     recordedCalls.add(
-      "previewSetMetricForEffort($setId, anchor=$anchorOverride, reactive=$reactiveOverride, left=$leftOverride, right=$rightOverride, anchorManual=$isAnchorManual, reactiveManual=$isReactiveManual)",
+      "previewSetMetricForEffort($setId, anchor=$anchorOverride, reactive=$reactiveOverride, left=$leftOverride, right=$rightOverride, anchorManual=$isAnchorManual, reactiveManual=$isReactiveManual$rangeSuffix)",
     )
     nextMetricPreviewResult?.let { return it }
-    nextMetricPreviewProvider?.let { provider ->
-      return AppResult.Ok(
-        provider(
-          setId,
-          anchorOverride,
-          reactiveOverride,
-          leftOverride,
-          rightOverride,
-          isAnchorManual,
-          isReactiveManual,
-        ),
-      )
+    nextMetricPreviewProvider?.let { p ->
+      return AppResult.Ok(p(setId, anchorOverride, reactiveOverride, leftOverride, rightOverride, isAnchorManual, isReactiveManual))
     }
-    return AppResult.Ok(
-      SetMetricEffortPreview(
-        anchor = anchorOverride,
-        reactive = reactiveOverride,
-        leftReactive = leftOverride,
-        rightReactive = rightOverride,
-      ),
-    )
+    return AppResult.Ok(SetMetricEffortPreview(anchorOverride, reactiveOverride, leftOverride, rightOverride))
   }
 
   override suspend fun propagatePlannedTargetToRemainingSets(
-    sourceSetId: String,
-    anchor: Double?,
-    reactive: Int?,
-    left: Int?,
-    right: Int?,
-    pinAnchor: Boolean,
-    pinReactive: Boolean,
-  ): AppResult<Int> {
+    sourceSetId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?,
+    pinAnchor: Boolean, pinReactive: Boolean, targetReactiveMin: Int?, targetReactiveMax: Int?,
+  ): AppResult<TargetPropagationResult> {
+    val rangeSuffix = rangeLogSuffix(targetReactiveMin, targetReactiveMax)
     recordedCalls.add(
-      "propagatePlannedTargetToRemainingSets($sourceSetId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive)",
+      "propagatePlannedTargetToRemainingSets($sourceSetId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive$rangeSuffix)",
     )
     return nextPropagateTargetResult
   }
+
+  private fun rangeLogSuffix(min: Int?, max: Int?): String =
+    if (min != null || max != null) ", range=$min..$max" else ""
 
   override suspend fun resetManualPins(): AppResult<Unit> {
     recordedCalls.add("resetManualPins()")

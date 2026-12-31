@@ -70,7 +70,7 @@ object ActiveWorkoutUiMapper {
       .flatMap { it.exercises }
       .filter { ex -> (ex.sets.isNotEmpty() && ex.sets.all { it.isCompleted }) || ex.rirFeedback != null }
     val overlay = resolveOverlay(effectiveDraft, flags.overlayTarget, unitSystem)
-    val targetPropagationPrompt = ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
+    val targetPropagationPrompt = ActiveWorkoutTargetPropagationHelper.resolvePropagationPrompt(
       draft = effectiveDraft,
       pending = flags.pendingTargetPropagation,
     )
@@ -84,6 +84,7 @@ object ActiveWorkoutUiMapper {
           effortSlider = effectiveDraft.effortSlider,
           isEffortLocked = effectiveDraft.isEffortLocked,
           effortCascadeToken = flags.effortCascadeToken,
+          propagationPopEvent = flags.propagationPopEvent,
           setCountMode = effectiveDraft.setCountMode,
           hasManualPins = effectiveDraft.hasManualPins,
           sections = effectiveDraft.sections,
@@ -158,7 +159,8 @@ object ActiveWorkoutUiMapper {
   fun formatReactiveText(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
-  ): String = ActiveWorkoutFormatters.formatReactiveText(set, exercise)
+    isEffortLocked: Boolean = true,
+  ): String = ActiveWorkoutFormatters.formatReactiveText(set, exercise, isEffortLocked)
 
   fun formatAnchorValueOnly(
     set: ActiveDraftSetItem,
@@ -187,17 +189,20 @@ object ActiveWorkoutUiMapper {
   fun formatReactiveValueOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem? = null,
-  ): String = ActiveWorkoutFormatters.formatReactiveValueOnly(set, exercise)
+    isEffortLocked: Boolean = true,
+  ): String = ActiveWorkoutFormatters.formatReactiveValueOnly(set, exercise, isEffortLocked)
 
   fun formatReactiveUnitOnly(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem,
-  ): String = ActiveWorkoutFormatters.formatReactiveUnitOnly(set, exercise)
+    isEffortLocked: Boolean = true,
+  ): String = ActiveWorkoutFormatters.formatReactiveUnitOnly(set, exercise, isEffortLocked)
 
   fun formatAchievedBoxLabel(
     set: ActiveDraftSetItem,
     exercise: ActiveDraftExerciseItem? = null,
-  ): String = ActiveWorkoutFormatters.formatAchievedBoxLabel(set, exercise)
+    isEffortLocked: Boolean = true,
+  ): String = ActiveWorkoutFormatters.formatAchievedBoxLabel(set, exercise, isEffortLocked)
 
   fun formatEffectiveLoadPreview(
     effectiveLoadPreviewSi: Double,

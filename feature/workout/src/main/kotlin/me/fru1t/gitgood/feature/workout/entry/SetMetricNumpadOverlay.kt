@@ -172,6 +172,7 @@ internal fun SmallChipButton(
 internal fun SetMetricEditorFooter(
   isCompleted: Boolean,
   isShortfall: Boolean,
+  isEffortLocked: Boolean = true,
   validationErrorCount: Int = 0,
   onSaveTarget: () -> Unit,
   onHoldToLog: () -> Unit,
@@ -195,6 +196,7 @@ internal fun SetMetricEditorFooter(
       val holdLabel = if (isShortfall) "Hold to Log · [F]" else "Hold to Log"
       HoldFillButton(
         onHoldComplete = onHoldToLog,
+        enabled = isEffortLocked,
         holdDurationMs = 400L,
         resetFillOnComplete = false,
         resetTrigger = validationErrorCount,
@@ -219,24 +221,6 @@ internal fun SetMetricEditorFooter(
         modifier = Modifier.weight(1f).testTag("entry_metric_save"),
       ) { Text("Save", style = typography.titleMd.copy(fontWeight = FontWeight.Bold)) }
     }
-  }
-}
-
-@Composable
-internal fun AutoFailureShortfallBadge(modifier: Modifier = Modifier) {
-  val colors = GitGoodTheme.colors
-  Surface(
-    shape = RoundedCornerShape(GitGoodRadii.xs),
-    color = colors.softFill(colors.failure, alpha = 0.18f),
-    border = BorderStroke(1.dp, colors.softBorder(colors.failure, alpha = 0.45f)),
-    modifier = modifier.testTag("entry_auto_failure_badge"),
-  ) {
-    Text(
-      text = "Auto-lights [F]",
-      style = GitGoodTheme.typography.monoMicro.copy(fontWeight = FontWeight.Bold),
-      color = colors.failure,
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-    )
   }
 }
 

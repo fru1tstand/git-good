@@ -61,6 +61,15 @@ data class TargetPropagationPromptUi(
   val summaryLabel: String,
 )
 
+/** One-shot downward pop wave triggered after `Apply to remaining sets` updates target rows. */
+@Immutable
+data class PropagationPopEvent(
+  val token: Int,
+  val orderedSetIds: List<String>,
+  val anchorSetIds: Set<String> = emptySet(),
+  val reactiveSetIds: Set<String> = emptySet(),
+)
+
 /** View-ready success content for View 5 (Active Workout Canvas). */
 @Immutable
 data class ActiveWorkoutSuccessContent(
@@ -70,6 +79,7 @@ data class ActiveWorkoutSuccessContent(
   val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val isEffortLocked: Boolean = false,
   val effortCascadeToken: Int = 0,
+  val propagationPopEvent: PropagationPopEvent? = null,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   val hasManualPins: Boolean = false,
   val sections: List<ActiveDraftSectionItem>,

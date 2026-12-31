@@ -10,15 +10,19 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutSetRow
@@ -37,7 +41,33 @@ internal fun ScrimSetBuilderSection(
   val incompleteSets = content.todayDraftSets.filter { !it.isCompleted }
   val firstIncompleteId = incompleteSets.firstOrNull()?.setId
   var revealedDeleteSetId by remember(content.draftExerciseId) { mutableStateOf<String?>(null) }
+  var anchorPopTriggers by remember(content.draftExerciseId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+  var reactivePopTriggers by remember(content.draftExerciseId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+  var lastHandledPropToken by remember(content.draftExerciseId) {
+    mutableIntStateOf(content.propagationPopEvent?.token ?: 0)
+  }
   val rowCallbacks = remember(onEvent) { ScrimSetOverlayMapper.buildSetRowCallbacks(onEvent) }
+
+  LaunchedEffect(content.draftExerciseId, content.propagationPopEvent?.token) {
+    val propEvent = content.propagationPopEvent ?: return@LaunchedEffect
+    if (propEvent.token <= lastHandledPropToken) return@LaunchedEffect
+    lastHandledPropToken = propEvent.token
+    withFrameNanos { }
+    val incompleteIds = incompleteSets.mapTo(HashSet()) { it.setId }
+    for (setId in propEvent.orderedSetIds) {
+      if (setId !in incompleteIds) continue
+      val popAnchor = setId in propEvent.anchorSetIds
+      val popReactive = setId in propEvent.reactiveSetIds
+      if (!popAnchor && !popReactive) continue
+      if (popAnchor) {
+        anchorPopTriggers = anchorPopTriggers + (setId to ((anchorPopTriggers[setId] ?: 0) + 1))
+      }
+      if (popReactive) {
+        reactivePopTriggers = reactivePopTriggers + (setId to ((reactivePopTriggers[setId] ?: 0) + 1))
+      }
+      delay(105L)
+    }
+  }
 
   Column(
     modifier = Modifier.fillMaxWidth().testTag("scrim_set_builder"),
@@ -147,8 +177,11 @@ internal fun ScrimSetBuilderSection(
           canMoveUp = false,
           canMoveDown = false,
           callbacks = rowCallbacks,
+          isEffortLocked = content.isEffortLocked,
           unitSystem = content.unitSystem,
           showTier0Hint = false,
+          anchorPopTrigger = anchorPopTriggers[set.setId] ?: 0,
+          reactivePopTrigger = reactivePopTriggers[set.setId] ?: 0,
           isSwipeDeleteEnabled = true,
           isDeleteRevealed = revealedDeleteSetId == set.setId,
           onDeleteRevealChanged = { open ->

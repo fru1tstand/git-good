@@ -6,10 +6,12 @@ import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.contracts.workout.PredictedSetTarget
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
+import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
@@ -66,20 +68,26 @@ internal object DraftSectionBuilderSupport {
     warmupCount: Int,
     target: PredictedSetTarget,
     targetZone: CardioZone? = null,
+    measurementProfile: MeasurementProfile? = null,
+    targetReactiveMin: Int? = null,
+    targetReactiveMax: Int? = null,
   ): List<DraftSet> {
     val result = ArrayList<DraftSet>(workingCount + warmupCount)
     val workingAnchor = target.predictedAnchor
-    val warmupAnchor = if (workingAnchor != null && workingAnchor > 0.0) {
-      PredictionMath.roundToIncrement(
-        workingAnchor * XpEconomyConfig.Default.warmupQuickAddPercent,
-        station.incrementStep,
-      )
-    } else {
-      workingAnchor
+    val isUnilateral = station.loadMode == LoadMode.INDEPENDENT_PER_SIDE
+    val defaultRange = measurementProfile?.let(PredictionMath::defaultReactiveRange)
+    val resolvedMin = (targetReactiveMin ?: defaultRange?.first)?.coerceAtLeast(1)
+    val resolvedMax = (targetReactiveMax ?: defaultRange?.second)?.let { maxR ->
+      if (resolvedMin != null) maxR.coerceAtLeast(resolvedMin) else maxR.coerceAtLeast(1)
     }
 
-    val isUnilateral = station.loadMode == LoadMode.INDEPENDENT_PER_SIDE
-    repeat(warmupCount) { idx ->
+    val warmupSpecs = buildWarmupSetSpecs(
+      warmupCount = warmupCount,
+      workingAnchor = workingAnchor,
+      station = station,
+      measurementProfile = measurementProfile,
+    )
+    warmupSpecs.forEachIndexed { idx, (warmupAnchor, warmupReps) ->
       result.add(
         DraftSet(
           id = "dset_${UUID.randomUUID()}",
@@ -87,10 +95,10 @@ internal object DraftSectionBuilderSupport {
           sequenceIndex = idx,
           exerciseVersionId = exerciseVersionId,
           plannedAnchor = warmupAnchor,
-          plannedReactive = XpEconomyConfig.Default.warmupQuickAddReps,
+          plannedReactive = warmupReps,
           isUnilateralSplit = isUnilateral,
-          plannedReactiveLeft = if (isUnilateral) XpEconomyConfig.Default.warmupQuickAddReps else null,
-          plannedReactiveRight = if (isUnilateral) XpEconomyConfig.Default.warmupQuickAddReps else null,
+          plannedReactiveLeft = if (isUnilateral) warmupReps else null,
+          plannedReactiveRight = if (isUnilateral) warmupReps else null,
           stationSnapshot = station,
           targetZone = targetZone,
           attributes = SetAttributes(warmup = true),
@@ -114,10 +122,46 @@ internal object DraftSectionBuilderSupport {
           targetZone = targetZone,
           attributes = SetAttributes(),
           predictionTier = target.predictionTier,
+          targetReactiveMin = resolvedMin,
+          targetReactiveMax = resolvedMax,
         ),
       )
     }
     return result
+  }
+
+  private fun buildWarmupSetSpecs(
+    warmupCount: Int,
+    workingAnchor: Double?,
+    station: StationSnapshot,
+    measurementProfile: MeasurementProfile?,
+  ): List<Pair<Double?, Int>> {
+    if (warmupCount <= 0) return emptyList()
+    val supportsPapRamp = workingAnchor != null &&
+      workingAnchor > 0.0 &&
+      (measurementProfile == null || measurementProfile.anchorUnitClass == AnchorUnitClass.MASS_KG) &&
+      station.bodyweightFraction == 0.0
+    if (supportsPapRamp) {
+      val anchor = workingAnchor!!
+      val ramp = when (warmupCount) {
+        1 -> listOf(0.50 to 8)
+        2 -> listOf(0.55 to 8, 0.75 to 4)
+        else -> listOf(0.50 to 8, 0.65 to 5, 0.80 to 3)
+      }
+      return (0 until warmupCount).map { idx ->
+        val (pct, reps) = ramp[idx.coerceAtMost(ramp.lastIndex)]
+        PredictionMath.roundToIncrement(anchor * pct, station.incrementStep) to reps
+      }
+    }
+    val fallbackWarmupAnchor = if (workingAnchor != null && workingAnchor > 0.0) {
+      PredictionMath.roundToIncrement(
+        workingAnchor * XpEconomyConfig.Default.warmupQuickAddPercent,
+        station.incrementStep,
+      )
+    } else {
+      workingAnchor
+    }
+    return List(warmupCount) { fallbackWarmupAnchor to XpEconomyConfig.Default.warmupQuickAddReps }
   }
 
   fun finalizeSections(

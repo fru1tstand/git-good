@@ -84,6 +84,7 @@ internal class ActiveWorkoutCommandHandler(
     runMutation { mutateDraftUseCase.fillMuscleSlot(slotId, exerciseId) }
 
   fun completeAsPlanned(setId: String) {
+    if (latestDraft()?.isEffortLocked == false) return
     val seq = ++optimisticSeq
     flagsFlow.update { ActiveWorkoutOptimisticHelper.markOptimisticComplete(it, setId, seq) }
     scope.launch(dispatchers.main) {
@@ -205,6 +206,7 @@ internal class ActiveWorkoutCommandHandler(
   }
 
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
+    if (event.isCustomAchievedCompletion && latestDraft()?.isEffortLocked == false) return
     scope.launch(dispatchers.main) {
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
         if (event.targetZone != null || event.clearTargetZone) {
@@ -230,43 +232,24 @@ internal class ActiveWorkoutCommandHandler(
     }
   }
 
-  private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
-    scope.launch(dispatchers.main) {
-      val result = mutateDraftUseCase.savePlannedSetTarget(
-        setId = event.setId,
-        anchor = event.anchorValue,
-        reactive = event.reactiveValue,
-        left = event.leftReactive,
-        right = event.rightReactive,
-        pinAnchor = event.pinAnchor,
-        pinReactive = event.pinReactive,
-        unpinAnchor = event.unpinAnchor,
-        unpinReactive = event.unpinReactive,
-      )
-      when (result) {
-        is AppResult.Ok -> {
-          val pending = if (event.pinAnchor || event.pinReactive) {
-            ActiveWorkoutOptimisticHelper.buildPendingPropagation(latestDraft(), event)
-          } else {
-            null
-          }
-          flagsFlow.update { it.copy(overlayTarget = null, pendingTargetPropagation = pending) }
-        }
-        is AppResult.Err -> postError(result.error)
-      }
-    }
-  }
+  private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) =
+    saveActiveWorkoutPlannedTarget(
+      event = event,
+      scope = scope,
+      dispatchers = dispatchers,
+      flagsFlow = flagsFlow,
+      mutateDraftUseCase = mutateDraftUseCase,
+      latestDraft = latestDraft,
+      onError = ::postError,
+    )
 
-  fun applyTargetPropagation() {
-    val pending = flagsFlow.value.pendingTargetPropagation ?: return
-    flagsFlow.update { it.copy(pendingTargetPropagation = null) }
-    runMutation {
-      mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
-        pending.sourceSetId, pending.anchorValue, pending.reactiveValue,
-        pending.leftReactive, pending.rightReactive, pending.pinAnchor, pending.pinReactive,
-      )
-    }
-  }
+  fun applyTargetPropagation() = applyActiveWorkoutTargetPropagation(
+    scope = scope,
+    dispatchers = dispatchers,
+    flagsFlow = flagsFlow,
+    mutateDraftUseCase = mutateDraftUseCase,
+    onError = ::postError,
+  )
 
   fun dismissTargetPropagation() = flagsFlow.update { it.copy(pendingTargetPropagation = null) }
 

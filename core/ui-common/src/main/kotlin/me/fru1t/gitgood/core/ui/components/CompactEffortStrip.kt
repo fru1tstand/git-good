@@ -1,6 +1,8 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -93,8 +95,13 @@ fun CompactEffortStrip(
     targetState = isLocked,
     modifier = modifier.fillMaxWidth().testTag(tagPrefix),
     transitionSpec = {
-      (fadeIn(tween(200)) + expandVertically(tween(220)))
-        .togetherWith(fadeOut(tween(150)) + shrinkVertically(tween(200)))
+      if (targetState) {
+        // Immediate collapse when locking Effort so metric pop propagation starts immediately.
+        EnterTransition.None togetherWith ExitTransition.None
+      } else {
+        (fadeIn(tween(180)) + expandVertically(tween(200)))
+          .togetherWith(fadeOut(tween(140)) + shrinkVertically(tween(180)))
+      }
     },
     label = "compact_effort_lock_transition",
   ) { locked ->

@@ -170,4 +170,6 @@ data class DraftSet(
   val basePlannedReactive: Int? = null,
   val plannedReactiveLeft: Int? = null,
   val plannedReactiveRight: Int? = null,
+  val targetReactiveMin: Int? = null,
+  val targetReactiveMax: Int? = null,
 )

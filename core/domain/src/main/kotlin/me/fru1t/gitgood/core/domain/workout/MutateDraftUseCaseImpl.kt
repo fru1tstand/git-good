@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
+import me.fru1t.gitgood.core.contracts.workout.TargetPropagationResult
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
@@ -222,23 +223,32 @@ class MutateDraftUseCaseImpl @Inject constructor(
   override suspend fun savePlannedSetTarget(
     setId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?,
     pinAnchor: Boolean, pinReactive: Boolean, unpinAnchor: Boolean, unpinReactive: Boolean,
+    targetReactiveMin: Int?, targetReactiveMax: Int?,
   ): AppResult<Unit> = withContext(dispatcherProvider.io) {
-    planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive, unpinAnchor, unpinReactive)
+    planningActions.savePlannedSetTarget(
+      setId, anchor, reactive, left, right, pinAnchor, pinReactive, unpinAnchor, unpinReactive,
+      targetReactiveMin, targetReactiveMax,
+    )
   }
 
   override suspend fun previewSetMetricForEffort(
     setId: String, anchorOverride: Double?, reactiveOverride: Int?, leftOverride: Int?,
     rightOverride: Int?, isAnchorManual: Boolean, isReactiveManual: Boolean,
+    targetReactiveMin: Int?, targetReactiveMax: Int?,
   ): AppResult<SetMetricEffortPreview> = withContext(dispatcherProvider.default) {
     planningActions.previewSetMetricForEffort(
       setId, anchorOverride, reactiveOverride, leftOverride, rightOverride, isAnchorManual, isReactiveManual,
+      targetReactiveMin, targetReactiveMax,
     )
   }
 
   override suspend fun propagatePlannedTargetToRemainingSets(
-    sourceSetId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?, pinAnchor: Boolean, pinReactive: Boolean,
-  ): AppResult<Int> = withContext(dispatcherProvider.io) {
-    planningActions.propagatePlannedTargetToRemainingSets(sourceSetId, anchor, reactive, left, right, pinAnchor, pinReactive)
+    sourceSetId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?,
+    pinAnchor: Boolean, pinReactive: Boolean, targetReactiveMin: Int?, targetReactiveMax: Int?,
+  ): AppResult<TargetPropagationResult> = withContext(dispatcherProvider.io) {
+    planningActions.propagatePlannedTargetToRemainingSets(
+      sourceSetId, anchor, reactive, left, right, pinAnchor, pinReactive, targetReactiveMin, targetReactiveMax,
+    )
   }
 
   override suspend fun resetManualPins(): AppResult<Unit> =

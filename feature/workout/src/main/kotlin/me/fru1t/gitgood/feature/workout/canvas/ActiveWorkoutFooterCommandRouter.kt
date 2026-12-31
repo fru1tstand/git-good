@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
@@ -11,6 +12,7 @@ import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
@@ -21,7 +23,7 @@ internal fun handleActiveWorkoutFooterEvent(
   flagsFlow: MutableStateFlow<CanvasInteractionFlags>,
   timerServiceController: TimerServiceController,
   mutateDraftUseCase: MutateDraftUseCase,
-  runMutation: (suspend () -> me.fru1t.gitgood.core.contracts.common.AppResult<*>) -> Unit,
+  runMutation: (suspend () -> AppResult<*>) -> Unit,
   onToggleSetCountMode: () -> Unit,
   onStartManualRest: () -> Unit,
   onPauseAndExit: () -> Unit,
@@ -37,7 +39,10 @@ internal fun handleActiveWorkoutFooterEvent(
       flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
       runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(event.value0to10) }
     }
-    FooterUiEvent.DismissEffortCard -> runMutation { mutateDraftUseCase.setEffortLocked(true) }
+    FooterUiEvent.DismissEffortCard -> {
+      flagsFlow.update { it.copy(effortCascadeToken = it.effortCascadeToken + 1) }
+      runMutation { mutateDraftUseCase.lockAndApplyEffortGoal(EffortLevelSpec.NEUTRAL) }
+    }
     FooterUiEvent.UnlockEffortSlider -> runMutation { mutateDraftUseCase.setEffortLocked(false) }
     FooterUiEvent.ToggleSetCountMode -> onToggleSetCountMode()
     FooterUiEvent.ResetManualPins -> {
@@ -89,6 +94,8 @@ internal fun handleActiveWorkoutEntryEvent(
           rightOverride = event.rightReactive,
           isAnchorManual = event.isAnchorManual,
           isReactiveManual = event.isReactiveManual,
+          targetReactiveMin = event.targetReactiveMin,
+          targetReactiveMax = event.targetReactiveMax,
         )
         if (res is AppResult.Ok) {
           val p = res.value
@@ -125,5 +132,87 @@ internal fun handleActiveWorkoutEntryEvent(
     }
     is SetEntryUiEvent.ToggleAttribute -> runMutation { mutateDraftUseCase.toggleSetAttribute(event.setId, event.attribute) }
     is SetEntryUiEvent.ToggleCutShort -> runMutation { mutateDraftUseCase.setExerciseCutShort(event.draftExerciseId, event.cutShort) }
+  }
+}
+
+internal fun saveActiveWorkoutPlannedTarget(
+  event: SetEntryUiEvent.SavePlannedTarget,
+  scope: CoroutineScope,
+  dispatchers: DispatcherProvider,
+  flagsFlow: MutableStateFlow<CanvasInteractionFlags>,
+  mutateDraftUseCase: MutateDraftUseCase,
+  latestDraft: () -> ActiveDraftState?,
+  onError: (AppError) -> Unit,
+) {
+  scope.launch(dispatchers.main) {
+    val result = mutateDraftUseCase.savePlannedSetTarget(
+      setId = event.setId,
+      anchor = event.anchorValue,
+      reactive = event.reactiveValue,
+      left = event.leftReactive,
+      right = event.rightReactive,
+      pinAnchor = event.pinAnchor,
+      pinReactive = event.pinReactive,
+      unpinAnchor = event.unpinAnchor,
+      unpinReactive = event.unpinReactive,
+      targetReactiveMin = event.targetReactiveMin,
+      targetReactiveMax = event.targetReactiveMax,
+    )
+    when (result) {
+      is AppResult.Ok -> {
+        val shouldPrompt = event.pinAnchor || event.pinReactive ||
+          (event.targetReactiveMin != null && event.targetReactiveMax != null)
+        val pending = if (shouldPrompt) {
+          ActiveWorkoutTargetPropagationHelper.buildPendingPropagation(latestDraft(), event)
+        } else {
+          null
+        }
+        flagsFlow.update { it.copy(overlayTarget = null, pendingTargetPropagation = pending) }
+      }
+      is AppResult.Err -> onError(result.error)
+    }
+  }
+}
+
+internal fun applyActiveWorkoutTargetPropagation(
+  scope: CoroutineScope,
+  dispatchers: DispatcherProvider,
+  flagsFlow: MutableStateFlow<CanvasInteractionFlags>,
+  mutateDraftUseCase: MutateDraftUseCase,
+  onError: (AppError) -> Unit,
+) {
+  val pending = flagsFlow.value.pendingTargetPropagation ?: return
+  flagsFlow.update { it.copy(pendingTargetPropagation = null) }
+  scope.launch(dispatchers.main) {
+    when (
+      val res = mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
+        sourceSetId = pending.sourceSetId,
+        anchor = pending.anchorValue,
+        reactive = pending.reactiveValue,
+        left = pending.leftReactive,
+        right = pending.rightReactive,
+        pinAnchor = pending.pinAnchor,
+        pinReactive = pending.pinReactive,
+        targetReactiveMin = pending.targetReactiveMin,
+        targetReactiveMax = pending.targetReactiveMax,
+      )
+    ) {
+      is AppResult.Ok -> {
+        val prop = res.value
+        if (prop.updatedSetIds.isNotEmpty()) {
+          flagsFlow.update { cur ->
+            cur.copy(
+              propagationPopEvent = PropagationPopEvent(
+                token = (cur.propagationPopEvent?.token ?: 0) + 1,
+                orderedSetIds = prop.updatedSetIds,
+                anchorSetIds = prop.anchorChangedSetIds,
+                reactiveSetIds = prop.reactiveChangedSetIds,
+              ),
+            )
+          }
+        }
+      }
+      is AppResult.Err -> onError(res.error)
+    }
   }
 }

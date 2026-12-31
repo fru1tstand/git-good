@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
@@ -122,6 +123,7 @@ class ActiveWorkoutScreenTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 3,
+      isEffortLocked = true,
       completedSetRowsCount = completedCount,
       totalSetRowsCount = total,
       totalCompletedExercises = if (total >= 1 && completedCount == total) 1 else 0,
@@ -176,8 +178,7 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_fatigue_pill_sec_1_back")
       .assertIsDisplayed()
       .assertTextContains("Back 39%", substring = true)
-    composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_set_set_p1"))
+    composeRule.scrollWorkoutNodeAboveFooter("workout_set_set_p1", "workout_set_set_p1_live_chip_apply")
     // Tier-0 tooltip stays hidden on initial load (only triggers post Lock & Set Goal cascade)
     composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
     composeRule.onNodeWithTag("workout_set_set_p1_reactive_metric")
@@ -213,8 +214,7 @@ class ActiveWorkoutScreenTest {
     // ADR-016: Zero visible ⋮ buttons on section headers, planned set rows, or completed set rows
     composeRule.onNodeWithTag("workout_section_sec_1_overflow_trigger").assertDoesNotExist()
     composeRule.onNodeWithTag("workout_set_set_c1_overflow_trigger").assertDoesNotExist()
-    composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_set_set_p1"))
+    composeRule.scrollWorkoutNodeAboveFooter("workout_set_set_p1")
     composeRule.onNodeWithTag("workout_set_set_p1_overflow_trigger").assertDoesNotExist()
 
     // Inline row gestures: short tap complete box -> Custom Achieved Entry; hold -> Complete As-Planned
@@ -302,9 +302,7 @@ class ActiveWorkoutScreenTest {
       ActiveWorkoutContent(state = state, onEvent = { events += it })
     }
 
-    composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_rir_dex_1"))
-    composeRule.onNodeWithTag("workout_rir_dex_1_moderate").performClick()
+    composeRule.scrollWorkoutNodeAboveFooter("workout_rir_dex_1", "workout_rir_dex_1_moderate").performClick()
     assertEquals(ActiveWorkoutUiEvent.SetExerciseRir("dex_1", RirFeedback.MODERATE), events.last())
   }
 
@@ -364,6 +362,7 @@ class ActiveWorkoutScreenTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = 0,
       totalSetRowsCount = 2,
       totalCompletedExercises = 0,
@@ -379,7 +378,12 @@ class ActiveWorkoutScreenTest {
     composeRule.setContent { ActiveWorkoutContent(state = state, onEvent = {}) }
 
     composeRule.onNodeWithTag("workout_canvas_list")
-      .performScrollToNode(hasTestTag("workout_missing_bw_banner"))
+      .performScrollToNode(hasTestTag("workout_section_sec_pull_header"))
+    val headerTop = composeRule.onNodeWithTag("workout_section_sec_pull_header")
+      .fetchSemanticsNode().boundsInRoot.top
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, headerTop) }
+    composeRule.waitForIdle()
     val bannerTop = composeRule.onNodeWithTag("workout_missing_bw_banner")
       .fetchSemanticsNode().boundsInRoot.top
     val pullHeaderBottom = composeRule.onNodeWithTag("workout_section_sec_pull_header")
@@ -422,6 +426,7 @@ class ActiveWorkoutScreenTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
+      isEffortLocked = true,
       completedSetRowsCount = 0,
       totalSetRowsCount = 1,
       totalCompletedExercises = 0,
