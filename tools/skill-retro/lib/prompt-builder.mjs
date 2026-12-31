@@ -1,17 +1,14 @@
 /**
- * Deterministic Quick Retro / Deep Retro / Compare prompt & count builder (v3).
- * Selects strictly from exact normalIncluded / deepIncluded runs and wraps all
- * retro modes in `swarm-harder` with Step 5 scoped auto-commit & auto-archive.
+ * Deterministic Deep Retro / Compare prompt & count builder.
+ * Selects strictly from exact deepIncluded runs and wraps all retro modes
+ * in `swarm-harder` with Step 5 scoped auto-commit & auto-archive.
  */
 
-function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runIdsHint }) {
-  const markArg = retroKind === 'deep'
-    ? 'retroKind: "deep", markDeepRetro: true'
-    : 'retroKind: "normal", markNormalRetro: true';
+function buildSwarmHarderInstructions({ mode, step1AuditBullets, runIdsHint }) {
+  const markArg = 'retroKind: "deep", markDeepRetro: true';
   const archiveTarget = runIdsHint || 'reviewed runIds';
-  const auditorCadence = retroKind === 'deep'
-    ? 'Deep Retro: **always** spawn both `retro-judgement` and `retro-test-roi` (plus any general scouts on `Gemini Hydrogen (High)`).'
-    : 'Normal Retro smart-trigger: auto-spawn `retro-judgement` if any reviewed run had `NEEDS_LGTM` user overrides/reversals or rule-touching deviations; auto-spawn `retro-test-roi` if any reviewed run touched `*Test*.kt`, had `verifyGradleRuns >= 2` / `fixerSpawned`, or ran `adb-snap.mjs`.';
+  const auditorCadence =
+    'Deep Retro: **always** spawn both `retro-judgement` and `retro-test-roi` (pin `retro-judgement` to `Gemini Neon (High)` and `retro-test-roi` + any general scouts to `Gemini Hydrogen (High)` when spanning `>5` distinct runs).';
   const lines = [
     'Pipeline rules (follow `.agents/skills/swarm-harder/SKILL.md` strictly):',
     '- Coordinator stays a thin pipeline orchestrator (Turn 1: read `.agents/skills/swarm-harder/SKILL.md` alongside an immediate ack; run MCP `retro_sync({})` in Step 0 before spawning `architect` so newly finished runs and `self-eval.json` are indexed; never read repo files or logs yourself; delegate Step 1 to `architect` on Neon High).',
@@ -24,6 +21,7 @@ function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runI
     `  - Dedicated read-only retro auditors (${auditorCadence}) spawned by \`architect\` via \`swarm(action="add", workspace="inherit")\` (writing full findings to their own scratch file + 1-line board pointer, killed before Step 1 \`[done]\`):`,
     '    - `retro-judgement` (pin to `Gemini Neon (High)`): audits user LGTM overrides, `Q#` reversals, and friction against VCS-tracked skills/ADRs/`docs/UI_CONTRACTS.md` + `run_annotations.notes`; emits structured `Q# [Judgement Tuning]` open questions (Proposed Principle, Supporting Evidence, Counter-Evidence & Exceptions, Overfitting Risk & Scope Guard, Prior-Learning Contradictions checked via git history of `.agents/**`, `docs/DECISIONS.md`, `docs/UI_CONTRACTS.md` + `run_annotations.notes`, Concrete Options, Recommended Default). Every proposed change MUST be a **VCS-commit-able** file edit (strictly file-based codified knowledge; never a knowledge DB — SQLite remains local telemetry cache only).',
     '    - `retro-test-roi` (pin to `Gemini Hydrogen (High)`): audits `*Test*.kt` diffs (`git show --stat <sha> -- \'*Test*.kt\'`), Gradle failure/retry slices, `verifyGradleRuns`/`verifyFixFilesCount`/`fixerSpawned`, and `adb-snap.mjs` usage; flags statically-checkable Robolectric smoke tests, flaky churn, and zero-yield device snaps; proposes strictly **VCS-commit-able** test trims/migrations or `audit-hygiene.mjs` graduations (anti-overfitting guard: never trim tests guarding real interactions, `344dp`/`320dp` tight bounds, or domain invariants).',
+    '  - Anti-overfitting & Zero-Edit Exit Default: fix deterministic bugs/tool defects on 1st occurrence (graduating into `audit-hygiene.mjs`/`tools/scripts/` where possible); for new `SKILL.md` prose rules, prefer `>= 2` recurring run instances or high-severity impact and target net-neutral/negative `SKILL.md` lines (`~5–10%` retro spend share is an advisory signal, not a hard cap). If the cohort is clean and zero fixes are warranted, classify `AUTO_PROCEED + LIGHTWEIGHT`, skip `reviewer`/`impl`, and proceed straight to Step 5 annotate/archive.',
     '  - Run `node tools/scripts/audit-hygiene.mjs` and inspect `git status --short`.',
     '  - Classify `gate` (`AUTO_PROCEED` | `NEEDS_LGTM`) and `rigor` (`LIGHTWEIGHT` | `STANDARD`, default `STANDARD` when unsure) per `swarm-harder/SKILL.md` without capping/bundling open questions or hiding decisions in footnotes. Write full uncapped `Q#`s into `plan.md` and post ONLY a compact pointer summary (`[plan.md](file:///...)`, `gate`/`rigor`, scope summary, 1-line `Q#` title index) for inline user LGTM (`Archive reviewed runs: Yes (default) / No` opt-out); skip `reviewer`/`impl` if zero repo/skill fixes are needed (just annotate, archive if approved, and report). Pin general scouts and `retro-test-roi` to `Gemini Hydrogen (High)`, and `retro-judgement` to `Gemini Neon (High)`.',
     '- Steps 2–4 (`STANDARD`): `architect` plan -> `reviewer` audit -> `Hydrogen High` `impl` applies edits, runs `npm --prefix tools/skill-retro run build:ui`, `npm --prefix tools/skill-retro test`, `node tools/scripts/audit-hygiene.mjs`, hot-restarts via `node tools/scripts/restart-mcp.mjs` if `tools/skill-retro/` changed -> `reviewer` diff-first `PASS` / `PASS WITH NITS`.',
@@ -39,7 +37,7 @@ function buildSwarmHarderInstructions({ mode, retroKind, step1AuditBullets, runI
 }
 
 export function prepareRetroPrompt(store, analytics, options = {}) {
-  const mode = options.mode === 'deep' || options.mode === 'compare' ? options.mode : 'quick';
+  const mode = options.mode === 'compare' ? 'compare' : 'deep';
   const onlySinceLastDeep = Boolean(options.onlySinceLastDeep);
   const baseFilters = {
     allProjects: Boolean(options.allProjects),
@@ -53,17 +51,11 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
   const counts = store.getActionCounts(baseFilters);
   const allList = store.listRuns({ ...baseFilters, includeExcluded: true, limit: 2000 });
 
-  let targetRuns = [];
-  if (mode === 'quick') {
-    targetRuns = allList.runs.filter((r) => r.normalIncluded);
-  } else if (mode === 'deep') {
-    targetRuns = allList.runs.filter((r) => r.deepIncluded);
-  }
-
+  const targetRuns = mode === 'deep' ? allList.runs.filter((r) => r.deepIncluded) : [];
   const runCount = targetRuns.length;
   const conversationCount = targetRuns.reduce((sum, r) => sum + (Number(r.agentCount) || 1), 0);
   const runIds = targetRuns.map((r) => r.runId);
-  const trendsFilters = (mode === 'quick' || mode === 'deep') && runIds.length > 0 ? { ...baseFilters, runIds } : baseFilters;
+  const trendsFilters = mode === 'deep' && runIds.length > 0 ? { ...baseFilters, runIds } : baseFilters;
   const trends = analytics.computeTrends(trendsFilters);
   const topPareto = (trends.failurePareto || [])
     .slice(0, 3)
@@ -87,7 +79,6 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
       `After (${cmp.afterLabel}): ${cmp.after.runs} runs, ${cmp.after.cacheHitPct}% cache hit, avg ${cmp.after.avgUncachedTokens} uncached tokens, avg ${cmp.after.avgActiveSec}s active.`,
       ...buildSwarmHarderInstructions({
         mode: 'compare',
-        retroKind: 'normal',
         step1AuditBullets: [
           '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`compare`, `trends`, `inspect` — never run `sync` or `slice` inside the worker sandbox, which hides other brain dirs) and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
         ],
@@ -97,7 +88,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
       mode,
       runCount,
       conversationCount,
-      unreviewedRunCount: counts.quickRuns,
+      unreviewedRunCount: counts.deepReadyProductRuns,
       runIds: [],
       summaryLabel,
       prompt,
@@ -109,51 +100,21 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     return `- ${r.runId} | ${label} | ${r.runKind} | ${r.agentCount} convs | ${r.cacheHitPct}% cache | ${r.nonColdSpikes} spikes | ${r.failedCommandCount} failures`;
   });
 
-  if (mode === 'quick') {
-    const summaryLabel = `${runCount} eligible runs (${conversationCount} convs)`;
-    const prompt = runCount === 0
-      ? 'No eligible Swarm runs remain for Normal Retro — check Normal on any row in Runs & Selection to include or re-run, or run retro_sync first.'
-      : [
-          `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Quick Skill Retro over ${summaryLabel}.`,
-          topPareto ? `Top failure modes right now: ${topPareto}.` : '',
-          `Target runs:\n${runLines.join('\n')}`,
-          ...buildSwarmHarderInstructions({
-            mode: 'quick',
-            retroKind: 'normal',
-            runIdsHint: runIds.join(', '),
-            step1AuditBullets: [
-              '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --normal-eligible`, `inspect` on each target run) — never run `sync` or `slice` inside the worker sandbox (which hides other brain dirs) — and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items (cache spikes, wakeups, or repeated failures) to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
-            ],
-          }),
-        ]
-          .filter(Boolean)
-          .join('\n');
-
-    return {
-      mode,
-      runCount,
-      conversationCount,
-      unreviewedRunCount: counts.quickRuns,
-      runIds,
-      summaryLabel,
-      prompt,
-    };
-  }
-
   const summaryLabel = `${runCount} runs (${conversationCount} convs)`;
+  const listArgsHint = onlySinceLastDeep ? '{ deepEligibleOnly: true, onlySinceLastDeep: true }' : '{ deepEligibleOnly: true }';
   const deepRunIdsHint = runIds.length > 15
-    ? `${runIds.slice(0, 15).join(', ')} ... (+${runIds.length - 15} more; query retro_list_runs({ deepEligibleOnly: true }))`
+    ? `${runIds.slice(0, 15).join(', ')} ... (+${runIds.length - 15} more; query retro_list_runs(${listArgsHint}))`
     : runIds.join(', ');
+  const runsCmdFlags = onlySinceLastDeep ? 'runs --deep-eligible --only-since-last-deep' : 'runs --deep-eligible';
   const prompt = [
     `Run the \`swarm-harder\` skill (\`.agents/skills/swarm-harder/SKILL.md\`) for a Deep Longitudinal Skill Retro across ${summaryLabel}.`,
     topPareto ? `Failure Pareto leaders: ${topPareto}.` : '',
     runLines.length ? `Top recent runs:\n${runLines.slice(0, 8).join('\n')}` : 'No eligible Swarm runs indexed yet — call retro_sync first.',
     ...buildSwarmHarderInstructions({
       mode: 'deep',
-      retroKind: 'deep',
       runIdsHint: deepRunIdsHint,
       step1AuditBullets: [
-        '2. Query pre-indexed SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs --deep-eligible`, `trends`, `compare` before vs after recent baseline changes, plus `inspect` on top 3–5 outlier runs and check feedback-batch ROI & skill scorecard) — never run `sync` or `slice` inside the worker sandbox — and send one batched `requests` list of outlier `(conversationId, stepIndex, window)` items to coordinator to write via MCP `retro_fetch_slice({ requests, outputPath: "<scratchDir>\\slices.json" })` (never re-emit slices via `write_file`).',
+        `2. Query pre-indexed SQLite via \`node tools/skill-retro/bin/skill-retro.mjs\` (\`${runsCmdFlags}\`, \`trends --bucket week\`, \`compare\` vs prior baseline including \`skillVersionBreakdown\` longitudinal regression & drift detection, plus \`inspect\` on top 3–5 outlier runs and \`swarm-retro\` ride-alongs, and check feedback-batch ROI & skill scorecard) — never run \`sync\` or \`slice\` inside the worker sandbox — and send one batched \`requests\` list of outlier \`(conversationId, stepIndex, window)\` items to coordinator to write via MCP \`retro_fetch_slice({ requests, outputPath: "<scratchDir>\\\\slices.json" })\` (never re-emit slices via \`write_file\`).`,
         '3. For large Deep Retros spanning >5 distinct runs: `architect` may spawn temporary read-only scouts via `swarm(action="add", workspace="inherit")` to query SQLite via `node tools/skill-retro/bin/skill-retro.mjs` (`runs`, `inspect`, `trends`, `compare`) and analyze coordinator-fetched `<scratchDir>\\slices.json`, writing unbounded full findings to `<scratchDir>/scout-<name>.md` + 1-line board pointer, then `kill` scouts before Step 1 `[done]`.',
         '4. Mandatory Subtractive Pruning & Graduation Pass: check `audit-hygiene.mjs` for any `SKILL.md` over line budget (`<= 120` standard, `<= 250` `swarm-harder`), inspect `skillVersionBreakdown` in `retro_trends` / `retro_compare` across `skillVersion` cohorts, graduate deterministic rules into `audit-hygiene.mjs`/`tools/scripts/`, delete obsolete workarounds older than 2 skill versions whose failures no longer recur, and target net-neutral or net-negative `SKILL.md` line delta.',
       ],
@@ -166,7 +127,7 @@ export function prepareRetroPrompt(store, analytics, options = {}) {
     mode,
     runCount,
     conversationCount,
-    unreviewedRunCount: counts.quickRuns,
+    unreviewedRunCount: counts.deepReadyProductRuns,
     runIds,
     summaryLabel,
     prompt,

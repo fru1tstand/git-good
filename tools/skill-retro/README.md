@@ -1,6 +1,6 @@
 # Skill Retro (`skill-retro`)
 
-Local-first Antigravity conversation telemetry, prompt-cache analytics, swarm tree rollups, right-click UI feedback dispatch, and 1-click `swarm-harder` Normal/Deep/Compare Retro launcher for **Git Good**.
+Local-first Antigravity conversation telemetry, prompt-cache analytics, swarm tree rollups, right-click UI feedback dispatch, and 1-click `swarm-harder` Deep/Compare Retro launcher for **Git Good**.
 
 ## 1. Architecture & Storage
 
@@ -16,12 +16,12 @@ Local-first Antigravity conversation telemetry, prompt-cache analytics, swarm tr
 Enable the `Skill Retro Sync & Launcher` sidecar under **Plugins → Skill Retro** in Antigravity to get:
 - Automatic `ConversationService/ListConversations` hydration (exact conversation titles, `archived` flags, `projectId`, and authoritative `parentConversationId`/`rootConversationId`) on `retro_sync` and dashboard loads.
 - 1-click `UpdateConversation` archiving via `retro_archive_runs` (atomic Antigravity + SQLite sync).
-- 1-click `CreateConversation` launch for **Run Retro**, **Run Deep Retro**, and **Address UI Feedback** directly from both **Global** sidebar and **`aux_pane`** views (falls back cleanly to `app.sendMessage` in `aux_pane` or clipboard copy when the sidecar is off).
+- 1-click `CreateConversation` launch for **Run Deep Retro** and **Address UI Feedback** directly from both **Global** sidebar and **`aux_pane`** views (falls back cleanly to `app.sendMessage` in `aux_pane` or clipboard copy when the sidecar is off).
 
 ## 3. Retro Workflow (`swarm-harder`) & Ride-Along
 
-- **Swarm-Harder Retros:** **Run Retro**, **Run Deep Retro**, and **Compare** prompts all run through `swarm-harder` (Step 1 slice-verified audit + LGTM gate, `TRIVIAL` fast-path when zero fixes are needed, Step 4 independent review, and **Step 5 scoped auto-commit** + `retro_annotate` + `retro_archive_runs`).
-- **`Swarm · Retro` Ride-Along:** Retro runs are classified as `swarm-retro` (`Swarm · Retro` badge) and **always** remain eligible for both Normal and Deep retros so prior retro findings and fixes are verified alongside the next feature batch (or click **Run Retro** immediately for a 1-click meta-retro).
+- **Swarm-Harder Retros:** **Run Deep Retro** and **Compare** prompts all run through `swarm-harder` (Step 1 slice-verified audit + LGTM gate, `AUTO_PROCEED + LIGHTWEIGHT` fast-path when zero fixes are needed, Step 4 independent review, and **Step 5 scoped auto-commit** + `retro_annotate` + `retro_archive_runs`).
+- **`Swarm · Retro` Ride-Along:** Retro runs are classified as `swarm-retro` (`Swarm · Retro` badge) and **always** remain eligible for Deep retros so prior retro findings and fixes are verified alongside the next feature batch.
 
 ## 4. Privacy & Zero-PII Guarantee
 
@@ -32,9 +32,9 @@ Enable the `Skill Retro Sync & Launcher` sidecar under **Plugins → Skill Retro
 ## 5. Interactive MCP App (`ui://skill-retro/app.html`)
 
 - Open via `open_skill_retro`, the side-pane **`+`** menu (`aux_pane`), or the left sidebar (`global`).
-- **Action Strip:** **Run Retro** shows `quickFeatureRuns + quickRetroRuns` ride-along counts; **Run Deep Retro** covers longitudinal eligible runs (`Only since last deep` toggle).
-- **Overview & Trends:** Per-conversation trend chart (`conversationPoints`, max 100 most recent eligible runs ordered oldest → newest), failure-mode Pareto, feedback batch ROI, and skill/model scorecards.
-- **Runs & Selection Tab:** Segmented pills (`Normal (N)` | `Deep (M)` | `Not Selected (U)` | `All (T)`), split color-coded `Normal` (green) and `Deep` (cyan) inclusion checkboxes (non-eligible runs unchecked by default; independent per-kind manual overrides), `Swarm · Feedback` / `Swarm · Retro` / `Swarm` / `Other` badges, independent `Normal ✓` / `Deep ✓` badges, and `apiErrorSummary` + diagnostics in the drilldown.
+- **Action Strip:** **Run Deep Retro** shows `deepFeatureRuns + deepRetroRuns` product/ride-along counts (`Only since last deep` toggle checked by default), alongside the `x/20 since last Deep` readiness pill (`Ready · x/20 runs` once `>= 20` completed product runs accumulate).
+- **Overview & Trends:** `Retro share` Cost KPI sub-line (`retroEstimatedCost` / `retroCostSharePct`), per-run trend chart (`conversationPoints`, max 100 most recent eligible runs ordered oldest → newest), failure-mode Pareto, feedback batch ROI, and skill/model scorecards.
+- **Runs & Selection Tab:** Segmented pills (`Included (N)` | `Not Selected (U)` | `All (T)`), single `Include` checkbox column (non-eligible runs unchecked by default; manual overrides), `Swarm · Feedback` / `Swarm · Retro` / `Swarm` / `Other` badges, `Deep ✓` badges, and `apiErrorSummary` + diagnostics in the drilldown.
 - **Right-Click UI Feedback:** Right-click any UI element (outside text inputs) to inspect its `data-ui-target` chain, attach a comment, and dispatch via **`💬 Feedback (N)`** as a `swarm-harder` polish pass.
 
 ## 6. MCP Tools (`mcp-server.mjs`)
@@ -48,9 +48,9 @@ Add these 4 rules once under Antigravity **`/permissions`** (Global or Project A
 
 ```text
 mcp(skill-retro_skill-retro/*)
-command(node tools/scripts/restart-mcp.mjs)
-command(git add)
-command(git commit)
+unsandboxed(node tools/scripts/restart-mcp.mjs)
+unsandboxed(git add)
+unsandboxed(git commit)
 ```
 
 ## 8. CLI, Build & Test
@@ -58,13 +58,13 @@ command(git commit)
 ```powershell
 node tools/skill-retro/bin/skill-retro.mjs sync [--force]
 node tools/skill-retro/bin/skill-retro.mjs counts [--only-since-last-deep]
-node tools/skill-retro/bin/skill-retro.mjs runs [--normal-eligible] [--deep-eligible] [--limit 20] [--batch-only]
+node tools/skill-retro/bin/skill-retro.mjs runs [--deep-eligible] [--only-since-last-deep] [--limit 20] [--batch-only]
 node tools/skill-retro/bin/skill-retro.mjs inspect <runId>
 node tools/skill-retro/bin/skill-retro.mjs trends [--bucket day|week|run] [--batch-only]
 node tools/skill-retro/bin/skill-retro.mjs compare --before <tag> --after <tag>
 node tools/skill-retro/bin/skill-retro.mjs slice <conversationId> --step <n> [--window 3]
-node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --retro-kind normal --reviewed [--notes "<text>"]
-node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --normal-override <include|exclude|auto> [--deep-override <include|exclude|auto>]
+node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --retro-kind deep --deep-retro [--notes "<text>"]
+node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --deep-override <include|exclude|auto>
 node tools/skill-retro/bin/skill-retro.mjs annotate <runId> --exclude
 node tools/skill-retro/bin/skill-retro.mjs import-metrics <path>
 node tools/skill-retro/bin/skill-retro.mjs export-metrics [--out <path>]

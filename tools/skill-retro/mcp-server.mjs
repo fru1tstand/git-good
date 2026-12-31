@@ -197,8 +197,8 @@ function buildToolEntries({ store, analytics, sidecarIpc, uiFeedback, autoSyncCo
       return okResult(buildDashboardPayload(payloadCtx, args, 200));
     }),
     appTool('app_inspect_run', 'Inspect run tree details for UI drilldown.', { runId: str(), onlySinceLastDeep: bool() }, async (args) => okResult(store.inspectRun(args.runId, { onlySinceLastDeep: Boolean(args.onlySinceLastDeep) })), ['runId']),
-    appTool('app_prepare_retro_prompt', 'Prepare Quick, Deep, or Compare Retro prompt with exact eligible counts.', {
-      mode: { type: 'string', enum: ['quick', 'deep', 'compare'] }, quickLimit: num(), includeReviewed: bool(), onlySinceLastDeep: bool(),
+    appTool('app_prepare_retro_prompt', 'Prepare Deep or Compare Retro prompt with exact eligible counts (legacy mode "quick" aliases to "deep").', {
+      mode: { type: 'string', enum: ['deep', 'compare', 'quick'] }, quickLimit: num(), includeReviewed: bool(), onlySinceLastDeep: bool(),
       allProjects: bool(), since: str(), workflow: str(), batchOnly: bool(), beforeTag: str(), afterTag: str(), beforeSkillVersion: str(), afterSkillVersion: str(), cutoffDate: str(),
     }, async (args) => {
       ensureFreshSync(true);

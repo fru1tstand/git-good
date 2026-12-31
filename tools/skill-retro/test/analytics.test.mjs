@@ -313,3 +313,42 @@ test('analytics computes chronological conversationPoints capped at 100 and hono
     ws.cleanup();
   }
 });
+
+test('analytics computeDashboardKpis computes retroRunCount, retroEstimatedCost, and retroCostSharePct accurately', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const prodId = '11111111-0000-4000-8000-000000000001';
+    const retroId = '22222222-0000-4000-8000-000000000002';
+    const filePath = path.join(ws.repoRoot, 'feature', 'Kpi.kt');
+    // 1M uncached * $2.50 = $2.50 on product; 1M uncached * $2.50 = $2.50 on retro -> 50% share
+    writeTranscript(ws.brainDir, prodId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-27T10:00:00Z', content: '/swarm-harder Build feature' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-27T10:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1_000_000, cache_read_tokens: 0, output_tokens: 0, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: filePath } }] },
+    ]);
+    writeTranscript(ws.brainDir, retroId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-27T11:00:00Z', content: 'Run Deep Skill Retro' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-27T11:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1_000_000, cache_read_tokens: 0, output_tokens: 0, tool_calls: [{ name: 'retro_annotate', args: {} }, { name: 'read_file', args: { Path: filePath } }] },
+    ]);
+    store.sync();
+
+    const analytics = createAnalytics(store);
+    const kpis = analytics.computeDashboardKpis(store.listRuns({ includeExcluded: true }).runs, store.getPricingInfo());
+    assert.equal(kpis.totalRuns, 2);
+    assert.equal(kpis.retroRunCount, 1);
+    assert.equal(kpis.estimatedCost, 5);
+    assert.equal(kpis.retroEstimatedCost, 2.5);
+    assert.equal(kpis.retroCostSharePct, 50);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});

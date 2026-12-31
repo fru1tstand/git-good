@@ -9,10 +9,16 @@ import {
 import { runKindBadge, verdictBadge } from './detail-view.js';
 
 export function renderKpis(kpis = {}, unit = '$') {
+  const currency = kpis.costUnitLabel || unit;
+  const costSub = kpis.estimatedCost != null
+    ? ((kpis.retroRunCount || 0) > 0 && (kpis.estimatedCost || 0) > 0
+        ? `Est. ${formatCost(kpis.estimatedCost, currency)} · Retro ${formatPct(kpis.retroCostSharePct)} (${formatCost(kpis.retroEstimatedCost, currency)})`
+        : `Est. ${formatCost(kpis.estimatedCost, currency)}`)
+    : 'Unpriced models';
   const cards = [
     { label: 'Runs / Conversations', val: `${kpis.totalRuns ?? 0} / ${kpis.totalConversations ?? 0}`, sub: 'Eligible swarm trees & convs' },
     { label: 'Weighted Cache Hit', val: formatPct(kpis.cacheHitPct), sub: `${formatTokens(kpis.cacheReadTokens)} read` },
-    { label: 'Uncached Input / Cost', val: formatTokens(kpis.uncachedInputTokens), sub: kpis.estimatedCost != null ? `Est. ${formatCost(kpis.estimatedCost, kpis.costUnitLabel || unit)}` : 'Unpriced models' },
+    { label: 'Uncached Input / Cost', val: formatTokens(kpis.uncachedInputTokens), sub: costSub },
     { label: 'Avg Active Time', val: formatDuration(kpis.avgActiveSec), sub: `${formatTokens(kpis.outputTokens)} output` },
     { label: 'Spikes / Failures / Wakeups', val: `${kpis.totalSpikes ?? 0} / ${kpis.totalFailures ?? 0} / ${kpis.totalSpuriousWakeups ?? 0}`, sub: 'Non-cold / errors / board' },
   ];
@@ -92,26 +98,19 @@ export function renderOverviewInsights(trends = {}, pricingInfo = {}) {
 }
 
 function renderRetroStatusCell(r) {
-  const history = [];
-  if (r.normalRetroAt) history.push('<span class="badge badge-pass">Normal ✓</span>');
-  if (r.deepRetroAt) history.push('<span class="badge badge-xp">Deep ✓</span>');
-  if (!history.length) history.push('<span class="badge">Un-retro\'d</span>');
-  const statusBadges = [];
-  const bothExcl = (r.normalOverride === 'exclude' && r.deepOverride === 'exclude')
-    || (r.excluded && r.normalOverride !== 'include' && r.deepOverride !== 'include');
-  if (bothExcl) {
-    statusBadges.push('<span class="badge badge-fail">Excluded (manual)</span>');
-  } else if (r.normalOverride || r.deepOverride) {
-    if (r.normalOverride === 'include') statusBadges.push('<span class="badge badge-pass">Norm +Manual</span>');
-    else if (r.normalOverride === 'exclude') statusBadges.push('<span class="badge badge-fail">Norm Excl</span>');
-    if (r.deepOverride === 'include') statusBadges.push('<span class="badge badge-xp">Deep +Manual</span>');
-    else if (r.deepOverride === 'exclude') statusBadges.push('<span class="badge badge-fail">Deep Excl</span>');
+  const history = r.deepRetroAt
+    ? '<span class="badge badge-xp">Deep ✓</span>'
+    : '<span class="badge">Un-retro\'d</span>';
+  let statusBadge;
+  if (r.deepOverride === 'exclude' || (r.excluded && r.deepOverride !== 'include')) {
+    statusBadge = '<span class="badge badge-fail">Excluded (manual)</span>';
+  } else if (r.deepOverride === 'include') {
+    statusBadge = '<span class="badge badge-xp">+Manual</span>';
   } else {
-    const cls = r.normalIncluded ? 'badge-pass' : r.deepIncluded ? 'badge-xp' : '';
-    statusBadges.push(`<span class="badge ${cls}">${escapeHtml(r.normalReason || '—')}</span>`);
+    statusBadge = `<span class="badge ${r.deepIncluded ? 'badge-xp' : ''}">${escapeHtml(r.deepReason || '—')}</span>`;
   }
   const verdict = r.verdict ? verdictBadge(r.verdict) : '';
-  return `<div class="toolbar-group">${history.join(' ')} ${statusBadges.join(' ')} ${verdict}</div>`;
+  return `<div class="toolbar-group">${history} ${statusBadge} ${verdict}</div>`;
 }
 
 export function renderRunsTable(runs = [], selectedRunId = '') {
@@ -120,7 +119,7 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
   }
   const rows = runs.map((r) => {
     const selected = r.runId === selectedRunId ? ' selected' : '';
-    const unselectedCls = !r.normalIncluded && !r.deepIncluded ? ' is-unselected' : '';
+    const unselectedCls = !r.deepIncluded ? ' is-unselected' : '';
     const shortId = escapeHtml(String(r.runId || '').slice(0, 8));
     const displayTitle = r.title || `Run ${shortId}`;
     const batchPill = r.batchSummary?.commentCount ? `<span class="badge badge-xp">${r.batchSummary.commentCount}c</span>` : '';
@@ -129,11 +128,6 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
 
     return `
       <tr class="run-row${selected}${unselectedCls}" data-run-id="${escapeHtml(r.runId)}" data-ui-target="run-row">
-        <td class="incl-col">
-          <label class="incl-hit" title="${escapeHtml(r.normalReason || 'Toggle Normal Retro inclusion')}">
-            <input type="checkbox" class="incl-checkbox incl-normal${r.normalOverride ? ' is-override' : ''}" data-action="toggle-normal" data-run-id="${escapeHtml(r.runId)}" ${r.normalIncluded ? 'checked' : ''} aria-label="Include ${escapeHtml(displayTitle)} in Normal retro" />
-          </label>
-        </td>
         <td class="incl-col">
           <label class="incl-hit" title="${escapeHtml(r.deepReason || 'Toggle Deep Retro inclusion')}">
             <input type="checkbox" class="incl-checkbox incl-deep${r.deepOverride ? ' is-override' : ''}" data-action="toggle-deep" data-run-id="${escapeHtml(r.runId)}" ${r.deepIncluded ? 'checked' : ''} aria-label="Include ${escapeHtml(displayTitle)} in Deep retro" />
@@ -164,8 +158,7 @@ export function renderRunsTable(runs = [], selectedRunId = '') {
     <div class="card" style="padding:0;overflow-x:auto">
       <table class="data-table">
         <thead><tr>
-          <th class="incl-col col-normal" title="Include in Normal Retro"><span class="incl-head"><span class="incl-dot dot-normal" aria-hidden="true"></span>Normal</span></th>
-          <th class="incl-col col-deep" title="Include in Deep Retro"><span class="incl-head"><span class="incl-dot dot-deep" aria-hidden="true"></span>Deep</span></th>
+          <th class="incl-col col-deep" title="Include in Deep Retro"><span class="incl-head"><span class="incl-dot dot-deep" aria-hidden="true"></span>Include</span></th>
           <th>Conversation</th><th>Retro Status</th><th>Agents</th><th>Cache</th><th>Uncached</th><th>Active</th><th>Spk/Fail</th>
         </tr></thead>
         <tbody>${rows}</tbody>
@@ -245,27 +238,32 @@ export function renderSettingsTab(state) {
 export function updateHeaderStrip(el, state) {
   const ac = state.dashboard?.actionCounts || {};
   const sc = state.dashboard?.sidecarStatus || {};
-  const qRuns = ac.quickRuns ?? 0;
-  const qConvs = ac.quickConversations ?? 0;
-  const qFeature = ac.quickFeatureRuns ?? qRuns;
-  const qRetro = ac.quickRetroRuns ?? 0;
   const dRuns = ac.deepRuns ?? 0;
   const dConvs = ac.deepConversations ?? 0;
+  const dFeature = ac.deepFeatureRuns ?? dRuns;
+  const dRetro = ac.deepRetroRuns ?? 0;
 
-  el.quickRetroBadge.textContent = `${qRuns} runs (${qConvs} convs)`;
-  el.runQuickRetroBtn.disabled = state.busy || qRuns === 0;
   el.deepRetroBadge.textContent = `${dRuns} runs (${dConvs} convs)`;
   el.runDeepRetroBtn.disabled = state.busy || dRuns === 0;
-  if (qRuns === 0) {
-    el.quickRetroSub.textContent = 'All Swarm runs included in normal retro — check Normal on any row to re-run';
-  } else if (qFeature === 0 && qRetro > 0) {
-    el.quickRetroSub.textContent = `${qRetro} retro ride-along (waits for next feature swarm — or click to meta-retro now)`;
-  } else if (qFeature > 0 && qRetro > 0) {
-    el.quickRetroSub.textContent = `${qFeature} swarm + ${qRetro} retro ride-along (${qConvs} total convs, incl. archived)`;
+
+  const readyX = ac.deepReadyProductRuns ?? 0;
+  const readyTarget = ac.deepRecommendedRuns ?? 20;
+  const isReady = Boolean(ac.deepReady ?? (readyX >= readyTarget));
+  el.deepReadinessPill.textContent = isReady
+    ? `Ready · ${readyX}/${readyTarget} runs`
+    : `${readyX}/${readyTarget} since last Deep`;
+  el.deepReadinessPill.className = `readiness-pill tabular${isReady ? ' is-ready' : ''}`;
+
+  if (dRuns === 0) {
+    el.deepRetroSub.textContent = 'No runs selected — uncheck "Only since last deep" or check Include on any row';
+  } else if (dFeature === 0 && dRetro > 0) {
+    el.deepRetroSub.textContent = `${dRetro} retro ride-along (waits for product runs — ${dConvs} total conv${dConvs === 1 ? '' : 's'})`;
+  } else if (dFeature > 0 && dRetro > 0) {
+    el.deepRetroSub.textContent = `${dFeature} product + ${dRetro} retro ride-along (${dConvs} total conv${dConvs === 1 ? '' : 's'})`;
   } else {
-    el.quickRetroSub.textContent = `${qRuns} eligible Swarm runs (${qConvs} total convs, incl. archived)`;
+    el.deepRetroSub.textContent = `${dRuns} eligible Swarm run${dRuns === 1 ? '' : 's'} (${dConvs} total conv${dConvs === 1 ? '' : 's'})`;
   }
-  el.runQuickRetroBtn.title = el.quickRetroSub.textContent;
+  el.runDeepRetroBtn.title = el.deepRetroSub.textContent;
 
   const [pillText, pillCls, pillTitle] = !sc.alive ? ['Sidecar Off', 'off', '']
     : sc.stale ? ['Sidecar Stale', 'stale', 'Sidecar predates recent code edits — toggle Plugins → Skill Retro off/on to reload']
@@ -280,10 +278,8 @@ export function updateHeaderStrip(el, state) {
 }
 
 export function updateSelectionPills(el, runs = [], inclusionFilter = 'all') {
-  const normalCount = runs.filter((r) => r.normalIncluded).length;
   const deepCount = runs.filter((r) => r.deepIncluded).length;
-  const unselectedCount = runs.filter((r) => !r.normalIncluded && !r.deepIncluded).length;
-  el.pillNormalCount.textContent = String(normalCount);
+  const unselectedCount = runs.filter((r) => !r.deepIncluded).length;
   el.pillDeepCount.textContent = String(deepCount);
   el.pillUnselectedCount.textContent = String(unselectedCount);
   el.pillAllCount.textContent = String(runs.length);
@@ -292,7 +288,7 @@ export function updateSelectionPills(el, runs = [], inclusionFilter = 'all') {
   });
   el.resetOverridesBtn.classList.toggle(
     'hidden',
-    !runs.some((r) => Boolean(r.normalOverride || r.deepOverride || r.excluded || r.forceInclude)),
+    !runs.some((r) => Boolean(r.deepOverride || r.excluded || r.forceInclude)),
   );
 }
 

@@ -5,6 +5,8 @@
 
 import { createCodedError } from './paths.mjs';
 
+export const DEEP_RETRO_RECOMMENDED_RUNS = 20;
+
 export function classifyTreeWorkflow(members, selfEval = null) {
   const rows = Array.isArray(members) ? members : [];
   const rootRow = rows.find((m) => m.id === (m.root_id || m.id)) || rows[0];

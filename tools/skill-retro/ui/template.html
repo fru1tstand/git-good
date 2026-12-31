@@ -31,18 +31,15 @@
     <!-- Always-Visible Action Strip -->
     <section id="actionStrip" class="action-strip" data-ui-target="action-strip" aria-label="Retro launch actions">
       <div class="action-buttons">
-        <button id="runQuickRetroBtn" class="btn btn-commit action-btn" type="button" data-ui-target="run-retro-btn" title="Run Normal Retro on eligible Swarm runs">
-          <span class="action-btn-label">Run Retro</span>
-          <span id="quickRetroBadge" class="action-count tabular">0 runs (0 convs)</span>
-        </button>
-
-        <button id="runDeepRetroBtn" class="btn btn-xp action-btn" type="button" data-ui-target="run-deep-retro-btn" title="Run Deep Retro across eligible Swarm runs">
+        <button id="runDeepRetroBtn" class="btn btn-commit action-btn" type="button" data-ui-target="run-deep-retro-btn" title="Run Deep Longitudinal Retro on included Swarm runs">
           <span class="action-btn-label">Run Deep Retro</span>
           <span id="deepRetroBadge" class="action-count tabular">0 runs (0 convs)</span>
         </button>
 
+        <span id="deepReadinessPill" class="readiness-pill tabular" data-ui-target="deep-readiness-pill" title="Completed product runs since last Deep Retro (recommended cadence: 20)">0/20 since last Deep</span>
+
         <label class="check-inline tiny" title="Include only runs not yet included in a previous deep retro">
-          <input id="deepSinceLastToggle" type="checkbox" /> Only since last deep
+          <input id="deepSinceLastToggle" type="checkbox" checked /> Only since last deep
         </label>
       </div>
 
@@ -55,7 +52,7 @@
           <span id="globalHintBadge" class="hint-badge">Copies prompt · enable Sidecar for 1-click</span>
           <span id="launchStatusPill" class="status-pill hidden"></span>
         </div>
-        <div id="quickRetroSub" class="muted tiny tabular">Waiting for dashboard…</div>
+        <div id="deepRetroSub" class="muted tiny tabular">Waiting for dashboard…</div>
       </div>
     </section>
 
@@ -96,7 +93,7 @@
           <article class="card" data-ui-target="trend-chart">
             <div class="card-head">
               <span class="card-title">Cache Hit % &amp; Uncached Tokens</span>
-              <span id="trendBucketLabel" class="muted tiny">Conversations (max 100)</span>
+              <span id="trendBucketLabel" class="muted tiny">Runs (max 100)</span>
             </div>
             <div id="trendChartHost" class="chart-host"></div>
           </article>
@@ -114,8 +111,7 @@
       <!-- Tab 2: Runs & Selection -->
       <section id="tab-runs" class="tab-panel hidden">
         <div id="inclusionFilterBar" class="segmented-bar" data-ui-target="inclusion-filter-bar" role="group" aria-label="Run eligibility filter">
-          <button type="button" class="seg-btn seg-normal" data-inclusion="normal">Normal <span id="pillNormalCount" class="pill-count pill-normal tabular">0</span></button>
-          <button type="button" class="seg-btn seg-deep" data-inclusion="deep">Deep <span id="pillDeepCount" class="pill-count pill-deep tabular">0</span></button>
+          <button type="button" class="seg-btn seg-deep" data-inclusion="deep">Included <span id="pillDeepCount" class="pill-count pill-deep tabular">0</span></button>
           <button type="button" class="seg-btn" data-inclusion="unselected">Not Selected <span id="pillUnselectedCount" class="pill-count tabular">0</span></button>
           <button type="button" class="seg-btn active" data-inclusion="all">All <span id="pillAllCount" class="pill-count tabular">0</span></button>
         </div>
@@ -136,7 +132,7 @@
             <option value="cacheHitPct">Sort: Lowest Cache %</option>
           </select>
           <label class="check-inline"><input id="runsBatchOnly" type="checkbox" /> Batch only</label>
-          <button id="resetOverridesBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Reset manual Normal/Deep inclusion overrides">Reset Overrides</button>
+          <button id="resetOverridesBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Reset manual inclusion overrides">Reset Overrides</button>
         </div>
         <div class="runs-layout">
           <div id="runsListHost" class="runs-list-host" data-ui-target="runs-table"></div>

@@ -89,23 +89,26 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.equal(resList.resources[0].mimeType, APP_MIME_TYPE);
     const resRead = await client.readResource({ uri: APP_RESOURCE_URI });
     const html = resRead.contents[0].text;
-    assert.match(html, /Run Retro/);
     assert.match(html, /Run Deep Retro/);
+    assert.match(html, /deepReadinessPill/);
     assert.match(html, /Swarm · Retro/);
-    assert.match(html, /toggle-normal/);
     assert.match(html, /toggle-deep/);
-    assert.match(html, /pillNormalCount/);
+    assert.doesNotMatch(html, /id="runQuickRetroBtn"/);
+    assert.doesNotMatch(html, /toggle-normal/);
+    assert.doesNotMatch(html, /pillNormalCount/);
     assert.doesNotMatch(html, /\+Force/);
     assert.doesNotMatch(html, /force-chip/);
     assert.doesNotMatch(html, /<script\s+[^>]*src\s*=/i);
     assert.doesNotMatch(html, /<link\s+[^>]*rel\s*=\s*["']?stylesheet/i);
 
-    // Call open_skill_retro (auto-syncs on first call)
+    // Call open_skill_retro (auto-syncs on first call, defaults onlySinceLastDeep=true)
     const opened = await client.callTool({ name: 'open_skill_retro', arguments: {} });
     assert.notEqual(opened.isError, true);
-    assert.equal(opened.structuredContent.actionCounts.quickRuns, 1);
-    assert.equal(opened.structuredContent.actionCounts.quickConversations, 3);
+    assert.equal(opened.structuredContent.actionCounts.onlySinceLastDeep, true);
+    assert.equal(opened.structuredContent.actionCounts.deepReadyProductRuns, 1);
+    assert.equal(opened.structuredContent.actionCounts.deepRecommendedRuns, 20);
     assert.equal(opened.structuredContent.actionCounts.deepRuns, 1);
+    assert.equal(typeof opened.structuredContent.kpis.retroCostSharePct, 'number');
     assert.equal(opened.structuredContent.runs.length, 1);
     assert.equal(opened.structuredContent.runs[0].normalOverride, null);
     assert.equal(opened.structuredContent.runs[0].deepOverride, null);
@@ -177,25 +180,28 @@ test('MCP server exposes 11 model tools + 12 app-only tools, annotations, valid 
     assert.match(typoRes.structuredContent.error, /Conversation ID typo/);
     assert.equal(fs.existsSync(path.join(ws.brainDir, typoId)), false);
 
-    // App prompt preparation for quick / deep / compare (all wrapped in swarm-harder + Step 5 auto-commit)
-    const quickPrompt = await client.callTool({
+    // App prompt preparation for deep / compare + legacy quick -> deep alias (all wrapped in swarm-harder + Step 5 auto-commit)
+    const quickAliasPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
       arguments: { mode: 'quick', quickLimit: 5 },
     });
-    assert.equal(quickPrompt.structuredContent.runCount, 1);
-    assert.equal(quickPrompt.structuredContent.conversationCount, 3);
-    assert.match(quickPrompt.structuredContent.prompt, /Quick Skill Retro/);
-    assert.match(quickPrompt.structuredContent.prompt, /swarm-harder/);
-    assert.match(quickPrompt.structuredContent.prompt, /retro_archive_runs/);
-    assert.match(quickPrompt.structuredContent.prompt, /without capping\/bundling open questions/);
-    assert.match(quickPrompt.structuredContent.prompt, /updates it monotonically after any post-Step-5 follow-up/);
+    assert.equal(quickAliasPrompt.structuredContent.mode, 'deep');
+    assert.equal(quickAliasPrompt.structuredContent.runCount, 1);
+    assert.equal(quickAliasPrompt.structuredContent.conversationCount, 3);
+    assert.match(quickAliasPrompt.structuredContent.prompt, /Deep Longitudinal Skill Retro/);
+    assert.match(quickAliasPrompt.structuredContent.prompt, /swarm-harder/);
 
     const deepPrompt = await client.callTool({
       name: 'app_prepare_retro_prompt',
       arguments: { mode: 'deep' },
     });
     assert.match(deepPrompt.structuredContent.prompt, /Deep Longitudinal Skill Retro/);
+    assert.match(deepPrompt.structuredContent.prompt, /\*\*always\*\* spawn both `retro-judgement` and `retro-test-roi`/);
+    assert.match(deepPrompt.structuredContent.prompt, /Zero-Edit Exit Default/);
     assert.match(deepPrompt.structuredContent.prompt, /Mandatory Subtractive Pruning & Graduation Pass/);
+    assert.match(deepPrompt.structuredContent.prompt, /retro_archive_runs/);
+    assert.match(deepPrompt.structuredContent.prompt, /without capping\/bundling open questions/);
+    assert.match(deepPrompt.structuredContent.prompt, /updates it monotonically after any post-Step-5 follow-up/);
     assert.match(deepPrompt.structuredContent.prompt, /swarm-harder/);
 
     const cmpPrompt = await client.callTool({
@@ -389,7 +395,8 @@ test('MCP server auto-syncs stale dashboard, bypasses cooldown on app_prepare_re
       { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-28T13:00:00Z', content: '/swarm-harder New run 2' },
       { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-28T13:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: path.join(ws.repoRoot, 'B.kt') } }] },
     ]);
-    const prep = await client.callTool({ name: 'app_prepare_retro_prompt', arguments: { mode: 'quick' } });
+    const prep = await client.callTool({ name: 'app_prepare_retro_prompt', arguments: { mode: 'deep' } });
+    assert.equal(prep.structuredContent.mode, 'deep');
     assert.equal(prep.structuredContent.runCount, 3);
 
     // retro_trends accepts onlySinceLastDeep

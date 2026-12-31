@@ -79,7 +79,7 @@ export async function maybeAutoHydrateFromSidecar({ store, sidecarIpc, force = f
 }
 
 export function buildDashboardPayload({ store, analytics, sidecarIpc, uiFeedback }, args = {}, defaultLimit = 200) {
-  const onlySinceLastDeep = Boolean(args.onlySinceLastDeep);
+  const onlySinceLastDeep = args.onlySinceLastDeep !== undefined ? Boolean(args.onlySinceLastDeep) : true;
   const filters = {
     allProjects: Boolean(args.allProjects),
     since: args.since || null,

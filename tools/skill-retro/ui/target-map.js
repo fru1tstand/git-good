@@ -8,7 +8,7 @@ export const TARGET_META = {
   'sidecar-pill': { label: 'Sidecar Status Pill', sourceFile: 'tools/skill-retro/ui/main.js' },
   'feedback-toggle': { label: 'Feedback Drawer Toggle', sourceFile: 'tools/skill-retro/ui/feedback-ui.js' },
   'action-strip': { label: 'Retro Action Strip', sourceFile: 'tools/skill-retro/ui/template.html' },
-  'run-retro-btn': { label: 'Run Retro Button', sourceFile: 'tools/skill-retro/ui/main.js' },
+  'deep-readiness-pill': { label: 'Deep Retro Readiness Counter', sourceFile: 'tools/skill-retro/ui/views.js' },
   'run-deep-retro-btn': { label: 'Run Deep Retro Button', sourceFile: 'tools/skill-retro/ui/main.js' },
   'tab-bar': { label: 'Dashboard Tabs', sourceFile: 'tools/skill-retro/ui/template.html' },
   'kpi-grid': { label: 'Overview KPI Cards', sourceFile: 'tools/skill-retro/ui/views.js' },

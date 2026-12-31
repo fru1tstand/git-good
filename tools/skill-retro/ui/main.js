@@ -10,7 +10,7 @@ import {
 const app = new App({ name: 'Skill Retro', version: '1.1.0' }, {}, { autoResize: true });
 const el = Object.fromEntries([...document.querySelectorAll('[id]')].map((n) => [n.id, n]));
 const state = {
-  connected: false, hasMessageCap: false, activeTab: 'overview', onlySinceLastDeep: false,
+  connected: false, hasMessageCap: false, activeTab: 'overview', onlySinceLastDeep: true,
   filters: { allProjects: false, window: '', workflow: '', batchOnly: false },
   runsView: { inclusionFilter: 'all', runKind: '', search: '', sortBy: 'startedAt', batchOnly: false },
   dashboard: null, selectedRunId: '', selectedRunDetail: null, compareResult: null, busy: false,
@@ -36,7 +36,7 @@ function dashboardArgs() {
   return {
     allProjects: state.filters.allProjects || undefined, since: computeSinceIso(state.filters.window),
     workflow: state.filters.workflow || undefined, batchOnly: state.filters.batchOnly || undefined,
-    onlySinceLastDeep: state.onlySinceLastDeep || undefined,
+    onlySinceLastDeep: state.onlySinceLastDeep,
   };
 }
 function applyHostContext(hostCtx) {
@@ -83,6 +83,7 @@ function renderSkillVersionSelects() {
 function renderAll() {
   const d = state.dashboard || {};
   const allRuns = d.runs || [];
+  el.deepSinceLastToggle.checked = state.onlySinceLastDeep;
   updateHeaderStrip(el, state);
   el.syncSummaryLabel.textContent = d.syncStatus?.lastSyncAt ? `Synced ${d.syncStatus.lastSyncAt.slice(11, 19)}` : 'Not synced';
   el.runsTabBadge.textContent = String(allRuns.length);
@@ -92,8 +93,8 @@ function renderAll() {
   const pts = d.trends?.conversationPoints || [];
   const totalPts = d.trends?.totalEligibleRuns ?? pts.length;
   el.trendBucketLabel.textContent = totalPts > pts.length
-    ? `Last ${pts.length} of ${totalPts} conversations (max 100)`
-    : `${pts.length} conversation${pts.length === 1 ? '' : 's'} (max 100)`;
+    ? `Last ${pts.length} of ${totalPts} runs (max 100)`
+    : `${pts.length} run${pts.length === 1 ? '' : 's'} (max 100)`;
   el.trendChartHost.innerHTML = renderTrendChart(pts);
   el.paretoChartHost.innerHTML = renderParetoChart(d.trends?.failurePareto || []);
   el.overviewInsights.innerHTML = renderOverviewInsights(d.trends, d.pricingInfo);
@@ -121,11 +122,11 @@ async function runSync(force = false) {
   finally { state.busy = false; updateHeaderStrip(el, state); }
 }
 
-async function launchRetro(mode) {
+async function launchRetro() {
   state.busy = true; updateHeaderStrip(el, state);
   try {
-    const res = await callTool('app_prepare_retro_prompt', { mode, ...dashboardArgs() });
-    const label = mode === 'quick' ? 'Normal Retro' : 'Deep Retro';
+    const res = await callTool('app_prepare_retro_prompt', { mode: 'deep', ...dashboardArgs() });
+    const label = 'Deep Retro';
     const target = el.launchTargetSelect.value || 'new';
     const countsText = `${res.runCount} runs / ${res.conversationCount} convs`;
 
@@ -200,7 +201,14 @@ app.ontoolinput = () => {};
 app.ontoolresult = (result) => {
   if (result?.isError) return showBanner(extractPayload(result)?.error || result?.content?.[0]?.text || 'Tool error', 'error');
   const payload = extractPayload(result);
-  if (payload?.actionCounts) { state.dashboard = payload; if (state.connected) renderAll(); }
+  if (payload?.actionCounts) {
+    state.dashboard = payload;
+    if (typeof payload.actionCounts.onlySinceLastDeep === 'boolean') {
+      state.onlySinceLastDeep = payload.actionCounts.onlySinceLastDeep;
+      el.deepSinceLastToggle.checked = state.onlySinceLastDeep;
+    }
+    if (state.connected) renderAll();
+  }
 };
 app.ontoolcancelled = ({ reason }) => showBanner(reason || 'Tool cancelled', 'error');
 app.onhostcontextchanged = applyHostContext;
@@ -235,8 +243,7 @@ el.resetOverridesBtn.addEventListener('click', async () => {
 
 el.statusBannerClose.addEventListener('click', () => el.statusBanner.classList.add('hidden'));
 el.topSyncBtn.addEventListener('click', () => void runSync(false));
-el.runQuickRetroBtn.addEventListener('click', () => void launchRetro('quick'));
-el.runDeepRetroBtn.addEventListener('click', () => void launchRetro('deep'));
+el.runDeepRetroBtn.addEventListener('click', () => void launchRetro());
 el.deepSinceLastToggle.addEventListener('change', async (e) => {
   state.onlySinceLastDeep = e.target.checked;
   try {
@@ -265,10 +272,7 @@ el.runsListHost.addEventListener('change', (e) => {
   const r = (state.dashboard?.runs || []).find((item) => item.runId === runId);
   if (!r) return;
   const nextIncluded = cb.checked;
-  if (cb.dataset.action === 'toggle-normal') {
-    const normalOverride = nextIncluded === Boolean(r.normalDefault) ? 'auto' : (nextIncluded ? 'include' : 'exclude');
-    void updateAnnotation(runId, { normalOverride }, nextIncluded ? 'Included in Normal retro' : 'Excluded from Normal retro');
-  } else if (cb.dataset.action === 'toggle-deep') {
+  if (cb.dataset.action === 'toggle-deep') {
     const deepOverride = nextIncluded === Boolean(r.deepDefault) ? 'auto' : (nextIncluded ? 'include' : 'exclude');
     void updateAnnotation(runId, { deepOverride }, nextIncluded ? 'Included in Deep retro' : 'Excluded from Deep retro');
   }

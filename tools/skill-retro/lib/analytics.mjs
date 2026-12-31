@@ -50,6 +50,10 @@ export function createAnalytics(store) {
     const cacheReadTokens = eligible.reduce((s, r) => s + (r.cacheReadTokens || 0), 0);
     const outputTokens = eligible.reduce((s, r) => s + (r.outputTokens || 0), 0);
     const estimatedCost = round2(eligible.reduce((s, r) => s + (r.estimatedCost || 0), 0));
+    const retroEligible = eligible.filter((r) => r.runKind === 'swarm-retro');
+    const retroRunCount = retroEligible.length;
+    const retroEstimatedCost = round2(retroEligible.reduce((s, r) => s + (r.estimatedCost || 0), 0));
+    const retroCostSharePct = estimatedCost > 0 ? pct(retroEstimatedCost, estimatedCost) : 0;
     const avgActiveSec = totalRuns
       ? Math.round(eligible.reduce((s, r) => s + (r.activeSec || 0), 0) / totalRuns)
       : 0;
@@ -62,6 +66,9 @@ export function createAnalytics(store) {
       cacheReadTokens,
       outputTokens,
       estimatedCost,
+      retroRunCount,
+      retroEstimatedCost,
+      retroCostSharePct,
       costUnitLabel: pricing?.currencySymbol || '$',
       avgActiveSec,
       totalFailures: eligible.reduce((s, r) => s + (r.failedCommandCount || 0), 0),

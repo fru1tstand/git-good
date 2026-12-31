@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderOverviewInsights, renderRunsTable, updateSelectionPills } from '../ui/views.js';
+import { renderKpis, renderOverviewInsights, renderRunsTable, updateHeaderStrip, updateSelectionPills } from '../ui/views.js';
 import { renderRunDetail } from '../ui/detail-view.js';
 import { filterAndSortRuns, renderTrendChart } from '../ui/charts.js';
 
@@ -29,48 +29,41 @@ function makeRun(overrides = {}) {
   };
 }
 
-test('renderRunsTable renders split Normal/Deep checkboxes, omits +Force, and unchecks non-eligible rows', () => {
+test('renderRunsTable renders single Deep Include checkbox, omits Normal/+Force, and unchecks non-eligible rows', () => {
   const otherRun = makeRun({
     runId: '22222222-2222-4222-8222-222222222222',
     title: 'Ad-hoc Question',
     runKind: 'other',
-    normalIncluded: false,
     deepIncluded: false,
-    normalDefault: false,
     deepDefault: false,
-    normalReason: 'Non-swarm chat',
     deepReason: 'Non-swarm chat',
   });
-  const normalDoneRun = makeRun({
+  const deepDoneRun = makeRun({
     runId: '33333333-3333-4333-8333-333333333333',
-    title: 'Already Normal Retrod',
-    normalRetroAt: '2026-12-26T11:00:00Z',
-    normalIncluded: false,
-    deepIncluded: true,
-    normalDefault: false,
-    deepDefault: true,
-    normalReason: 'Already in normal retro',
+    title: 'Already Deep Retrod',
+    deepRetroAt: '2026-12-26T11:00:00Z',
+    deepIncluded: false,
+    deepDefault: false,
+    deepReason: 'Already in deep retro',
   });
 
-  const html = renderRunsTable([otherRun, normalDoneRun]);
+  const html = renderRunsTable([otherRun, deepDoneRun]);
   assert.doesNotMatch(html, /\+Force/);
   assert.doesNotMatch(html, /force-chip/);
-  assert.match(html, /col-normal/);
+  assert.doesNotMatch(html, /col-normal/);
+  assert.doesNotMatch(html, /toggle-normal/);
   assert.match(html, /col-deep/);
+  assert.match(html, /Include/);
 
-  // Non-eligible Other row has BOTH checkboxes unchecked and is-unselected class
+  // Non-eligible Other row has toggle-deep unchecked and is-unselected class
   assert.match(html, /<tr class="run-row is-unselected" data-run-id="22222222-2222-4222-8222-222222222222"/);
-  const otherNormalInput = html.match(/<input[^>]*data-action="toggle-normal"[^>]*data-run-id="22222222-2222-4222-8222-222222222222"[^>]*>/)?.[0] || '';
   const otherDeepInput = html.match(/<input[^>]*data-action="toggle-deep"[^>]*data-run-id="22222222-2222-4222-8222-222222222222"[^>]*>/)?.[0] || '';
-  assert.ok(otherNormalInput && !/\bchecked\b/.test(otherNormalInput));
   assert.ok(otherDeepInput && !/\bchecked\b/.test(otherDeepInput));
 
-  // Already-normal-retro'd Swarm row has toggle-normal unchecked, toggle-deep checked, and Normal ✓ badge
-  const doneNormalInput = html.match(/<input[^>]*data-action="toggle-normal"[^>]*data-run-id="33333333-3333-4333-8333-333333333333"[^>]*>/)?.[0] || '';
+  // Already-deep-retro'd Swarm row has toggle-deep unchecked and Deep ✓ badge
   const doneDeepInput = html.match(/<input[^>]*data-action="toggle-deep"[^>]*data-run-id="33333333-3333-4333-8333-333333333333"[^>]*>/)?.[0] || '';
-  assert.ok(doneNormalInput && !/\bchecked\b/.test(doneNormalInput));
-  assert.ok(doneDeepInput && /\bchecked\b/.test(doneDeepInput));
-  assert.match(html, /Normal ✓/);
+  assert.ok(doneDeepInput && !/\bchecked\b/.test(doneDeepInput));
+  assert.match(html, /Deep ✓/);
 });
 
 test('renderTrendChart caps at 100 conversations, avoids NaN, places transparent hit rects on top, and includes titles', () => {
@@ -88,7 +81,7 @@ test('renderTrendChart caps at 100 conversations, avoids NaN, places transparent
   assert.doesNotMatch(svg, /Conv Title 005/);
   assert.match(svg, /Conv Title 006/);
   assert.match(svg, /Conv Title 105/);
-  assert.match(svg, /100 convs/);
+  assert.match(svg, /100 runs/);
 
   const dataBars = [...svg.matchAll(/<rect[^>]*width="([0-9.]+)"[^>]*fill="#38bdf8"/g)];
   assert.equal(dataBars.length, 100);
@@ -102,24 +95,22 @@ test('renderTrendChart caps at 100 conversations, avoids NaN, places transparent
   assert.ok(firstHitRectIdx > lastCircleIdx && lastCircleIdx > 0);
 });
 
-test('filterAndSortRuns and updateSelectionPills handle normal, deep, unselected, and all filters', () => {
+test('filterAndSortRuns and updateSelectionPills handle deep, unselected, and all filters', () => {
   const runs = [
-    makeRun({ runId: 'r1', normalIncluded: true, deepIncluded: true }),
-    makeRun({ runId: 'r2', normalIncluded: false, deepIncluded: true, normalOverride: 'exclude' }),
-    makeRun({ runId: 'r3', normalIncluded: false, deepIncluded: false }),
+    makeRun({ runId: 'r1', deepIncluded: true }),
+    makeRun({ runId: 'r2', deepIncluded: true, deepOverride: 'include' }),
+    makeRun({ runId: 'r3', deepIncluded: false }),
   ];
 
-  assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'normal' }).map((r) => r.runId), ['r1']);
   assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'deep' }).map((r) => r.runId), ['r1', 'r2']);
   assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'unselected' }).map((r) => r.runId), ['r3']);
   assert.deepEqual(filterAndSortRuns(runs, { inclusionFilter: 'all' }).map((r) => r.runId), ['r1', 'r2', 'r3']);
 
   const btns = [
-    { dataset: { inclusion: 'normal' }, classList: { toggle: (c, v) => { btns[0].active = v; } } },
-    { dataset: { inclusion: 'deep' }, classList: { toggle: (c, v) => { btns[1].active = v; } } },
+    { dataset: { inclusion: 'deep' }, classList: { toggle: (c, v) => { btns[0].active = v; } } },
+    { dataset: { inclusion: 'unselected' }, classList: { toggle: (c, v) => { btns[1].active = v; } } },
   ];
   const el = {
-    pillNormalCount: { textContent: '' },
     pillDeepCount: { textContent: '' },
     pillUnselectedCount: { textContent: '' },
     pillAllCount: { textContent: '' },
@@ -127,12 +118,101 @@ test('filterAndSortRuns and updateSelectionPills handle normal, deep, unselected
     resetOverridesBtn: { classList: { toggle: (c, v) => { el.resetHidden = v; } } },
   };
   updateSelectionPills(el, runs, 'deep');
-  assert.equal(el.pillNormalCount.textContent, '1');
   assert.equal(el.pillDeepCount.textContent, '2');
   assert.equal(el.pillUnselectedCount.textContent, '1');
   assert.equal(el.pillAllCount.textContent, '3');
-  assert.equal(btns[1].active, true);
+  assert.equal(btns[0].active, true);
   assert.equal(el.resetHidden, false);
+});
+
+test('updateHeaderStrip renders x/20 readiness pill, Ready state, and product + retro ride-along summary', () => {
+  const makeEl = () => ({
+    deepRetroBadge: { textContent: '' },
+    runDeepRetroBtn: { disabled: false, title: '' },
+    deepReadinessPill: { textContent: '', className: '' },
+    deepRetroSub: { textContent: '' },
+    sidecarStatusPill: { textContent: '', className: '', title: '' },
+    launchTargetSelect: { classList: { toggle: () => {} } },
+    globalHintBadge: { classList: { toggle: () => {} }, textContent: '' },
+    scopePill: { textContent: '' },
+  });
+
+  const el7 = makeEl();
+  updateHeaderStrip(el7, {
+    busy: false,
+    hasMessageCap: false,
+    filters: { allProjects: false },
+    dashboard: {
+      actionCounts: {
+        deepRuns: 9,
+        deepConversations: 15,
+        deepFeatureRuns: 7,
+        deepRetroRuns: 2,
+        deepReadyProductRuns: 7,
+        deepRecommendedRuns: 20,
+        deepReady: false,
+      },
+      sidecarStatus: { alive: true, stale: false },
+    },
+  });
+  assert.equal(el7.deepRetroBadge.textContent, '9 runs (15 convs)');
+  assert.equal(el7.deepReadinessPill.textContent, '7/20 since last Deep');
+  assert.equal(el7.deepReadinessPill.className, 'readiness-pill tabular');
+  assert.equal(el7.deepRetroSub.textContent, '7 product + 2 retro ride-along (15 total convs)');
+
+  const el20 = makeEl();
+  updateHeaderStrip(el20, {
+    busy: false,
+    hasMessageCap: false,
+    filters: { allProjects: false },
+    dashboard: {
+      actionCounts: {
+        deepRuns: 20,
+        deepConversations: 40,
+        deepFeatureRuns: 20,
+        deepRetroRuns: 0,
+        deepReadyProductRuns: 20,
+        deepRecommendedRuns: 20,
+        deepReady: true,
+      },
+      sidecarStatus: { alive: false },
+    },
+  });
+  assert.equal(el20.deepReadinessPill.textContent, 'Ready · 20/20 runs');
+  assert.equal(el20.deepReadinessPill.className, 'readiness-pill tabular is-ready');
+});
+
+test('renderKpis includes Retro spend share subtitle only when retroRunCount > 0', () => {
+  const withRetro = renderKpis({
+    totalRuns: 5,
+    totalConversations: 10,
+    cacheHitPct: 80,
+    uncachedInputTokens: 50000,
+    cacheReadTokens: 200000,
+    outputTokens: 5000,
+    estimatedCost: 100,
+    retroRunCount: 1,
+    retroEstimatedCost: 25,
+    retroCostSharePct: 25.0,
+    avgActiveSec: 60,
+  });
+  assert.match(withRetro, /Est\. \$100\.00 · Retro 25\.0% \(\$25\.00\)/);
+
+  const withoutRetro = renderKpis({
+    totalRuns: 4,
+    totalConversations: 8,
+    cacheHitPct: 80,
+    uncachedInputTokens: 40000,
+    cacheReadTokens: 160000,
+    outputTokens: 4000,
+    estimatedCost: 75,
+    retroRunCount: 0,
+    retroEstimatedCost: 0,
+    retroCostSharePct: 0,
+    avgActiveSec: 60,
+  });
+  assert.match(withoutRetro, /Est\. \$75\.00/);
+  assert.doesNotMatch(withoutRetro, /Retro 0\.0%/);
 });
 
 test('renderRunDetail renders failureCountsByCategory totals and category badges', () => {

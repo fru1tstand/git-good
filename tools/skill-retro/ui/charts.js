@@ -49,7 +49,7 @@ export function formatShortDate(iso) {
  */
 export function renderTrendChart(points = []) {
   if (!Array.isArray(points) || points.length === 0) {
-    return '<div class="chart-empty">No eligible conversations in active scope. Run Sync to populate.</div>';
+    return '<div class="chart-empty">No eligible runs in active scope. Run Sync to populate.</div>';
   }
 
   const items = points.slice(-100);
@@ -139,7 +139,7 @@ export function renderTrendChart(points = []) {
     <div class="toolbar-group tiny muted" style="margin-top:4px">
       <span><strong style="color:#22c55e">●</strong> Cache Hit % (right)</span>
       <span><strong style="color:#38bdf8">■</strong> Uncached Input (left)</span>
-      <span style="margin-left:auto">X-axis: oldest → newest (${n} conv${n === 1 ? '' : 's'})</span>
+      <span style="margin-left:auto">X-axis: oldest → newest (${n} run${n === 1 ? '' : 's'})</span>
     </div>`;
 }
 
@@ -246,13 +246,12 @@ export function filterAndSortRuns(list = [], runsView = {}) {
   const kind = runsView.runKind || '';
 
   const filtered = list.filter((r) => {
-    if ((inclusion === 'normal' || inclusion === 'next') && !r.normalIncluded) return false;
-    if (inclusion === 'deep' && !r.deepIncluded) return false;
-    if ((inclusion === 'unselected' || inclusion === 'excluded-done') && (r.normalIncluded || r.deepIncluded)) return false;
+    if ((inclusion === 'deep' || inclusion === 'included') && !r.deepIncluded) return false;
+    if ((inclusion === 'unselected' || inclusion === 'excluded-done') && r.deepIncluded) return false;
     if (kind && r.runKind !== kind) return false;
     if (runsView.batchOnly && !r.batchId && r.runKind !== 'swarm-feedback') return false;
     if (!q) return true;
-    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.skillVersion ? `sv:${r.skillVersion}` : ''} ${r.normalReason || ''} ${r.deepReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
+    const hay = `${r.title || ''} ${r.runId} ${r.workflow || ''} ${r.runKind || ''} ${r.skillVersion ? `sv:${r.skillVersion}` : ''} ${r.deepReason || ''} ${(r.tags || []).join(' ')} ${(r.batchSummary?.routes || []).join(' ')}`.toLowerCase();
     return hay.includes(q);
   });
 

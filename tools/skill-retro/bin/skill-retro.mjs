@@ -51,10 +51,8 @@ function formatSummary(command, data) {
     return `Synced: scanned=${data.scanned}, updated=${data.updated}, skipped=${data.skipped}, selfEvals=${data.selfEvalsFound}, batches=${data.batchesJoined} (${data.durationMs}ms)`;
   }
   if (command === 'counts') {
-    const rideAlong = data.quickRetroRuns > 0
-      ? ` (${data.quickFeatureRuns} swarm + ${data.quickRetroRuns} retro ride-along)`
-      : '';
-    return `Quick Retro: ${data.quickRuns} runs (${data.quickConversations} convs)${rideAlong} | Deep Retro: ${data.deepRuns} runs (${data.deepConversations} convs) | Excluded: ${data.excludedRuns} | Other: ${data.otherRuns}`;
+    const rideAlong = data.deepRetroRuns > 0 ? ` (${data.deepFeatureRuns} product + ${data.deepRetroRuns} retro)` : '';
+    return `Deep Retro: ${data.deepRuns} runs (${data.deepConversations} convs)${rideAlong} | Readiness: ${data.deepReadyProductRuns}/${data.deepRecommendedRuns} product runs since last Deep | Excluded: ${data.excludedRuns} | Other: ${data.otherRuns}`;
   }
   if (command === 'runs') {
     const lines = data.runs.map((r) => {

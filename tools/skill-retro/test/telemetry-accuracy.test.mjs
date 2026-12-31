@@ -521,30 +521,23 @@ test('Bugs 1-4 regressions and v6 -> v7 non-force auto-reindex migration', () =>
     assert.equal(d23.run.toolErrorCount, 0);
     assert.deepEqual(d23.failureCountsByCategory, { sandbox_denied: 1, hook_denied: 1 });
 
-    // (4) Bug 4: prepareRetroPrompt (quick & deep) + fetchTranscriptSlice sandbox ENOENT hint
+    // (4) Bug 4: prepareRetroPrompt (deep, compare, legacy quick->deep alias) + fetchTranscriptSlice sandbox ENOENT hint
     const analytics = createAnalytics(store);
-    const quickPrompt = prepareRetroPrompt(store, analytics, { mode: 'quick' }).prompt;
+    const quickAliasRes = prepareRetroPrompt(store, analytics, { mode: 'quick' });
+    assert.equal(quickAliasRes.mode, 'deep');
     const deepPrompt = prepareRetroPrompt(store, analytics, { mode: 'deep' }).prompt;
     const comparePrompt = prepareRetroPrompt(store, analytics, { mode: 'compare', cutoffDate: '2026-12-24' }).prompt;
-    for (const pText of [quickPrompt, deepPrompt, comparePrompt]) {
-      assert.match(pText, /retro_sync\(\{\}\)/);
-      assert.match(pText, /retro_fetch_slice/);
-      assert.match(pText, /<scratchDir>\\slices\.json/);
-      assert.match(pText, /outputPath/);
-      assert.match(pText, /requests/);
-      assert.match(pText, /retro-judgement/);
-      assert.match(pText, /retro-test-roi/);
-      assert.match(pText, /\[Judgement Tuning\]/);
-      assert.match(pText, /VCS-commit-able/);
-      assert.match(pText, /Prior-Learning Contradictions/);
-      assert.match(pText, /plan\.md/);
-      assert.match(pText, /inspect <id> --json/);
-      assert.match(pText, /write_file/);
-      assert.doesNotMatch(pText, /before calling any tools/);
-      assert.doesNotMatch(pText, /needing raw slices/);
+    for (const pText of [quickAliasRes.prompt, deepPrompt, comparePrompt]) {
+      for (const re of [
+        /retro_sync\(\{\}\)/, /retro_fetch_slice/, /<scratchDir>\\slices\.json/, /outputPath/, /requests/,
+        /retro-judgement/, /retro-test-roi/, /\[Judgement Tuning\]/, /VCS-commit-able/, /Prior-Learning Contradictions/,
+        /Anti-overfitting & Zero-Edit Exit Default/, /plan\.md/, /inspect <id> --json/, /write_file/,
+      ]) assert.match(pText, re);
+      for (const re of [/before calling any tools/, /needing raw slices/, /Normal Retro smart-trigger/]) {
+        assert.doesNotMatch(pText, re);
+      }
     }
     assert.match(deepPrompt, /Deep Retro: \*\*always\*\* spawn both `retro-judgement` and `retro-test-roi`/);
-    assert.match(quickPrompt, /Normal Retro smart-trigger: auto-spawn `retro-judgement`.*auto-spawn `retro-test-roi`/);
     assert.throws(
       () => fetchTranscriptSlice({ brainDir: ws.brainDir, conversationId: 'missing-conv-1234', stepIndex: 0 }),
       (err) => err?.code === 'ENOENT' && /coordinator MCP retro_fetch_slice/.test(err.message),

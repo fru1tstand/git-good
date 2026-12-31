@@ -9,7 +9,7 @@ import {
   buildConvRowParams, EXTRACTOR_VERSION, openDatabase, resolveConversationTrees, SQL_UPSERT_CONV, SQL_UPSERT_IMPORTED,
 } from './schema.mjs';
 import { loadOrInitPricing } from './pricing.mjs';
-import { resolveNextAnnotationOverrides } from './eligibility.mjs';
+import { DEEP_RETRO_RECOMMENDED_RUNS, isInFlightRun, resolveNextAnnotationOverrides } from './eligibility.mjs';
 import { classifySingleWorkflow } from './failure-classifier.mjs';
 import { parseTranscriptFile } from './transcript-parser.mjs';
 import { buildSingleRunRecord, inspectRunById } from './run-inspector.mjs';
@@ -195,19 +195,19 @@ export function createIndexStore(options = {}) {
 
   function getActionCounts(filters = {}) {
     const onlySinceLastDeep = Boolean(filters.onlySinceLastDeep);
-    const { runs } = listRuns({ ...filters, includeExcluded: true, unreviewedOnly: false, onlySinceLastDeep, limit: 2000 });
-    const normalRuns = runs.filter((r) => r.normalIncluded);
-    const deepRunsList = runs.filter((r) => r.deepIncluded);
-    const quickRuns = normalRuns.length;
-    const quickConversations = normalRuns.reduce((s, r) => s + (r.agentCount || 1), 0);
-    const quickRetroList = normalRuns.filter((r) => r.runKind === 'swarm-retro');
-    const quickFeatureRuns = quickRuns - quickRetroList.length;
-    const quickRetroRuns = quickRetroList.length;
-    const quickRetroConversations = quickRetroList.reduce((s, r) => s + (r.agentCount || 1), 0);
+    const nowMs = filters.nowMs ?? Date.now();
+    const { runs } = listRuns({ ...filters, includeExcluded: true, unreviewedOnly: false, deepEligibleOnly: false, normalEligibleOnly: false, onlySinceLastDeep, limit: 2000, nowMs });
+    const normalRuns = runs.filter((r) => r.normalIncluded), deepRunsList = runs.filter((r) => r.deepIncluded);
+    const quickRuns = normalRuns.length, quickConversations = normalRuns.reduce((s, r) => s + (r.agentCount || 1), 0);
+    const quickRetroList = normalRuns.filter((r) => r.runKind === 'swarm-retro'), deepRetroRuns = deepRunsList.filter((r) => r.runKind === 'swarm-retro').length;
+    const deepReadyProductRuns = runs.filter((r) => r.isRepoMatch && (r.runKind === 'swarm' || r.runKind === 'swarm-feedback') && !r.deepRetroAt && r.deepOverride !== 'exclude' && !(r.excluded && r.deepOverride !== 'include') && !isInFlightRun(r, nowMs)).length;
     return {
-      quickRuns, quickConversations, quickFeatureRuns, quickRetroRuns, quickRetroConversations,
+      quickRuns, quickConversations, quickFeatureRuns: quickRuns - quickRetroList.length, quickRetroRuns: quickRetroList.length,
+      quickRetroConversations: quickRetroList.reduce((s, r) => s + (r.agentCount || 1), 0),
       unreviewedRuns: quickRuns, unreviewedConversations: quickConversations,
       deepRuns: deepRunsList.length, deepConversations: deepRunsList.reduce((s, r) => s + (r.agentCount || 1), 0),
+      deepFeatureRuns: deepRunsList.length - deepRetroRuns, deepRetroRuns,
+      deepReadyProductRuns, deepRecommendedRuns: DEEP_RETRO_RECOMMENDED_RUNS, deepReady: deepReadyProductRuns >= DEEP_RETRO_RECOMMENDED_RUNS,
       excludedRuns: runs.filter((r) => r.excluded).length, otherRuns: runs.filter((r) => r.runKind === 'other').length,
       alreadyNormalRetroRuns: runs.filter((r) => r.normalOverride !== 'exclude' && r.runKind !== 'other' && Boolean(r.normalRetroAt)).length,
       unDeepRetroRuns: runs.filter((r) => r.deepOverride !== 'exclude' && r.runKind !== 'other' && !r.deepRetroAt).length,

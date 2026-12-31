@@ -431,3 +431,61 @@ test('index-store sync() throws SANDBOX_RESTRICTED without clobbering last_sync_
     ws.cleanup();
   }
 });
+
+test('getActionCounts tracks deepReadyProductRuns, deepRecommendedRuns=20, and deepReady regardless of onlySinceLastDeep', () => {
+  const ws = createTempWorkspace();
+  const store = createIndexStore({
+    pluginDataDir: ws.pluginDataDir,
+    brainDir: ws.brainDir,
+    projectsDir: '__none__',
+    repoRoot: ws.repoRoot,
+    batchesDir: ws.batchesDir,
+    appDataDir: ws.appDataDir,
+  });
+
+  try {
+    const repoFile = path.join(ws.repoRoot, 'feature', 'Ready.kt');
+    // 20 completed product runs (swarm / swarm-feedback), 1 already deep-retro'd, 1 manually excluded, 1 retro ride-along, 1 other
+    const ids = Array.from({ length: 22 }, (_, i) => `12121212-0000-4000-8000-${String(i + 1).padStart(12, '0')}`);
+    for (let i = 0; i < 22; i += 1) {
+      writeTranscript(ws.brainDir, ids[i], [
+        { step_index: 0, type: 'USER_INPUT', created_at: `2026-12-20T${String(i).padStart(2, '0')}:00:00Z`, content: `/swarm-harder Task ${i}` },
+        { step_index: 1, type: 'PLANNER_RESPONSE', created_at: `2026-12-20T${String(i).padStart(2, '0')}:00:10Z`, model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'swarm', args: { action: 'add', name: 'impl' } }, { name: 'read_file', args: { Path: repoFile } }] },
+      ]);
+      writeSelfEval(ws.brainDir, ids[i], { title: `Prod ${i}`, workflow: i % 2 === 0 ? 'swarm-harder' : 'feedback-batch+swarm-harder' });
+    }
+    const retroId = '34343434-0000-4000-8000-000000000001';
+    writeTranscript(ws.brainDir, retroId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-21T10:00:00Z', content: 'Run retro' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-21T10:00:10Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, tool_calls: [{ name: 'retro_sync', args: {} }, { name: 'read_file', args: { Path: repoFile } }] },
+    ]);
+    const otherId = '56565656-0000-4000-8000-000000000001';
+    writeTranscript(ws.brainDir, otherId, [
+      { step_index: 0, type: 'USER_INPUT', created_at: '2026-12-21T11:00:00Z', content: 'Solo question' },
+      { step_index: 1, type: 'PLANNER_RESPONSE', created_at: '2026-12-21T11:00:10Z', model: 'gemini-4-neon-high', input_tokens: 500, cache_read_tokens: 0, output_tokens: 20, tool_calls: [{ name: 'read_file', args: { Path: repoFile } }] },
+    ]);
+
+    store.sync();
+    store.annotateRun({ runId: ids[0], retroKind: 'deep', markDeepRetro: true });
+    store.annotateRun({ runId: ids[1], deepOverride: 'exclude' });
+
+    const acFalse = store.getActionCounts({ onlySinceLastDeep: false });
+    const acTrue = store.getActionCounts({ onlySinceLastDeep: true });
+    assert.equal(acFalse.deepRecommendedRuns, 20);
+    assert.equal(acFalse.deepReadyProductRuns, 20);
+    assert.equal(acFalse.deepReady, true);
+    assert.equal(acTrue.deepReadyProductRuns, 20);
+    assert.equal(acTrue.deepReady, true);
+    assert.equal(acTrue.deepFeatureRuns, 20);
+    assert.equal(acTrue.deepRetroRuns, 1);
+
+    // Dropping below 20 resets deepReady to false
+    store.annotateRun({ runId: ids[2], retroKind: 'deep', markDeepRetro: true });
+    const acBelow = store.getActionCounts({ onlySinceLastDeep: true });
+    assert.equal(acBelow.deepReadyProductRuns, 19);
+    assert.equal(acBelow.deepReady, false);
+  } finally {
+    store.close();
+    ws.cleanup();
+  }
+});
