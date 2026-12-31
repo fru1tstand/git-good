@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.workout.station
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ fun StationPresetScreenContent(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  var dismissSignal by remember { mutableIntStateOf(0) }
   val mode = (state.loadState as? UiLoadState.Success)?.data?.mode
   val title = when (mode) {
     StationSheetMode.DRAFT_APPLY -> "Station & Rigging (Draft)"
@@ -70,9 +75,14 @@ fun StationPresetScreenContent(
     null -> "Station Preset"
   }
 
+  BackHandler(enabled = true) {
+    dismissSignal++
+  }
+
   ModalScrimScaffold(
     title = title,
     dismissBehavior = ScrimDismissBehavior.CANCEL,
+    dismissSignal = dismissSignal,
     onDismiss = { onEvent(StationPresetUiEvent.DismissClicked) },
     modifier = modifier.testTag("station_preset_sheet"),
     footer = {

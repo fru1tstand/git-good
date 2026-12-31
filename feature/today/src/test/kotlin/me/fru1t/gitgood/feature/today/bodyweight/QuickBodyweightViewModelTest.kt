@@ -3,6 +3,8 @@ package me.fru1t.gitgood.feature.today.bodyweight
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -23,6 +25,7 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -258,5 +261,85 @@ class QuickBodyweightViewModelTest {
 
     vm.onEvent(QuickBodyweightUiEvent.StepWeight(-1.0))
     assertEquals("174.0", (vm.uiState.value.loadState as UiLoadState.Success).data.weightInput)
+  }
+
+  @Test
+  fun stepDateBackAndForward_respectsTodayUpperBoundAndUpdatesSubtitle() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val clock = FakeClockProvider()
+    val today = clock.currentLocalDate()
+    val vm = createViewModel(
+      clock = clock,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(today, initial.selectedDate)
+    assertEquals("Today", initial.dateSubtitle)
+    assertFalse(initial.canStepDateForward)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepDateForward)
+    val afterNoOp = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(today, afterNoOp.selectedDate)
+    assertNull(afterNoOp.dateError)
+    assertFalse(afterNoOp.canStepDateForward)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepDateBack)
+    val yesterdayState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(today.minusDays(1), yesterdayState.selectedDate)
+    assertEquals("Yesterday", yesterdayState.dateSubtitle)
+    assertTrue(yesterdayState.canStepDateForward)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepDateBack)
+    val twoDaysAgo = today.minusDays(2)
+    val olderState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(twoDaysAgo, olderState.selectedDate)
+    assertEquals(twoDaysAgo.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), olderState.dateSubtitle)
+    assertTrue(olderState.canStepDateForward)
+
+    vm.onEvent(QuickBodyweightUiEvent.StepDateForward)
+    vm.onEvent(QuickBodyweightUiEvent.StepDateForward)
+    val backToToday = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(today, backToToday.selectedDate)
+    assertEquals("Today", backToToday.dateSubtitle)
+    assertFalse(backToToday.canStepDateForward)
+  }
+
+  @Test
+  fun unitChanged_liveUpdatesBwEffLabelAndThreeMonthTrendChart() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val clock = FakeClockProvider()
+    val today = clock.currentLocalDate()
+    val records = listOf(
+      SyntheticFixtures.bodyweightRecord(id = "bw_1", localDate = today.minusDays(10), rawValue = 176.0, unit = WeightUnit.LB),
+      SyntheticFixtures.bodyweightRecord(id = "bw_2", localDate = today.minusDays(1), rawValue = 176.4, unit = WeightUnit.LB),
+    )
+    val vm = createViewModel(
+      logBodyweight = FakeLogBodyweightUseCase(
+        initialSummary = BodyweightSummary(
+          bwEffKg = 80.0,
+          bwEffSource = BodyweightEffSource.MOST_RECENT_FALLBACK,
+          trailing7dSampleCount = 1,
+          latest = records.last(),
+          preferredWeightUnit = WeightUnit.LB,
+        ),
+      ),
+      bodyweightStore = FakeBodyweightStore(initialRecords = records),
+      clock = clock,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    advanceUntilIdle()
+    val lbState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(WeightUnit.LB, lbState.selectedUnit)
+    assertEquals("lb", lbState.trendChartData?.yUnitLabel)
+    assertTrue(lbState.bwEffLabel?.endsWith("lb") == true)
+
+    vm.onEvent(QuickBodyweightUiEvent.UnitChanged(WeightUnit.KG))
+    val kgState = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(WeightUnit.KG, kgState.selectedUnit)
+    assertEquals("80 kg", kgState.bwEffLabel)
+    assertEquals("kg", kgState.trendChartData?.yUnitLabel)
   }
 }

@@ -3,6 +3,8 @@ package me.fru1t.gitgood.feature.today.bodyweight
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
@@ -20,6 +22,7 @@ internal object QuickBodyweightUiMapper {
     editRecord: BodyweightRecord?,
     callerContext: BodyweightCallerContext,
     today: LocalDate,
+    recentRecords: List<BodyweightRecord> = emptyList(),
   ): QuickBodyweightContent {
     val selectedUnit = editRecord?.unit ?: summary.preferredWeightUnit
     val initialWeightText = when {
@@ -40,7 +43,8 @@ internal object QuickBodyweightUiMapper {
       else -> ""
     }
     val initialDate = editRecord?.localDate ?: today
-    val (bwLabel, sourceLabel) = formatBwEffLabels(summary)
+    val (bwLabel, sourceLabel) = formatBwEffLabels(summary, selectedUnit)
+    val trendUi = buildThreeMonthTrendChart(recentRecords, selectedUnit, today)
     return QuickBodyweightContent(
       isEditMode = editRecord != null,
       editRecordId = editRecord?.id,
@@ -50,12 +54,81 @@ internal object QuickBodyweightUiMapper {
       selectedDate = initialDate,
       dateInputText = initialDate.toString(),
       today = today,
+      dateSubtitle = formatDateSubtitle(initialDate, today),
+      canStepDateForward = initialDate.isBefore(today),
       bwEffLabel = bwLabel,
       bwEffSourceLabel = sourceLabel,
+      bwEffExplanation = buildBwEffExplanation(summary),
+      trendChartData = trendUi.chartData,
+      trendPointCount = trendUi.pointCount,
+      hasSmoothedTrendLine = trendUi.hasSmoothedTrendLine,
       hasPriorBodyweight = summary.latest != null,
       todayCheckinXpAvailable = !summary.todayCheckinLogged,
       callerContextNote = buildContextNote(callerContext, summary.bwEffKg != null),
     )
+  }
+
+  fun withUnit(
+    current: QuickBodyweightContent,
+    unit: WeightUnit,
+    summary: BodyweightSummary?,
+    recentRecords: List<BodyweightRecord>,
+  ): QuickBodyweightContent {
+    val (bwLabel, sourceLabel) = summary?.let { formatBwEffLabels(it, unit) }
+      ?: (current.bwEffLabel to current.bwEffSourceLabel)
+    val trendUi = buildThreeMonthTrendChart(recentRecords, unit, current.today)
+    return current.copy(
+      selectedUnit = unit,
+      bwEffLabel = bwLabel,
+      bwEffSourceLabel = sourceLabel,
+      trendChartData = trendUi.chartData,
+      trendPointCount = trendUi.pointCount,
+      hasSmoothedTrendLine = trendUi.hasSmoothedTrendLine,
+      saveError = null,
+    )
+  }
+
+  fun withSelectedDate(
+    current: QuickBodyweightContent,
+    date: LocalDate,
+    dateInputText: String = date.toString(),
+    dateError: String? = if (date.isAfter(current.today)) "Date cannot be in the future" else null,
+  ): QuickBodyweightContent = current.copy(
+    selectedDate = date,
+    dateInputText = dateInputText,
+    dateError = dateError,
+    dateSubtitle = formatDateSubtitle(date, current.today),
+    canStepDateForward = date.isBefore(current.today),
+    saveError = null,
+  )
+
+  fun withSummaryUpdate(
+    current: QuickBodyweightContent,
+    summary: BodyweightSummary,
+    recentRecords: List<BodyweightRecord>,
+    today: LocalDate,
+  ): QuickBodyweightContent {
+    val (bwLabel, sourceLabel) = formatBwEffLabels(summary, current.selectedUnit)
+    val trendUi = buildThreeMonthTrendChart(recentRecords, current.selectedUnit, today)
+    return current.copy(
+      today = today,
+      dateSubtitle = formatDateSubtitle(current.selectedDate, today),
+      canStepDateForward = current.selectedDate.isBefore(today),
+      bwEffLabel = bwLabel,
+      bwEffSourceLabel = sourceLabel,
+      bwEffExplanation = buildBwEffExplanation(summary),
+      trendChartData = trendUi.chartData,
+      trendPointCount = trendUi.pointCount,
+      hasSmoothedTrendLine = trendUi.hasSmoothedTrendLine,
+      hasPriorBodyweight = summary.latest != null,
+      todayCheckinXpAvailable = !summary.todayCheckinLogged,
+    )
+  }
+
+  fun formatDateSubtitle(selectedDate: LocalDate, today: LocalDate): String = when (selectedDate) {
+    today -> "Today"
+    today.minusDays(1) -> "Yesterday"
+    else -> selectedDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
   }
 
   fun stepWeightInput(
@@ -74,8 +147,11 @@ internal object QuickBodyweightUiMapper {
     return stepped.toPlainString()
   }
 
-  fun formatBwEffLabels(summary: BodyweightSummary): Pair<String?, String?> {
-    val unitSystem = when (summary.preferredWeightUnit) {
+  fun formatBwEffLabels(
+    summary: BodyweightSummary,
+    displayUnit: WeightUnit = summary.preferredWeightUnit,
+  ): Pair<String?, String?> {
+    val unitSystem = when (displayUnit) {
       WeightUnit.LB -> UnitSystem.IMPERIAL
       WeightUnit.KG -> UnitSystem.METRIC
     }
@@ -89,6 +165,23 @@ internal object QuickBodyweightUiMapper {
     }
     return bwLabel to sourceLabel
   }
+
+  fun buildBwEffExplanation(summary: BodyweightSummary): String = when (summary.bwEffSource) {
+    BodyweightEffSource.TRAILING_7D_AVERAGE ->
+      "7-day avg (${summary.trailing7dSampleCount} logs) · stabilizes BW exercise loads"
+
+    BodyweightEffSource.MOST_RECENT_FALLBACK ->
+      "Last reading · log 2+ in 7d to smooth BW exercise loads"
+
+    null -> "Used for bodyweight exercises like pull-ups & dips"
+  }
+
+  fun buildThreeMonthTrendChart(
+    records: List<BodyweightRecord>,
+    selectedUnit: WeightUnit,
+    today: LocalDate,
+  ): BodyweightTrendChartUi =
+    QuickBodyweightTrendChartMapper.buildThreeMonthTrendChart(records, selectedUnit, today)
 
   fun buildContextNote(
     context: BodyweightCallerContext,

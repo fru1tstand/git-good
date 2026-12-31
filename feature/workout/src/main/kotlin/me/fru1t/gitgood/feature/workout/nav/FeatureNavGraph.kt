@@ -12,8 +12,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.ui.NavSheetDialogHost
+import me.fru1t.gitgood.core.ui.NavSheetDialogProperties
 import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutScreen
 import me.fru1t.gitgood.feature.workout.scrim.ExerciseScrimRoute
 import me.fru1t.gitgood.feature.workout.selector.ExerciseSelectorRoute
@@ -87,18 +90,22 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
     }
   }
 
-  composable<NavRoute.StationPresetSheet> {
-    val context = LocalContext.current
-    StationPresetRoute(
-      onCompletedWithSnapshot = { resultKey, snapshotJson, _ ->
-        navController.previousBackStackEntry
-          ?.savedStateHandle
-          ?.set(resultKey, snapshotJson)
-        navController.popBackStack()
-      },
-      onDismiss = { navController.popBackStack() },
-      onShowMessage = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
-    )
+  dialog<NavRoute.StationPresetSheet>(
+    dialogProperties = NavSheetDialogProperties,
+  ) {
+    NavSheetDialogHost {
+      val context = LocalContext.current
+      StationPresetRoute(
+        onCompletedWithSnapshot = { resultKey, snapshotJson, _ ->
+          navController.previousBackStackEntry
+            ?.savedStateHandle
+            ?.set(resultKey, snapshotJson)
+          navController.popBackStack()
+        },
+        onDismiss = { navController.popBackStack() },
+        onShowMessage = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+      )
+    }
   }
 
   composable<NavRoute.ExerciseSelector> { backStackEntry ->

@@ -1,5 +1,7 @@
 package me.fru1t.gitgood.feature.workout.station
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -89,5 +91,27 @@ class StationPresetScreenTest {
     composeRule.onNodeWithTag("station_preset_p1_overflow_trigger").performScrollTo().performClick()
     composeRule.onNodeWithTag("station_preset_p1_overflow_delete").performClick()
     assertTrue(events.contains(StationPresetUiEvent.DeletePresetClicked("p1")))
+  }
+
+  @Test
+  fun backPress_animatesScrimExitAndDispatchesDismissClicked() {
+    val events = mutableListOf<StationPresetUiEvent>()
+    var backDispatcher: OnBackPressedDispatcher? = null
+
+    composeRule.setContent {
+      backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+      StationPresetScreenContent(
+        state = StationPresetUiState(
+          UiLoadState.Success(
+            StationPresetContent(mode = StationSheetMode.DEFAULT_PICK),
+          ),
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+    composeRule.waitForIdle()
+    assertTrue(events.contains(StationPresetUiEvent.DismissClicked))
   }
 }

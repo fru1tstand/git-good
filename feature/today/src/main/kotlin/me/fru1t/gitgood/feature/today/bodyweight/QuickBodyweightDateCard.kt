@@ -2,12 +2,11 @@ package me.fru1t.gitgood.feature.today.bodyweight
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
@@ -91,12 +90,13 @@ internal fun DateControlCard(
             ),
             modifier = Modifier
               .weight(1f)
-              .height(buttonSize)
+              .defaultMinSize(minHeight = if (isCompact) 46.dp else 48.dp)
               .testTag("bodyweight_date_input"),
           ) {
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier.padding(horizontal = 10.dp),
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(1.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
               Text(
                 text = content.dateInputText,
@@ -105,13 +105,21 @@ internal fun DateControlCard(
                 maxLines = 1,
                 softWrap = false,
               )
+              Text(
+                text = content.dateSubtitle,
+                style = typography.monoMicro,
+                color = colors.inkMuted,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("bodyweight_date_subtitle"),
+              )
             }
           }
         }
 
         BodyweightStepperSquareButton(
           label = "+1d",
-          enabled = !content.isSaving,
+          enabled = !content.isSaving && content.canStepDateForward,
           buttonSize = buttonSize,
           compact = isCompact,
           tag = "bodyweight_date_next",

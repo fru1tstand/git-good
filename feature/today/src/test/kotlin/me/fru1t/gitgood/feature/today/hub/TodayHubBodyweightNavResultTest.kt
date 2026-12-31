@@ -161,6 +161,8 @@ class TodayHubBodyweightNavResultTest {
     composeRule.waitForIdle()
 
     assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<NavRoute.QuickBodyweightModal>() == true)
+    composeRule.onNodeWithTag("today_character_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("bodyweight_modal").assertIsDisplayed()
     composeRule.onNodeWithTag("bodyweight_weight_input").performScrollTo().performTextReplacement("178.0")
 
     composeRule.mainClock.autoAdvance = false

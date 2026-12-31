@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -156,25 +159,19 @@ fun ModalScrimScaffold(
     if (dismissSignal > 0) animatedDismiss()
   }
 
-  Box(
-    modifier = modifier.fillMaxSize(),
-    contentAlignment = Alignment.BottomCenter,
-  ) {
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
     Box(
       modifier = Modifier
         .matchParentSize()
         .graphicsLayer { alpha = scrimAlpha.value * dragScrimFactor }
         .background(colors.scrim)
         .testTag("scrim_backdrop")
-        .clickable(
-          interactionSource = backdropInteraction,
-          indication = null,
-          onClick = animatedDismiss,
-        ),
+        .clickable(interactionSource = backdropInteraction, indication = null, onClick = animatedDismiss),
     )
     Surface(
       modifier = Modifier
         .fillMaxWidth()
+        .statusBarsPadding()
         .onSizeChanged { sheetHeightPx = it.height.toFloat() }
         .graphicsLayer {
           translationY = (1f - sheetProgress.value) * slideSpanPx + dragOffsetY.value
@@ -197,18 +194,11 @@ fun ModalScrimScaffold(
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .navigationBarsPadding().imePadding()
           .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        ScrimDragHandle(
-          dragOffsetY = dragOffsetY,
-          dismissThresholdPx = dismissThresholdPx,
-          isDismissing = isDismissing,
-          scope = scope,
-          onDismiss = animatedDismiss,
-          onSnapBack = snapBack,
-          hint = dragHandleHint,
-        )
+        ScrimDragHandle(dragOffsetY, dismissThresholdPx, isDismissing, scope, animatedDismiss, snapBack, dragHandleHint)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -216,36 +206,12 @@ fun ModalScrimScaffold(
         ) {
           Box(modifier = Modifier.weight(1f)) { header() }
           if (showDismissButton) {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-              Surface(
-                onClick = animatedDismiss,
-                shape = RoundedCornerShape(GitGoodRadii.sm),
-                color = if (dismissAsCloseIcon) colors.interactive else colors.elevated,
-                modifier = (if (dismissAsCloseIcon) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
-                  .testTag("scrim_dismiss")
-                  .semantics { contentDescription = dismissLabel },
-              ) {
-                Box(
-                  contentAlignment = Alignment.Center,
-                  modifier = if (dismissAsCloseIcon) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                  if (dismissAsCloseIcon) {
-                    GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
-                  } else {
-                    Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
-                  }
-                }
-              }
-            }
+            ScrimDismissButton(dismissLabel = dismissLabel, dismissAsCloseIcon = dismissAsCloseIcon, onClick = animatedDismiss)
           }
         }
         HorizontalDivider(color = colors.border.copy(alpha = 0.55f))
         Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f, fill = false)
-            .verticalScroll(bodyScrollState)
-            .testTag("scrim_body"),
+          modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(bodyScrollState).testTag("scrim_body"),
           verticalArrangement = Arrangement.spacedBy(10.dp),
           content = content,
         )
@@ -275,19 +241,36 @@ fun ModalScrimScaffold(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   ModalScrimScaffold(
-    onDismiss = onDismiss,
-    modifier = modifier,
-    dismissBehavior = dismissBehavior,
-    dismissLabel = dismissLabel,
-    dismissAsCloseIcon = dismissAsCloseIcon,
-    showDismissButton = showDismissButton,
-    dragHandleHint = dragHandleHint,
-    dismissSignal = dismissSignal,
-    bodyScrollState = bodyScrollState,
+    onDismiss = onDismiss, modifier = modifier, dismissBehavior = dismissBehavior, dismissLabel = dismissLabel,
+    dismissAsCloseIcon = dismissAsCloseIcon, showDismissButton = showDismissButton, dragHandleHint = dragHandleHint,
+    dismissSignal = dismissSignal, bodyScrollState = bodyScrollState,
     header = {
       Text(title, style = GitGoodTheme.typography.titleMd.copy(fontWeight = FontWeight.Bold), color = GitGoodTheme.colors.inkPrimary)
     },
-    footer = footer,
-    content = content,
+    footer = footer, content = content,
   )
+}
+
+@Composable
+private fun ScrimDismissButton(dismissLabel: String, dismissAsCloseIcon: Boolean, onClick: () -> Unit) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Surface(
+      onClick = onClick,
+      shape = RoundedCornerShape(GitGoodRadii.sm),
+      color = if (dismissAsCloseIcon) colors.interactive else colors.elevated,
+      modifier = (if (dismissAsCloseIcon) Modifier.size(32.dp) else Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp))
+        .testTag("scrim_dismiss")
+        .semantics { contentDescription = dismissLabel },
+    ) {
+      Box(contentAlignment = Alignment.Center, modifier = if (dismissAsCloseIcon) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+        if (dismissAsCloseIcon) {
+          GitGoodIcon(GitGoodIconType.CLOSE, contentDescription = null, tint = colors.inkSecondary, size = 16.dp)
+        } else {
+          Text(text = dismissLabel, style = typography.labelSm.copy(fontWeight = FontWeight.Bold), color = colors.inkSecondary)
+        }
+      }
+    }
+  }
 }

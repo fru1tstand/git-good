@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.contracts.common.PageCursor
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
 import me.fru1t.gitgood.core.contracts.workout.LogBodyweightUseCase
 import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -59,6 +60,8 @@ class QuickBodyweightViewModel @Inject constructor(
 
   private var loadJob: Job? = null
   private var initializedForm: Boolean = false
+  @Volatile private var recentRecords: List<BodyweightRecord> = emptyList()
+  @Volatile private var latestSummary: BodyweightSummary? = null
 
   init {
     loadInitialState()
@@ -87,7 +90,9 @@ class QuickBodyweightViewModel @Inject constructor(
       }
 
       is QuickBodyweightUiEvent.UnitChanged -> {
-        updateSuccess { it.copy(selectedUnit = event.unit, saveError = null) }
+        updateSuccess {
+          QuickBodyweightUiMapper.withUnit(it, event.unit, latestSummary, recentRecords)
+        }
       }
 
       is QuickBodyweightUiEvent.DateInputChanged -> {
@@ -99,12 +104,7 @@ class QuickBodyweightViewModel @Inject constructor(
             parsed.isAfter(current.today) -> "Date cannot be in the future"
             else -> null
           }
-          current.copy(
-            dateInputText = event.isoDateText,
-            selectedDate = nextDate,
-            dateError = dateErr,
-            saveError = null,
-          )
+          QuickBodyweightUiMapper.withSelectedDate(current, nextDate, event.isoDateText, dateErr)
         }
       }
 
@@ -117,6 +117,7 @@ class QuickBodyweightViewModel @Inject constructor(
 
       QuickBodyweightUiEvent.StepDateForward -> {
         val current = (_uiState.value.loadState as? UiLoadState.Success)?.data ?: return
+        if (!current.selectedDate.isBefore(current.today)) return
         applySelectedDate(current.selectedDate.plusDays(1))
       }
 
@@ -130,13 +131,7 @@ class QuickBodyweightViewModel @Inject constructor(
 
   private fun applySelectedDate(date: LocalDate) {
     updateSuccess { current ->
-      val dateErr = if (date.isAfter(current.today)) "Date cannot be in the future" else null
-      current.copy(
-        selectedDate = date,
-        dateInputText = date.toString(),
-        dateError = dateErr,
-        saveError = null,
-      )
+      QuickBodyweightUiMapper.withSelectedDate(current, date)
     }
   }
 
@@ -169,6 +164,10 @@ class QuickBodyweightViewModel @Inject constructor(
         }
         .collect { summary ->
           val today = clockProvider.currentLocalDate()
+          val windowStart = today.minusDays(89)
+          val records = bodyweightStore.getRecordsInWindow(windowStart.minusDays(6), today)
+          latestSummary = summary
+          recentRecords = records
           val currentSuccess = (_uiState.value.loadState as? UiLoadState.Success)?.data
           if (!initializedForm || currentSuccess == null) {
             initializedForm = true
@@ -179,18 +178,18 @@ class QuickBodyweightViewModel @Inject constructor(
                   editRecord = editRecord,
                   callerContext = callerContext,
                   today = today,
+                  recentRecords = records,
                 ),
               ),
             )
           } else {
-            val (bwLabel, sourceLabel) = QuickBodyweightUiMapper.formatBwEffLabels(summary)
             _uiState.value = QuickBodyweightUiState(
               loadState = UiLoadState.Success(
-                currentSuccess.copy(
-                  bwEffLabel = bwLabel,
-                  bwEffSourceLabel = sourceLabel,
-                  hasPriorBodyweight = summary.latest != null,
-                  todayCheckinXpAvailable = !summary.todayCheckinLogged,
+                QuickBodyweightUiMapper.withSummaryUpdate(
+                  current = currentSuccess,
+                  summary = summary,
+                  recentRecords = records,
+                  today = today,
                 ),
               ),
             )

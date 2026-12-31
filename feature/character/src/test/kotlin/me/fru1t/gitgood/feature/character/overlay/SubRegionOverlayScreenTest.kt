@@ -1,5 +1,7 @@
 package me.fru1t.gitgood.feature.character.overlay
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -140,5 +142,29 @@ class SubRegionOverlayScreenTest {
     composeRule.onNodeWithTag("subregion_bonus_badge_ABDUCTORS").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("Bonus (0%)").assertIsDisplayed()
     composeRule.onNodeWithText("Bonus work: 8% (0% target · non-penalized)").assertIsDisplayed()
+  }
+
+  @Test
+  fun backPress_animatesScrimExitAndDispatchesCloseClicked() {
+    val events = mutableListOf<SubRegionOverlayUiEvent>()
+    var backDispatcher: OnBackPressedDispatcher? = null
+
+    composeRule.setContent {
+      backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+      SubRegionOverlayContentView(
+        state = SubRegionOverlayUiState(
+          muscleId = MajorMuscleGroup.CHEST,
+          muscleLabel = "Chest",
+          callerView = SubRegionCallerView.TODAY_HUB,
+          selectedWindow = SubRegionWindow.DAYS_42,
+          loadState = UiLoadState.Loading,
+        ),
+        onEvent = { events += it },
+      )
+    }
+
+    composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
+    composeRule.waitForIdle()
+    assertTrue(events.contains(SubRegionOverlayUiEvent.CloseClicked))
   }
 }

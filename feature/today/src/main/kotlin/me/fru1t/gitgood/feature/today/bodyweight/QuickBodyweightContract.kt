@@ -6,6 +6,7 @@ import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ObsidianLineChartData
 
 @Immutable
 data class QuickBodyweightUiState(
@@ -22,8 +23,14 @@ data class QuickBodyweightContent(
   val selectedDate: LocalDate,
   val dateInputText: String,
   val today: LocalDate,
+  val dateSubtitle: String = "Today",
+  val canStepDateForward: Boolean = false,
   val bwEffLabel: String?,
   val bwEffSourceLabel: String?,
+  val bwEffExplanation: String = "Used for bodyweight exercises like pull-ups & dips",
+  val trendChartData: ObsidianLineChartData? = null,
+  val trendPointCount: Int = 0,
+  val hasSmoothedTrendLine: Boolean = false,
   val hasPriorBodyweight: Boolean,
   val todayCheckinXpAvailable: Boolean,
   val callerContextNote: String,

@@ -17,6 +17,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.ui.LocalDesignReviewDialogModifier
 import me.fru1t.gitgood.core.ui.components.LocalWormholeTransitionController
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionOverlay
 import me.fru1t.gitgood.core.ui.components.rememberWormholeTransitionController
@@ -49,7 +50,10 @@ fun AppNavHost(
 
   DebugLaunchHook.ObserveNavigation(navController)
 
-  CompositionLocalProvider(LocalWormholeTransitionController provides wormholeController) {
+  CompositionLocalProvider(
+    LocalWormholeTransitionController provides wormholeController,
+    LocalDesignReviewDialogModifier provides Modifier.debugDesignReviewRoot(currentRouteTag),
+  ) {
     Box(
       modifier = modifier
         .fillMaxSize()

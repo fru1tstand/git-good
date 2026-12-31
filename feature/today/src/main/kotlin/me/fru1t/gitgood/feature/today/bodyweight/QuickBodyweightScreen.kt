@@ -1,9 +1,9 @@
 package me.fru1t.gitgood.feature.today.bodyweight
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -73,11 +75,18 @@ fun QuickBodyweightModalContent(
     is UiLoadState.Success -> if (load.data.isEditMode) "Edit Bodyweight" else "Log Bodyweight"
     else -> "Log Bodyweight"
   }
+  var dismissSignal by remember { mutableIntStateOf(0) }
+
+  BackHandler(enabled = true) {
+    dismissSignal++
+  }
+
   ModalScrimScaffold(
     title = title,
     dismissBehavior = ScrimDismissBehavior.CANCEL,
     dismissAsCloseIcon = true,
     dismissLabel = "Cancel",
+    dismissSignal = dismissSignal,
     onDismiss = { onEvent(QuickBodyweightUiEvent.DismissClicked) },
     modifier = modifier.testTag("bodyweight_modal"),
   ) {
@@ -107,34 +116,7 @@ private fun QuickBodyweightForm(
       .testTag("bodyweight_form"),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    if (content.bwEffLabel != null && content.bwEffSourceLabel != null) {
-      ObsidianCard(
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("bodyweight_eff_summary"),
-        containerColor = colors.card,
-        borderColor = colors.border,
-        cornerRadius = GitGoodRadii.sm,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "BW EFF · ${content.bwEffSourceLabel}",
-            style = typography.monoLabelSm,
-            color = colors.inkSecondary,
-          )
-          Text(
-            text = content.bwEffLabel,
-            style = typography.monoTitleMd,
-            color = colors.inkPrimary,
-          )
-        }
-      }
-    }
+    QuickBodyweightTrendCard(content = content)
 
     BodyweightInputCard(
       content = content,

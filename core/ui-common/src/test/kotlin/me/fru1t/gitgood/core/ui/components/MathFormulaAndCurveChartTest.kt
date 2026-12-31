@@ -173,4 +173,78 @@ class MathFormulaAndCurveChartTest {
     assertTrue("Expected chart to fit within 344.dp, got ${bounds.right}", bounds.right <= 344.dp)
     composeRule.onNodeWithContentDescription("eff lb vs reps").assertIsDisplayed()
   }
+
+  @Test
+  fun obsidianLineChart_rendersMultiPointAndSinglePointTimeSeriesWithin344dp() {
+    val monthTicks = listOf(
+      LineChartAxisTick(0f, "Oct"),
+      LineChartAxisTick(30f, "Nov"),
+      LineChartAxisTick(60f, "Dec"),
+      LineChartAxisTick(89f, "Jan"),
+    )
+    val multiPointData = ObsidianLineChartData(
+      xMin = 0f,
+      xMax = 89f,
+      yUnitLabel = "lb",
+      xTicks = monthTicks,
+      primaryCurve = listOf(
+        LineChartPoint(5f, 176.2f),
+        LineChartPoint(45f, 174.5f),
+        LineChartPoint(89f, 173.1f),
+      ),
+      scatterPoints = listOf(
+        LineChartScatterPoint(5f, 176.2f, LineChartScatterStyle.HOLLOW),
+        LineChartScatterPoint(45f, 174.3f, LineChartScatterStyle.HOLLOW),
+        LineChartScatterPoint(89f, 172.9f, LineChartScatterStyle.ACCENT),
+      ),
+      semanticDescription = "3-month bodyweight trend in lb",
+    )
+    val singlePointData = ObsidianLineChartData(
+      xMin = 0f,
+      xMax = 89f,
+      yUnitLabel = "kg",
+      xTicks = monthTicks,
+      referenceCurve = listOf(
+        LineChartPoint(0f, 78.5f),
+        LineChartPoint(89f, 78.5f),
+      ),
+      scatterPoints = listOf(
+        LineChartScatterPoint(89f, 78.5f, LineChartScatterStyle.ACCENT),
+      ),
+      semanticDescription = "3-month bodyweight trend in kg",
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(modifier = Modifier.width(344.dp)) {
+          ObsidianLineChart(
+            data = multiPointData,
+            primaryColor = GitGoodTheme.colors.xp,
+            chartHeight = 112.dp,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("obsidian_multi_chart"),
+          )
+          ObsidianLineChart(
+            data = singlePointData,
+            primaryColor = GitGoodTheme.colors.xp,
+            chartHeight = 112.dp,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("obsidian_single_chart"),
+          )
+        }
+      }
+    }
+
+    val multiBounds = composeRule.onNodeWithTag("obsidian_multi_chart").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected height >= 100.dp, got ${multiBounds.height}", multiBounds.height >= 100.dp)
+    assertTrue("Expected chart to fit within 344.dp, got ${multiBounds.right}", multiBounds.right <= 344.dp)
+    composeRule.onNodeWithContentDescription("3-month bodyweight trend in lb").assertIsDisplayed()
+
+    val singleBounds = composeRule.onNodeWithTag("obsidian_single_chart").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue("Expected height >= 100.dp, got ${singleBounds.height}", singleBounds.height >= 100.dp)
+    assertTrue("Expected chart to fit within 344.dp, got ${singleBounds.right}", singleBounds.right <= 344.dp)
+    composeRule.onNodeWithContentDescription("3-month bodyweight trend in kg").assertIsDisplayed()
+  }
 }
