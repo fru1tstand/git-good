@@ -13,10 +13,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.serialization.json.Json
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
@@ -70,12 +70,14 @@ internal object PreferencesCodec {
 
   private val KEY_UNIT_SYSTEM = stringPreferencesKey("unit_system")
   private val KEY_WEEK_START_DAY = stringPreferencesKey("week_start_day")
-  private val KEY_DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
-  private val KEY_VIBRATE_ENABLED = booleanPreferencesKey("vibrate_enabled")
   private val KEY_VIBRATE_PATTERN = stringPreferencesKey("vibrate_pattern")
   private val KEY_VIBRATE_INTENSITY = stringPreferencesKey("vibrate_intensity")
   private val KEY_CHIME_SOUND = stringPreferencesKey("chime_sound")
   private val KEY_CHIME_VOLUME = floatPreferencesKey("chime_volume")
+  private val KEY_PLAYER_VISUAL_MODE = stringPreferencesKey("player_visual_mode")
+  // Legacy keys retained strictly for one-way decode fallback and cleanup on next encode.
+  private val KEY_DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
+  private val KEY_VIBRATE_ENABLED = booleanPreferencesKey("vibrate_enabled")
   private val KEY_AGE = intPreferencesKey("age")
   private val KEY_SEX = stringPreferencesKey("sex")
   private val KEY_STICK_FIGURE_MODE = booleanPreferencesKey("stick_figure_mode")
@@ -90,19 +92,29 @@ internal object PreferencesCodec {
   private val KEY_CONSECUTIVE_MISSED_DAYS = intPreferencesKey("consecutive_missed_days")
   private val KEY_LAYOFF_REENTRY_START_DATE = stringPreferencesKey("layoff_reentry_start_local_date")
 
-  fun decode(prefs: Preferences): UserPreferences =
-    UserPreferences(
+  fun decode(prefs: Preferences): UserPreferences {
+    val rawVibratePattern = prefs.getEnumOrDefault(KEY_VIBRATE_PATTERN, defaults.vibratePattern)
+    val vibratePattern =
+      if (prefs[KEY_VIBRATE_ENABLED] == false && rawVibratePattern != VibratePattern.NONE) {
+        VibratePattern.NONE
+      } else {
+        rawVibratePattern
+      }
+    val playerVisualMode =
+      prefs.getEnumOrNull<PlayerVisualMode>(KEY_PLAYER_VISUAL_MODE)
+        ?: if (prefs[KEY_STICK_FIGURE_MODE] == true) {
+          PlayerVisualMode.STICK
+        } else {
+          defaults.playerVisualMode
+        }
+    return UserPreferences(
       unitSystem = prefs.getEnumOrDefault(KEY_UNIT_SYSTEM, defaults.unitSystem),
       weekStartDay = prefs.getEnumOrDefault(KEY_WEEK_START_DAY, defaults.weekStartDay),
-      defaultRestSeconds = prefs[KEY_DEFAULT_REST_SECONDS] ?: defaults.defaultRestSeconds,
-      vibrateEnabled = prefs[KEY_VIBRATE_ENABLED] ?: defaults.vibrateEnabled,
-      vibratePattern = prefs.getEnumOrDefault(KEY_VIBRATE_PATTERN, defaults.vibratePattern),
+      vibratePattern = vibratePattern,
       vibrateIntensity = prefs.getEnumOrDefault(KEY_VIBRATE_INTENSITY, defaults.vibrateIntensity),
       chimeSound = prefs.getEnumOrDefault(KEY_CHIME_SOUND, defaults.chimeSound),
       chimeVolume = prefs[KEY_CHIME_VOLUME] ?: defaults.chimeVolume,
-      age = prefs[KEY_AGE],
-      sex = prefs.getEnumOrNull<BiologicalSex>(KEY_SEX),
-      stickFigureMode = prefs[KEY_STICK_FIGURE_MODE] ?: defaults.stickFigureMode,
+      playerVisualMode = playerVisualMode,
       activeBranchId = prefs[KEY_ACTIVE_BRANCH_ID],
       nonagonTargetSharesMap = prefs.decodeJsonOrDefault(
         key = KEY_NONAGON_TARGET_SHARES,
@@ -120,19 +132,21 @@ internal object PreferencesCodec {
       consecutiveMissedDays = prefs[KEY_CONSECUTIVE_MISSED_DAYS] ?: defaults.consecutiveMissedDays,
       layoffReentryStartLocalDate = prefs.getLocalDateOrNull(KEY_LAYOFF_REENTRY_START_DATE),
     )
+  }
 
   fun encode(value: UserPreferences, out: MutablePreferences) {
     out[KEY_UNIT_SYSTEM] = value.unitSystem.name
     out[KEY_WEEK_START_DAY] = value.weekStartDay.name
-    out[KEY_DEFAULT_REST_SECONDS] = value.defaultRestSeconds
-    out[KEY_VIBRATE_ENABLED] = value.vibrateEnabled
     out[KEY_VIBRATE_PATTERN] = value.vibratePattern.name
     out[KEY_VIBRATE_INTENSITY] = value.vibrateIntensity.name
     out[KEY_CHIME_SOUND] = value.chimeSound.name
     out[KEY_CHIME_VOLUME] = value.chimeVolume
-    out.setOrRemove(KEY_AGE, value.age)
-    out.setOrRemove(KEY_SEX, value.sex?.name)
-    out[KEY_STICK_FIGURE_MODE] = value.stickFigureMode
+    out[KEY_PLAYER_VISUAL_MODE] = value.playerVisualMode.name
+    out.remove(KEY_DEFAULT_REST_SECONDS)
+    out.remove(KEY_VIBRATE_ENABLED)
+    out.remove(KEY_AGE)
+    out.remove(KEY_SEX)
+    out.remove(KEY_STICK_FIGURE_MODE)
     out.setOrRemove(KEY_ACTIVE_BRANCH_ID, value.activeBranchId)
     out[KEY_NONAGON_TARGET_SHARES] = json.encodeToString(value.nonagonTargetSharesMap)
     out[KEY_SUB_REGION_TARGET_SHARES] = json.encodeToString(value.subRegionTargetSharesMap)

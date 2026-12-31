@@ -59,15 +59,8 @@ internal object DataLabOverviewBuilder {
     val coldStartFlags = MajorMuscleGroup.entries.associateWith {
       (coldStartByMuscle[it] ?: 0) < config.coldStartSessionThreshold
     }
-    val floors = if (prefs.age != null || prefs.sex != null) {
-      MajorMuscleGroup.entries.associateWith {
-        capacityEngine.computePopulationFloor(it, prefs.age, prefs.sex, config)
-      }
-    } else {
-      emptyMap()
-    }
     val nonagon = capacityEngine.computeNonagon(
-      capacities, prefs.nonagonTargetSharesMap, floors, coldStartFlags, config,
+      capacities, prefs.nonagonTargetSharesMap, coldStartFlags, config,
     )
     val heatmap = MajorMuscleGroup.entries.map { m ->
       val snap = snapByMuscle[m]
@@ -98,7 +91,7 @@ internal object DataLabOverviewBuilder {
       pushPullRatio = nonagon.pushPullRatio,
       posteriorQuadsRatio = nonagon.posteriorQuadsRatio,
       heatmapMuscles = heatmap,
-      stickFigureMode = prefs.stickFigureMode,
+      playerVisualMode = prefs.playerVisualMode,
       contributionDays = AnalyticsSharedHelpers.buildContributionDays(snapshots),
       archivedRewindsCount = archivedRewindsCount,
       pinnedCharts = pinned,

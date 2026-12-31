@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Rule
 import org.junit.Test
@@ -69,7 +70,7 @@ class TodayHubHolographicBackdropTest {
       cardioStaminaLabel = "74 / 100",
       cardioHpPercent = 74,
       balancePercent = 84,
-      stickFigureMode = false,
+      playerVisualMode = PlayerVisualMode.MALE,
       muscles = MajorMuscleGroup.entries.mapIndexed { idx, group ->
         MuscleNodeUi(
           muscleId = group,

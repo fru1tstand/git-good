@@ -2,6 +2,9 @@ package me.fru1t.gitgood.core.contracts.workout
 
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
+import me.fru1t.gitgood.core.model.ChimeSound
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 
 /** Secondary timer mode displayed inside the Active Workout footer and drawer. */
 @Serializable
@@ -40,5 +43,6 @@ interface TimerServiceController {
   fun pauseForHub()
   fun resumeFromHub()
   fun stopAll()
-  fun testAlertAudioHaptics()
+  fun previewChime(sound: ChimeSound, volume: Float)
+  fun previewVibration(pattern: VibratePattern, intensity: VibrateIntensity)
 }

@@ -2,7 +2,6 @@ package me.fru1t.gitgood.core.contracts.datalab
 
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.CommitExercise
 import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.CommitSet
@@ -117,7 +116,6 @@ interface CapacityEngine {
   fun computeNonagon(
     capacities: Map<MajorMuscleGroup, Double>,
     targetShares: Map<MajorMuscleGroup, Double>,
-    populationFloors: Map<MajorMuscleGroup, Double> = emptyMap(),
     coldStartFlags: Map<MajorMuscleGroup, Boolean> = emptyMap(),
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): NonagonResult
@@ -139,8 +137,6 @@ interface CapacityEngine {
 
   fun computePopulationFloor(
     muscleId: MajorMuscleGroup,
-    age: Int?,
-    sex: BiologicalSex?,
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): Double
 }

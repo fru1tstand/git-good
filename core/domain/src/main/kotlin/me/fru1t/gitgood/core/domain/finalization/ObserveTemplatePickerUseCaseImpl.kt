@@ -119,7 +119,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
           cycleStatus = statusByTemplateId[tpl.template.id] ?: CycleTemplateStatus.PENDING,
           exercisesById = exercisesById,
           familiesById = familiesById,
-          defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+          defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
         )
       }.orEmpty()
 
@@ -134,7 +134,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
           cycleStatus = null,
           exercisesById = exercisesById,
           familiesById = familiesById,
-          defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+          defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
         )
       }
 
@@ -150,7 +150,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
                 cycleStatus = null,
                 exercisesById = exercisesById,
                 familiesById = familiesById,
-                defaultRestSeconds = inputs.prefs.defaultRestSeconds,
+                defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
               )
             },
           )
@@ -179,7 +179,7 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
         inactiveBranches = inactiveBranches,
         muscleReadinessPct = muscleReadinessPct,
         muscleSummaries = muscleSummaries,
-        stickFigureMode = inputs.prefs.stickFigureMode,
+        playerVisualMode = inputs.prefs.playerVisualMode,
       )
     }.flowOn(dispatchers.default)
   }

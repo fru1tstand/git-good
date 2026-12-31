@@ -128,7 +128,7 @@ class ObserveCharacterUseCaseImpl @Inject constructor(
         overloadMomentumBonus = multipliers.overloadMomentumBonus,
         combinedMultiplier = multipliers.combinedMultiplier,
         cardioStaminaFill = AnalyticsSharedHelpers.computeCardioStaminaRatio(
-          capacities, acutes, prefs.age, prefs.sex, capacityEngine, config,
+          capacities, acutes, capacityEngine, config,
         ),
       )
 

@@ -59,7 +59,11 @@ class TimerNotificationAndServiceTest {
       dispatcherProvider = dispatchers,
       preferencesStore = FakePreferencesStore(),
       checkpointStore = checkpointStore,
-      alertPlayer = TimerAlertPlayer { },
+      alertPlayer = object : TimerAlertPlayer {
+        override fun playRestCompleteAlert(preferences: UserPreferences) = Unit
+        override fun playChime(sound: ChimeSound, volume: Float) = Unit
+        override fun playVibration(pattern: VibratePattern, intensity: VibrateIntensity) = Unit
+      },
       bootCountProvider = BootCountProvider { 1 },
     )
   }
@@ -149,10 +153,14 @@ class TimerNotificationAndServiceTest {
     player.triggerVibration(VibratePattern.DOUBLE, VibrateIntensity.STRONG)
     assertTrue(shadowVibrator.isVibrating)
 
-    val disabledPrefs = UserPreferences(vibrateEnabled = false, chimeSound = ChimeSound.NONE)
+    val disabledPrefs = UserPreferences(vibratePattern = VibratePattern.NONE, chimeSound = ChimeSound.NONE)
     vibrator.cancel()
     player.playRestCompleteAlert(disabledPrefs)
     assertFalse(shadowVibrator.isVibrating)
+
+    player.playVibration(VibratePattern.NONE, VibrateIntensity.STRONG)
+    assertFalse(shadowVibrator.isVibrating)
+    assertEquals(0, AndroidTimerAlertPlayer.waveformTimings(VibratePattern.NONE).size)
 
     val pcmBell = AndroidTimerAlertPlayer.synthesizeChimePcm(ChimeSound.BELL, 0.8f)
     assertTrue(pcmBell.isNotEmpty())

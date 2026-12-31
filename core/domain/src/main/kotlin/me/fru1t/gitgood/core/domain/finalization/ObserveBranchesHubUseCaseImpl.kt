@@ -21,6 +21,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
@@ -96,7 +97,7 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
             estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
               items = tplWithItems.items,
               exercisesById = exercisesById,
-              defaultRestSeconds = core.prefs.defaultRestSeconds,
+              defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
               familiesById = familiesById,
             ),
           )
@@ -139,7 +140,7 @@ class ObserveBranchesHubUseCaseImpl @Inject constructor(
           estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
             items = tplWithItems.items,
             exercisesById = exercisesById,
-            defaultRestSeconds = core.prefs.defaultRestSeconds,
+            defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
             familiesById = familiesById,
           ),
         )

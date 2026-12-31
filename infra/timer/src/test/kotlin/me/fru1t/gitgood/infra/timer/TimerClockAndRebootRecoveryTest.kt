@@ -10,7 +10,10 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
+import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -68,7 +71,15 @@ class TimerClockAndRebootRecoveryTest {
       dispatcherProvider = dispatchers,
       preferencesStore = FakePreferencesStore(),
       checkpointStore = checkpointStore,
-      alertPlayer = TimerAlertPlayer { recordedAlerts.add(it) },
+      alertPlayer = object : TimerAlertPlayer {
+        override fun playRestCompleteAlert(preferences: UserPreferences) {
+          recordedAlerts.add(preferences)
+        }
+
+        override fun playChime(sound: ChimeSound, volume: Float) = Unit
+
+        override fun playVibration(pattern: VibratePattern, intensity: VibrateIntensity) = Unit
+      },
       bootCountProvider = BootCountProvider { fakeBootCount },
     ).also { createdControllers.add(it) }
   }

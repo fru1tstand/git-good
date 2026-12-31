@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
@@ -50,7 +51,7 @@ private val RIGHT_FLANK_LIFTING = listOf(
 internal fun SelectableBodyMuscleStage(
   musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
   armsNode: MuscleNodeUi,
-  stickFigureMode: Boolean,
+  playerVisualMode: PlayerVisualMode,
   selectedLiftingMuscles: Set<MajorLiftingMuscle>,
   enabled: Boolean = true,
   tagPrefix: String = "picker_vibe_muscle",
@@ -88,7 +89,7 @@ internal fun SelectableBodyMuscleStage(
     ) {
       SharedMuscleBodySilhouette(
         muscles = musclesById,
-        stickFigureMode = stickFigureMode,
+        visualMode = playerVisualMode,
         selectedMuscles = selectedBodyMuscles,
         reticleAnchor = null,
         tagPrefix = silhouetteTag,

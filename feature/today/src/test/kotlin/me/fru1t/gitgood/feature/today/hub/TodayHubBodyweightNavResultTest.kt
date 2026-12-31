@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
@@ -84,7 +85,7 @@ class TodayHubBodyweightNavResultTest {
           )
         },
         cardioStaminaRatio = 0.65,
-        stickFigureMode = false,
+        playerVisualMode = PlayerVisualMode.MALE,
         lifetimeXp = 200,
         lifetimeXpToNext = 1_200,
         consecutiveWorkoutDays = 1,
@@ -198,7 +199,7 @@ class TodayHubBodyweightNavResultTest {
           freeRestRemaining = 1,
           muscleSummaries = emptyList(),
           cardioStaminaRatio = 0.5,
-          stickFigureMode = false,
+          playerVisualMode = PlayerVisualMode.MALE,
         ),
         bodyweightSummary = BodyweightSummary(todayCheckinLogged = false),
       ),

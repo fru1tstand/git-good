@@ -13,7 +13,6 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
 import me.fru1t.gitgood.core.contracts.workout.ContributionDaySummary
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.BodyweightEff
 import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
@@ -171,15 +170,13 @@ internal object AnalyticsSharedHelpers {
   fun computeCardioStaminaRatio(
     capacities: Map<MajorMuscleGroup, Double>,
     acutes: Map<MajorMuscleGroup, Double>,
-    age: Int?,
-    sex: BiologicalSex?,
     capacityEngine: CapacityEngine,
     config: XpEconomyConfig,
   ): Double {
     val cardioAcute = (acutes[MajorMuscleGroup.CARDIO] ?: 0.0).coerceAtLeast(0.0)
     if (cardioAcute <= 0.0) return 0.0
     val cardioCap = (capacities[MajorMuscleGroup.CARDIO] ?: 0.0).coerceAtLeast(0.0)
-    val floor = capacityEngine.computePopulationFloor(MajorMuscleGroup.CARDIO, age, sex, config)
+    val floor = capacityEngine.computePopulationFloor(MajorMuscleGroup.CARDIO, config)
     val denominator = max(cardioCap, floor)
     return if (denominator > 0.0) (cardioAcute / denominator).coerceIn(0.0, 2.0) else 0.0
   }

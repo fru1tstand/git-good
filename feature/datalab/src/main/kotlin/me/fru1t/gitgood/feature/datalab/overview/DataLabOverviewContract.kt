@@ -7,6 +7,7 @@ import me.fru1t.gitgood.core.model.ChartAxisMode
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 /** Dual-layer overlay modes for the Data Lab anatomical muscle heatmap. */
@@ -22,7 +23,6 @@ data class NonagonVertexUi(
   val scoreLabel: String,
   val capacityLabel: String,
   val shareSummaryLabel: String,
-  val floorLabel: String?,
   val activeThresholdMet: Boolean,
 )
 
@@ -73,7 +73,7 @@ data class DataLabOverviewContentUi(
   val posteriorQuadsRatioLabel: String? = null,
   val heatmapLayer: HeatmapLayer = HeatmapLayer.CAPACITY_GROWTH,
   val heatmapMuscles: List<HeatmapMuscleUi> = emptyList(),
-  val stickFigureMode: Boolean = false,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val contributionDays: List<ContributionDayUi> = emptyList(),
   val archivedRewindsCount: Int = 0,
   val savedCharts: List<SavedChartRowUi> = emptyList(),
@@ -103,7 +103,7 @@ sealed interface DataLabOverviewUiEvent {
   data object ManageRecoveryClicked : DataLabOverviewUiEvent
   data object PastRewindsClicked : DataLabOverviewUiEvent
   data object NewCustomChartClicked : DataLabOverviewUiEvent
-  data object ToggleStickFigureMode : DataLabOverviewUiEvent
+  data object CyclePlayerVisualMode : DataLabOverviewUiEvent
 
   data class HeatmapLayerSelected(val layer: HeatmapLayer) : DataLabOverviewUiEvent
   data class MuscleClicked(val muscleId: MajorMuscleGroup) : DataLabOverviewUiEvent

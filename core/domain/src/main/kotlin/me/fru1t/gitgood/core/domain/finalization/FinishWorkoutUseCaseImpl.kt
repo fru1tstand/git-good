@@ -14,7 +14,6 @@ import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
 import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
@@ -25,6 +24,7 @@ import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Persists the active workout draft as a raw `PENDING_DEBRIEF` [CommitSegment]
@@ -38,7 +38,6 @@ class FinishWorkoutUseCaseImpl @Inject constructor(
   private val exerciseStore: ExerciseStore,
   private val bodyweightStore: BodyweightStore,
   private val branchTemplateStore: BranchTemplateStore,
-  private val preferencesStore: PreferencesStore,
   private val finalizeSegmentUseCase: FinalizeSegmentUseCase,
   private val timerServiceController: TimerServiceController,
   private val transactionRunner: TransactionRunner,
@@ -84,7 +83,6 @@ class FinishWorkoutUseCaseImpl @Inject constructor(
     )
 
     val exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-    val prefs = preferencesStore.getPreferences()
     val bwRecords = bodyweightStore.getRecordsInWindow(
       fromDate = LocalDate.of(1970, 1, 1),
       toDate = targetLocalDate,
@@ -110,7 +108,7 @@ class FinishWorkoutUseCaseImpl @Inject constructor(
         draftAggregate = draftAggregate,
         segmentId = segmentId,
         exercisesById = exercisesById,
-        defaultRestSeconds = prefs.defaultRestSeconds,
+        defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
         bwEffKg = bwEffKg,
         fallbackCompletedAtUtc = nowUtc,
       )

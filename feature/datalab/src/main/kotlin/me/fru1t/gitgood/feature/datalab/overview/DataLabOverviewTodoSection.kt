@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -72,6 +73,29 @@ internal fun DataLabOverviewTodoNotesSection(
       ),
       cardTag = "datalab_todo_card_warmup_pap",
     )
+
+    TodoNoteCard(
+      title = "Sex-Neutral Self-Calibration & Capacity Floor",
+      bullets = listOf(
+        "All Prediction, Calibration (MSI, s_{e,m}, k_e), and XP engines are 100% self-anchored to individual logged history with zero sex or age multipliers.",
+        "Physiology evidence (Hunter 2016; Roberts et al., 2020 Sports Medicine) shows relative strength & hypertrophy gains match across sexes, and submaximal fatigue resistance is equal or higher in females.",
+        "Cardio HP retains flat baseline population floors (3.0 large / 1.5 small set-eq/week) for cold-start denominators; PlayerVisualMode (Male/Female/Stick) is strictly cosmetic.",
+        "TODO: add interactive self-calibration transparency card in Data Lab.",
+      ),
+      cardTag = "datalab_todo_card_sex_neutral_math",
+    )
+
+    // TODO(datalab-exercise-family): Add dedicated Exercise Family Data Lab page + upgrade individual Exercise analytics view with PredictionCurveChart (Station Input + Total Effective Load) and per-StationPreset HoloDeckTabBar tabs.
+    TodoNoteCard(
+      title = "Exercise Family & Per-Exercise Station Curves",
+      bullets = listOf(
+        "Build a dedicated Exercise Family Data Lab page aggregating shared movement patterns, A_{1,e} / k_e / s_{e,m} comparisons, and progression trends.",
+        "Upgrade the individual Exercise analytics view (View 19 Per-Exercise tab & View 8 Scrim) with shared PredictionCurveChart rendering both Station Input Load and Total Effective Load.",
+        "Add HoloDeckTabBar station-preset tabs (one tab per used StationPreset) so athletes can inspect curves and history per station configuration.",
+        "TODO: wire Exercise Family NavRoute, per-StationPreset HoloDeckTabBar tabs, and Total Effective Load toggle in Data Lab.",
+      ),
+      cardTag = "datalab_todo_card_exercise_family_curves",
+    )
   }
 }
 
@@ -114,7 +138,7 @@ private fun TodoNoteCard(
 
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         bullets.forEach { bullet ->
-          Text(
+          MathFormulaText(
             text = "• $bullet",
             style = typography.labelSm,
             color = colors.inkSecondary,

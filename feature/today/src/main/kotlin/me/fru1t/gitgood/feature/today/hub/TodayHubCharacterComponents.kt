@@ -184,7 +184,7 @@ internal fun UnifiedCharacterCard(
             activeNode = activeNode,
             armsNode = armsNode,
             isLeftSide = isLeftSide,
-            stickFigureMode = summary.stickFigureMode,
+            playerVisualMode = summary.playerVisualMode,
             musclesById = musclesById,
             onOpenSelection = { openSelection(it) },
             onResetOverview = { hudMode = HudFocusMode.OVERVIEW },

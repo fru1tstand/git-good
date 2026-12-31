@@ -224,7 +224,7 @@ internal object DebugLaunchExtras {
       "settings" -> NavRoute.Settings()
       "settingsunits" -> NavRoute.Settings(SettingsSection.UNITS)
       "settingsaudio" -> NavRoute.Settings(SettingsSection.AUDIO_HAPTICS)
-      "settingsprofile" -> NavRoute.Settings(SettingsSection.ATHLETE_PROFILE)
+      "settingsprofile" -> NavRoute.Settings(SettingsSection.UNITS)
       "settingsdata" -> NavRoute.Settings(SettingsSection.DATA_PORTABILITY)
       "settingsgemini" -> NavRoute.Settings(SettingsSection.GEMINI_API_KEY)
       else -> null

@@ -7,7 +7,6 @@ import me.fru1t.gitgood.core.contracts.settings.CredentialStore
 import me.fru1t.gitgood.core.contracts.settings.ExportDataFileUseCase
 import me.fru1t.gitgood.core.contracts.settings.ImportDataFileUseCase
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
-import me.fru1t.gitgood.feature.settings.contract.GeminiModalState
 import me.fru1t.gitgood.feature.settings.contract.PendingRestorePreview
 import me.fru1t.gitgood.feature.settings.contract.SettingsBanner
 import me.fru1t.gitgood.feature.settings.contract.SettingsBannerKind
@@ -40,12 +39,9 @@ internal class SettingsPortabilityActions(
       )
     }
 
-  suspend fun removeGeminiKey(isModalOpen: Boolean): GeminiModalState {
+  suspend fun removeGeminiKey(): SettingsBanner {
     credentialStore.clearGeminiApiKey()
-    return GeminiModalState(
-      isOpen = isModalOpen,
-      testFeedback = SettingsBanner(SettingsBannerKind.INFO, "Gemini API key removed."),
-    )
+    return SettingsBanner(SettingsBannerKind.INFO, "Gemini API key removed.")
   }
 
   suspend fun exportToUri(destUri: String): SettingsBanner =

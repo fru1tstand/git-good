@@ -2,7 +2,6 @@ package me.fru1t.gitgood.engine.capacity
 
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionSetInput
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -69,13 +68,11 @@ class BalanceAndFloorTest {
     val result = engine.computeNonagon(
       capacities = capacities,
       targetShares = MajorMuscleGroup.defaultNonagonTargetShares(),
-      populationFloors = mapOf(MajorMuscleGroup.CHEST to 3.0),
     )
 
     // 5th sorted element = 100.0
     val chest = result.vertices.first { it.muscleId == MajorMuscleGroup.CHEST }
     assertEquals(2.0, chest.nonagonNormalizedScore, 1e-12)
-    assertEquals(52.0 / 3.0, chest.populationFloorRatio!!, 1e-9)
     assertTrue(chest.activeThresholdMet)
 
     val legs = result.vertices.first { it.muscleId == MajorMuscleGroup.LEGS }
@@ -207,13 +204,15 @@ class BalanceAndFloorTest {
   }
 
   @Test
-  fun computePopulationFloorAppliesSizeAgeAndSexFactors() {
-    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.LEGS, age = 28, sex = BiologicalSex.MALE), 1e-9)
-    assertEquals(1.5, engine.computePopulationFloor(MajorMuscleGroup.BICEPS, age = null, sex = null), 1e-9)
-    assertEquals(3.0 * 0.92, engine.computePopulationFloor(MajorMuscleGroup.BACK, age = 45, sex = BiologicalSex.MALE), 1e-9)
-    assertEquals(3.0 * 0.68, engine.computePopulationFloor(MajorMuscleGroup.CHEST, age = 75, sex = BiologicalSex.UNSPECIFIED), 1e-9)
-    assertEquals(3.0 * 0.68, engine.computePopulationFloor(MajorMuscleGroup.CHEST, age = 90, sex = BiologicalSex.MALE), 1e-9)
-    assertEquals(3.0 * 0.68 * 0.85, engine.computePopulationFloor(MajorMuscleGroup.LEGS, age = 75, sex = BiologicalSex.FEMALE), 1e-9)
-    assertEquals(1.5 * 0.85, engine.computePopulationFloor(MajorMuscleGroup.TRICEPS, age = 30, sex = BiologicalSex.FEMALE), 1e-9)
+  fun computePopulationFloorReturnsSexNeutralBaseFloors() {
+    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.LEGS), 1e-9)
+    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.BACK), 1e-9)
+    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.CHEST), 1e-9)
+    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.SHOULDERS), 1e-9)
+    assertEquals(3.0, engine.computePopulationFloor(MajorMuscleGroup.CARDIO), 1e-9)
+    assertEquals(1.5, engine.computePopulationFloor(MajorMuscleGroup.BICEPS), 1e-9)
+    assertEquals(1.5, engine.computePopulationFloor(MajorMuscleGroup.TRICEPS), 1e-9)
+    assertEquals(1.5, engine.computePopulationFloor(MajorMuscleGroup.FOREARMS), 1e-9)
+    assertEquals(1.5, engine.computePopulationFloor(MajorMuscleGroup.CORE), 1e-9)
   }
 }

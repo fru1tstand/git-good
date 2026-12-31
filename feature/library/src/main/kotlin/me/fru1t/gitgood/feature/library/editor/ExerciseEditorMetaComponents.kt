@@ -93,7 +93,7 @@ internal fun ExerciseEditorMetaSection(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       val restLabel = content.defaultRestSeconds?.let { UnitFormatters.formatDuration(it) }
-        ?: "Global (${UnitFormatters.formatDuration(content.globalDefaultRestSeconds)})"
+        ?: "Default (${UnitFormatters.formatDuration(content.globalDefaultRestSeconds)})"
       Text(
         text = "Default Rest: $restLabel",
         maxLines = 2,

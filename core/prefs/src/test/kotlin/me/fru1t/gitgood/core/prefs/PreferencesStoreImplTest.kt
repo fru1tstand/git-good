@@ -3,6 +3,10 @@ package me.fru1t.gitgood.core.prefs
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import java.io.File
 import java.time.DayOfWeek
@@ -13,10 +17,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
@@ -24,7 +28,6 @@ import me.fru1t.gitgood.core.model.VibrateIntensity
 import me.fru1t.gitgood.core.model.VibratePattern
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,15 +71,11 @@ class PreferencesStoreImplTest {
     assertEquals(UserPreferences(), prefs)
     assertEquals(UnitSystem.IMPERIAL, prefs.unitSystem)
     assertEquals(DayOfWeek.MONDAY, prefs.weekStartDay)
-    assertEquals(120, prefs.defaultRestSeconds)
-    assertTrue(prefs.vibrateEnabled)
     assertEquals(VibratePattern.DOUBLE, prefs.vibratePattern)
     assertEquals(VibrateIntensity.MEDIUM, prefs.vibrateIntensity)
     assertEquals(ChimeSound.DEFAULT_CHIME, prefs.chimeSound)
     assertEquals(0.8f, prefs.chimeVolume, 1e-6f)
-    assertNull(prefs.age)
-    assertNull(prefs.sex)
-    assertFalse(prefs.stickFigureMode)
+    assertEquals(PlayerVisualMode.MALE, prefs.playerVisualMode)
     assertNull(prefs.activeBranchId)
     assertEquals(1.0, prefs.nonagonTargetSharesMap.values.sum(), 1e-6)
     assertEquals(0.22, prefs.nonagonTargetSharesMap.getValue(MajorMuscleGroup.LEGS), 1e-6)
@@ -109,15 +108,11 @@ class PreferencesStoreImplTest {
     val expected = UserPreferences(
       unitSystem = UnitSystem.METRIC,
       weekStartDay = DayOfWeek.SUNDAY,
-      defaultRestSeconds = 90,
-      vibrateEnabled = false,
-      vibratePattern = VibratePattern.PULSE,
+      vibratePattern = VibratePattern.NONE,
       vibrateIntensity = VibrateIntensity.STRONG,
       chimeSound = ChimeSound.BELL,
       chimeVolume = 0.35f,
-      age = 31,
-      sex = BiologicalSex.FEMALE,
-      stickFigureMode = true,
+      playerVisualMode = PlayerVisualMode.FEMALE,
       activeBranchId = "branch-hypertrophy-1",
       nonagonTargetSharesMap = customNonagon,
       subRegionTargetSharesMap = customSubRegions,
@@ -139,8 +134,6 @@ class PreferencesStoreImplTest {
 
       // Clear all nullable fields and empty set
       val cleared = expected.copy(
-        age = null,
-        sex = null,
         activeBranchId = null,
         lastCatchupLocalDate = null,
         unviewedRewindSeasonId = null,
@@ -237,6 +230,30 @@ class PreferencesStoreImplTest {
     store.updatePreferences { it.copy(nonagonTargetSharesMap = almostOne) }
 
     assertEquals(almostOne, store.getPreferences().nonagonTargetSharesMap)
+  }
+
+  @Test
+  fun legacyDataStoreKeys_migrateOneWayAndCleanUpOnNextWrite() = runTest {
+    dataStore.edit { out ->
+      out[booleanPreferencesKey("vibrate_enabled")] = false
+      out[stringPreferencesKey("vibrate_pattern")] = VibratePattern.DOUBLE.name
+      out[booleanPreferencesKey("stick_figure_mode")] = true
+      out[intPreferencesKey("default_rest_seconds")] = 90
+      out[intPreferencesKey("age")] = 32
+      out[stringPreferencesKey("sex")] = "FEMALE"
+    }
+
+    val migrated = store.getPreferences()
+    assertEquals(VibratePattern.NONE, migrated.vibratePattern)
+    assertEquals(PlayerVisualMode.STICK, migrated.playerVisualMode)
+
+    // Subsequent update cleans legacy keys so re-enabling vibration works cleanly.
+    store.updatePreferences {
+      it.copy(vibratePattern = VibratePattern.SINGLE, playerVisualMode = PlayerVisualMode.FEMALE)
+    }
+    val updated = store.getPreferences()
+    assertEquals(VibratePattern.SINGLE, updated.vibratePattern)
+    assertEquals(PlayerVisualMode.FEMALE, updated.playerVisualMode)
   }
 
   private suspend fun assertThrowsIAE(block: suspend () -> Unit) {

@@ -217,7 +217,6 @@ data class MuscleDeepDiveContentUi(
   val neglectState: NeglectState,
   val isColdStart: Boolean,
   val coldStartSessionsCount: Int,
-  val populationFloorLabel: String?,
   val activeInjuryNote: String?,
   val heroSeries: HeroSeriesSectionUi,
   val decayCurve: DecayCurveSectionUi,

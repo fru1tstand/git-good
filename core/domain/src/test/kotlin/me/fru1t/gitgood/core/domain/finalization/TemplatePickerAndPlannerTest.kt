@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.LedgerEntry
 import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateItemType
@@ -204,13 +205,13 @@ class TemplatePickerAndPlannerTest {
   }
 
   @Test
-  fun templatePickerPopulatesMuscleSummariesAndStickFigureMode() = runTest {
+  fun templatePickerPopulatesMuscleSummariesAndPlayerVisualMode() = runTest {
     val h = FinalizationTestHarness(testScheduler)
     h.seedDefaultCatalog()
     val today = h.clock.currentLocalDate()
     val seasonId = SeasonId.fromLocalDate(today)
 
-    h.preferencesStore.updatePreferences { it.copy(stickFigureMode = true) }
+    h.preferencesStore.updatePreferences { it.copy(playerVisualMode = PlayerVisualMode.STICK) }
     h.ledgerStore.appendEntries(
       listOf(
         LedgerEntry(
@@ -236,7 +237,7 @@ class TemplatePickerAndPlannerTest {
     )
 
     val state = h.observeTemplatePickerUseCase.observe().first()
-    assertTrue(state.stickFigureMode)
+    assertEquals(PlayerVisualMode.STICK, state.playerVisualMode)
     assertEquals(MajorMuscleGroup.entries.size, state.muscleSummaries.size)
     val chest = state.muscleSummaries.first { it.muscleId == MajorMuscleGroup.CHEST }
     val back = state.muscleSummaries.first { it.muscleId == MajorMuscleGroup.BACK }

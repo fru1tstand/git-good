@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.domain.workout.CompleteSetHelper
 import me.fru1t.gitgood.core.domain.workout.CompleteSetUseCaseImpl
 import me.fru1t.gitgood.core.domain.workout.DeletedSetUndoBuffer
 import me.fru1t.gitgood.core.domain.workout.LiveAdjustmentCache
+import me.fru1t.gitgood.core.domain.workout.MutateDraftEffortPreviewHelper
 import me.fru1t.gitgood.core.domain.workout.MutateDraftPlanningActions
 import me.fru1t.gitgood.core.domain.workout.MutateDraftSetActions
 import me.fru1t.gitgood.core.domain.workout.MutateDraftStructureActions
@@ -190,6 +191,11 @@ internal class SimHarness(
     predictionEngine = predictionEngine,
   )
 
+  private val effortPreviewHelper = MutateDraftEffortPreviewHelper(
+    targetHelpers = targetHelpers,
+    predictionEngine = predictionEngine,
+  )
+
   val mutateDraftUseCase = MutateDraftUseCaseImpl(
     draftStore = draftStore,
     preferencesStore = preferencesStore,
@@ -197,7 +203,6 @@ internal class SimHarness(
       draftStore = draftStore,
       exerciseStore = exerciseStore,
       calibrationStore = calibrationStore,
-      preferencesStore = preferencesStore,
       predictionEngine = predictionEngine,
       liveAdjustmentCache = liveAdjustmentCache,
       deletedSetUndoBuffer = deletedSetUndoBuffer,
@@ -219,6 +224,7 @@ internal class SimHarness(
       recoveryStore = recoveryStore,
       preferencesStore = preferencesStore,
       targetHelpers = targetHelpers,
+      effortPreviewHelper = effortPreviewHelper,
       liveAdjustmentCache = liveAdjustmentCache,
       transactionRunner = transactionRunner,
       clockProvider = clock,
@@ -243,7 +249,6 @@ internal class SimHarness(
     draftStore = draftStore,
     exerciseStore = exerciseStore,
     commitStore = commitStore,
-    preferencesStore = preferencesStore,
     predictionEngine = predictionEngine,
     completeSetHelper = completeSetHelper,
     liveAdjustmentCache = liveAdjustmentCache,
@@ -259,7 +264,6 @@ internal class SimHarness(
     exerciseStore = exerciseStore,
     bodyweightStore = bodyweightStore,
     branchTemplateStore = branchTemplateStore,
-    preferencesStore = preferencesStore,
     finalizeSegmentUseCase = finalizeSegmentUseCase,
     timerServiceController = timerController,
     transactionRunner = transactionRunner,
@@ -275,6 +279,8 @@ internal class SimHarness(
     derivedCacheStore = derivedCacheStore,
     preferencesStore = preferencesStore,
     capacityEngine = capacityEngine,
+    calibrationStore = calibrationStore,
+    bodyweightStore = bodyweightStore,
     dispatchers = dispatchers,
   )
 }

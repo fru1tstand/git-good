@@ -12,7 +12,6 @@ import me.fru1t.gitgood.core.contracts.datalab.SessionExerciseLoadInput
 import me.fru1t.gitgood.core.contracts.datalab.SessionLoadsResult
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionBalanceView
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionSetInput
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.CommitSegment
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.ExerciseVersion
@@ -77,13 +76,11 @@ class CapacityEngineImpl @Inject constructor() : CapacityEngine {
   override fun computeNonagon(
     capacities: Map<MajorMuscleGroup, Double>,
     targetShares: Map<MajorMuscleGroup, Double>,
-    populationFloors: Map<MajorMuscleGroup, Double>,
     coldStartFlags: Map<MajorMuscleGroup, Boolean>,
     config: XpEconomyConfig,
   ): NonagonResult = BalanceAndFloorCalculator.computeNonagon(
     capacities = capacities,
     targetShares = targetShares,
-    populationFloors = populationFloors,
     config = config,
   )
 
@@ -115,13 +112,9 @@ class CapacityEngineImpl @Inject constructor() : CapacityEngine {
 
   override fun computePopulationFloor(
     muscleId: MajorMuscleGroup,
-    age: Int?,
-    sex: BiologicalSex?,
     config: XpEconomyConfig,
   ): Double = BalanceAndFloorCalculator.computePopulationFloor(
     muscleId = muscleId,
-    age = age,
-    sex = sex,
     config = config,
   )
 

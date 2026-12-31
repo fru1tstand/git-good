@@ -23,6 +23,7 @@ import me.fru1t.gitgood.core.contracts.datalab.ObserveDataLabUseCase
 import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @HiltViewModel
@@ -77,7 +78,7 @@ class DataLabOverviewViewModel @Inject constructor(
         emitNavigate(NavRoute.CustomChartBuilder(chartId = null))
       }
 
-      DataLabOverviewUiEvent.ToggleStickFigureMode -> toggleStickFigureMode()
+      DataLabOverviewUiEvent.CyclePlayerVisualMode -> cyclePlayerVisualMode()
 
       is DataLabOverviewUiEvent.HeatmapLayerSelected -> {
         selectedLayerFlow.value = event.layer
@@ -179,10 +180,15 @@ class DataLabOverviewViewModel @Inject constructor(
     }
   }
 
-  private fun toggleStickFigureMode() {
+  private fun cyclePlayerVisualMode() {
     viewModelScope.launch(dispatchers.io) {
       preferencesStore.updatePreferences { prefs ->
-        prefs.copy(stickFigureMode = !prefs.stickFigureMode)
+        val next = when (prefs.playerVisualMode) {
+          PlayerVisualMode.MALE -> PlayerVisualMode.FEMALE
+          PlayerVisualMode.FEMALE -> PlayerVisualMode.STICK
+          PlayerVisualMode.STICK -> PlayerVisualMode.MALE
+        }
+        prefs.copy(playerVisualMode = next)
       }
     }
   }

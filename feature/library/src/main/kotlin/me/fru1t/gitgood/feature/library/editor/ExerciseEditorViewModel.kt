@@ -24,10 +24,10 @@ import me.fru1t.gitgood.core.contracts.library.ManageExerciseUseCase
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.displayLabel
 
@@ -36,7 +36,6 @@ import me.fru1t.gitgood.core.ui.displayLabel
 class ExerciseEditorViewModel @Inject constructor(
   private val exerciseStore: ExerciseStore,
   manageExerciseUseCase: ManageExerciseUseCase,
-  private val preferencesStore: PreferencesStore,
   private val savedStateHandle: SavedStateHandle,
   private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
@@ -230,17 +229,17 @@ class ExerciseEditorViewModel @Inject constructor(
         return@launch
       }
       versions = detail?.versions.orEmpty()
+      val globalRest = XpEconomyConfig.Default.fallbackRestSeconds
       combine(
         exerciseStore.observeFamilies(),
         exerciseStore.observeStationPresets(),
-        preferencesStore.observePreferences(),
-      ) { families, presets, prefs -> Triple(families, presets, prefs.defaultRestSeconds) }
+      ) { families, presets -> families to presets }
         .catch { err ->
           _uiState.value = ExerciseEditorUiState(
             loadState = UiLoadState.Error(err.message ?: "Unable to load exercise editor.", retryLabel = "Retry"),
           )
         }
-        .collect { (families, presets, globalRest) ->
+        .collect { (families, presets) ->
           val existing = actions.currentContent()
           val updated = if (!initializedForm || existing == null) {
             initializedForm = true

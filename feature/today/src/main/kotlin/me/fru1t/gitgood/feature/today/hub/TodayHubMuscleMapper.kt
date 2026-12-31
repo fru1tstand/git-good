@@ -44,7 +44,7 @@ internal object TodayHubMuscleMapper {
       cardioStaminaLabel = "$cardioPct% cardio",
       cardioHpPercent = cardioPct,
       balancePercent = balancePct,
-      stickFigureMode = summary.stickFigureMode,
+      playerVisualMode = summary.playerVisualMode,
       muscles = summary.muscleSummaries.map(SharedMuscleNodeMapper::mapSummary),
     )
   }

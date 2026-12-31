@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.WeightUnit
 
 /** Launch-ready template item displayed on the Workout Template Picker (`View 3`). */
@@ -48,7 +49,7 @@ data class TemplatePickerState(
   val inactiveBranches: List<InactiveBranchPickerGroup> = emptyList(),
   val muscleReadinessPct: Map<MajorMuscleGroup, Int> = emptyMap(),
   val muscleSummaries: List<MuscleHubSummary> = emptyList(),
-  val stickFigureMode: Boolean = false,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
 )
 
 /** Streams ranked and grouped workout templates for session launch (`View 3`). */

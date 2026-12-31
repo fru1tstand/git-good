@@ -139,7 +139,7 @@ internal object TemplatePickerUiMapper {
       vibeMuscleReadinessPct = vibeReadinessMap,
       vibeMuscleNodes = vibeMuscleNodes,
       vibeArmsNode = vibeArmsNode,
-      stickFigureMode = state.stickFigureMode,
+      playerVisualMode = state.playerVisualMode,
       activeDeload = state.activeDeload,
       injuredMuscleLabels = state.injuredMuscleIds.map { it.displayName },
       hasAnyCommitsForCopy = state.hasAnyCommitsForCopy,

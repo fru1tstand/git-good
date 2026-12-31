@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.VibrateIntensity
 import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
@@ -36,6 +37,8 @@ class TimerServiceControllerImplTest {
   private lateinit var preferencesStore: FakePreferencesStore
   private lateinit var clock: FakeClockProvider
   private val recordedAlerts = mutableListOf<UserPreferences>()
+  private val recordedChimePreviews = mutableListOf<Pair<ChimeSound, Float>>()
+  private val recordedVibrationPreviews = mutableListOf<Pair<VibratePattern, VibrateIntensity>>()
   private val createdControllers = mutableListOf<TimerServiceControllerImpl>()
 
   @Before
@@ -46,6 +49,8 @@ class TimerServiceControllerImplTest {
     preferencesStore = FakePreferencesStore()
     clock = FakeClockProvider(initialElapsedRealtimeMs = 10_000L)
     recordedAlerts.clear()
+    recordedChimePreviews.clear()
+    recordedVibrationPreviews.clear()
   }
 
   @After
@@ -67,7 +72,19 @@ class TimerServiceControllerImplTest {
       dispatcherProvider = dispatchers,
       preferencesStore = preferencesStore,
       checkpointStore = checkpointStore,
-      alertPlayer = TimerAlertPlayer { recordedAlerts.add(it) },
+      alertPlayer = object : TimerAlertPlayer {
+        override fun playRestCompleteAlert(preferences: UserPreferences) {
+          recordedAlerts.add(preferences)
+        }
+
+        override fun playChime(sound: ChimeSound, volume: Float) {
+          recordedChimePreviews.add(sound to volume)
+        }
+
+        override fun playVibration(pattern: VibratePattern, intensity: VibrateIntensity) {
+          recordedVibrationPreviews.add(pattern to intensity)
+        }
+      },
       bootCountProvider = BootCountProvider { 1 },
     ).also { createdControllers.add(it) }
   }
@@ -175,15 +192,13 @@ class TimerServiceControllerImplTest {
     controller.resetStopwatch()
     assertEquals(0L, controller.timerState.value.stopwatchMs)
 
-    preferencesStore.updatePreferences {
-      it.copy(chimeSound = ChimeSound.BELL, vibratePattern = VibratePattern.TRIPLE)
-    }
-    runCurrent()
-    controller.testAlertAudioHaptics()
-    runCurrent()
-    assertEquals(1, recordedAlerts.size)
-    assertEquals(ChimeSound.BELL, recordedAlerts.single().chimeSound)
-    assertEquals(VibratePattern.TRIPLE, recordedAlerts.single().vibratePattern)
+    controller.previewChime(ChimeSound.BELL, 0.7f)
+    assertEquals(listOf(ChimeSound.BELL to 0.7f), recordedChimePreviews)
+    assertTrue(recordedVibrationPreviews.isEmpty())
+
+    controller.previewVibration(VibratePattern.TRIPLE, VibrateIntensity.STRONG)
+    assertEquals(listOf(VibratePattern.TRIPLE to VibrateIntensity.STRONG), recordedVibrationPreviews)
+    assertEquals(1, recordedChimePreviews.size)
 
     controller.stopAll()
     assertNull(checkpointStore.load())

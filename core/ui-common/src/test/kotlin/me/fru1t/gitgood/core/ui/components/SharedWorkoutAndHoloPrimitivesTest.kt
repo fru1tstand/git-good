@@ -116,6 +116,53 @@ class SharedWorkoutAndHoloPrimitivesTest {
   }
 
   @Test
+  fun holoDeckTabBar_denseModeRetapAndDisabledIgnoresClicks() {
+    val selectedCalls = mutableListOf<String>()
+    val disabledCalls = mutableListOf<String>()
+
+    composeRule.setContent {
+      val colors = GitGoodTheme.colors
+      GitGoodTheme {
+        Column(modifier = Modifier.width(344.dp)) {
+          HoloDeckTabBar(
+            tabs = listOf(
+              HoloDeckTabItem("default", "Default", colors.xp, "dense_default"),
+              HoloDeckTabItem("bell", "Bell", colors.xp, "dense_bell"),
+              HoloDeckTabItem("beep", "Beep", colors.xp, "dense_beep"),
+              HoloDeckTabItem("soft", "Soft", colors.xp, "dense_soft"),
+              HoloDeckTabItem("none", "None", colors.inkMuted, "dense_none"),
+            ),
+            selectedTabId = "bell",
+            onSelectTab = { selectedCalls.add(it) },
+            dense = true,
+          )
+          HoloDeckTabBar(
+            tabs = listOf(
+              HoloDeckTabItem("light", "Light", colors.xp, "disabled_light"),
+              HoloDeckTabItem("medium", "Medium", colors.xp, "disabled_medium"),
+              HoloDeckTabItem("strong", "Strong", colors.xp, "disabled_strong"),
+            ),
+            selectedTabId = "medium",
+            onSelectTab = { disabledCalls.add(it) },
+            dense = true,
+            enabled = false,
+          )
+        }
+      }
+    }
+
+    // Re-tapping already-selected tab still fires onSelectTab (needed for audio/haptic preview re-tap).
+    composeRule.onNodeWithTag("dense_bell").performClick()
+    composeRule.onNodeWithTag("dense_none").performClick()
+    // Disabled bar ignores clicks completely.
+    composeRule.onNodeWithTag("disabled_strong").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(listOf("bell", "none"), selectedCalls)
+    assertTrue(disabledCalls.isEmpty())
+  }
+
+  @Test
   fun swipeRevealDeleteBox_revealsDeleteAndDismissScrim() {
     var revealed by mutableStateOf(true)
     var deleted = 0

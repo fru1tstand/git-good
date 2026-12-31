@@ -32,6 +32,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
@@ -74,7 +75,6 @@ class DataLabContractsSerializationTest {
           actualCapacityShare = 0.14,
           targetCapacityShare = 0.13,
           nonagonNormalizedScore = 1.08,
-          populationFloorRatio = 1.4,
           activeThresholdMet = true,
         ),
       ),
@@ -92,7 +92,7 @@ class DataLabContractsSerializationTest {
           isInjuryFlagged = false,
         ),
       ),
-      stickFigureMode = false,
+      playerVisualMode = PlayerVisualMode.FEMALE,
       contributionDays = listOf(
         ContributionDaySummary(
           localDate = LocalDate.of(2026, 11, 29),
@@ -163,7 +163,6 @@ class DataLabContractsSerializationTest {
       neglectState = NeglectState.NONE,
       coldStartSessionsCount = 8,
       isColdStart = false,
-      populationFloorRatio = 1.6,
       activeInjuryWindow = null,
       heroSeries = HeroChartSeries(
         timeframe = ChartTimeframe.DAYS_90,

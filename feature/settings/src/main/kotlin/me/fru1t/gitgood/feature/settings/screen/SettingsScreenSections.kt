@@ -10,18 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
-import me.fru1t.gitgood.core.ui.DurationPickerDialog
+import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
-import me.fru1t.gitgood.feature.settings.components.AthleteProfileAndDisplaySectionCard
 import me.fru1t.gitgood.feature.settings.components.BlockingRestoreProgressDialog
 import me.fru1t.gitgood.feature.settings.components.DataPortabilitySectionCard
-import me.fru1t.gitgood.feature.settings.components.GeminiApiKeyModal
-import me.fru1t.gitgood.feature.settings.components.GeminiIntegrationSectionCard
+import me.fru1t.gitgood.feature.settings.components.GeneralSettingsSectionCard
 import me.fru1t.gitgood.feature.settings.components.RestoreOverwriteConfirmationDialog
-import me.fru1t.gitgood.feature.settings.components.ScheduleSectionCard
 import me.fru1t.gitgood.feature.settings.components.SettingsStatusBanner
 import me.fru1t.gitgood.feature.settings.components.TimersAndAlertsSectionCard
-import me.fru1t.gitgood.feature.settings.components.UnitSystemSectionCard
 import me.fru1t.gitgood.feature.settings.components.WeekStartDayPickerDialog
 import me.fru1t.gitgood.feature.settings.contract.SettingsContent
 import me.fru1t.gitgood.feature.settings.contract.SettingsUiEvent
@@ -35,12 +31,12 @@ internal fun SettingsSectionsList(
   val listState = rememberLazyListState()
 
   LaunchedEffect(content.focusedSection) {
+    val offset = if (content.banner != null) 1 else 0
     val targetIndex = when (content.focusedSection) {
-      SettingsSection.UNITS -> 0
-      SettingsSection.AUDIO_HAPTICS -> 2
-      SettingsSection.ATHLETE_PROFILE -> 3
-      SettingsSection.GEMINI_API_KEY -> 4
-      SettingsSection.DATA_PORTABILITY -> 5
+      SettingsSection.UNITS,
+      SettingsSection.GEMINI_API_KEY -> offset
+      SettingsSection.AUDIO_HAPTICS -> offset + 1
+      SettingsSection.DATA_PORTABILITY -> offset + 2
       null -> null
     }
     if (targetIndex != null) {
@@ -64,30 +60,12 @@ internal fun SettingsSectionsList(
       }
     }
 
-    item(key = "units") {
-      UnitSystemSectionCard(
-        unitSystem = content.unitSystem,
-        onSelectUnitSystem = { onEvent(SettingsUiEvent.UnitSystemSelected(it)) },
-      )
-    }
-
-    item(key = "schedule") {
-      ScheduleSectionCard(content = content, onEvent = onEvent)
+    item(key = "general") {
+      GeneralSettingsSectionCard(content = content, onEvent = onEvent)
     }
 
     item(key = "timers") {
       TimersAndAlertsSectionCard(content = content, onEvent = onEvent)
-    }
-
-    item(key = "demographics") {
-      AthleteProfileAndDisplaySectionCard(content = content, onEvent = onEvent)
-    }
-
-    item(key = "gemini") {
-      GeminiIntegrationSectionCard(
-        isGeminiKeyConfigured = content.isGeminiKeyConfigured,
-        onOpenModal = { onEvent(SettingsUiEvent.OpenGeminiModal) },
-      )
     }
 
     item(key = "portability") {
@@ -109,21 +87,16 @@ internal fun SettingsModalHost(
     )
   }
 
-  if (content.showRestDurationPicker) {
-    DurationPickerDialog(
-      initialSeconds = content.defaultRestSeconds,
-      title = "Default Rest Timer",
-      tagPrefix = "settings_rest_duration_dialog",
-      onConfirm = { onEvent(SettingsUiEvent.DefaultRestSecondsConfirmed(it)) },
-      onDismiss = { onEvent(SettingsUiEvent.DismissRestDurationPicker) },
-    )
-  }
-
-  if (content.geminiModal.isOpen) {
-    GeminiApiKeyModal(
-      modal = content.geminiModal,
-      isGeminiKeyConfigured = content.isGeminiKeyConfigured,
-      onEvent = onEvent,
+  if (content.showRemoveGeminiConfirmation) {
+    ConfirmationDialog(
+      title = "Remove Gemini API Key?",
+      body = "This deletes the stored key from Android Keystore. Local deterministic planning will remain active.",
+      confirmLabel = "Remove Key",
+      dismissLabel = "Cancel",
+      isDestructive = true,
+      tagPrefix = "settings_gemini_remove_dialog",
+      onConfirm = { onEvent(SettingsUiEvent.ConfirmRemoveGeminiApiKey) },
+      onDismiss = { onEvent(SettingsUiEvent.DismissRemoveGeminiConfirmation) },
     )
   }
 

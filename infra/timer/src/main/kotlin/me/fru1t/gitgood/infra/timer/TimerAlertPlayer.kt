@@ -25,9 +25,11 @@ import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.VibrateIntensity
 import me.fru1t.gitgood.core.model.VibratePattern
 
-/** Plays media-channel audio chimes and haptic waveforms when rest completes or on settings test. */
-fun interface TimerAlertPlayer {
+/** Plays media-channel audio chimes and haptic waveforms when rest completes or on settings preview. */
+interface TimerAlertPlayer {
   fun playRestCompleteAlert(preferences: UserPreferences)
+  fun playChime(sound: ChimeSound, volume: Float)
+  fun playVibration(pattern: VibratePattern, intensity: VibrateIntensity)
 }
 
 @Singleton
@@ -38,20 +40,29 @@ class AndroidTimerAlertPlayer @Inject constructor(
   private val scope = CoroutineScope(SupervisorJob() + dispatcherProvider.default)
 
   override fun playRestCompleteAlert(preferences: UserPreferences) {
-    if (preferences.vibrateEnabled) {
-      triggerVibration(preferences.vibratePattern, preferences.vibrateIntensity)
-    }
-    val volume = preferences.chimeVolume.coerceIn(0f, 1f)
-    if (preferences.chimeSound != ChimeSound.NONE && volume > 0f) {
-      playMediaChime(preferences.chimeSound, volume)
+    playVibration(preferences.vibratePattern, preferences.vibrateIntensity)
+    playChime(preferences.chimeSound, preferences.chimeVolume)
+  }
+
+  override fun playChime(sound: ChimeSound, volume: Float) {
+    val clampedVolume = volume.coerceIn(0f, 1f)
+    if (sound != ChimeSound.NONE && clampedVolume > 0f) {
+      playMediaChime(sound, clampedVolume)
     }
   }
 
+  override fun playVibration(pattern: VibratePattern, intensity: VibrateIntensity) {
+    if (pattern == VibratePattern.NONE) return
+    triggerVibration(pattern, intensity)
+  }
+
   internal fun triggerVibration(pattern: VibratePattern, intensity: VibrateIntensity) {
+    if (pattern == VibratePattern.NONE) return
     runCatching {
       val vibrator = resolveVibrator() ?: return@runCatching
       if (!vibrator.hasVibrator()) return@runCatching
       val timings = waveformTimings(pattern)
+      if (timings.isEmpty()) return@runCatching
       val amplitude = if (vibrator.hasAmplitudeControl()) {
         waveformAmplitude(intensity)
       } else {
@@ -121,6 +132,7 @@ class AndroidTimerAlertPlayer @Inject constructor(
       VibratePattern.DOUBLE -> longArrayOf(0L, 180L, 120L, 180L)
       VibratePattern.TRIPLE -> longArrayOf(0L, 140L, 100L, 140L, 100L, 140L)
       VibratePattern.PULSE -> longArrayOf(0L, 100L, 80L, 100L, 80L, 250L)
+      VibratePattern.NONE -> LongArray(0)
     }
 
     internal fun waveformAmplitude(intensity: VibrateIntensity): Int = when (intensity) {

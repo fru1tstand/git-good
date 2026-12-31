@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -61,6 +62,14 @@ private fun TodayCharacterHoloCardFoldedPreview() = TodayCharacterCardPreviewShe
 @Composable
 private fun TodayCharacterHoloCardPhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true, todayCheckinLogged = false)
 
+@Preview(name = "Holo Character Card Female (390dp)", widthDp = 390, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TodayCharacterFemalePhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true, todayCheckinLogged = false, playerVisualMode = PlayerVisualMode.FEMALE)
+
+@Preview(name = "Holo Character Card Stick (390dp)", widthDp = 390, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun TodayCharacterStickPhonePreview() = TodayCharacterCardPreviewShell(level = 15, balance = 94, cardio = 92, peakFresh = true, todayCheckinLogged = false, playerVisualMode = PlayerVisualMode.STICK)
+
 @Preview(name = "Holo Character Card Unfolded (674dp)", widthDp = 674, showBackground = true, backgroundColor = CANVAS_BG)
 @Composable
 private fun TodayCharacterHoloCardUnfoldedPreview() = TodayCharacterCardPreviewShell(level = 19, balance = 91, cardio = 88, includeNeglect = true, todayCheckinLogged = false)
@@ -75,11 +84,12 @@ internal fun TodayCharacterCardPreviewShell(
   todayCheckinLogged: Boolean = true,
   initialHudMode: HudFocusMode = HudFocusMode.OVERVIEW,
   initialSelection: HudSelection = HudSelection.Single(MajorMuscleGroup.CHEST),
+  playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
 ) {
   GitGoodTheme {
     Box(modifier = Modifier.padding(12.dp)) {
       UnifiedCharacterCard(
-        summary = sampleCharacter(level, 1_840, 2_200, level + 15, 3_420, 4_000, 19, cardio, balance, includeNeglect = includeNeglect, peakFresh = peakFresh),
+        summary = sampleCharacter(level, 1_840, 2_200, level + 15, 3_420, 4_000, 19, cardio, balance, includeNeglect = includeNeglect, peakFresh = peakFresh, playerVisualMode = playerVisualMode),
         bodyweightCard = BodyweightCardUi("176.2 lb", if (todayCheckinLogged) "EWMA · logged today" else "EWMA · 2d ago", todayCheckinLogged = todayCheckinLogged),
         onBodyweightClick = {},
         onHeaderClick = {},
@@ -223,21 +233,13 @@ private fun sampleCharacter(
   coldStart: Boolean = false,
   includeNeglect: Boolean = false,
   peakFresh: Boolean = false,
+  playerVisualMode: PlayerVisualMode = if (coldStart) PlayerVisualMode.STICK else PlayerVisualMode.MALE,
 ): CharacterSummaryCardUi = CharacterSummaryCardUi(
-  seasonLabel = "S2026Q1",
-  seasonalLevel = level,
-  seasonalXp = xp,
-  seasonalXpToNext = xpNext,
-  lifetimeLevel = lifetime,
-  lifetimeXp = lifetimeXp,
-  lifetimeXpToNext = lifetimeXpToNext,
-  consecutiveWorkoutDays = consecutiveWorkoutDays,
-  streakLabel = "${consecutiveWorkoutDays}d streak",
-  freeRestLabel = "2 rest tokens",
-  cardioStaminaLabel = "$cardio / 100",
-  cardioHpPercent = cardio,
-  balancePercent = balance,
-  stickFigureMode = coldStart,
+  seasonLabel = "S2026Q1", seasonalLevel = level, seasonalXp = xp, seasonalXpToNext = xpNext,
+  lifetimeLevel = lifetime, lifetimeXp = lifetimeXp, lifetimeXpToNext = lifetimeXpToNext,
+  consecutiveWorkoutDays = consecutiveWorkoutDays, streakLabel = "${consecutiveWorkoutDays}d streak",
+  freeRestLabel = "2 rest tokens", cardioStaminaLabel = "$cardio / 100",
+  cardioHpPercent = cardio, balancePercent = balance, playerVisualMode = playerVisualMode,
   muscles = sampleMuscles(coldStart, includeNeglect, peakFresh),
 )
 

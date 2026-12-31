@@ -158,8 +158,8 @@ class DomainModelsAndDraftStateTest {
   fun serializationRoundTripPreservesModels() {
     val json = Json { encodeDefaults = true }
     val prefs = UserPreferences(
-      age = 30,
-      sex = BiologicalSex.MALE,
+      vibratePattern = VibratePattern.NONE,
+      playerVisualMode = PlayerVisualMode.FEMALE,
       unviewedRewindSeasonId = SeasonId.parse("2026-Q3"),
       lastCatchupLocalDate = LocalDate.of(2026, 11, 29),
     )

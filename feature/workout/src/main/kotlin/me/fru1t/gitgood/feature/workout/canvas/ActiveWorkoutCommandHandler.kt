@@ -12,7 +12,6 @@ import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
@@ -22,6 +21,7 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
 
@@ -32,7 +32,6 @@ internal class ActiveWorkoutCommandHandler(
   private val mutateDraftUseCase: MutateDraftUseCase,
   private val finishWorkoutUseCase: FinishWorkoutUseCase,
   private val timerServiceController: TimerServiceController,
-  private val preferencesStore: PreferencesStore,
   private val dispatchers: DispatcherProvider,
   private val flagsFlow: MutableStateFlow<CanvasInteractionFlags>,
   private val effects: MutableSharedFlow<ActiveWorkoutUiEffect>,
@@ -254,11 +253,8 @@ internal class ActiveWorkoutCommandHandler(
   fun dismissTargetPropagation() = flagsFlow.update { it.copy(pendingTargetPropagation = null) }
 
   private fun startManualRest() {
-    scope.launch(dispatchers.main) {
-      val restSec = preferencesStore.getPreferences().defaultRestSeconds
-      onNotificationPermissionNeeded()
-      timerServiceController.startRestTimer(restSec)
-    }
+    onNotificationPermissionNeeded()
+    timerServiceController.startRestTimer(XpEconomyConfig.Default.fallbackRestSeconds)
   }
 
   fun discardWorkout() {

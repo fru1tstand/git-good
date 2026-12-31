@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -206,7 +207,7 @@ class TodayHubPolishTest {
       cardioStaminaLabel = "76%",
       cardioHpPercent = 76,
       balancePercent = 92,
-      stickFigureMode = false,
+      playerVisualMode = PlayerVisualMode.MALE,
       muscles = muscles,
     )
     val bodyweight = BodyweightCardUi(

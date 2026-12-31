@@ -28,6 +28,7 @@ import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SubRegionWindow
 
 @Singleton
@@ -152,7 +153,7 @@ class FakeObserveDataLabUseCase(
     fun defaultOverview(): DataLabOverview = DataLabOverview(
       nonagonVertices = emptyList(),
       heatmapMuscles = emptyList(),
-      stickFigureMode = false,
+      playerVisualMode = PlayerVisualMode.MALE,
     )
 
     fun defaultDeepDive(muscleId: MajorMuscleGroup): MuscleDeepDiveState = MuscleDeepDiveState(

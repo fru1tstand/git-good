@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
@@ -77,7 +78,7 @@ data class TemplatePickerContent(
   val vibeMuscleReadinessPct: Map<MajorLiftingMuscle, Int> = emptyMap(),
   val vibeMuscleNodes: Map<MajorMuscleGroup, MuscleNodeUi> = emptyMap(),
   val vibeArmsNode: MuscleNodeUi? = null,
-  val stickFigureMode: Boolean = false,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val activeDeload: Boolean = false,
   val injuredMuscleLabels: List<String> = emptyList(),
   val hasAnyCommitsForCopy: Boolean = false,

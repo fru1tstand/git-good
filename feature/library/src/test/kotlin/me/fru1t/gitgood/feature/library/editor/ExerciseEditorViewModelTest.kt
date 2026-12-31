@@ -32,7 +32,6 @@ import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.store.FakeExerciseStore
-import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
 import me.fru1t.gitgood.core.testing.usecase.FakeManageExerciseUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
@@ -89,7 +88,6 @@ class ExerciseEditorViewModelTest {
   ): ExerciseEditorViewModel = ExerciseEditorViewModel(
     exerciseStore = store,
     manageExerciseUseCase = useCase,
-    preferencesStore = FakePreferencesStore(),
     savedStateHandle = savedStateHandle,
     dispatchers = FakeDispatcherProvider(dispatcher),
   )
@@ -115,6 +113,7 @@ class ExerciseEditorViewModelTest {
     assertEquals(LoadMode.COMBINED_BILATERAL, content.defaultLoadMode)
     assertEquals(0.0, content.bodyweightFraction, 1e-6)
     assertEquals(90, content.defaultRestSeconds)
+    assertEquals(120, content.globalDefaultRestSeconds)
     assertTrue(content.isMidWorkout)
 
     vm.effects.test {

@@ -28,6 +28,8 @@ import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.PlayerVisualMode
+import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.model.WorkoutTemplate
 import me.fru1t.gitgood.core.model.XpBucket
@@ -127,7 +129,8 @@ class FullDataSnapshotSerializationTest {
       userPreferences = UserPreferences(
         unitSystem = UnitSystem.METRIC,
         weekStartDay = DayOfWeek.SUNDAY,
-        defaultRestSeconds = 90,
+        vibratePattern = VibratePattern.NONE,
+        playerVisualMode = PlayerVisualMode.FEMALE,
       ),
     )
 

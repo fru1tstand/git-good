@@ -71,7 +71,7 @@ class DualLoadAndSwapSplitTest {
     assertTrue(h.completeSetUseCase.completeAsPlanned(setId) is AppResult.Ok)
     val finishUseCase = FinishWorkoutUseCaseImpl(
       h.draftStore, h.commitStore, h.exerciseStore, h.bodyweightStore, h.branchTemplateStore,
-      h.preferencesStore, h.finalizeSegmentUseCase, h.timerController, h.transactionRunner, h.clock,
+      h.finalizeSegmentUseCase, h.timerController, h.transactionRunner, h.clock,
     )
     val pending = (finishUseCase.finish() as AppResult.Ok).value
     val commitSet = h.commitStore.observeCommitDetail(pending.commitId).first()!!

@@ -20,6 +20,7 @@ import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 /** Discrete 3-tier muscle credit role (plus `NONE`) in View 29. */
@@ -92,7 +93,7 @@ data class ExerciseEditorContent(
   val isHidden: Boolean = false,
   val setupNotes: String = "",
   val defaultRestSeconds: Int? = 90,
-  val globalDefaultRestSeconds: Int = 90,
+  val globalDefaultRestSeconds: Int = XpEconomyConfig.Default.fallbackRestSeconds,
   val defaultStationPresetId: String? = null,
   val defaultStationLabel: String? = null,
   val familyId: String? = null,

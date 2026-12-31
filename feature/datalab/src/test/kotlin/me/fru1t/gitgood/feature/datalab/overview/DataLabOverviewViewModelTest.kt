@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.model.ChartSeriesSpec
 import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -32,7 +33,6 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -139,10 +139,16 @@ class DataLabOverviewViewModelTest {
     assertEquals(HeatmapLayer.FATIGUE_READINESS, fatigue.heatmapLayer)
     assertTrue(fatigue.heatmapMuscles.first().primaryValueLabel.startsWith("Fresh"))
 
-    assertFalse(prefs.getPreferences().stickFigureMode)
-    vm.onEvent(DataLabOverviewUiEvent.ToggleStickFigureMode)
+    assertEquals(PlayerVisualMode.MALE, prefs.getPreferences().playerVisualMode)
+    vm.onEvent(DataLabOverviewUiEvent.CyclePlayerVisualMode)
     advanceUntilIdle()
-    assertTrue(prefs.getPreferences().stickFigureMode)
+    assertEquals(PlayerVisualMode.FEMALE, prefs.getPreferences().playerVisualMode)
+    vm.onEvent(DataLabOverviewUiEvent.CyclePlayerVisualMode)
+    advanceUntilIdle()
+    assertEquals(PlayerVisualMode.STICK, prefs.getPreferences().playerVisualMode)
+    vm.onEvent(DataLabOverviewUiEvent.CyclePlayerVisualMode)
+    advanceUntilIdle()
+    assertEquals(PlayerVisualMode.MALE, prefs.getPreferences().playerVisualMode)
   }
 
   @Test
@@ -227,7 +233,7 @@ class DataLabOverviewViewModelTest {
     )
     return DataLabOverview(
       nonagonVertices = listOf(
-        NonagonVertex(MajorMuscleGroup.CHEST, 12.0, 0.25, 0.13, 1.4, 0.9, true),
+        NonagonVertex(MajorMuscleGroup.CHEST, 12.0, 0.25, 0.13, 1.4, true),
       ),
       pushPullRatio = 1.15,
       posteriorQuadsRatio = 0.95,
@@ -243,7 +249,7 @@ class DataLabOverviewViewModelTest {
           isInjuryFlagged = false,
         ),
       ),
-      stickFigureMode = false,
+      playerVisualMode = PlayerVisualMode.MALE,
       contributionDays = listOf(
         ContributionDaySummary(
           localDate = SyntheticFixtures.DEFAULT_DATE,

@@ -50,7 +50,6 @@ enum class ExerciseSelectorMode {
 enum class SettingsSection {
   UNITS,
   AUDIO_HAPTICS,
-  ATHLETE_PROFILE,
   DATA_PORTABILITY,
   GEMINI_API_KEY,
 }

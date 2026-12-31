@@ -7,7 +7,6 @@ import me.fru1t.gitgood.core.contracts.settings.FullDataSnapshot
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.AchievementProgress
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.BranchTemplateLink
 import me.fru1t.gitgood.core.model.CachedInsight
 import me.fru1t.gitgood.core.model.CardioZone
@@ -31,6 +30,7 @@ import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.PredictionTelemetry
 import me.fru1t.gitgood.core.model.QuarterlyRewindSnapshot
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -278,15 +278,11 @@ internal object PortabilityTestFixtures {
       userPreferences = UserPreferences(
         unitSystem = UnitSystem.METRIC,
         weekStartDay = DayOfWeek.SUNDAY,
-        defaultRestSeconds = 90,
-        vibrateEnabled = false,
-        vibratePattern = VibratePattern.TRIPLE,
+        vibratePattern = VibratePattern.NONE,
         vibrateIntensity = VibrateIntensity.STRONG,
         chimeSound = ChimeSound.BELL,
         chimeVolume = 0.5f,
-        age = 29,
-        sex = BiologicalSex.MALE,
-        stickFigureMode = true,
+        playerVisualMode = PlayerVisualMode.STICK,
         activeBranchId = branchWithTemplates.branch.id,
         lastCatchupLocalDate = BASE_DATE,
         effectiveStreakRaw = 7.5,

@@ -10,11 +10,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -110,7 +112,36 @@ class TodayHubBatch2UiTest {
     composeRule.onNodeWithTag("today_bodyweight_xp_badge", useUnmergedTree = true).assertDoesNotExist()
   }
 
-  private fun sampleSummary(): CharacterSummaryCardUi = CharacterSummaryCardUi(
+  @Test
+  fun playerVisualMode_rendersFemaleMaleAndStickContentDescriptionsOnTodayHub() {
+    var mode by mutableStateOf(PlayerVisualMode.FEMALE)
+
+    composeRule.setContent {
+      GitGoodTheme {
+        UnifiedCharacterCard(
+          summary = sampleSummary(playerVisualMode = mode),
+          bodyweightCard = BodyweightCardUi("176.2 lb", "EWMA · logged today", todayCheckinLogged = true),
+          onBodyweightClick = {},
+          onHeaderClick = {},
+          onMuscleClick = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithContentDescription("Body Map: Female", useUnmergedTree = true).assertIsDisplayed()
+
+    mode = PlayerVisualMode.MALE
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("Body Map: Male", useUnmergedTree = true).assertIsDisplayed()
+
+    mode = PlayerVisualMode.STICK
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("Body Map: Stick Figure", useUnmergedTree = true).assertIsDisplayed()
+  }
+
+  private fun sampleSummary(
+    playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
+  ): CharacterSummaryCardUi = CharacterSummaryCardUi(
     seasonLabel = "S2026Q1",
     seasonalLevel = 12,
     seasonalXp = 1_420,
@@ -124,7 +155,7 @@ class TodayHubBatch2UiTest {
     cardioStaminaLabel = "76 / 100",
     cardioHpPercent = 76,
     balancePercent = 88,
-    stickFigureMode = false,
+    playerVisualMode = playerVisualMode,
     muscles = MajorMuscleGroup.entries.mapIndexed { idx, group ->
       MuscleNodeUi(
         muscleId = group,

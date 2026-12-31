@@ -8,6 +8,7 @@ import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -122,7 +123,7 @@ data class CharacterSummaryCardUi(
   val cardioStaminaLabel: String,
   val cardioHpPercent: Int = 0,
   val balancePercent: Int = 0,
-  val stickFigureMode: Boolean,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val muscles: List<MuscleNodeUi>,
   val lifetimeXp: Int = 0,
   val lifetimeXpToNext: Int = 500,

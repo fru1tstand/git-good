@@ -14,7 +14,6 @@ import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
@@ -24,6 +23,7 @@ import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
 import me.fru1t.gitgood.core.contracts.workout.ObserveExerciseScrimUseCase
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
 /**
@@ -38,7 +38,6 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
   private val derivedCacheStore: DerivedCacheStore,
   private val recoveryStore: RecoveryStore,
   private val bodyweightStore: BodyweightStore,
-  private val preferencesStore: PreferencesStore,
   private val capacityEngine: CapacityEngine,
   private val predictionEngine: PredictionEngine,
   private val liveAdjustmentCache: LiveAdjustmentCache,
@@ -114,7 +113,6 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
     val detail = exerciseStore.getExerciseWithVersions(draftEx.exerciseId) ?: return null
 
     val catalogById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
-    val prefs = preferencesStore.getPreferences()
     val today = draftAgg.draft.originLocalDate
     val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, today)
     val windows = recoveryStore.getWindowsOverlapping(today, today)
@@ -201,7 +199,9 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
       canonicalName = detail.exercise.canonicalName,
       customSectionTitle = draftEx.customSectionTitle,
       setupNotes = draftEx.setupNotesOverride ?: detail.exercise.setupNotes,
-      draftRestSeconds = draftEx.restSecondsOverride ?: detail.exercise.defaultRestSeconds ?: prefs.defaultRestSeconds,
+      draftRestSeconds = draftEx.restSecondsOverride
+        ?: detail.exercise.defaultRestSeconds
+        ?: XpEconomyConfig.Default.fallbackRestSeconds,
       activeVersion = detail.activeVersion,
       stationSnapshot = draftEx.stationSnapshot,
       defaultLoadMode = detail.exercise.defaultLoadMode,

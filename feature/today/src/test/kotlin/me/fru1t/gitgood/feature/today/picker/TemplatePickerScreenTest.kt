@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +19,7 @@ import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -77,6 +79,7 @@ class TemplatePickerScreenTest {
       activeDeload = true,
       injuredMuscleIds = setOf(MajorMuscleGroup.SHOULDERS),
       hasAnyCommitsForCopy = true,
+      playerVisualMode = PlayerVisualMode.FEMALE,
       muscleReadinessPct = mapOf(
         MajorMuscleGroup.CHEST to 100,
         MajorMuscleGroup.BICEPS to 60,
@@ -170,6 +173,7 @@ class TemplatePickerScreenTest {
     composeRule.onNodeWithTag("picker_tab_vibes").performClick()
     composeRule.onNodeWithTag("picker_vibes_pick_muscles").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_vibe_body_silhouette", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Body Map: Female", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_blank_slate_button").assertIsDisplayed()
     MajorLiftingMuscle.entries.forEach { muscle ->
       composeRule.onNodeWithTag("picker_vibe_muscle_${muscle.name}").assertIsDisplayed()

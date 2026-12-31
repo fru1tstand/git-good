@@ -4,12 +4,12 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
-/** Optional biological sex used strictly for Cold-Start population reference floors. */
+/** Cosmetic body silhouette mode rendered on Today Hub and Template Picker. */
 @Serializable
-enum class BiologicalSex {
+enum class PlayerVisualMode {
   MALE,
   FEMALE,
-  UNSPECIFIED,
+  STICK,
 }
 
 /** Haptic vibration cadence when the rest timer finishes. */
@@ -19,6 +19,7 @@ enum class VibratePattern {
   DOUBLE,
   TRIPLE,
   PULSE,
+  NONE,
 }
 
 /** Haptic vibration intensity when the rest timer finishes. */
@@ -48,15 +49,11 @@ data class UserPreferences(
   val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
   @Serializable(with = DayOfWeekAsNameSerializer::class)
   val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
-  val defaultRestSeconds: Int = 120,
-  val vibrateEnabled: Boolean = true,
   val vibratePattern: VibratePattern = VibratePattern.DOUBLE,
   val vibrateIntensity: VibrateIntensity = VibrateIntensity.MEDIUM,
   val chimeSound: ChimeSound = ChimeSound.DEFAULT_CHIME,
   val chimeVolume: Float = 0.8f,
-  val age: Int? = null,
-  val sex: BiologicalSex? = null,
-  val stickFigureMode: Boolean = false,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val activeBranchId: String? = null,
   val nonagonTargetSharesMap: Map<MajorMuscleGroup, Double> =
     MajorMuscleGroup.defaultNonagonTargetShares(),

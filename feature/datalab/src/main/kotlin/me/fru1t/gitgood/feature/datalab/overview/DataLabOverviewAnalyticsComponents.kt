@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,7 +77,6 @@ internal fun NonagonSummarySection(
               ) {
                 Text(text = "${vertex.label}: ${vertex.scoreLabel}")
                 Text(text = "${vertex.capacityLabel} · ${vertex.shareSummaryLabel}")
-                vertex.floorLabel?.let { Text(text = it) }
                 if (!vertex.activeThresholdMet) {
                   Text(text = "Below active threshold")
                 }
@@ -93,7 +93,7 @@ internal fun NonagonSummarySection(
 @Composable
 internal fun DualLayerHeatmapSection(
   activeLayer: HeatmapLayer,
-  stickFigureMode: Boolean,
+  playerVisualMode: PlayerVisualMode,
   muscles: List<HeatmapMuscleUi>,
   onEvent: (DataLabOverviewUiEvent) -> Unit,
 ) {
@@ -115,11 +115,15 @@ internal fun DualLayerHeatmapSection(
       ) {
         Text(text = "Dual-Layer Body Heatmap")
         TextButton(
-          onClick = { onEvent(DataLabOverviewUiEvent.ToggleStickFigureMode) },
+          onClick = { onEvent(DataLabOverviewUiEvent.CyclePlayerVisualMode) },
           modifier = Modifier.testTag("datalab_stick_figure_toggle"),
         ) {
           Text(
-            text = if (stickFigureMode) "Stick Figure Mode" else "Anatomical Mode",
+            text = when (playerVisualMode) {
+              PlayerVisualMode.MALE -> "Visual: Male"
+              PlayerVisualMode.FEMALE -> "Visual: Female"
+              PlayerVisualMode.STICK -> "Visual: Stick"
+            },
           )
         }
       }

@@ -31,6 +31,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @HiltViewModel
@@ -63,7 +64,7 @@ class BranchBuilderViewModel @Inject constructor(
   private var templatesById: Map<String, WorkoutTemplateWithItems> = emptyMap()
   private var exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap()
   private var familiesById: Map<String, ExerciseFamily> = emptyMap()
-  private var defaultRestSeconds: Int = 120
+  private var defaultRestSeconds: Int = XpEconomyConfig.Default.fallbackRestSeconds
   private var isEditingActiveBranch: Boolean = false
 
   private var currentName: String = ""
@@ -181,7 +182,7 @@ class BranchBuilderViewModel @Inject constructor(
       }.collect { (branches, standalone, prefs, families, pendingId) ->
         exercisesById = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
         familiesById = families.associateBy { it.id }
-        defaultRestSeconds = prefs.defaultRestSeconds
+        defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds
         isEditingActiveBranch = branchId != null && prefs.activeBranchId == branchId
 
         val map = LinkedHashMap<String, WorkoutTemplateWithItems>()

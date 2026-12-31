@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.SubRegionWindow
 
@@ -29,7 +30,6 @@ data class NonagonVertex(
   val actualCapacityShare: Double,
   val targetCapacityShare: Double,
   val nonagonNormalizedScore: Double,
-  val populationFloorRatio: Double? = null,
   val activeThresholdMet: Boolean,
 )
 
@@ -53,7 +53,7 @@ data class DataLabOverview(
   val pushPullRatio: Double? = null,
   val posteriorQuadsRatio: Double? = null,
   val heatmapMuscles: List<HeatmapMuscleItem>,
-  val stickFigureMode: Boolean,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val contributionDays: List<ContributionDaySummary> = emptyList(),
   val archivedRewindsCount: Int = 0,
   val pinnedCharts: List<PinnedChartData> = emptyList(),
@@ -194,7 +194,6 @@ data class MuscleDeepDiveState(
   val neglectState: NeglectState,
   val coldStartSessionsCount: Int,
   val isColdStart: Boolean,
-  val populationFloorRatio: Double? = null,
   val activeInjuryWindow: RecoveryWindow? = null,
   val heroSeries: HeroChartSeries,
   val decayCurve: DecayCurveData,

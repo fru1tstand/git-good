@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.SeasonId
 
@@ -89,7 +90,7 @@ data class CharacterHubSummary(
   val freeRestRemaining: Int,
   val muscleSummaries: List<MuscleHubSummary>,
   val cardioStaminaRatio: Double,
-  val stickFigureMode: Boolean,
+  val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val lifetimeXp: Int = 0,
   val lifetimeXpToNext: Int = 500,
   val consecutiveWorkoutDays: Int = 0,

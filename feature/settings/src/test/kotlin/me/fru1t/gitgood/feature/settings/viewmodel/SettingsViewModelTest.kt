@@ -10,8 +10,8 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.ChimeSound
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.VibrateIntensity
@@ -61,13 +61,16 @@ class SettingsViewModelTest {
   )
 
   @Test
-  fun preferencesToggleUnitsScheduleTimersAndClearDemographics() = runTest {
+  fun preferencesToggleGeneralAndTargetedAlertPreviews() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val prefsStore = FakePreferencesStore(
       UserPreferences(
         unitSystem = UnitSystem.IMPERIAL,
-        age = 29,
-        sex = BiologicalSex.MALE,
+        playerVisualMode = PlayerVisualMode.MALE,
+        chimeSound = ChimeSound.DEFAULT_CHIME,
+        chimeVolume = 0.8f,
+        vibratePattern = VibratePattern.DOUBLE,
+        vibrateIntensity = VibrateIntensity.MEDIUM,
       ),
     )
     val timerController = FakeTimerServiceController()
@@ -80,61 +83,71 @@ class SettingsViewModelTest {
     advanceUntilIdle()
     val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(UnitSystem.IMPERIAL, initial.unitSystem)
-    assertEquals("29", initial.ageInput)
-    assertEquals(BiologicalSex.MALE, initial.selectedSex)
+    assertEquals(PlayerVisualMode.MALE, initial.playerVisualMode)
     assertEquals("Never exported", initial.lastExportLabel)
 
     vm.onEvent(SettingsUiEvent.UnitSystemSelected(UnitSystem.METRIC))
-    advanceUntilIdle()
-    assertEquals(UnitSystem.METRIC, prefsStore.getPreferences().unitSystem)
-    assertEquals(
-      UnitSystem.METRIC,
-      (vm.uiState.value.loadState as UiLoadState.Success).data.unitSystem,
-    )
-
     vm.onEvent(SettingsUiEvent.WeekStartDaySelected(DayOfWeek.SUNDAY))
-    vm.onEvent(SettingsUiEvent.DefaultRestSecondsConfirmed(180))
-    vm.onEvent(SettingsUiEvent.VibrateEnabledChanged(false))
+    vm.onEvent(SettingsUiEvent.PlayerVisualModeSelected(PlayerVisualMode.FEMALE))
+    advanceUntilIdle()
+
+    val generalPrefs = prefsStore.getPreferences()
+    assertEquals(UnitSystem.METRIC, generalPrefs.unitSystem)
+    assertEquals(DayOfWeek.SUNDAY, generalPrefs.weekStartDay)
+    assertEquals(PlayerVisualMode.FEMALE, generalPrefs.playerVisualMode)
+
+    vm.onEvent(SettingsUiEvent.ChimeSoundSelected(ChimeSound.BELL))
+    vm.onEvent(SettingsUiEvent.ChimeSoundSelected(ChimeSound.BELL))
+    advanceUntilIdle()
+    assertEquals(
+      listOf(ChimeSound.BELL to 0.8f, ChimeSound.BELL to 0.8f),
+      timerController.previewedChimes,
+    )
+    assertTrue(timerController.previewedVibrations.isEmpty())
+
+    vm.onEvent(SettingsUiEvent.ChimeVolumeChanged(0.45f))
+    advanceUntilIdle()
+    assertEquals(
+      0.45f,
+      (vm.uiState.value.loadState as UiLoadState.Success).data.chimeVolume,
+      0.001f,
+    )
+    assertEquals(0.8f, prefsStore.getPreferences().chimeVolume, 0.001f)
+    assertEquals(2, timerController.previewedChimes.size)
+
+    vm.onEvent(SettingsUiEvent.ChimeVolumeChangeFinished)
+    advanceUntilIdle()
+    assertEquals(0.45f, prefsStore.getPreferences().chimeVolume, 0.001f)
+    assertEquals(ChimeSound.BELL to 0.45f, timerController.previewedChimes.last())
+
+    vm.onEvent(SettingsUiEvent.ChimeSoundSelected(ChimeSound.NONE))
+    advanceUntilIdle()
+    assertEquals(ChimeSound.NONE, prefsStore.getPreferences().chimeSound)
+    assertEquals(3, timerController.previewedChimes.size)
+
+    vm.onEvent(SettingsUiEvent.VibratePatternSelected(VibratePattern.TRIPLE))
     vm.onEvent(SettingsUiEvent.VibratePatternSelected(VibratePattern.TRIPLE))
     vm.onEvent(SettingsUiEvent.VibrateIntensitySelected(VibrateIntensity.STRONG))
-    vm.onEvent(SettingsUiEvent.AudioAlertEnabledChanged(false))
-    vm.onEvent(SettingsUiEvent.ChimeVolumeChanged(0.5f))
-    vm.onEvent(SettingsUiEvent.StickFigureModeChanged(true))
-    vm.onEvent(SettingsUiEvent.TestAlertClicked)
     advanceUntilIdle()
 
-    val updatedPrefs = prefsStore.getPreferences()
-    assertEquals(DayOfWeek.SUNDAY, updatedPrefs.weekStartDay)
-    assertEquals(180, updatedPrefs.defaultRestSeconds)
-    assertFalse(updatedPrefs.vibrateEnabled)
-    assertEquals(VibratePattern.TRIPLE, updatedPrefs.vibratePattern)
-    assertEquals(VibrateIntensity.STRONG, updatedPrefs.vibrateIntensity)
-    assertEquals(ChimeSound.NONE, updatedPrefs.chimeSound)
-    assertEquals(0.5f, updatedPrefs.chimeVolume, 0.001f)
-    assertTrue(updatedPrefs.stickFigureMode)
-    assertEquals(1, timerController.testAlertCallCount)
+    assertEquals(
+      listOf(
+        VibratePattern.TRIPLE to VibrateIntensity.MEDIUM,
+        VibratePattern.TRIPLE to VibrateIntensity.MEDIUM,
+        VibratePattern.TRIPLE to VibrateIntensity.STRONG,
+      ),
+      timerController.previewedVibrations,
+    )
+    assertEquals(3, timerController.previewedChimes.size)
 
-    vm.onEvent(SettingsUiEvent.AudioAlertEnabledChanged(true))
+    vm.onEvent(SettingsUiEvent.VibratePatternSelected(VibratePattern.NONE))
     advanceUntilIdle()
-    assertEquals(ChimeSound.DEFAULT_CHIME, prefsStore.getPreferences().chimeSound)
-
-    vm.onEvent(SettingsUiEvent.AgeInputChanged("999"))
-    advanceUntilIdle()
-    assertNotNull((vm.uiState.value.loadState as UiLoadState.Success).data.ageError)
-    assertEquals(29, prefsStore.getPreferences().age)
-
-    vm.onEvent(SettingsUiEvent.ClearDemographicsClicked)
-    advanceUntilIdle()
-    val clearedState = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertEquals("", clearedState.ageInput)
-    assertNull(clearedState.ageError)
-    assertNull(clearedState.selectedSex)
-    assertNull(prefsStore.getPreferences().age)
-    assertNull(prefsStore.getPreferences().sex)
+    assertEquals(VibratePattern.NONE, prefsStore.getPreferences().vibratePattern)
+    assertEquals(3, timerController.previewedVibrations.size)
   }
 
   @Test
-  fun geminiApiKeyFlow_masksAndClearsPlaintextDraftTestsAndRequiresRemoveConfirm() = runTest {
+  fun inlineGeminiFlow_focusesClearsPlaintextDraftTestsAndRequiresRemoveConfirm() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val credStore = FakeCredentialStore()
     val geminiGateway = FakeGeminiGateway()
@@ -147,12 +160,12 @@ class SettingsViewModelTest {
 
     advanceUntilIdle()
     val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertTrue(initial.geminiModal.isOpen)
+    assertEquals(1, initial.focusGeminiInputNonce)
     assertFalse(initial.isGeminiKeyConfigured)
 
     vm.onEvent(SettingsUiEvent.GeminiApiKeyDraftChanged("   "))
     vm.onEvent(SettingsUiEvent.SaveGeminiApiKeyClicked)
-    assertNotNull((vm.uiState.value.loadState as UiLoadState.Success).data.geminiModal.keyInputError)
+    assertNotNull((vm.uiState.value.loadState as UiLoadState.Success).data.geminiKeyInputError)
     assertFalse(credStore.isGeminiKeyConfigured().first())
 
     vm.onEvent(SettingsUiEvent.GeminiApiKeyDraftChanged("synthetic-test-key-123"))
@@ -161,16 +174,16 @@ class SettingsViewModelTest {
 
     val afterSave = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertTrue(afterSave.isGeminiKeyConfigured)
-    assertEquals("", afterSave.geminiModal.apiKeyDraft)
+    assertEquals("", afterSave.geminiApiKeyDraft)
     assertEquals("synthetic-test-key-123", credStore.getGeminiApiKey())
-    assertEquals(SettingsBannerKind.SUCCESS, afterSave.geminiModal.testFeedback?.kind)
+    assertEquals(SettingsBannerKind.SUCCESS, afterSave.geminiFeedback?.kind)
 
     geminiGateway.testConnectionResponse = AppResult.Err(AppError.AuthInvalid)
     vm.onEvent(SettingsUiEvent.TestGeminiConnectionClicked)
     advanceUntilIdle()
 
     val afterFailTest = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertEquals(SettingsBannerKind.ERROR, afterFailTest.geminiModal.testFeedback?.kind)
+    assertEquals(SettingsBannerKind.ERROR, afterFailTest.geminiFeedback?.kind)
     assertTrue(afterFailTest.isGeminiKeyConfigured)
     assertEquals("synthetic-test-key-123", credStore.getGeminiApiKey())
 
@@ -179,12 +192,12 @@ class SettingsViewModelTest {
     advanceUntilIdle()
     assertEquals(
       SettingsBannerKind.SUCCESS,
-      (vm.uiState.value.loadState as UiLoadState.Success).data.geminiModal.testFeedback?.kind,
+      (vm.uiState.value.loadState as UiLoadState.Success).data.geminiFeedback?.kind,
     )
 
     vm.onEvent(SettingsUiEvent.RequestRemoveGeminiApiKey)
     assertTrue(
-      (vm.uiState.value.loadState as UiLoadState.Success).data.geminiModal.showRemoveConfirmation,
+      (vm.uiState.value.loadState as UiLoadState.Success).data.showRemoveGeminiConfirmation,
     )
     assertTrue(credStore.isGeminiKeyConfigured().first())
 
@@ -192,7 +205,7 @@ class SettingsViewModelTest {
     advanceUntilIdle()
     val afterRemove = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertFalse(afterRemove.isGeminiKeyConfigured)
-    assertFalse(afterRemove.geminiModal.showRemoveConfirmation)
+    assertFalse(afterRemove.showRemoveGeminiConfirmation)
     assertNull(credStore.getGeminiApiKey())
   }
 }

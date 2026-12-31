@@ -9,7 +9,6 @@ import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.common.UndoToken
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
@@ -19,13 +18,13 @@ import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.PinnedTupleKey
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /** Set-level inline metric, attribute, L/R split, and undo-delete mutations. */
 class MutateDraftSetActions @Inject constructor(
   private val draftStore: DraftStore,
   private val exerciseStore: ExerciseStore,
   private val calibrationStore: CalibrationStore,
-  private val preferencesStore: PreferencesStore,
   private val predictionEngine: PredictionEngine,
   private val liveAdjustmentCache: LiveAdjustmentCache,
   private val deletedSetUndoBuffer: DeletedSetUndoBuffer,
@@ -102,10 +101,9 @@ class MutateDraftSetActions @Inject constructor(
 
     if (activated) timerServiceController.startWorkoutTimer(draftAgg.draft.elapsedMs)
     if (completingNow && nextSet.attributes.isWorkingSet) {
-      val prefs = preferencesStore.getPreferences()
       val restSec = loc.exerciseAgg.exercise.restSecondsOverride
         ?: exDetail?.exercise?.defaultRestSeconds
-        ?: prefs.defaultRestSeconds
+        ?: XpEconomyConfig.Default.fallbackRestSeconds
       timerServiceController.startRestTimer(restSec)
     }
     if (nextSet.isCompleted && nextSet.attributes.isWorkingSet && !nextSet.attributes.finisher && exDetail != null) {

@@ -34,7 +34,7 @@ internal object DataLabOverviewUiMapper {
       posteriorQuadsRatioLabel = overview.posteriorQuadsRatio?.let { formatDecimal(it, 2) },
       heatmapLayer = heatmapLayer,
       heatmapMuscles = overview.heatmapMuscles.map { mapHeatmapMuscle(it, heatmapLayer) },
-      stickFigureMode = overview.stickFigureMode,
+      playerVisualMode = overview.playerVisualMode,
       contributionDays = overview.contributionDays.map(::mapContributionDay),
       archivedRewindsCount = overview.archivedRewindsCount,
       savedCharts = overview.savedCharts.map { cfg -> mapChartRow(cfg, pinnedById[cfg.id], unitSystem) },
@@ -60,16 +60,12 @@ internal object DataLabOverviewUiMapper {
   private fun mapNonagonVertex(vertex: NonagonVertex): NonagonVertexUi {
     val actualPct = (vertex.actualCapacityShare * 100.0).roundToInt()
     val targetPct = (vertex.targetCapacityShare * 100.0).roundToInt()
-    val floorLabel = vertex.populationFloorRatio?.let { ratio ->
-      "Floor ${formatDecimal(ratio * 100.0, 0)}%"
-    }
     return NonagonVertexUi(
       muscleId = vertex.muscleId,
       label = formatMuscleLabel(vertex.muscleId),
       scoreLabel = "${formatDecimal(vertex.nonagonNormalizedScore, 2)}x",
       capacityLabel = "Cap ${formatDecimal(vertex.capacity42d, 1)}",
       shareSummaryLabel = "$actualPct% / $targetPct%",
-      floorLabel = floorLabel,
       activeThresholdMet = vertex.activeThresholdMet,
     )
   }

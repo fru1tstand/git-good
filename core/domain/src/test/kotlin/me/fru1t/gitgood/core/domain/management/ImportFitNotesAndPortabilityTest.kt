@@ -24,8 +24,10 @@ import me.fru1t.gitgood.core.contracts.settings.DataFilePortabilityGateway
 import me.fru1t.gitgood.core.contracts.settings.FullDataSnapshot
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
@@ -215,7 +217,13 @@ class ImportFitNotesAndPortabilityTest {
     val today = LocalDate.of(2026, 2, 10)
     val h = ManagementTestHarness(initialDate = today)
     h.seedDefaultCatalog()
-    h.preferencesStore.updatePreferences { it.copy(unitSystem = UnitSystem.METRIC, defaultRestSeconds = 90) }
+    h.preferencesStore.updatePreferences {
+      it.copy(
+        unitSystem = UnitSystem.METRIC,
+        playerVisualMode = PlayerVisualMode.FEMALE,
+        vibratePattern = VibratePattern.NONE,
+      )
+    }
     h.logRetroWorkoutUseCase.save(
       RetroDraft(
         localDate = today.minusDays(1),
@@ -255,7 +263,13 @@ class ImportFitNotesAndPortabilityTest {
     assertFalse("stopAll()" in h.timerController.recordedCommands)
 
     // Mutate local state heavily, then overwrite-restore from exportUri.
-    h.preferencesStore.updatePreferences { it.copy(unitSystem = UnitSystem.IMPERIAL, defaultRestSeconds = 180) }
+    h.preferencesStore.updatePreferences {
+      it.copy(
+        unitSystem = UnitSystem.IMPERIAL,
+        playerVisualMode = PlayerVisualMode.STICK,
+        vibratePattern = VibratePattern.PULSE,
+      )
+    }
     h.logRetroWorkoutUseCase.save(
       RetroDraft(
         localDate = today,
@@ -276,7 +290,8 @@ class ImportFitNotesAndPortabilityTest {
     assertEquals(null, h.draftStore.getActiveDraft())
     assertEquals(1, h.commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1)).size)
     assertEquals(UnitSystem.METRIC, h.preferencesStore.getPreferences().unitSystem)
-    assertEquals(90, h.preferencesStore.getPreferences().defaultRestSeconds)
+    assertEquals(PlayerVisualMode.FEMALE, h.preferencesStore.getPreferences().playerVisualMode)
+    assertEquals(VibratePattern.NONE, h.preferencesStore.getPreferences().vibratePattern)
     // Gemini API key in CredentialStore MUST remain completely untouched.
     assertEquals("secret-test-key-never-export", h.credentialStore.getGeminiApiKey())
   }

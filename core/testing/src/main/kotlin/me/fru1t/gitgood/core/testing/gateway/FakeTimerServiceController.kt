@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.update
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
+import me.fru1t.gitgood.core.model.ChimeSound
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 
 /**
  * Pure-JVM [TimerServiceController] with deterministic [simulateTick] and full `pauseForHub` /
@@ -24,8 +27,8 @@ class FakeTimerServiceController(
   private val stateFlow = MutableStateFlow(initialSnapshot)
   override val timerState: StateFlow<TimerSnapshot> = stateFlow.asStateFlow()
 
-  var testAlertCallCount: Int = 0
-    private set
+  val previewedChimes = mutableListOf<Pair<ChimeSound, Float>>()
+  val previewedVibrations = mutableListOf<Pair<VibratePattern, VibrateIntensity>>()
 
   val recordedCommands = mutableListOf<String>()
 
@@ -142,9 +145,14 @@ class FakeTimerServiceController(
     stateFlow.value = TimerSnapshot()
   }
 
-  override fun testAlertAudioHaptics() {
-    recordedCommands.add("testAlertAudioHaptics()")
-    testAlertCallCount += 1
+  override fun previewChime(sound: ChimeSound, volume: Float) {
+    recordedCommands.add("previewChime($sound, $volume)")
+    previewedChimes.add(sound to volume)
+  }
+
+  override fun previewVibration(pattern: VibratePattern, intensity: VibrateIntensity) {
+    recordedCommands.add("previewVibration($pattern, $intensity)")
+    previewedVibrations.add(pattern to intensity)
   }
 
   /** Deterministically advances active timers by [deltaMs] milliseconds. */

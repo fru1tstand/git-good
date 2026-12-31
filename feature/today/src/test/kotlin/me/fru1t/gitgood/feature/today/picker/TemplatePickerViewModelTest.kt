@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
@@ -116,6 +117,7 @@ class TemplatePickerViewModelTest {
       advanceUntilIdle()
       val content = (vm.uiState.value.loadState as UiLoadState.Success).data
       assertEquals(PickerDeckMode.ROTATIONS, content.selectedMode)
+      assertEquals(PlayerVisualMode.MALE, content.playerVisualMode)
       assertEquals("Upper / Lower", content.activeBranchName)
       assertEquals(1, content.inactiveBranches.size)
       assertTrue(content.bestFitTemplate?.isPreselected == true)
@@ -237,9 +239,9 @@ class TemplatePickerViewModelTest {
   @Test
   fun muscleSummariesAndStickFigureMode_propagateToVibeNodesAndArmsRollup() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val (vm, _) = createViewModel(
+    val (vm, observe) = createViewModel(
       pickerState = TemplatePickerState(
-        stickFigureMode = true,
+        playerVisualMode = PlayerVisualMode.STICK,
         muscleSummaries = listOf(
           MuscleHubSummary(
             muscleId = MajorMuscleGroup.CHEST,
@@ -284,11 +286,15 @@ class TemplatePickerViewModelTest {
 
     advanceUntilIdle()
     val emptyContent = vm.uiState.value.emptyContent!!
-    assertTrue(emptyContent.stickFigureMode)
+    assertEquals(PlayerVisualMode.STICK, emptyContent.playerVisualMode)
     assertEquals(11, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.seasonalLevel)
     assertEquals(23, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.lifetimeLevel)
     assertEquals(88f, emptyContent.vibeMuscleNodes[MajorMuscleGroup.CHEST]?.freshnessPct)
     assertEquals(80f, emptyContent.vibeArmsNode?.freshnessPct)
     assertEquals(9, emptyContent.vibeArmsNode?.seasonalLevel)
+
+    observe.stateFlow.value = observe.stateFlow.value.copy(playerVisualMode = PlayerVisualMode.FEMALE)
+    advanceUntilIdle()
+    assertEquals(PlayerVisualMode.FEMALE, vm.uiState.value.emptyContent?.playerVisualMode)
   }
 }

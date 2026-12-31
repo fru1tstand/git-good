@@ -77,7 +77,6 @@ internal object MuscleDeepDiveUiMapper {
       neglectState = deepDive.neglectState,
       isColdStart = deepDive.isColdStart,
       coldStartSessionsCount = deepDive.coldStartSessionsCount,
-      populationFloorLabel = deepDive.populationFloorRatio?.let { "${formatDecimal(it, 2)}x floor" },
       activeInjuryNote = deepDive.activeInjuryWindow?.let { w ->
         val suffix = w.note?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
         "Active injury window since ${w.startLocalDate}$suffix"

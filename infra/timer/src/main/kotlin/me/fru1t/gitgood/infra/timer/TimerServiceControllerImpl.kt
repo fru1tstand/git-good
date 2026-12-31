@@ -21,7 +21,10 @@ import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
+import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 
 /**
  * Singleton [TimerServiceController] backed by [TimerStateMachine] (monotonic
@@ -106,8 +109,12 @@ class TimerServiceControllerImpl @Inject constructor(
     stopForegroundServiceSafely()
   }
 
-  override fun testAlertAudioHaptics() {
-    triggerRestCompleteAlert()
+  override fun previewChime(sound: ChimeSound, volume: Float) {
+    alertPlayer.playChime(sound, volume.coerceIn(0f, 1f))
+  }
+
+  override fun previewVibration(pattern: VibratePattern, intensity: VibrateIntensity) {
+    alertPlayer.playVibration(pattern, intensity)
   }
 
   internal fun hasActiveSession(): Boolean = synchronized(stateLock) { stateMachine.isActive }

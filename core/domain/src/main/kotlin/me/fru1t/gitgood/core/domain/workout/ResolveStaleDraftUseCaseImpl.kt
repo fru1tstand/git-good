@@ -10,13 +10,13 @@ import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.ResolveStaleDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.StaleAction
 import me.fru1t.gitgood.core.contracts.workout.StaleResolution
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Resolves a stale workout draft (`> 18h` inactive) atomically across all 4 View 2 options.
@@ -26,7 +26,6 @@ class ResolveStaleDraftUseCaseImpl @Inject constructor(
   private val exerciseStore: ExerciseStore,
   private val branchTemplateStore: BranchTemplateStore,
   private val bodyweightStore: BodyweightStore,
-  private val preferencesStore: PreferencesStore,
   private val commitCopyHelper: CommitCopyHelper,
   private val liveAdjustmentCache: LiveAdjustmentCache,
   private val deletedSetUndoBuffer: DeletedSetUndoBuffer,
@@ -65,7 +64,6 @@ class ResolveStaleDraftUseCaseImpl @Inject constructor(
           bodyweightStore,
           draftAgg.draft.originLocalDate,
         )
-        val prefs = preferencesStore.getPreferences()
         val templateName = draftAgg.draft.workoutTemplateId
           ?.let { branchTemplateStore.getTemplate(it)?.template?.name }
           ?: draftAgg.draft.copiedFromTemplateName
@@ -84,7 +82,7 @@ class ResolveStaleDraftUseCaseImpl @Inject constructor(
             draftAgg = draftAgg,
             catalogByExerciseId = catalogById,
             bwEffKg = bwEffKg,
-            defaultRestSeconds = prefs.defaultRestSeconds,
+            defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
           )
           draftStore.upsertDraft(copiedDraft)
           ref
@@ -107,14 +105,13 @@ class ResolveStaleDraftUseCaseImpl @Inject constructor(
           bodyweightStore,
           draftAgg.draft.originLocalDate,
         )
-        val prefs = preferencesStore.getPreferences()
 
         val pendingRef = transactionRunner.inTransaction {
           val (_, ref) = commitCopyHelper.persistCompletedSetsAsPendingDebrief(
             draftAgg = draftAgg,
             catalogByExerciseId = catalogById,
             bwEffKg = bwEffKg,
-            defaultRestSeconds = prefs.defaultRestSeconds,
+            defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
           )
           draftStore.deleteDraft(draftId)
           ref

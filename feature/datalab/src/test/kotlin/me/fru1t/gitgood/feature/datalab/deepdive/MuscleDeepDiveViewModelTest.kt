@@ -253,7 +253,6 @@ class MuscleDeepDiveViewModelTest {
     neglectState = NeglectState.NONE,
     coldStartSessionsCount = 3,
     isColdStart = true,
-    populationFloorRatio = 0.92,
     heroSeries = HeroChartSeries(timeframe = ChartTimeframe.DAYS_90, isNormalized = true),
     decayCurve = DecayCurveData(referenceExerciseId = "ex_press_1", referenceExerciseName = "Synthetic Bench Press"),
     subRegionBalance = SubRegionBalanceView(

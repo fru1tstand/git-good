@@ -72,6 +72,8 @@ fun HoloDeckTabBar(
   onSelectTab: (String) -> Unit,
   modifier: Modifier = Modifier,
   compact: Boolean = false,
+  dense: Boolean = false,
+  enabled: Boolean = true,
 ) {
   if (tabs.isEmpty()) return
 
@@ -89,12 +91,15 @@ fun HoloDeckTabBar(
     label = "holo_deck_accent",
   )
 
-  val dockShape = RoundedCornerShape(GitGoodRadii.lg)
-  val podShape = RoundedCornerShape(GitGoodRadii.md)
+  val dockCorner = if (dense) GitGoodRadii.md else GitGoodRadii.lg
+  val podCorner = if (dense) GitGoodRadii.sm else GitGoodRadii.md
+  val dockShape = RoundedCornerShape(dockCorner)
+  val podShape = RoundedCornerShape(podCorner)
 
   Box(
     modifier = modifier
       .fillMaxWidth()
+      .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
       .clip(dockShape)
       .background(DeckRecessBg)
       .drawBehind {
@@ -108,7 +113,7 @@ fun HoloDeckTabBar(
         )
       }
       .border(1.dp, colors.borderStrong, dockShape)
-      .padding(4.dp),
+      .padding(if (dense) 3.dp else 4.dp),
   ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
       val slotWidth = maxWidth / tabs.size
@@ -121,7 +126,7 @@ fun HoloDeckTabBar(
             .fillMaxHeight()
             .graphicsLayer { translationX = animatedIndex * slotWidthPx }
             .drawBehind {
-              val corner = GitGoodRadii.md.toPx()
+              val corner = podCorner.toPx()
               drawRoundRect(
                 color = animatedAccent.copy(alpha = 0.24f),
                 topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()),
@@ -137,10 +142,10 @@ fun HoloDeckTabBar(
             )
             .border(1.dp, animatedAccent.copy(alpha = 0.65f), podShape)
             .drawBehind {
-              val inset = 7.5.dp.toPx()
-              val topLineInset = 8.dp.toPx()
-              val arm = 6.dp.toPx()
-              val stroke = 1.5.dp.toPx()
+              val inset = if (dense) 5.dp.toPx() else 7.5.dp.toPx()
+              val topLineInset = if (dense) 6.dp.toPx() else 8.dp.toPx()
+              val arm = if (dense) 4.5.dp.toPx() else 6.dp.toPx()
+              val stroke = if (dense) 1.25.dp.toPx() else 1.5.dp.toPx()
               drawLine(
                 color = animatedAccent.copy(alpha = 0.55f),
                 start = Offset(topLineInset, 1.dp.toPx()),
@@ -170,6 +175,8 @@ fun HoloDeckTabBar(
             tab = tab,
             isActive = tab.id == tabs[activeIndex].id,
             compact = compact,
+            dense = dense,
+            enabled = enabled,
             podShape = podShape,
             onSelect = { onSelectTab(tab.id) },
             modifier = Modifier.weight(1f),
@@ -185,6 +192,8 @@ private fun HoloDeckTabSlot(
   tab: HoloDeckTabItem,
   isActive: Boolean,
   compact: Boolean,
+  dense: Boolean,
+  enabled: Boolean,
   podShape: RoundedCornerShape,
   onSelect: () -> Unit,
   modifier: Modifier = Modifier,
@@ -192,17 +201,38 @@ private fun HoloDeckTabSlot(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val hasHeaderBadge = tab.icon != null || tab.count != null
+  val minHeight = when {
+    dense -> 40.dp
+    compact -> 42.dp
+    else -> 52.dp
+  }
+  val verticalPadding = when {
+    dense -> 4.dp
+    compact -> 6.dp
+    else -> 8.dp
+  }
+  val horizontalPadding = if (dense) 2.dp else 6.dp
+  val labelStyle = if (dense) {
+    typography.labelSm.copy(
+      fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+    )
+  } else {
+    typography.bodyMd.copy(
+      fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+    )
+  }
 
   Box(
     modifier = modifier
-      .defaultMinSize(minHeight = if (compact) 42.dp else 52.dp)
+      .defaultMinSize(minHeight = minHeight)
       .clip(podShape)
       .selectable(
         selected = isActive,
+        enabled = enabled,
         role = Role.Tab,
         onClick = onSelect,
       )
-      .padding(vertical = if (compact) 6.dp else 8.dp, horizontal = 6.dp)
+      .padding(vertical = verticalPadding, horizontal = horizontalPadding)
       .testTag(tab.testTag),
     contentAlignment = Alignment.Center,
   ) {
@@ -244,11 +274,10 @@ private fun HoloDeckTabSlot(
       }
       Text(
         text = tab.label,
-        style = typography.bodyMd.copy(
-          fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-        ),
+        style = labelStyle,
         color = if (isActive) Color.White else colors.inkSecondary,
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
     }

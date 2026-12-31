@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -99,7 +100,7 @@ class TodayHubFeedbackRegressionTest {
       summary = me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary(
         seasonalLevel = 5, seasonalXp = 100, seasonalXpToNext = 500, lifetimeLevel = 9,
         effectiveStreakDisplay = 3.0, freeRestAllowed = 1, freeRestRemaining = 1,
-        muscleSummaries = emptyList(), cardioStaminaRatio = 1.46, stickFigureMode = false,
+        muscleSummaries = emptyList(), cardioStaminaRatio = 1.46, playerVisualMode = PlayerVisualMode.MALE,
       ),
       seasonCode = "S2026Q1",
     )
@@ -272,7 +273,7 @@ class TodayHubFeedbackRegressionTest {
     cardioStaminaLabel = "76 / 100",
     cardioHpPercent = 76,
     balancePercent = 88,
-    stickFigureMode = false,
+    playerVisualMode = PlayerVisualMode.MALE,
     muscles = MajorMuscleGroup.entries.mapIndexed { idx, group ->
       MuscleNodeUi(
         muscleId = group,

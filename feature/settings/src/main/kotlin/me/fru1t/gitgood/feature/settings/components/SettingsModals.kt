@@ -1,136 +1,36 @@
 package me.fru1t.gitgood.feature.settings.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import me.fru1t.gitgood.core.contracts.settings.DataFilePortabilityGateway
-import me.fru1t.gitgood.core.ui.ConfirmationDialog
-import me.fru1t.gitgood.core.ui.ModalScrimScaffold
-import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
-import me.fru1t.gitgood.feature.settings.contract.GeminiModalState
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.settings.contract.PendingRestorePreview
-import me.fru1t.gitgood.feature.settings.contract.SettingsUiEvent
 import me.fru1t.gitgood.feature.settings.mapper.SettingsUiMapper
-
-@Composable
-internal fun GeminiApiKeyModal(
-  modal: GeminiModalState,
-  isGeminiKeyConfigured: Boolean,
-  onEvent: (SettingsUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  ModalScrimScaffold(
-    title = "Gemini API Key",
-    onDismiss = { onEvent(SettingsUiEvent.DismissGeminiModal) },
-    dismissBehavior = ScrimDismissBehavior.CANCEL,
-    modifier = modifier.testTag("settings_gemini_modal"),
-  ) {
-    Text(
-      text = "API-key-only. Only anonymized structured summaries are sent. Raw workout logs, notes, and PII are never transmitted.",
-      modifier = Modifier.testTag("settings_gemini_privacy_note"),
-    )
-    Text(
-      text = if (isGeminiKeyConfigured) {
-        "Status: Configured (saved key is encrypted and never displayed)"
-      } else {
-        "Status: Not configured — Local Planner remains active"
-      },
-      modifier = Modifier.testTag("settings_gemini_modal_status"),
-    )
-
-    OutlinedTextField(
-      value = modal.apiKeyDraft,
-      onValueChange = { onEvent(SettingsUiEvent.GeminiApiKeyDraftChanged(it)) },
-      label = { Text(text = if (isGeminiKeyConfigured) "Replace API Key" else "Enter Gemini API Key") },
-      singleLine = true,
-      isError = modal.keyInputError != null,
-      visualTransformation = PasswordVisualTransformation(),
-      modifier = Modifier.fillMaxWidth().testTag("settings_gemini_key_input"),
-    )
-    val keyError = modal.keyInputError
-    if (keyError != null) {
-      Text(
-        text = keyError,
-        modifier = Modifier.testTag("settings_gemini_key_error"),
-      )
-    }
-
-    Button(
-      onClick = { onEvent(SettingsUiEvent.SaveGeminiApiKeyClicked) },
-      enabled = !modal.isSavingKey && !modal.isTestingConnection,
-      modifier = Modifier.fillMaxWidth().testTag("settings_gemini_save_button"),
-    ) {
-      Text(text = if (modal.isSavingKey) "Saving..." else "Save API Key")
-    }
-
-    OutlinedButton(
-      onClick = { onEvent(SettingsUiEvent.TestGeminiConnectionClicked) },
-      enabled = !modal.isSavingKey && !modal.isTestingConnection,
-      modifier = Modifier.fillMaxWidth().testTag("settings_gemini_test_button"),
-    ) {
-      Text(text = if (modal.isTestingConnection) "Testing Connection..." else "Test Connection")
-    }
-
-    if (modal.isTestingConnection) {
-      Row(
-        modifier = Modifier.fillMaxWidth().testTag("settings_gemini_test_loading"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        CircularProgressIndicator()
-        Text(text = "Validating key with Gemini...")
-      }
-    }
-
-    val feedback = modal.testFeedback
-    if (feedback != null) {
-      Text(
-        text = feedback.message,
-        modifier = Modifier.testTag("settings_gemini_test_feedback"),
-      )
-    }
-
-    if (isGeminiKeyConfigured) {
-      TextButton(
-        onClick = { onEvent(SettingsUiEvent.RequestRemoveGeminiApiKey) },
-        enabled = !modal.isSavingKey && !modal.isTestingConnection,
-        modifier = Modifier.fillMaxWidth().testTag("settings_gemini_remove_button"),
-      ) {
-        Text(text = "Remove API Key")
-      }
-    }
-  }
-
-  if (modal.showRemoveConfirmation) {
-    ConfirmationDialog(
-      title = "Remove Gemini API Key?",
-      body = "This deletes the stored key from Android Keystore. Local deterministic planning will remain active.",
-      confirmLabel = "Remove Key",
-      dismissLabel = "Cancel",
-      isDestructive = true,
-      tagPrefix = "settings_gemini_remove_dialog",
-      onConfirm = { onEvent(SettingsUiEvent.ConfirmRemoveGeminiApiKey) },
-      onDismiss = { onEvent(SettingsUiEvent.DismissRemoveGeminiConfirmation) },
-    )
-  }
-}
 
 @Composable
 internal fun WeekStartDayPickerDialog(
@@ -138,31 +38,60 @@ internal fun WeekStartDayPickerDialog(
   onSelect: (DayOfWeek) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   AlertDialog(
     onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(GitGoodRadii.lg),
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("settings_week_start_dialog"),
-    title = { Text(text = "Week-Start Day") },
+    title = {
+      Text(
+        text = "Week-Start Day",
+        style = typography.titleLg,
+        color = colors.inkPrimary,
+      )
+    },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         DayOfWeek.entries.forEach { day ->
-          val label = SettingsUiMapper.dayOfWeekLabel(day)
           val selected = day == selectedDay
-          if (selected) {
-            Button(
-              onClick = { onSelect(day) },
-              modifier = Modifier.fillMaxWidth().testTag("settings_week_start_option_${day.name}"),
+          Surface(
+            onClick = { onSelect(day) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            color = if (selected) colors.xpSoftFill else colors.interactive,
+            border = BorderStroke(1.dp, if (selected) colors.xpSoftBorder else colors.borderStrong),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 44.dp)
+              .testTag("settings_week_start_option_${day.name}"),
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(text = "$label (Selected)")
-            }
-          } else {
-            OutlinedButton(
-              onClick = { onSelect(day) },
-              modifier = Modifier.fillMaxWidth().testTag("settings_week_start_option_${day.name}"),
-            ) {
-              Text(text = label)
+              Text(
+                text = SettingsUiMapper.dayOfWeekLabel(day),
+                style = typography.bodyMd,
+                color = if (selected) colors.xpHi else colors.inkPrimary,
+              )
+              if (selected) {
+                GitGoodIcon(
+                  icon = GitGoodIconType.CHECK,
+                  contentDescription = null,
+                  tint = colors.xpHi,
+                  size = 18.dp,
+                )
+              }
             }
           }
         }
@@ -172,9 +101,10 @@ internal fun WeekStartDayPickerDialog(
     dismissButton = {
       TextButton(
         onClick = onDismiss,
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
         modifier = Modifier.testTag("settings_week_start_dismiss"),
       ) {
-        Text(text = "Cancel")
+        Text(text = "Cancel", style = typography.labelSm)
       }
     },
   )
@@ -186,10 +116,23 @@ internal fun RestoreOverwriteConfirmationDialog(
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   AlertDialog(
     onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(GitGoodRadii.lg),
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("settings_restore_confirm_dialog"),
-    title = { Text(text = "Overwrite All Local Data?") },
+    title = {
+      Text(
+        text = "Overwrite All Local Data?",
+        style = typography.titleLg,
+        color = colors.inkPrimary,
+      )
+    },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -199,16 +142,22 @@ internal fun RestoreOverwriteConfirmationDialog(
           text = "Backup exported: ${pending.exportedAtFormatted}\n" +
             "Schema v${pending.meta.schemaVersion} • App ${pending.meta.appVersion}\n" +
             "Workouts: ${pending.meta.commitCount} • Exercises: ${pending.meta.exerciseCount} • Templates: ${pending.meta.templateCount}",
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
           modifier = Modifier.testTag("settings_restore_confirm_meta"),
         )
         if (pending.meta.migrationRequired) {
           Text(
             text = "Forward migration required: schema v${pending.meta.schemaVersion} will be migrated to v${DataFilePortabilityGateway.CURRENT_SCHEMA_VERSION}.",
+            style = typography.labelSm,
+            color = colors.xpHi,
             modifier = Modifier.testTag("settings_restore_migration_notice"),
           )
         }
         Text(
           text = "Warning: All current local workouts, exercises, branches, history, and preferences will be permanently overwritten. Safe Merge is not available in v1.",
+          style = typography.bodyMd,
+          color = colors.inkPrimary,
           modifier = Modifier.testTag("settings_restore_overwrite_warning"),
         )
       }
@@ -216,17 +165,23 @@ internal fun RestoreOverwriteConfirmationDialog(
     confirmButton = {
       Button(
         onClick = onConfirm,
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = colors.destructive,
+          contentColor = colors.inkPrimary,
+        ),
         modifier = Modifier.testTag("settings_restore_confirm_button"),
       ) {
-        Text(text = "Overwrite & Restore")
+        Text(text = "Overwrite & Restore", style = typography.labelSm)
       }
     },
     dismissButton = {
       TextButton(
         onClick = onDismiss,
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
         modifier = Modifier.testTag("settings_restore_cancel_button"),
       ) {
-        Text(text = "Cancel")
+        Text(text = "Cancel", style = typography.labelSm)
       }
     },
   )
@@ -234,17 +189,38 @@ internal fun RestoreOverwriteConfirmationDialog(
 
 @Composable
 internal fun BlockingRestoreProgressDialog() {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   AlertDialog(
     onDismissRequest = {},
+    shape = RoundedCornerShape(GitGoodRadii.lg),
+    containerColor = colors.elevated,
+    titleContentColor = colors.inkPrimary,
+    textContentColor = colors.inkSecondary,
     modifier = Modifier.testTag("settings_restore_progress_dialog"),
-    title = { Text(text = "Restoring Backup") },
+    title = {
+      Text(
+        text = "Restoring Backup",
+        style = typography.titleLg,
+        color = colors.inkPrimary,
+      )
+    },
     text = {
       Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        CircularProgressIndicator()
-        Text(text = "Replacing local database and rebuilding derived caches...")
+        CircularProgressIndicator(
+          modifier = Modifier.size(20.dp),
+          strokeWidth = 2.dp,
+          color = colors.xp,
+        )
+        Text(
+          text = "Replacing local database and rebuilding derived caches...",
+          style = typography.bodyMd,
+          color = colors.inkSecondary,
+        )
       }
     },
     confirmButton = {},

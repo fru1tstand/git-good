@@ -115,7 +115,6 @@ internal class FinalizationTestHarness(
     exerciseStore = exerciseStore,
     bodyweightStore = bodyweightStore,
     branchTemplateStore = branchTemplateStore,
-    preferencesStore = preferencesStore,
     finalizeSegmentUseCase = finalizeUseCase,
     timerServiceController = timerController,
     transactionRunner = transactionRunner,
@@ -133,6 +132,8 @@ internal class FinalizationTestHarness(
     derivedCacheStore = derivedCacheStore,
     preferencesStore = preferencesStore,
     capacityEngine = capacityEngine,
+    calibrationStore = calibrationStore,
+    bodyweightStore = bodyweightStore,
     dispatchers = dispatchers,
   )
 

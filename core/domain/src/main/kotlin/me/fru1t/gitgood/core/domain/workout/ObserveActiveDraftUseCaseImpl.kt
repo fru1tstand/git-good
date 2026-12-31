@@ -14,7 +14,6 @@ import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
@@ -26,6 +25,7 @@ import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.model.deriveDraftState
 import me.fru1t.gitgood.engine.prediction.PredictionMath
 
@@ -42,7 +42,6 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
   private val derivedCacheStore: DerivedCacheStore,
   private val recoveryStore: RecoveryStore,
   private val bodyweightStore: BodyweightStore,
-  private val preferencesStore: PreferencesStore,
   private val mapperHelper: ActiveDraftMapperHelper,
   private val liveAdjustmentCache: LiveAdjustmentCache,
   private val clockProvider: ClockProvider,
@@ -70,7 +69,6 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
     val byExerciseId = catalog.associateBy { it.exercise.uuid }
     val byVersionId = catalog.associateBy { it.activeVersion.id }
 
-    val prefs = preferencesStore.getPreferences()
     val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(bodyweightStore, draft.originLocalDate)
     val windows = recoveryStore.getWindowsOverlapping(draft.originLocalDate, draft.originLocalDate)
     val injuries = WorkoutAnalyticsHelpers.resolveInjuries(windows, draft.originLocalDate)
@@ -110,7 +108,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           (activeVer?.majorSubregionRatios?.majorWeights?.keys?.any { it in injuries.injuredMuscles } == true)
         val restEffective = exAgg.exercise.restSecondsOverride
           ?: canonicalEx?.defaultRestSeconds
-          ?: prefs.defaultRestSeconds
+          ?: XpEconomyConfig.Default.fallbackRestSeconds
 
         val orderedSets = exAgg.sets.sortedBy { it.sequenceIndex }
         val completedBefore = ArrayList<PrBaselineRecord>()

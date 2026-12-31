@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.ChartTimeframe
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 
 @Composable
 internal fun MuscleSummaryStatusCard(content: MuscleDeepDiveContentUi) {
@@ -51,12 +52,6 @@ internal fun MuscleSummaryStatusCard(content: MuscleDeepDiveContentUi) {
           ) {
             Text(
               text = "Cold Start (${content.coldStartSessionsCount}/6 sessions) — neglect warnings suppressed.",
-            )
-            val floorText = content.populationFloorLabel
-              ?: "Set Age/Sex in Settings for population reference floor."
-            Text(
-              text = floorText,
-              modifier = Modifier.testTag("datalab_deepdive_population_floor"),
             )
           }
         }
@@ -210,6 +205,7 @@ private fun SeriesPreviewRow(
   Text(text = summary, modifier = Modifier.testTag(tag))
 }
 
+// TODO(datalab-exercise-family): Add dedicated Exercise Family Data Lab page with shared PredictionCurveChart (Station Input + Total Effective Load) and per-StationPreset HoloDeckTabBar tabs.
 @Composable
 internal fun DecayCurveCard(decay: DecayCurveSectionUi) {
   OutlinedCard(
@@ -222,14 +218,14 @@ internal fun DecayCurveCard(decay: DecayCurveSectionUi) {
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Text(text = "Strength-Endurance Decay Curve")
-      Text(
+      MathFormulaText(
         text = "R ∈ [1, 30] — sets with R > 30 excluded from k_e / s_{e,m} curve fitting",
         modifier = Modifier.testTag("datalab_deepdive_decay_boundary"),
       )
       val refName = decay.referenceExerciseName ?: "No reference anchor yet"
       Text(text = "Reference: $refName")
       if (decay.a1eLabel != null || decay.keLabel != null) {
-        Text(text = "A_{1,e}: ${decay.a1eLabel ?: "—"} • ${decay.keLabel ?: "k_e = —"}")
+        MathFormulaText(text = "A_{1,e}: ${decay.a1eLabel ?: "—"} • ${decay.keLabel ?: "k_e = —"}")
       }
       if (decay.curvePoints.isEmpty()) {
         Text(text = "No decay curve points projected yet.")

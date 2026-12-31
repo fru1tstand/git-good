@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 internal data class TemplateBuilderSeed(
   val exercisesById: Map<String, ExerciseWithActiveVersion>,
@@ -36,7 +37,7 @@ internal object TemplateBuilderLoadHelper {
     val exMap = exerciseStore.getAllExercises().associateBy { it.exercise.uuid }
     val famMap = exerciseStore.observeFamilies().first().associateBy { it.id }
     val presetMap = exerciseStore.observeStationPresets().first().associateBy { it.id }
-    val restSec = preferencesStore.getPreferences().defaultRestSeconds
+    val restSec = XpEconomyConfig.Default.fallbackRestSeconds
     val existing = routeArgs.templateId?.let { branchTemplateStore.getTemplate(it) }
     val rotCtx = TemplateBuilderRotationHelper.resolveRotationContext(
       args = routeArgs,

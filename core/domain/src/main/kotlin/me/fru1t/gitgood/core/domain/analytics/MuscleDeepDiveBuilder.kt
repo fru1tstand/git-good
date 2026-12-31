@@ -62,12 +62,6 @@ internal object MuscleDeepDiveBuilder {
     }
     val cap42 = latestSnap?.capacity42d ?: 0.0
     val acute7 = latestSnap?.acute7d ?: 0.0
-    val floorRatio = if (prefs.age != null || prefs.sex != null) {
-      val floor = capacityEngine.computePopulationFloor(muscleId, prefs.age, prefs.sex, config)
-      if (floor > 0.0) cap42 / floor else null
-    } else {
-      null
-    }
 
     val startDate = CustomChartValidator.timeframeStart(timeframe, today)
     val heroSeries = MuscleDeepDiveMetricsHelper.buildHeroSeries(
@@ -114,7 +108,6 @@ internal object MuscleDeepDiveBuilder {
       ),
       coldStartSessionsCount = coldStartCount,
       isColdStart = coldStartCount < config.coldStartSessionThreshold,
-      populationFloorRatio = floorRatio,
       activeInjuryWindow = activeInjury,
       heroSeries = heroSeries,
       decayCurve = decayCurve,

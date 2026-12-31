@@ -8,8 +8,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import me.fru1t.gitgood.core.contracts.common.AppError
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.ChimeSound
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.VibrateIntensity
 import me.fru1t.gitgood.core.model.VibratePattern
@@ -37,18 +37,25 @@ object SettingsUiMapper {
     "gitgood-backup-$localDate.json"
 
   fun unitSystemLabel(unitSystem: UnitSystem): String = when (unitSystem) {
-    UnitSystem.IMPERIAL -> "Imperial (lb / mi)"
-    UnitSystem.METRIC -> "Metric (kg / km)"
+    UnitSystem.IMPERIAL -> "Imperial"
+    UnitSystem.METRIC -> "Metric"
   }
 
   fun dayOfWeekLabel(day: DayOfWeek): String =
     day.getDisplayName(TextStyle.FULL, Locale.US)
+
+  fun playerVisualModeLabel(mode: PlayerVisualMode): String = when (mode) {
+    PlayerVisualMode.MALE -> "Male"
+    PlayerVisualMode.FEMALE -> "Female"
+    PlayerVisualMode.STICK -> "Stick"
+  }
 
   fun vibratePatternLabel(pattern: VibratePattern): String = when (pattern) {
     VibratePattern.SINGLE -> "Single"
     VibratePattern.DOUBLE -> "Double"
     VibratePattern.TRIPLE -> "Triple"
     VibratePattern.PULSE -> "Pulse"
+    VibratePattern.NONE -> "None"
   }
 
   fun vibrateIntensityLabel(intensity: VibrateIntensity): String = when (intensity) {
@@ -58,25 +65,18 @@ object SettingsUiMapper {
   }
 
   fun chimeSoundLabel(sound: ChimeSound): String = when (sound) {
-    ChimeSound.DEFAULT_CHIME -> "Default Chime"
+    ChimeSound.DEFAULT_CHIME -> "Default"
     ChimeSound.BELL -> "Bell"
     ChimeSound.BEEP -> "Beep"
-    ChimeSound.SOFT_TONE -> "Soft Tone"
+    ChimeSound.SOFT_TONE -> "Soft"
     ChimeSound.NONE -> "None"
-  }
-
-  fun biologicalSexLabel(sex: BiologicalSex): String = when (sex) {
-    BiologicalSex.MALE -> "Male"
-    BiologicalSex.FEMALE -> "Female"
-    BiologicalSex.UNSPECIFIED -> "Unspecified"
   }
 
   fun notificationStatusLabel(status: NotificationPermissionStatus): String = when (status) {
     NotificationPermissionStatus.UNKNOWN -> "Notifications: Checking..."
     NotificationPermissionStatus.NOT_REQUIRED -> "Notifications: Enabled (API < 33)"
     NotificationPermissionStatus.GRANTED -> "Notifications: Allowed"
-    NotificationPermissionStatus.DENIED ->
-      "Notifications: Denied (timers remain active in-app without system alerts)"
+    NotificationPermissionStatus.DENIED -> "Notifications: Denied"
   }
 
   fun formatAppError(error: AppError): String = when (error) {

@@ -64,7 +64,6 @@ class ActiveWorkoutViewModel @Inject constructor(
     mutateDraftUseCase = mutateDraftUseCase,
     finishWorkoutUseCase = finishWorkoutUseCase,
     timerServiceController = timerServiceController,
-    preferencesStore = preferencesStore,
     dispatchers = dispatchers,
     flagsFlow = flagsFlow,
     effects = _effects,

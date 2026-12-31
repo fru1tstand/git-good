@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.WeightUnit
@@ -130,7 +131,7 @@ class WorkoutContractsSerializationTest {
           ),
         ),
         cardioStaminaRatio = 0.75,
-        stickFigureMode = false,
+        playerVisualMode = PlayerVisualMode.FEMALE,
       ),
       bodyweightSummary = BodyweightSummary(
         bwEffKg = 78.5,

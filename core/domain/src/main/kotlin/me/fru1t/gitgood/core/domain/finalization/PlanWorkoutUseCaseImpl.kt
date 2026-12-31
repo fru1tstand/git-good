@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Generates competing single-workout plans (Local Deterministic via [PredictionEngine] vs.
@@ -52,7 +53,6 @@ class PlanWorkoutUseCaseImpl @Inject constructor(
     val snapshots = derivedCacheStore.getLatestSnapshots()
     val freshness = snapshots.associate { it.muscleId to it.freshness }
     val neglect = snapshots.associate { it.muscleId to it.neglectRatio }
-    val prefs = preferencesStore.getPreferences()
     val calib = calibrationStore.getAllCalibrationState()
 
     val commits = commitStore.getCommitsFromDate(today.minusDays(90))
@@ -80,7 +80,7 @@ class PlanWorkoutUseCaseImpl @Inject constructor(
       injuredMuscles = recovery.injuredMuscles,
       injuredExercises = recovery.injuredExercises,
       deloadActive = recovery.isDeloadActive,
-      defaultRestSeconds = prefs.defaultRestSeconds,
+      defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
       historiesByExercise = historiesByExercise,
       calibrationsByExercise = calibrationsByExercise,
       muscleStrengthIndices = calib.muscleStrengthIndices,

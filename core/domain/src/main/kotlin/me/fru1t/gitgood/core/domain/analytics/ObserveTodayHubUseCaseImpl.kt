@@ -174,10 +174,7 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val capacities = MajorMuscleGroup.entries.associateWith { snapByMuscle[it]?.capacity42d ?: 0.0 }
     val acutes = MajorMuscleGroup.entries.associateWith { snapByMuscle[it]?.acute7d ?: 0.0 }
     val coldStartFlags = MajorMuscleGroup.entries.associateWith { (coldStartByMuscle[it] ?: 0) < config.coldStartSessionThreshold }
-    val floors = if (prefs.age != null || prefs.sex != null) {
-      MajorMuscleGroup.entries.associateWith { capacityEngine.computePopulationFloor(it, prefs.age, prefs.sex, config) }
-    } else emptyMap()
-    val nonagon = capacityEngine.computeNonagon(capacities, prefs.nonagonTargetSharesMap, floors, coldStartFlags, config)
+    val nonagon = capacityEngine.computeNonagon(capacities, prefs.nonagonTargetSharesMap, coldStartFlags, config)
     val currentSeason = SeasonId.fromLocalDate(today)
     val totals = ledgerStore.getTotalsByMuscleAndSeason(currentSeason)
     val muscleSummaries = TodayHubMuscleSummaryBuilder.build(
@@ -208,9 +205,9 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
       freeRestRemaining = freeRestRemaining,
       muscleSummaries = muscleSummaries,
       cardioStaminaRatio = AnalyticsSharedHelpers.computeCardioStaminaRatio(
-        capacities, acutes, prefs.age, prefs.sex, capacityEngine, config,
+        capacities, acutes, capacityEngine, config,
       ),
-      stickFigureMode = prefs.stickFigureMode,
+      playerVisualMode = prefs.playerVisualMode,
       lifetimeXp = lifetimeLevel.xpIntoCurrentLevel,
       lifetimeXpToNext = lifetimeLevel.xpToNextLevel,
       consecutiveWorkoutDays = consecutiveWorkoutDays,

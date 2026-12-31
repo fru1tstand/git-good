@@ -93,7 +93,7 @@ internal class WorkoutUseCaseTestHarness(
   val activeDraftMapperHelper = ActiveDraftMapperHelper(capacityEngine)
   val observeActiveDraftUseCase = ObserveActiveDraftUseCaseImpl(
     draftStore, exerciseStore, commitStore, calibrationStore, derivedCacheStore,
-    recoveryStore, bodyweightStore, preferencesStore, activeDraftMapperHelper,
+    recoveryStore, bodyweightStore, activeDraftMapperHelper,
     liveAdjustmentCache, clock, dispatchers,
   )
 
@@ -102,7 +102,7 @@ internal class WorkoutUseCaseTestHarness(
   )
 
   val completeSetUseCase = CompleteSetUseCaseImpl(
-    draftStore, exerciseStore, commitStore, preferencesStore, predictionEngine,
+    draftStore, exerciseStore, commitStore, predictionEngine,
     completeSetHelper, liveAdjustmentCache, timerController, transactionRunner, clock, dispatchers,
   )
 
@@ -112,7 +112,7 @@ internal class WorkoutUseCaseTestHarness(
   )
 
   val setActions = MutateDraftSetActions(
-    draftStore, exerciseStore, calibrationStore, preferencesStore, predictionEngine,
+    draftStore, exerciseStore, calibrationStore, predictionEngine,
     liveAdjustmentCache, deletedSetUndoBuffer, timerController, transactionRunner, clock,
   )
 
@@ -135,7 +135,7 @@ internal class WorkoutUseCaseTestHarness(
 
   val observeExerciseScrimUseCase = ObserveExerciseScrimUseCaseImpl(
     draftStore, exerciseStore, commitStore, calibrationStore, derivedCacheStore,
-    recoveryStore, bodyweightStore, preferencesStore, capacityEngine, predictionEngine,
+    recoveryStore, bodyweightStore, capacityEngine, predictionEngine,
     liveAdjustmentCache, dispatchers,
   )
 
@@ -146,7 +146,7 @@ internal class WorkoutUseCaseTestHarness(
   )
 
   val resolveStaleDraftUseCase = ResolveStaleDraftUseCaseImpl(
-    draftStore, exerciseStore, branchTemplateStore, bodyweightStore, preferencesStore,
+    draftStore, exerciseStore, branchTemplateStore, bodyweightStore,
     commitCopyHelper, liveAdjustmentCache, deletedSetUndoBuffer, timerController,
     transactionRunner, clock, dispatchers,
   )

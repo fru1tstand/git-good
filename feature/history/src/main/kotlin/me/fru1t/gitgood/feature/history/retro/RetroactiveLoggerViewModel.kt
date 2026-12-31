@@ -30,6 +30,7 @@ import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.history.retro.RetroactiveLoggerUiMapper.BuildDraftResult
 
@@ -58,7 +59,7 @@ class RetroactiveLoggerViewModel @Inject constructor(
   private val _effects = MutableSharedFlow<RetroactiveLoggerUiEffect>(extraBufferCapacity = 8)
   val effects: SharedFlow<RetroactiveLoggerUiEffect> = _effects.asSharedFlow()
 
-  private var defaultRestSeconds: Int = 120
+  private var defaultRestSeconds: Int = XpEconomyConfig.Default.fallbackRestSeconds
 
   init {
     observePreferencesAndTemplates()
@@ -134,7 +135,7 @@ class RetroactiveLoggerViewModel @Inject constructor(
         val standaloneOpts = standalone.map { tpl ->
           RetroTemplateOptionUi(tpl.template.id, tpl.template.name, itemCount = tpl.items.size)
         }
-        Triple(prefs, branchOpts + standaloneOpts, prefs.defaultRestSeconds)
+        Triple(prefs, branchOpts + standaloneOpts, XpEconomyConfig.Default.fallbackRestSeconds)
       }
         .catch { }
         .flowOn(dispatchers.io)

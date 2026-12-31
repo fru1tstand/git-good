@@ -290,6 +290,32 @@ class DataFilePortabilityGatewayImplTest {
   }
 
   @Test
+  fun legacyUserPreferencesKeys_ignoredCleanlyViaIgnoreUnknownKeys() = runTest {
+    val snapshot = PortabilityTestFixtures.richSnapshot()
+    val file = tempFolder.newFile("legacy_prefs.json")
+    val uriString = Uri.fromFile(file).toString()
+    assertTrue(gateway.writeDataFile(uriString, snapshot) is AppResult.Ok)
+
+    val originalObj = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as JsonObject
+    val origPrefs = originalObj["userPreferences"] as JsonObject
+    val legacyPrefs = JsonObject(
+      origPrefs + mapOf(
+        "defaultRestSeconds" to JsonPrimitive(90),
+        "vibrateEnabled" to JsonPrimitive(false),
+        "age" to JsonPrimitive(29),
+        "sex" to JsonPrimitive("MALE"),
+        "stickFigureMode" to JsonPrimitive(true),
+      ),
+    )
+    val patched = JsonObject(originalObj + ("userPreferences" to legacyPrefs))
+    file.writeText(Json.encodeToString(JsonObject.serializer(), patched), Charsets.UTF_8)
+
+    val readResult = gateway.readAndMigrateDataFile(uriString)
+    assertTrue("Expected Ok snapshot with legacy UserPreferences keys, got $readResult", readResult is AppResult.Ok)
+    assertEquals(snapshot, (readResult as AppResult.Ok).value)
+  }
+
+  @Test
   fun missingFileUri_returnsNotFoundError() = runTest {
     val missingFile = File(tempFolder.root, "does_not_exist.json")
     val result = gateway.readAndMigrateDataFile(Uri.fromFile(missingFile).toString())

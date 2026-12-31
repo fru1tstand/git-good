@@ -9,13 +9,13 @@ import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.common.TransactionRunner
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
-import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.XpEconomyConfig
 
 /**
  * Handles completing sets (as-planned or custom actuals) and un-completing sets:
@@ -28,7 +28,6 @@ class CompleteSetUseCaseImpl @Inject constructor(
   private val draftStore: DraftStore,
   private val exerciseStore: ExerciseStore,
   private val commitStore: CommitStore,
-  private val preferencesStore: PreferencesStore,
   private val predictionEngine: PredictionEngine,
   private val completeSetHelper: CompleteSetHelper,
   private val liveAdjustmentCache: LiveAdjustmentCache,
@@ -116,8 +115,16 @@ class CompleteSetUseCaseImpl @Inject constructor(
     val resolvedReactive: Int
     if (targetSet.isUnilateralSplit) {
       val fallbackR = actualReactive ?: targetSet.plannedReactive ?: 0
-      resolvedLeft = actualReactiveLeft ?: targetSet.actualReactiveLeft ?: fallbackR
-      resolvedRight = actualReactiveRight ?: targetSet.actualReactiveRight ?: fallbackR
+      resolvedLeft = actualReactiveLeft
+        ?: (if (usePlannedDefaults) targetSet.plannedReactiveLeft else null)
+        ?: targetSet.actualReactiveLeft
+        ?: targetSet.plannedReactiveLeft
+        ?: fallbackR
+      resolvedRight = actualReactiveRight
+        ?: (if (usePlannedDefaults) targetSet.plannedReactiveRight else null)
+        ?: targetSet.actualReactiveRight
+        ?: targetSet.plannedReactiveRight
+        ?: fallbackR
       if (resolvedLeft < 0 || resolvedRight < 0) {
         return@withContext AppResult.Err(AppError.ValidationError("actualReactive", "Unilateral reps must be >= 0."))
       }
@@ -184,8 +191,8 @@ class CompleteSetUseCaseImpl @Inject constructor(
       nowUtc = nowUtc,
     )
 
-    val prefs = preferencesStore.getPreferences()
-    val restSeconds = draftEx.restSecondsOverride ?: exInfo?.exercise?.defaultRestSeconds ?: prefs.defaultRestSeconds
+    val restSeconds =
+      draftEx.restSecondsOverride ?: exInfo?.exercise?.defaultRestSeconds ?: XpEconomyConfig.Default.fallbackRestSeconds
 
     transactionRunner.inTransaction {
       draftStore.upsertDraft(updatedDraft)

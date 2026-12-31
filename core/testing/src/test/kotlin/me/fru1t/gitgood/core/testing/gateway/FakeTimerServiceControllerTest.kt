@@ -1,6 +1,9 @@
 package me.fru1t.gitgood.core.testing.gateway
 
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
+import me.fru1t.gitgood.core.model.ChimeSound
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -79,7 +82,9 @@ class FakeTimerServiceControllerTest {
     controller.resetStopwatch()
     assertEquals(0L, controller.timerState.value.stopwatchMs)
 
-    controller.testAlertAudioHaptics()
-    assertEquals(1, controller.testAlertCallCount)
+    controller.previewChime(ChimeSound.BELL, 0.6f)
+    controller.previewVibration(VibratePattern.PULSE, VibrateIntensity.STRONG)
+    assertEquals(listOf(ChimeSound.BELL to 0.6f), controller.previewedChimes)
+    assertEquals(listOf(VibratePattern.PULSE to VibrateIntensity.STRONG), controller.previewedVibrations)
   }
 }

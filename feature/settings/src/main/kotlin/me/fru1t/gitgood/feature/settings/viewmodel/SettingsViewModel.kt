@@ -28,6 +28,8 @@ import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.ChimeSound
 import me.fru1t.gitgood.core.model.UserPreferences
+import me.fru1t.gitgood.core.model.VibrateIntensity
+import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.settings.contract.NotificationPermissionStatus
 import me.fru1t.gitgood.feature.settings.contract.SettingsBanner
@@ -68,7 +70,6 @@ class SettingsViewModel @Inject constructor(
   val effects: SharedFlow<SettingsUiEffect> = _effects.asSharedFlow()
 
   private var observeJob: Job? = null
-  private var lastNonNoneChimeSound: ChimeSound = ChimeSound.DEFAULT_CHIME
   private var latestPermissionStatus: NotificationPermissionStatus =
     NotificationPermissionStatus.UNKNOWN
 
@@ -88,43 +89,42 @@ class SettingsViewModel @Inject constructor(
         latestPermissionStatus = event.status
         updateSuccess { it.copy(notificationPermissionStatus = event.status) }
       }
-      SettingsUiEvent.RequestNotificationPermissionClicked -> {
+      SettingsUiEvent.RequestNotificationPermissionClicked ->
         _effects.tryEmit(SettingsUiEffect.RequestNotificationPermission)
-      }
       is SettingsUiEvent.UnitSystemSelected -> updatePreferences { it.copy(unitSystem = event.unitSystem) }
       is SettingsUiEvent.WeekStartDaySelected -> {
         updateSuccess { it.copy(showWeekStartPicker = false) }
         updatePreferences { it.copy(weekStartDay = event.dayOfWeek) }
       }
-      is SettingsUiEvent.DefaultRestSecondsConfirmed -> {
-        updateSuccess { it.copy(showRestDurationPicker = false) }
-        updatePreferences { it.copy(defaultRestSeconds = event.seconds.coerceIn(0, 3600)) }
+      is SettingsUiEvent.PlayerVisualModeSelected ->
+        updatePreferences { it.copy(playerVisualMode = event.mode) }
+      is SettingsUiEvent.VibratePatternSelected -> {
+        val intensity = currentSuccess?.vibrateIntensity ?: VibrateIntensity.MEDIUM
+        updateSuccess { it.copy(vibratePattern = event.pattern) }
+        updatePreferences { it.copy(vibratePattern = event.pattern) }
+        if (event.pattern != VibratePattern.NONE) timerServiceController.previewVibration(event.pattern, intensity)
       }
-      is SettingsUiEvent.VibrateEnabledChanged -> updatePreferences { it.copy(vibrateEnabled = event.enabled) }
-      is SettingsUiEvent.VibratePatternSelected -> updatePreferences { it.copy(vibratePattern = event.pattern) }
-      is SettingsUiEvent.VibrateIntensitySelected -> updatePreferences { it.copy(vibrateIntensity = event.intensity) }
-      is SettingsUiEvent.AudioAlertEnabledChanged -> {
-        val target = if (event.enabled) lastNonNoneChimeSound else ChimeSound.NONE
-        updatePreferences { it.copy(chimeSound = target) }
+      is SettingsUiEvent.VibrateIntensitySelected -> {
+        val pattern = currentSuccess?.vibratePattern ?: VibratePattern.DOUBLE
+        updateSuccess { it.copy(vibrateIntensity = event.intensity) }
+        updatePreferences { it.copy(vibrateIntensity = event.intensity) }
+        if (pattern != VibratePattern.NONE) timerServiceController.previewVibration(pattern, event.intensity)
       }
       is SettingsUiEvent.ChimeSoundSelected -> {
-        if (event.sound != ChimeSound.NONE) lastNonNoneChimeSound = event.sound
+        val volume = currentSuccess?.chimeVolume ?: 0.8f
+        updateSuccess { it.copy(chimeSound = event.sound) }
         updatePreferences { it.copy(chimeSound = event.sound) }
+        if (event.sound != ChimeSound.NONE) timerServiceController.previewChime(event.sound, volume)
       }
-      is SettingsUiEvent.ChimeVolumeChanged -> updatePreferences {
-        it.copy(chimeVolume = event.volume.coerceIn(0f, 1f))
+      is SettingsUiEvent.ChimeVolumeChanged ->
+        updateSuccess { it.copy(chimeVolume = event.volume.coerceIn(0f, 1f)) }
+      SettingsUiEvent.ChimeVolumeChangeFinished -> {
+        val content = currentSuccess ?: return
+        updatePreferences { it.copy(chimeVolume = content.chimeVolume) }
+        if (content.chimeSound != ChimeSound.NONE) {
+          timerServiceController.previewChime(content.chimeSound, content.chimeVolume)
+        }
       }
-      SettingsUiEvent.TestAlertClicked -> {
-        timerServiceController.testAlertAudioHaptics()
-        updateSuccess { it.copy(banner = SettingsBanner(SettingsBannerKind.INFO, "Test alert triggered.")) }
-      }
-      is SettingsUiEvent.AgeInputChanged -> handleAgeChanged(event.input)
-      is SettingsUiEvent.BiologicalSexSelected -> updatePreferences { it.copy(sex = event.sex) }
-      SettingsUiEvent.ClearDemographicsClicked -> {
-        updateSuccess { it.copy(ageInput = "", ageError = null) }
-        updatePreferences { it.copy(age = null, sex = null) }
-      }
-      is SettingsUiEvent.StickFigureModeChanged -> updatePreferences { it.copy(stickFigureMode = event.enabled) }
       SettingsUiEvent.SaveGeminiApiKeyClicked -> saveGeminiKey()
       SettingsUiEvent.TestGeminiConnectionClicked -> testGeminiConnection()
       SettingsUiEvent.ConfirmRemoveGeminiApiKey -> removeGeminiKey()
@@ -157,7 +157,6 @@ class SettingsViewModel @Inject constructor(
           )
         }
         .collect { (prefs, configured) ->
-          if (prefs.chimeSound != ChimeSound.NONE) lastNonNoneChimeSound = prefs.chimeSound
           _uiState.update { state ->
             val existing = (state.loadState as? UiLoadState.Success)?.data
             val next = SettingsStateHelpers.mergePreferencesIntoContent(
@@ -174,62 +173,43 @@ class SettingsViewModel @Inject constructor(
     }
   }
 
-  private fun handleAgeChanged(input: String) {
-    val (parsed, error) = SettingsStateHelpers.parseAgeInput(input)
-    updateSuccess { it.copy(ageInput = input, ageError = error) }
-    if (input.trim().isEmpty()) {
-      updatePreferences { it.copy(age = null) }
-    } else if (error == null && parsed != null) {
-      updatePreferences { it.copy(age = parsed) }
-    }
-  }
-
   private fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
     viewModelScope.launch(dispatchers.io) { preferencesStore.updatePreferences(transform) }
   }
 
   private fun saveGeminiKey() {
     val current = (_uiState.value.loadState as? UiLoadState.Success)?.data ?: return
-    val trimmedKey = current.geminiModal.apiKeyDraft.trim()
+    val trimmedKey = current.geminiApiKeyDraft.trim()
     if (trimmedKey.isEmpty()) {
-      updateSuccess { it.copy(geminiModal = it.geminiModal.copy(keyInputError = "Enter a valid Gemini API key")) }
+      updateSuccess { it.copy(geminiKeyInputError = "Enter a valid Gemini API key") }
       return
     }
-    updateSuccess {
-      it.copy(geminiModal = it.geminiModal.copy(isSavingKey = true, keyInputError = null, testFeedback = null))
-    }
+    updateSuccess { it.copy(isSavingGeminiKey = true, geminiKeyInputError = null, geminiFeedback = null) }
     viewModelScope.launch(dispatchers.io) {
       val feedback = actions.saveGeminiKey(trimmedKey)
       updateSuccess {
-        it.copy(
-          geminiModal = it.geminiModal.copy(
-            apiKeyDraft = "",
-            isSavingKey = false,
-            keyInputError = null,
-            testFeedback = feedback,
-          ),
-        )
+        it.copy(geminiApiKeyDraft = "", isSavingGeminiKey = false, geminiKeyInputError = null, geminiFeedback = feedback)
       }
     }
   }
 
   private fun testGeminiConnection() {
     val current = (_uiState.value.loadState as? UiLoadState.Success)?.data ?: return
-    if (current.geminiModal.isTestingConnection) return
-    updateSuccess { it.copy(geminiModal = it.geminiModal.copy(isTestingConnection = true, testFeedback = null)) }
+    if (current.isTestingGeminiConnection || current.isSavingGeminiKey) return
+    updateSuccess { it.copy(isTestingGeminiConnection = true, geminiFeedback = null) }
     viewModelScope.launch(dispatchers.io) {
       val feedback = actions.testGeminiConnection()
-      updateSuccess {
-        it.copy(geminiModal = it.geminiModal.copy(isTestingConnection = false, testFeedback = feedback))
-      }
+      updateSuccess { it.copy(isTestingGeminiConnection = false, geminiFeedback = feedback) }
     }
   }
 
   private fun removeGeminiKey() {
+    updateSuccess { it.copy(showRemoveGeminiConfirmation = false) }
     viewModelScope.launch(dispatchers.io) {
-      val open = (_uiState.value.loadState as? UiLoadState.Success)?.data?.geminiModal?.isOpen == true
-      val nextModal = actions.removeGeminiKey(isModalOpen = open)
-      updateSuccess { it.copy(geminiModal = nextModal) }
+      val feedback = actions.removeGeminiKey()
+      updateSuccess {
+        it.copy(geminiApiKeyDraft = "", geminiKeyInputError = null, showRemoveGeminiConfirmation = false, geminiFeedback = feedback)
+      }
     }
   }
 

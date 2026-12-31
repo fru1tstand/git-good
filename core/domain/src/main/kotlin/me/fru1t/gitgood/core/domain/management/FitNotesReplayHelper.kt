@@ -110,7 +110,7 @@ internal object FitNotesReplayHelper {
       supersetGroups = groupSets,
       warmupRowKeys = warmupRowKeys,
       bwEffKg = bwEffKg,
-      defaultRestSeconds = prefs.defaultRestSeconds,
+      defaultRestSeconds = XpEconomyConfig.Default.fallbackRestSeconds,
       completedAtUtc = finishedAtUtc,
       presetsById = presetsById,
       exerciseMappings = exerciseMappings,

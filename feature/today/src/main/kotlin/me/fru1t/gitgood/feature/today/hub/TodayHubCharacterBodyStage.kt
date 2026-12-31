@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.feature.today.common.FlankSkillBadge
@@ -45,7 +46,7 @@ internal fun CharacterBodyStage(
   activeNode: MuscleNodeUi?,
   armsNode: MuscleNodeUi,
   isLeftSide: Boolean,
-  stickFigureMode: Boolean,
+  playerVisualMode: PlayerVisualMode,
   musclesById: Map<MajorMuscleGroup, MuscleNodeUi>,
   onOpenSelection: (HudSelection) -> Unit,
   onResetOverview: () -> Unit,
@@ -193,7 +194,7 @@ internal fun CharacterBodyStage(
     ) {
       SharedMuscleBodySilhouette(
         muscles = musclesById,
-        stickFigureMode = stickFigureMode,
+        visualMode = playerVisualMode,
         selectedMuscles = if (isSkillOpen) activeSelection.selectedBodyMuscles() else emptySet(),
         reticleAnchor = if (isSkillOpen) activeSelection.reticleAnchor() else null,
         width = silhouetteWidth,

@@ -2,7 +2,6 @@ package me.fru1t.gitgood.engine.capacity
 
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.contracts.datalab.NonagonResult
@@ -10,7 +9,6 @@ import me.fru1t.gitgood.core.contracts.datalab.NonagonVertex
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionBalanceView
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionRow
 import me.fru1t.gitgood.core.contracts.datalab.SubRegionSetInput
-import me.fru1t.gitgood.core.model.BiologicalSex
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
@@ -28,7 +26,6 @@ internal object BalanceAndFloorCalculator {
   fun computeNonagon(
     capacities: Map<MajorMuscleGroup, Double>,
     targetShares: Map<MajorMuscleGroup, Double>,
-    populationFloors: Map<MajorMuscleGroup, Double>,
     config: XpEconomyConfig,
   ): NonagonResult {
     val safeCaps = MajorMuscleGroup.entries.associateWith {
@@ -60,15 +57,12 @@ internal object BalanceAndFloorCalculator {
       } else {
         0.0
       }
-      val floor = populationFloors[muscle]
-      val floorRatio = if (floor != null && floor > 0.0) cap / floor else null
       NonagonVertex(
         muscleId = muscle,
         capacity42d = cap,
         actualCapacityShare = actualShare,
         targetCapacityShare = targetShare,
         nonagonNormalizedScore = normalizedScore,
-        populationFloorRatio = floorRatio,
         activeThresholdMet = cap >= config.activeMuscleCapacityThreshold,
       )
     }
@@ -203,33 +197,11 @@ internal object BalanceAndFloorCalculator {
 
   fun computePopulationFloor(
     muscleId: MajorMuscleGroup,
-    age: Int?,
-    sex: BiologicalSex?,
     config: XpEconomyConfig,
-  ): Double {
-    val baseFloor = if (muscleId.isLargeGroup) {
-      config.populationFloorLargeWeekly
-    } else {
-      config.populationFloorSmallWeekly
-    }
-
-    val ageFactor = if (age == null || age < config.populationAgeReferenceStart) {
-      1.0
-    } else {
-      val clampedAge = age.coerceAtMost(config.populationAgeReferenceEnd)
-      val yearsAboveStart = clampedAge - config.populationAgeReferenceStart
-      max(
-        config.populationAgeFloorFactor,
-        1.0 - config.populationAgeSlopePerYear * yearsAboveStart,
-      )
-    }
-
-    val sexFactor = when (sex) {
-      BiologicalSex.FEMALE -> config.populationSexFemaleFactor
-      BiologicalSex.MALE, BiologicalSex.UNSPECIFIED, null -> 1.0
-    }
-
-    return baseFloor * ageFactor * sexFactor
+  ): Double = if (muscleId.isLargeGroup) {
+    config.populationFloorLargeWeekly
+  } else {
+    config.populationFloorSmallWeekly
   }
 
   private fun resolveSubRegionSetStimulus(

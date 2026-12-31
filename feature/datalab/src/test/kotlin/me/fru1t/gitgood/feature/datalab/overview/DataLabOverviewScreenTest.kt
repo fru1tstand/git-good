@@ -22,6 +22,7 @@ import me.fru1t.gitgood.core.model.ChartSeriesSpec
 import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
@@ -92,7 +93,7 @@ class DataLabOverviewScreenTest {
     )
     val overview = DataLabOverview(
       nonagonVertices = listOf(
-        NonagonVertex(MajorMuscleGroup.LEGS, 18.0, 0.30, 0.22, 1.5, null, true),
+        NonagonVertex(MajorMuscleGroup.LEGS, 18.0, 0.30, 0.22, 1.5, true),
       ),
       pushPullRatio = 1.0,
       posteriorQuadsRatio = 0.9,
@@ -108,7 +109,7 @@ class DataLabOverviewScreenTest {
           isInjuryFlagged = true,
         ),
       ),
-      stickFigureMode = true,
+      playerVisualMode = PlayerVisualMode.STICK,
       contributionDays = listOf(
         ContributionDaySummary(
           localDate = SyntheticFixtures.DEFAULT_DATE,
@@ -153,7 +154,7 @@ class DataLabOverviewScreenTest {
 
     composeRule.onNodeWithTag("datalab_overview_list")
       .performScrollToNode(hasTestTag("datalab_heatmap_section"))
-    composeRule.onNodeWithText("Stick Figure Mode").assertIsDisplayed()
+    composeRule.onNodeWithText("Visual: Stick").assertIsDisplayed()
     composeRule.onNodeWithTag("datalab_heatmap_layer_fatigue").performClick()
     assertTrue(events.contains(DataLabOverviewUiEvent.HeatmapLayerSelected(HeatmapLayer.FATIGUE_READINESS)))
 
@@ -182,5 +183,8 @@ class DataLabOverviewScreenTest {
     composeRule.onNodeWithTag("datalab_overview_list")
       .performScrollToNode(hasTestTag("datalab_todo_card_warmup_pap"))
     composeRule.onNodeWithTag("datalab_todo_card_warmup_pap", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("datalab_overview_list")
+      .performScrollToNode(hasTestTag("datalab_todo_card_sex_neutral_math"))
+    composeRule.onNodeWithTag("datalab_todo_card_sex_neutral_math", useUnmergedTree = true).assertIsDisplayed()
   }
 }

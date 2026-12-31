@@ -251,7 +251,7 @@ private fun DataLabOverviewBody(
     item(key = "heatmap_section") {
       DualLayerHeatmapSection(
         activeLayer = content.heatmapLayer,
-        stickFigureMode = content.stickFigureMode,
+        playerVisualMode = content.playerVisualMode,
         muscles = content.heatmapMuscles,
         onEvent = onEvent,
       )

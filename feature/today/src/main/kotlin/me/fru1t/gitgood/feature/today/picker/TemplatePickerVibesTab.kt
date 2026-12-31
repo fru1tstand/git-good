@@ -173,7 +173,7 @@ private fun PickMusclesCard(
       SelectableBodyMuscleStage(
         musclesById = muscleNodes,
         armsNode = armsNode,
-        stickFigureMode = content.stickFigureMode,
+        playerVisualMode = content.playerVisualMode,
         selectedLiftingMuscles = content.selectedVibeMuscles.toSet(),
         enabled = !content.isLaunching,
         tagPrefix = "picker_vibe_muscle",

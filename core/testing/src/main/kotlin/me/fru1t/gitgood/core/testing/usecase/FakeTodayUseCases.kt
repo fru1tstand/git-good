@@ -23,6 +23,7 @@ import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.WeightUnit
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -60,7 +61,7 @@ class FakeObserveTodayHubUseCase(
           )
         },
         cardioStaminaRatio = 0.0,
-        stickFigureMode = false,
+        playerVisualMode = PlayerVisualMode.MALE,
       ),
       bodyweightSummary = BodyweightSummary(),
     )
