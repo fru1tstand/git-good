@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 
 @Composable
 internal fun CalibrationInspectorBody(
@@ -59,7 +60,7 @@ internal fun CalibrationInspectorBody(
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(text = "${row.canonicalName} [${row.pinnedTupleLabel}]")
-              Text(
+              MathFormulaText(
                 text = "s_{e,m}=${row.semLabel} • k_e=${row.keLabel} • ${row.sessionCount} sessions",
               )
               Text(text = "Confidence: ${row.confidenceLabel} • Clamp ${row.clampLabel}")

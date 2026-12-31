@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -242,5 +243,54 @@ class TemplatePickerPolishTest {
     val successDeck = composeRule.onNodeWithTag("picker_mode_deck").getBoundsInRoot()
     assertEquals(emptyDeck.left.value, successDeck.left.value, 0.5f)
     assertEquals(emptyDeck.right.value, successDeck.right.value, 0.5f)
+  }
+
+  @Test
+  fun activeRotationHeader_centersProgressPillAndEditIconAt390dpAnd344dp() {
+    val rotationsState = pickerNormalRotationsState()
+    var widthDp by mutableStateOf(390.dp)
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(widthDp)) {
+          TemplatePickerScreenContent(state = rotationsState, onEvent = {})
+        }
+      }
+    }
+
+    assertActiveRotationHeaderAligned(widthLabel = "390dp")
+    widthDp = 344.dp
+    composeRule.waitForIdle()
+    assertActiveRotationHeaderAligned(widthLabel = "344dp")
+  }
+
+  private fun assertActiveRotationHeaderAligned(widthLabel: String) {
+    val pillBounds = composeRule
+      .onNodeWithTag("picker_active_rotation_progress_pill", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .getBoundsInRoot()
+    val editBounds = composeRule
+      .onNodeWithTag("picker_active_rotation_edit", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .getBoundsInRoot()
+    val headerBounds = composeRule
+      .onNodeWithTag("picker_active_rotation_header", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .getBoundsInRoot()
+
+    with(composeRule.density) {
+      val tolerancePx = 4.dp.toPx()
+      val pillCenterY = ((pillBounds.top + pillBounds.bottom) / 2f).toPx()
+      val editCenterY = ((editBounds.top + editBounds.bottom) / 2f).toPx()
+      val headerCenterY = ((headerBounds.top + headerBounds.bottom) / 2f).toPx()
+      assertTrue(
+        "Expected progress pill ($pillCenterY) vertically centered with edit icon ($editCenterY) at $widthLabel",
+        abs(pillCenterY - editCenterY) <= tolerancePx,
+      )
+      assertTrue(
+        "Expected progress pill ($pillCenterY) vertically centered with header column ($headerCenterY) at $widthLabel",
+        abs(pillCenterY - headerCenterY) <= tolerancePx,
+      )
+    }
   }
 }

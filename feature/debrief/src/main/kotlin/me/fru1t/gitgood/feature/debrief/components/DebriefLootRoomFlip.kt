@@ -167,6 +167,27 @@ internal fun computeCardNestleTransform(
   )
 }
 
+/** Computes responsive vertical clearance above the Loot Room chest based on viewport height. */
+internal fun computeLootChestTopClearanceDp(roomHeightDp: Float): Float =
+  (roomHeightDp * 0.11f).coerceIn(68f, 124f)
+
+/**
+ * Compensates for [TransformOrigin(0f, 0f)] on the full-width feed container when reward cards are
+ * inset by [horizontalInsetPx] via `LazyColumn` `contentPadding`, keeping 1:1 FLIP nestle math.
+ */
+internal fun computeCardNestleBoxTranslationX(
+  nestle: CardNestleTransform,
+  horizontalInsetPx: Float,
+): Float = nestle.translationX + horizontalInsetPx * (1f - nestle.uniformScale)
+
+/** Returns [raw] inset horizontally by [horizontalInsetPx] for card-feed FLIP measurement. */
+internal fun insetFeedRect(raw: Rect, horizontalInsetPx: Float): Rect = Rect(
+  left = raw.left + horizontalInsetPx,
+  top = raw.top,
+  right = raw.right - horizontalInsetPx,
+  bottom = raw.bottom,
+)
+
 /** Inverts a center-anchored scale transform on [rect] back to unscaled container coordinates. */
 internal fun unzoomCenterRect(rect: Rect, width: Float, height: Float, zoom: Float): Rect {
   val z = zoom.coerceAtLeast(0.1f)

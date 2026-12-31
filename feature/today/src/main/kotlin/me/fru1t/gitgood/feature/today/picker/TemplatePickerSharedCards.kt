@@ -101,7 +101,7 @@ internal fun UnifiedWorkoutLaunchCard(
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(
           modifier = Modifier.weight(1f),
@@ -209,6 +209,7 @@ internal fun StatusPillBadge(
   leadingPrefix: String? = null,
   maxWidth: Dp? = null,
   enableMarquee: Boolean = false,
+  modifier: Modifier = Modifier,
 ) {
   val typography = GitGoodTheme.typography
   val sizeMod = if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier
@@ -218,7 +219,7 @@ internal fun StatusPillBadge(
     shape = RoundedCornerShape(GitGoodRadii.xs),
     color = containerColor,
     border = BorderStroke(1.dp, borderColor),
-    modifier = sizeMod,
+    modifier = modifier.then(sizeMod),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

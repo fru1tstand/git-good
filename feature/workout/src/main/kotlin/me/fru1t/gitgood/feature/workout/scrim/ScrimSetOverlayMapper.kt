@@ -247,11 +247,19 @@ internal object ScrimSetOverlayMapper {
   private fun formatSingleReactive(value: Int, dim: ReactiveDimension): String =
     if (dim == ReactiveDimension.DURATION) UnitFormatters.formatDurationMmSs(value) else value.toString()
 
+  private fun resolveCompletedSplitPair(set: ActiveDraftSetItem): Pair<Int, Int>? {
+    if (!set.isUnilateralSplit) return null
+    val fallback = set.actualReactive ?: set.plannedReactive ?: 0
+    val left = set.actualReactiveLeft ?: set.plannedReactiveLeft ?: fallback
+    val right = set.actualReactiveRight ?: set.plannedReactiveRight ?: fallback
+    return left to right
+  }
+
   private fun formatReactiveValue(set: ActiveDraftSetItem, profile: MeasurementProfile): String {
     val dim = profile.reactiveDimension
     if (set.isCompleted) {
-      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "${formatSingleReactive(set.actualReactiveLeft!!, dim)}:${formatSingleReactive(set.actualReactiveRight!!, dim)}"
+      resolveCompletedSplitPair(set)?.let { (left, right) ->
+        return "${formatSingleReactive(left, dim)}:${formatSingleReactive(right, dim)}"
       }
       return formatSingleReactive(set.actualReactive ?: set.plannedReactive ?: 0, dim)
     }
@@ -270,8 +278,8 @@ internal object ScrimSetOverlayMapper {
   private fun formatAchievedBox(set: ActiveDraftSetItem, profile: MeasurementProfile): String {
     val dim = profile.reactiveDimension
     if (set.isCompleted) {
-      if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
-        return "✓ ${formatSingleReactive(set.actualReactiveLeft!!, dim)}:${formatSingleReactive(set.actualReactiveRight!!, dim)}"
+      resolveCompletedSplitPair(set)?.let { (left, right) ->
+        return "✓ ${formatSingleReactive(left, dim)}:${formatSingleReactive(right, dim)}"
       }
       val r = set.actualReactive ?: set.plannedReactive ?: 0
       return "✓ ${formatSingleReactive(r, dim)}"

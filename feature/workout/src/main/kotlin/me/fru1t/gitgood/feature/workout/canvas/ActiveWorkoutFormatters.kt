@@ -66,9 +66,7 @@ internal object ActiveWorkoutFormatters {
     val dim = exercise.measurementProfile.reactiveDimension
     val unit = SetEntryUiMapper.reactiveUnitLabel(dim)
     if (set.isCompleted) {
-      val left = set.actualReactiveLeft
-      val right = set.actualReactiveRight
-      if (set.isUnilateralSplit && left != null && right != null) {
+      resolveCompletedSplitPair(set)?.let { (left, right) ->
         val l = formatSingleReactiveScalar(left, dim)
         val r = formatSingleReactiveScalar(right, dim)
         return if (dim == ReactiveDimension.DURATION) "L $l : R $r" else "L $l : R $r $unit"
@@ -132,9 +130,7 @@ internal object ActiveWorkoutFormatters {
   ): String {
     val dim = exercise?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
     if (set.isCompleted) {
-      val left = set.actualReactiveLeft
-      val right = set.actualReactiveRight
-      if (set.isUnilateralSplit && left != null && right != null) {
+      resolveCompletedSplitPair(set)?.let { (left, right) ->
         return "${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
       return formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)
@@ -180,13 +176,10 @@ internal object ActiveWorkoutFormatters {
   ): String {
     val dim = exercise?.measurementProfile?.reactiveDimension ?: ReactiveDimension.REPS
     if (set.isCompleted) {
-      val left = set.actualReactiveLeft
-      val right = set.actualReactiveRight
-      return if (set.isUnilateralSplit && left != null && right != null) {
-        "✓ ${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
-      } else {
-        "✓ ${formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)}"
+      resolveCompletedSplitPair(set)?.let { (left, right) ->
+        return "✓ ${formatSingleReactiveScalar(left, dim)}:${formatSingleReactiveScalar(right, dim)}"
       }
+      return "✓ ${formatSingleReactiveScalar(set.actualReactive ?: set.plannedReactive ?: 0, dim)}"
     }
     if (!isEffortLocked) return "—"
     val planned = set.plannedReactive ?: return "—"
@@ -249,6 +242,14 @@ internal object ActiveWorkoutFormatters {
     } else {
       "$minR–$maxR"
     }
+  }
+
+  private fun resolveCompletedSplitPair(set: ActiveDraftSetItem): Pair<Int, Int>? {
+    if (!set.isUnilateralSplit) return null
+    val fallback = set.actualReactive ?: set.plannedReactive ?: 0
+    val left = set.actualReactiveLeft ?: set.plannedReactiveLeft ?: fallback
+    val right = set.actualReactiveRight ?: set.plannedReactiveRight ?: fallback
+    return left to right
   }
 
   private fun formatSingleReactiveScalar(value: Int, dimension: ReactiveDimension): String =

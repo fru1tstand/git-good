@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -123,10 +124,11 @@ internal fun ScrimCalibrationCardSection(card: ScrimCalibrationUi) {
         style = typography.monoBodyMd.copy(fontWeight = FontWeight.SemiBold),
         color = colors.xpHi,
       )
-      Text(
-        text = "Primary s_em: ${card.primarySemLabel} · Decay k_e: ${card.decayKeLabel}",
+      MathFormulaText(
+        text = "Primary s_{e,m}: ${card.primarySemLabel} · Decay k_e: ${card.decayKeLabel}",
         style = typography.monoBodyMd,
         color = colors.inkSecondary,
+        subscriptColor = colors.inkMuted,
       )
       Text("Muscle Scales: ${card.muscleScalesSummary}", style = typography.monoLabelSm, color = colors.inkMuted)
       Text("MSI: ${card.msiSummary}", style = typography.monoLabelSm, color = colors.inkMuted)

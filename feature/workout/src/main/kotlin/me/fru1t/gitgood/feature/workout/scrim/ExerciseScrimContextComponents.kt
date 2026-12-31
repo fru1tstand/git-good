@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -140,6 +141,7 @@ internal fun ScrimLowerContextSection(
   }
 }
 
+// TODO(datalab-station-curves): Surface per-station HoloDeckTabBar tabs (one tab per used StationPreset) + Total Effective Load toggle alongside this PredictionCurveChart.
 @Composable
 private fun ScrimProjectionSection(
   content: ExerciseScrimContent,
@@ -181,9 +183,22 @@ private fun ScrimProjectionSection(
           modifier = Modifier.testTag("scrim_projection_empty"),
         )
       } else {
+        val profile = content.exerciseItem?.measurementProfile
+        val xUnitLabel = profile?.let {
+          UnitFormatters.reactiveUnitLabel(it.reactiveDimension, content.unitSystem)
+        } ?: "reps"
+        val yUnitLabel = profile?.let {
+          UnitFormatters.anchorUnitLabel(
+            dimension = it.anchorDimension,
+            inputUnit = content.stationSnapshot.inputUnit,
+            unitSystem = content.unitSystem,
+          )
+        } ?: UnitFormatters.weightUnitLabel(content.unitSystem)
         ScrimProjectionCurveCanvas(
           curvePoints = content.projectionCurve,
           scatterPoints = content.todayScatterPoints,
+          xUnitLabel = xUnitLabel,
+          yUnitLabel = yUnitLabel,
         )
         HorizontalDivider(color = colors.border)
         val displayPoints = if (content.showAllProjectionPoints) {

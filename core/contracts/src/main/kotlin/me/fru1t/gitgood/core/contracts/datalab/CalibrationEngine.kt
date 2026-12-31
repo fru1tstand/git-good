@@ -82,4 +82,8 @@ interface CalibrationEngine {
     contenders13w: List<ReferenceContender>,
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): ReferenceContender?
+
+  companion object {
+    const val DEFAULT_CALIBRATION_KE: Double = 0.18
+  }
 }

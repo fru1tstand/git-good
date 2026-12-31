@@ -97,11 +97,16 @@ class CalibrationEngineImpl @Inject constructor() : CalibrationEngine {
       config = config,
     )
 
+    val unitClassByTuple = groupedInputs.mapValues { (_, list) ->
+      list.last().version.measurementProfile.anchorUnitClass
+    }
+
     val diff = buildCalibrationDiff(
       priorState = priorState,
       finalState = finalSnapshot,
       touchedExerciseTuples = touchedExerciseTuples,
       touchedMuscleScales = touchedMuscleScales,
+      unitClassByTuple = unitClassByTuple,
     )
 
     return CalibrationUpdateResult(

@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.PredictionCurveChartData
 
 /** Top-level UI state for Post-Workout Debrief & Loot Chest (`View 12`). */
 @Immutable
@@ -164,6 +165,15 @@ data class WorkoutDiffUi(
   val totalCardioDistanceLabel: String? = null,
 )
 
+/** UI-ready prediction curve payload for one exercise in the Prediction Engine card. */
+@Immutable
+data class ExercisePredictionCurveUi(
+  val chartData: PredictionCurveChartData,
+  val hasPriorBaseline: Boolean,
+  val isPowerLaw: Boolean,
+  val baselineNote: String? = null,
+)
+
 /** Localized per-exercise diff row with resolved primary muscle for deep-dive navigation. */
 @Immutable
 data class ExerciseDiffUi(
@@ -177,6 +187,7 @@ data class ExerciseDiffUi(
   val prTypes: Set<PrType> = emptySet(),
   val volumeDeltaPct: Double? = null,
   val isRoughDay: Boolean = false,
+  val predictionCurve: ExercisePredictionCurveUi? = null,
 )
 
 /** Per-muscle load comparison row. */
@@ -215,6 +226,13 @@ data class CalibrationExerciseDiffUi(
   val previousKe: Double? = null,
   val newKe: Double = 0.0,
   val keDeltaLabel: String? = null,
+  val previousA1eLabel: String? = null,
+  val newA1eLabel: String? = null,
+  val a1eDeltaLabel: String? = null,
+  val primarySemBeforeLabel: String? = null,
+  val primarySemAfterLabel: String? = null,
+  val primarySemMuscleLabel: String? = null,
+  val showSemRow: Boolean = false,
 )
 
 /** Reference exercise re-anchor event (`old -> new`) surfaced in the Calibration Diff Drawer. */

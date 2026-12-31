@@ -50,9 +50,6 @@ import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-internal fun computeLootChestTopClearanceDp(roomHeightDp: Float): Float =
-  (roomHeightDp * 0.11f).coerceIn(68f, 124f)
-
 /** Layer 1 Loot Room chrome: Skip button, measured feed slot, open 3D chest, HUD bars, Continue. */
 @Composable
 internal fun LootRoomChromeStage(
@@ -76,15 +73,11 @@ internal fun LootRoomChromeStage(
   val typography = GitGoodTheme.typography
 
   Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(horizontal = 16.dp, vertical = 14.dp),
+    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(34.dp),
+      modifier = Modifier.fillMaxWidth().height(34.dp),
       horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -101,17 +94,8 @@ internal fun LootRoomChromeStage(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(
-              text = "Skip",
-              style = typography.monoMicro,
-              color = colors.inkPrimary,
-            )
-            GitGoodIcon(
-              icon = GitGoodIconType.SKIP_NEXT,
-              contentDescription = null,
-              tint = colors.inkPrimary,
-              size = 12.dp,
-            )
+            Text(text = "Skip", style = typography.monoMicro, color = colors.inkPrimary)
+            GitGoodIcon(GitGoodIconType.SKIP_NEXT, contentDescription = null, tint = colors.inkPrimary, size = 12.dp)
           }
         }
       }
@@ -236,6 +220,7 @@ internal fun LootRoomCardFeedLayer(
 ) {
   val density = LocalDensity.current
   val validNestle = nestle?.takeIf { it.validTarget }
+  val horizontalInsetPx = with(density) { 30.dp.toPx() }
   val activeHeightPx = if (validNestle != null) {
     (validNestle.clipHeightPx / validNestle.uniformScale).coerceAtLeast(1f)
   } else {
@@ -246,11 +231,10 @@ internal fun LootRoomCardFeedLayer(
     modifier = Modifier
       .offset { IntOffset(0, feedTopPx.roundToInt()) }
       .fillMaxWidth()
-      .padding(horizontal = 30.dp)
       .graphicsLayer {
         if (validNestle != null) {
           transformOrigin = TransformOrigin(0f, 0f)
-          translationX = validNestle.translationX
+          translationX = computeCardNestleBoxTranslationX(validNestle, horizontalInsetPx)
           translationY = validNestle.translationY
           scaleX = validNestle.uniformScale
           scaleY = validNestle.uniformScale
@@ -265,31 +249,23 @@ internal fun LootRoomCardFeedLayer(
       state = listState,
       modifier = Modifier
         .fillMaxSize()
-        .onGloballyPositioned { coords ->
-          onFeedMeasured(coords.boundsInRoot())
-        }
+        .testTag("debrief_loot_room_feed_list")
+        .onGloballyPositioned { coords -> onFeedMeasured(insetFeedRect(coords.boundsInRoot(), horizontalInsetPx)) }
         .verticalEdgeFadeMask(
           topFade = if (applyEdgeFade) feedEdgeFade.first else 0f,
           bottomFade = if (applyEdgeFade) feedEdgeFade.second else 0f,
           maxBandFraction = 0.14f,
           maxBandHeight = 28.dp,
         ),
-      contentPadding = PaddingValues(0.dp),
+      contentPadding = PaddingValues(horizontal = 30.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      itemsIndexed(
-        items = allItems.take(visibleCardCount),
-        key = { idx, it -> "${it.label}_$idx" },
-      ) { idx, item ->
+      itemsIndexed(items = allItems.take(visibleCardCount), key = { idx, it -> "${it.label}_$idx" }) { idx, item ->
         SlammingLootRewardCard(
           item = item,
           instant = skipped,
           restingBlend = validNestle?.borderRestingBlend ?: 0f,
-          modifier = Modifier
-            .animateItem(fadeOutSpec = null)
-            .onGloballyPositioned { coords ->
-              onCardPositioned(idx, coords.boundsInRoot())
-            },
+          modifier = Modifier.animateItem(fadeOutSpec = null).onGloballyPositioned { onCardPositioned(idx, it.boundsInRoot()) },
         )
       }
     }

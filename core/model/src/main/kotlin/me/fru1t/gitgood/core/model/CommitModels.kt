@@ -70,6 +70,8 @@ data class MuscleScaleDelta(
   val muscleId: MajorMuscleGroup,
   val previousSem: Double? = null,
   val newSem: Double,
+  val previousMsi: Double? = null,
+  val newMsi: Double? = null,
 )
 
 /** Calibration change for a single `(exerciseId, pinnedTupleKey)` pair. */
@@ -80,6 +82,8 @@ data class ExerciseCalibrationDelta(
   val previousKe: Double? = null,
   val newKe: Double,
   val muscleScaleDeltas: List<MuscleScaleDelta> = emptyList(),
+  val previousA1eSi: Double? = null,
+  val newA1eSi: Double? = null,
 )
 
 /** Frozen calibration diff displayed in the Post-Workout Debrief drawer. */

@@ -57,10 +57,13 @@ internal object DebriefUiMapper {
               UnitFormatters.formatWeight(it, unitSystem, decimals = 0)
             },
             volumeDeltaLabel = ex.volumeDeltaPct?.let(::formatSignedPercent),
-            bestSetSummary = ex.bestSetSummary,
+            bestSetSummary = DebriefPredictionUiMapper.formatBestSetSummary(ex, unitSystem),
             prTypes = ex.prTypes,
             volumeDeltaPct = ex.volumeDeltaPct,
             isRoughDay = (ex.volumeDeltaPct?.let { it < -0.5 } == true) || snapshot.isSoleZeroRepCommit,
+            predictionCurve = ex.predictionCurve?.let {
+              DebriefPredictionUiMapper.mapPredictionCurve(it, unitSystem)
+            },
           )
         },
         muscleDiffs = diff.muscleDiffs.map { m ->
@@ -107,11 +110,18 @@ internal object DebriefUiMapper {
       )
     }
 
+    val exDiffById = snapshot.workoutDiff?.exerciseDiffs?.associateBy { it.exerciseId }.orEmpty()
     val calibItems = snapshot.calibrationDiff?.exerciseDeltas.orEmpty().map { delta ->
-      DebriefVisualMapper.mapCalibrationDelta(
+      val mapped = DebriefVisualMapper.mapCalibrationDelta(
         delta = delta,
         exerciseName = mergedNames[delta.exerciseId] ?: delta.exerciseId,
         sessionCount = calibrationSessionCounts[delta.exerciseId to delta.pinnedTupleKey],
+      )
+      DebriefPredictionUiMapper.enrichCalibrationDiff(
+        base = mapped,
+        delta = delta,
+        exDiff = exDiffById[delta.exerciseId],
+        unitSystem = unitSystem,
       )
     }
 

@@ -171,4 +171,82 @@ class CompleteSetAndFailureRulesTest {
     assertTrue(PrType.ANCHOR_AT_REACTIVE in anchorPrReceipt.triggeredPrTypes)
     assertTrue(PrType.ESTIMATED_MAX in anchorPrReceipt.triggeredPrTypes)
   }
+
+  @Test
+  fun completeAsPlannedAndCustomPreserveUnilateralPlannedLrDefaults() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    harness.startBlankAndAddExercises("ex_press_1")
+    val draft = harness.draftStore.getActiveDraft()!!
+    val ex = draft.sections.single().exercises.single()
+    val station = ex.exercise.stationSnapshot
+    val seededSets = listOf(
+      me.fru1t.gitgood.core.model.DraftSet(
+        id = "uni_asym",
+        draftExerciseId = ex.exercise.id,
+        sequenceIndex = 0,
+        exerciseVersionId = ex.exercise.exerciseVersionId,
+        plannedAnchor = 25.0,
+        plannedReactive = 9,
+        isUnilateralSplit = true,
+        plannedReactiveLeft = 10,
+        plannedReactiveRight = 9,
+        stationSnapshot = station,
+      ),
+      me.fru1t.gitgood.core.model.DraftSet(
+        id = "uni_custom",
+        draftExerciseId = ex.exercise.id,
+        sequenceIndex = 1,
+        exerciseVersionId = ex.exercise.exerciseVersionId,
+        plannedAnchor = 25.0,
+        plannedReactive = 9,
+        isUnilateralSplit = true,
+        plannedReactiveLeft = 10,
+        plannedReactiveRight = 9,
+        stationSnapshot = station,
+      ),
+      me.fru1t.gitgood.core.model.DraftSet(
+        id = "uni_sym",
+        draftExerciseId = ex.exercise.id,
+        sequenceIndex = 2,
+        exerciseVersionId = ex.exercise.exerciseVersionId,
+        plannedAnchor = 25.0,
+        plannedReactive = 8,
+        isUnilateralSplit = true,
+        plannedReactiveLeft = null,
+        plannedReactiveRight = null,
+        stationSnapshot = station,
+      ),
+    )
+    harness.draftStore.upsertDraft(
+      draft.copy(
+        sections = listOf(
+          draft.sections.single().copy(
+            exercises = listOf(ex.copy(sets = seededSets)),
+          ),
+        ),
+      ),
+    )
+
+    assertTrue(harness.completeSetUseCase.completeAsPlanned("uni_asym") is AppResult.Ok)
+    assertTrue(harness.completeSetUseCase.completeWithCustom("uni_custom", 27.5, null, 11, 10) is AppResult.Ok)
+    assertTrue(harness.completeSetUseCase.completeAsPlanned("uni_sym") is AppResult.Ok)
+
+    val completedById = harness.draftStore.getActiveDraft()!!
+      .sections.single().exercises.single().sets.associateBy { it.id }
+
+    val asym = completedById.getValue("uni_asym")
+    assertEquals(10, asym.actualReactiveLeft)
+    assertEquals(9, asym.actualReactiveRight)
+    assertEquals(9, asym.actualReactive)
+
+    val custom = completedById.getValue("uni_custom")
+    assertEquals(11, custom.actualReactiveLeft)
+    assertEquals(10, custom.actualReactiveRight)
+    assertEquals(10, custom.actualReactive)
+
+    val sym = completedById.getValue("uni_sym")
+    assertEquals(8, sym.actualReactiveLeft)
+    assertEquals(8, sym.actualReactiveRight)
+    assertEquals(8, sym.actualReactive)
+  }
 }

@@ -157,10 +157,13 @@ internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
         is CanvasListItem.SectionItem -> {
           val section = item.section
           add("sec_header_${section.sectionId}")
-          section.plannedSets.forEach { add("set_${it.setId}") }
-          if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
+          if (section.plannedSets.isNotEmpty() &&
+            content.missingBodyweightForRelativeExercise &&
+            section.exercises.any { it.isBodyweightRelative }
+          ) {
             add("missing_bw_${section.sectionId}")
           }
+          section.plannedSets.forEach { add("set_${it.setId}") }
         }
         is CanvasListItem.SlotItem -> add("mslot_${item.slot.slotId}")
       }

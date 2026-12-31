@@ -5,8 +5,8 @@ import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
 import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.character.XpTotalsSnapshot
+import me.fru1t.gitgood.core.contracts.datalab.CalibrationSnapshot
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
-import me.fru1t.gitgood.core.contracts.debrief.ExerciseDiffItem
 import me.fru1t.gitgood.core.contracts.debrief.LevelUpEvent
 import me.fru1t.gitgood.core.contracts.debrief.LootChestSummary
 import me.fru1t.gitgood.core.contracts.debrief.MuscleDiffItem
@@ -16,12 +16,12 @@ import me.fru1t.gitgood.core.contracts.debrief.WorkoutDiffSummary
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.ExerciseVersion
-import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.LedgerEntry
 import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.LevelTrack
@@ -65,32 +65,23 @@ internal object DebriefSnapshotBuilders {
     segAgg: CommitSegmentAggregate,
     commitStore: CommitStore,
     versionsById: Map<String, ExerciseVersion> = emptyMap(),
+    exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap(),
+    currentCalib: CalibrationSnapshot = CalibrationSnapshot(),
+    bwEffKg: Double? = null,
   ): WorkoutDiffSummary {
     val priorCommits = commitStore.getCommitsFromDate(LocalDate.of(1970, 1, 1))
       .filter { it.commit.localDate.isBefore(commitAgg.commit.localDate) }
       .sortedByDescending { it.commit.localDate }
 
     val exerciseDiffs = segAgg.sections.flatMap { it.exercises }.map { exAgg ->
-      val working = exAgg.sets.filter { it.attributes.isWorkingSet }
-      val currentVol = working.sumOf { it.effectiveLoadSi * effectiveReactive(it) }
-      val priorVol = priorCommits
-        .flatMap { it.segments }
-        .filter { it.segment.finalizationStatus == FinalizationStatus.FINALIZED }
-        .flatMap { it.sections }
-        .flatMap { it.exercises }
-        .firstOrNull { it.exercise.exerciseId == exAgg.exercise.exerciseId }
-        ?.sets?.filter { it.attributes.isWorkingSet }
-        ?.sumOf { it.effectiveLoadSi * effectiveReactive(it) }
-      val deltaPct = priorVol?.takeIf { it > 0.0 }?.let { ((currentVol - it) / it) * 100.0 }
-      val bestSet = working.maxByOrNull { it.effectiveLoadSi * effectiveReactive(it) }
-      ExerciseDiffItem(
-        exerciseId = exAgg.exercise.exerciseId,
-        canonicalName = exAgg.exercise.canonicalNameSnapshot,
-        currentVolumeSi = currentVol,
-        baselineVolumeSi = priorVol,
-        volumeDeltaPct = deltaPct,
-        bestSetSummary = bestSet?.let { "${it.effectiveLoadSi} kg x ${effectiveReactive(it)}" },
-        prTypes = working.flatMapTo(LinkedHashSet()) { it.prFlags.types },
+      DebriefPredictionCurveBuilder.buildExerciseDiffItem(
+        exAgg = exAgg,
+        priorCommits = priorCommits,
+        segAgg = segAgg,
+        versionsById = versionsById,
+        exercisesById = exercisesById,
+        currentCalib = currentCalib,
+        bwEffKg = bwEffKg,
       )
     }
 

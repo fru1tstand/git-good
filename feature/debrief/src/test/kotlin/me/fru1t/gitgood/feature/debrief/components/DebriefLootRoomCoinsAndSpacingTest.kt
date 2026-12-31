@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -238,6 +239,49 @@ class DebriefLootRoomCoinsAndSpacingTest {
     composeRule.mainClock.advanceTimeByFrame()
     composeRule.onNodeWithTag("debrief_skill_badge_chest").assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_loot_room_season_bar").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(qualifiers = "w390dp-h844dp")
+  fun lootRoomOverlay_slamStartScaleAndFullWidthFeedWith30dpCardInset() {
+    assertEquals(1.64f, LOOT_CARD_SLAM_START_SCALE, 0.001f)
+    val feed = Rect(30f, 100f, 360f, 400f)
+    val target = Rect(46.5f, 460f, 343.5f, 656f)
+    val n0 = computeCardNestleTransform(0f, feed, target, 844f)
+    val nHalf = computeCardNestleTransform(0.5f, feed, target, 844f)
+    val n1 = computeCardNestleTransform(1f, feed, target, 844f)
+    assertEquals(0f, computeCardNestleBoxTranslationX(n0, 30f), 0.001f)
+    assertEquals(9.75f, computeCardNestleBoxTranslationX(nHalf, 30f), 0.001f)
+    assertEquals(19.5f, computeCardNestleBoxTranslationX(n1, 30f), 0.001f)
+
+    composeRule.mainClock.autoAdvance = false
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.size(390.dp, 844.dp)) {
+          DebriefLootRoomOverlay(
+            loot = syntheticThreeItemLootSummary(),
+            seasonProgressBefore = 0.25f,
+            seasonProgressAfter = 0.72f,
+            lifetimeProgressAfter = 0.55f,
+            onClose = {},
+          )
+        }
+      }
+    }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithTag("debrief_loot_room_skip").assertIsDisplayed().performClick()
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.mainClock.advanceTimeByFrame()
+
+    val overlayW = composeRule.onNodeWithTag("debrief_loot_room_overlay").fetchSemanticsNode().boundsInRoot.width
+    val feedListBounds = composeRule.onNodeWithTag("debrief_loot_room_feed_list").fetchSemanticsNode().boundsInRoot
+    val cardBounds = composeRule.onNodeWithText("Chest Stimulus").fetchSemanticsNode().boundsInRoot
+    val insetPx = with(composeRule.density) { 29.dp.toPx() }
+    assertEquals(overlayW, feedListBounds.width, 1f)
+    assertTrue("Expected card inset >= 29dp", cardBounds.left - feedListBounds.left >= insetPx)
+    assertTrue("Expected card right inset >= 29dp", feedListBounds.right - cardBounds.right >= insetPx)
   }
 
   private fun syntheticThreeItemLootSummary(): LootChestSummary = LootChestSummary(

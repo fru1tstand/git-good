@@ -1,9 +1,13 @@
 package me.fru1t.gitgood.feature.debrief.screen
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -15,12 +19,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import kotlin.math.pow
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.CurveAxisTick
+import me.fru1t.gitgood.core.ui.components.CurvePlotPoint
+import me.fru1t.gitgood.core.ui.components.CurveScatterPoint
+import me.fru1t.gitgood.core.ui.components.CurveScatterStyle
+import me.fru1t.gitgood.core.ui.components.PredictionCurveChartData
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.debrief.DebriefTestFixtures.uiFinalizedContent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiEvent
 import me.fru1t.gitgood.feature.debrief.contract.DebriefUiState
+import me.fru1t.gitgood.feature.debrief.contract.ExercisePredictionCurveUi
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +103,8 @@ class DebriefFinalizedScreenTest {
     composeRule.onNodeWithTag("debrief_calib_exercise_ex_press_1").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_calib_clamp_ex_press_1").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_calib_sem_ex_press_1_CHEST").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("se,Chest", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onAllNodes(hasText("k_e", substring = true) or hasText("s_{", substring = true)).assertCountEquals(0)
     composeRule.onNodeWithTag("debrief_calib_reanchor_section").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("scrim_dismiss").performClick()
     composeRule.runOnIdle {
@@ -200,5 +214,63 @@ class DebriefFinalizedScreenTest {
     composeRule.onNodeWithText("Done · Return to Today Hub").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("debrief_done_button").performScrollTo().performClick()
     assertTrue(events.contains(DebriefUiEvent.DoneClicked))
+  }
+
+  @Test
+  @Config(qualifiers = "w344dp-h760dp")
+  fun finalizedPhase_predictionCurveRendersAtLeast120DpWithMathTableAt344dp() {
+    val curve = ExercisePredictionCurveUi(
+      chartData = PredictionCurveChartData(
+        xMin = 1f,
+        xMax = 30f,
+        xUnitLabel = "reps",
+        yUnitLabel = "lb",
+        xTicks = listOf(1, 5, 10, 15, 20, 30).map { CurveAxisTick(it.toFloat(), it.toString()) },
+        updatedCurve = (1..30).map { r -> CurvePlotPoint(r.toFloat(), (245.0 * r.toDouble().pow(-0.18)).toFloat()) },
+        priorCurve = (1..30).map { r -> CurvePlotPoint(r.toFloat(), (238.0 * r.toDouble().pow(-0.185)).toFloat()) },
+        scatterPoints = listOf(CurveScatterPoint(8f, 185f, CurveScatterStyle.TODAY_HIGHLIGHT)),
+      ),
+      hasPriorBaseline = true,
+      isPowerLaw = true,
+    )
+    val base = uiFinalizedContent(launchMode = DebriefLaunchMode.LIVE, lootboxOpened = true)
+    val richContent = base.copy(
+      workoutDiff = base.workoutDiff!!.copy(
+        exerciseDiffs = base.workoutDiff!!.exerciseDiffs.map { it.copy(predictionCurve = curve) },
+      ),
+      calibrationDiffItems = base.calibrationDiffItems.map {
+        it.copy(
+          previousA1eLabel = "238 lb",
+          newA1eLabel = "245 lb",
+          a1eDeltaLabel = "+2.9%",
+          primarySemBeforeLabel = "1.000",
+          primarySemAfterLabel = "1.050",
+          primarySemMuscleLabel = "Chest",
+          showSemRow = true,
+        )
+      },
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          DebriefScreen(state = DebriefUiState(loadState = UiLoadState.Success(richContent)), onEvent = {})
+        }
+      }
+    }
+
+    val curveNode = composeRule.onNodeWithTag("debrief_prediction_curve_ex_press_1", useUnmergedTree = true)
+    curveNode.performScrollTo().assertIsDisplayed()
+    val curveBounds = curveNode.fetchSemanticsNode().boundsInRoot
+    val minCurveHeightPx = with(composeRule.density) { 120.dp.toPx() }
+    val maxWidthPx = with(composeRule.density) { 344.dp.toPx() }
+    assertTrue("Expected curve height >= 120dp", curveBounds.height >= minCurveHeightPx)
+    assertTrue("Expected curve width <= 344dp", curveBounds.right <= maxWidthPx + 0.5f)
+
+    composeRule.onNodeWithTag("debrief_prediction_calib_row_ex_press_1").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("A1 (Est. 1RM)", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("ke (Slope)", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithText("se,Chest", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onAllNodes(hasText("A_1", substring = true) or hasText("k_e", substring = true)).assertCountEquals(0)
   }
 }

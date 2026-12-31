@@ -54,6 +54,7 @@ internal fun buildCalibrationDiff(
   finalState: CalibrationSnapshot,
   touchedExerciseTuples: Set<ExerciseTupleKey>,
   touchedMuscleScales: Map<ExerciseTupleKey, Set<MajorMuscleGroup>>,
+  unitClassByTuple: Map<ExerciseTupleKey, AnchorUnitClass> = emptyMap(),
 ): FrozenCalibrationDiff {
   val priorCalibs = priorState.exerciseCalibrations.associateBy {
     ExerciseTupleKey(it.exerciseId, it.pinnedTupleKey)
@@ -66,6 +67,12 @@ internal fun buildCalibrationDiff(
   }
   val finalScales = finalState.muscleScales.associateBy {
     ScaleKey(it.exerciseId, it.pinnedTupleKey, it.muscleId)
+  }
+  val priorMsis = priorState.muscleStrengthIndices.associateBy {
+    it.muscleId to it.anchorUnitClass
+  }
+  val finalMsis = finalState.muscleStrengthIndices.associateBy {
+    it.muscleId to it.anchorUnitClass
   }
 
   val changedScaleTuples = finalScales.entries
@@ -80,6 +87,7 @@ internal fun buildCalibrationDiff(
     val prevCalib = priorCalibs[tupleKey]
     val nextCalib = finalCalibs[tupleKey]
     val touchedMuscles = touchedMuscleScales[tupleKey].orEmpty()
+    val unitClass = unitClassByTuple[tupleKey] ?: AnchorUnitClass.MASS_KG
 
     val relevantMuscles = finalScales.keys
       .filter { it.exerciseId == tupleKey.exerciseId && it.pinnedTupleKey == tupleKey.pinnedTupleKey }
@@ -100,8 +108,21 @@ internal fun buildCalibrationDiff(
         muscleId = muscleId,
         previousSem = priorScales[scaleKey]?.sem,
         newSem = nextScale.sem,
+        previousMsi = priorMsis[muscleId to unitClass]?.msi,
+        newMsi = finalMsis[muscleId to unitClass]?.msi,
       )
     }
+
+    val previousA1eSi = if (prevCalib != null) {
+      muscleDeltas.mapNotNull { d ->
+        val prevSem = d.previousSem
+        val prevMsi = d.previousMsi
+        if (prevSem != null && prevMsi != null) prevSem * prevMsi else null
+      }.minOrNull()
+    } else {
+      null
+    }
+    val newA1eSi = muscleDeltas.mapNotNull { d -> d.newMsi?.let { d.newSem * it } }.minOrNull()
 
     ExerciseCalibrationDelta(
       exerciseId = tupleKey.exerciseId,
@@ -109,6 +130,8 @@ internal fun buildCalibrationDiff(
       previousKe = prevCalib?.ke,
       newKe = nextCalib?.ke ?: prevCalib?.ke ?: CalibrationConstants.DEFAULT_KE,
       muscleScaleDeltas = muscleDeltas,
+      previousA1eSi = previousA1eSi,
+      newA1eSi = newA1eSi,
     )
   }
 

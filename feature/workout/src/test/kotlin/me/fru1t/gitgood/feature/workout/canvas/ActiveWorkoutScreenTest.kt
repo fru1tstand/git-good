@@ -384,11 +384,20 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_canvas_list")
       .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, headerTop) }
     composeRule.waitForIdle()
-    val bannerTop = composeRule.onNodeWithTag("workout_missing_bw_banner")
-      .fetchSemanticsNode().boundsInRoot.top
+    val bannerBounds = composeRule.onNodeWithTag("workout_missing_bw_banner")
+      .fetchSemanticsNode().boundsInRoot
     val pullHeaderBottom = composeRule.onNodeWithTag("workout_section_sec_pull_header")
       .fetchSemanticsNode().boundsInRoot.bottom
-    assertTrue("Expected banner below Pull-Up header ($bannerTop > $pullHeaderBottom)", bannerTop > pullHeaderBottom)
+    val firstPullSetTop = composeRule.onNodeWithTag("workout_set_set_pull_1")
+      .fetchSemanticsNode().boundsInRoot.top
+    assertTrue(
+      "Expected banner below Pull-Up header ($pullHeaderBottom <= ${bannerBounds.top})",
+      pullHeaderBottom <= bannerBounds.top,
+    )
+    assertTrue(
+      "Expected banner above first Pull-Up set (${bannerBounds.bottom} <= $firstPullSetTop)",
+      bannerBounds.bottom <= firstPullSetTop,
+    )
     composeRule.onNodeWithTag("workout_missing_bw_banner_sec_bench").assertDoesNotExist()
   }
 

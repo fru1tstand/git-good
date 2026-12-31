@@ -37,6 +37,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodColors
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 internal const val COIN_FLIGHT_MS = XP_COIN_FLIGHT_MS
+internal const val LOOT_CARD_SLAM_START_SCALE = 1.64f
 
 internal data class CoinWaveState(
   val id: Int,
@@ -52,7 +53,7 @@ internal fun SlammingLootRewardCard(
   restingBlend: Float = 0f,
   modifier: Modifier = Modifier,
 ) {
-  val slamScale = remember { Animatable(if (instant) 1f else 1.44f) }
+  val slamScale = remember { Animatable(if (instant) 1f else LOOT_CARD_SLAM_START_SCALE) }
   val slamAlpha = remember { Animatable(if (instant) 1f else 0f) }
   val slamTy = remember { Animatable(if (instant) 0f else 36f) }
 

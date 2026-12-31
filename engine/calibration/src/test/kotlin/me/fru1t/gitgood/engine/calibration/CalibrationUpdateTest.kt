@@ -236,4 +236,48 @@ class CalibrationUpdateTest {
     assertEquals("ex-bench", lockedResult.selectedReferences[MajorMuscleGroup.CHEST])
     assertEquals("ex-bench", lockedResult.updatedSnapshot.muscleStrengthIndices.first().referenceExerciseId)
   }
+
+  @Test
+  fun updateCalibration_populatesMsiAndA1eSiOnSession1AndSession2() {
+    val ex = makeExercise("ex-bench", "Barbell Bench Press")
+    val ver = makeVersion("ex-bench", primaryMuscles = setOf(MajorMuscleGroup.CHEST))
+    val session1Inputs = listOf(
+      makeInput(makeSet("s1-1", sequenceIndex = 0, effectiveLoadSi = 100.0, rawReactive = 8), ex, ver),
+    )
+
+    val s1Result = engine.updateCalibration(
+      workingSets = session1Inputs,
+      sentiment = WorkoutSentiment.NEUTRAL,
+      priorState = CalibrationSnapshot(),
+      refContenders13w = listOf(makeContender("ex-bench", qualifyingSessionCount = 1)),
+      nowUtcMillis = NOW_UTC,
+    )
+    val s1Delta = s1Result.diff.exerciseDeltas.single()
+    org.junit.Assert.assertNull(s1Delta.previousKe)
+    org.junit.Assert.assertNull(s1Delta.previousA1eSi)
+    org.junit.Assert.assertNotNull(s1Delta.newA1eSi)
+    val s1ScaleDelta = s1Delta.muscleScaleDeltas.single()
+    org.junit.Assert.assertNull(s1ScaleDelta.previousMsi)
+    org.junit.Assert.assertNotNull(s1ScaleDelta.newMsi)
+    assertEquals(s1ScaleDelta.newSem * s1ScaleDelta.newMsi!!, s1Delta.newA1eSi!!, 1e-9)
+
+    val session2Inputs = listOf(
+      makeInput(makeSet("s2-1", sequenceIndex = 0, effectiveLoadSi = 105.0, rawReactive = 8), ex, ver),
+    )
+    val s2Result = engine.updateCalibration(
+      workingSets = session2Inputs,
+      sentiment = WorkoutSentiment.GOOD,
+      priorState = s1Result.updatedSnapshot,
+      refContenders13w = listOf(makeContender("ex-bench", qualifyingSessionCount = 2, isCurrentReference = true)),
+      nowUtcMillis = NOW_UTC + 86_400_000L,
+    )
+    val s2Delta = s2Result.diff.exerciseDeltas.single()
+    org.junit.Assert.assertNotNull(s2Delta.previousKe)
+    org.junit.Assert.assertNotNull(s2Delta.previousA1eSi)
+    org.junit.Assert.assertNotNull(s2Delta.newA1eSi)
+    val s2ScaleDelta = s2Delta.muscleScaleDeltas.single()
+    assertEquals(s1ScaleDelta.newMsi!!, s2ScaleDelta.previousMsi!!, 1e-9)
+    assertEquals(s2ScaleDelta.previousSem!! * s2ScaleDelta.previousMsi!!, s2Delta.previousA1eSi!!, 1e-9)
+    assertEquals(s2ScaleDelta.newSem * s2ScaleDelta.newMsi!!, s2Delta.newA1eSi!!, 1e-9)
+  }
 }

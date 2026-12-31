@@ -1,8 +1,10 @@
 package me.fru1t.gitgood.engine.calibration
 
+import me.fru1t.gitgood.core.contracts.datalab.CalibrationEngine
+
 /** Default physical bounds and numerical guardrails for [CalibrationEngineImpl]. */
 internal object CalibrationConstants {
-  const val DEFAULT_KE: Double = 0.18
+  const val DEFAULT_KE: Double = CalibrationEngine.DEFAULT_CALIBRATION_KE
   const val MIN_KE: Double = 0.05
   const val MAX_KE: Double = 0.55
   const val MIN_SEM: Double = 1e-4

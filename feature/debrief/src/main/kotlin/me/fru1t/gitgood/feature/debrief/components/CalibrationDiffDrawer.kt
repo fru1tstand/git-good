@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -50,10 +51,11 @@ internal fun CalibrationDiffDrawer(
       border = BorderStroke(1.dp, colors.border),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Text(
-        text = "k_e tunes rep-dropoff slope across 1–30r; s_{e,m} maps exercise leverage to each muscle's strength index. Per-session clamps guard against single-day noise.",
+      MathFormulaText(
+        text = "k_e tunes rep-dropoff slope across 1–30r; s_{e,m} maps exercise leverage to each muscle's strength index (MSI). Per-session clamps guard against single-day noise.",
         style = typography.labelSm,
         color = colors.inkSecondary,
+        subscriptColor = colors.inkMuted,
         modifier = Modifier.padding(10.dp),
       )
     }
@@ -177,11 +179,36 @@ private fun CalibrationExerciseDiffCard(item: CalibrationExerciseDiffUi) {
 
       HorizontalDivider(color = colors.border.copy(alpha = 0.7f))
 
+      item.newA1eLabel?.let { newA1e ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          MathFormulaText(
+            text = "A_1 (Est. 1RM)",
+            style = typography.monoLabelSm,
+            color = colors.inkSecondary,
+            subscriptColor = colors.inkMuted,
+          )
+          val a1eDeltaPart = item.a1eDeltaLabel?.let { " ($it)" }.orEmpty()
+          Text(
+            text = "${item.previousA1eLabel ?: "Initial"} → $newA1e$a1eDeltaPart",
+            style = typography.monoLabelSm,
+            color = colors.inkPrimary,
+          )
+        }
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text(text = "k_e (Slope)", style = typography.monoLabelSm, color = colors.inkSecondary)
+        MathFormulaText(
+          text = "k_e (Slope)",
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
+          subscriptColor = colors.inkMuted,
+        )
         val deltaPart = item.keDeltaLabel?.let { " ($it)" }.orEmpty()
         Text(
           text = "${item.previousKeLabel} → ${item.newKeLabel}$deltaPart",
@@ -193,22 +220,44 @@ private fun CalibrationExerciseDiffCard(item: CalibrationExerciseDiffUi) {
       item.muscleScaleDeltas.forEach { scale ->
         val prevLabel = scale.previousSem?.let(DebriefUiMapper::formatDecimal3) ?: "Initial"
         val newLabel = DebriefUiMapper.formatDecimal3(scale.newSem)
+        val muscleLabel = DebriefUiMapper.muscleLabel(scale.muscleId)
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .testTag("debrief_calib_sem_${item.exerciseId}_${scale.muscleId.name}"),
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Text(
-            text = "s_{e,${DebriefUiMapper.muscleLabel(scale.muscleId)}}",
+          MathFormulaText(
+            text = "s_{e,$muscleLabel}",
             style = typography.monoLabelSm,
             color = colors.xp,
+            subscriptColor = colors.xp,
           )
           Text(
             text = "$prevLabel → $newLabel",
             style = typography.monoLabelSm,
             color = colors.inkPrimary,
           )
+        }
+        scale.newMsi?.let { newMsiVal ->
+          val prevMsiLabel = scale.previousMsi?.let(DebriefUiMapper::formatDecimal1) ?: "Initial"
+          val newMsiLabel = DebriefUiMapper.formatDecimal1(newMsiVal)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            MathFormulaText(
+              text = "MSI_{$muscleLabel}",
+              style = typography.monoMicro,
+              color = colors.inkMuted,
+              subscriptColor = colors.inkMuted,
+            )
+            Text(
+              text = "$prevMsiLabel → $newMsiLabel",
+              style = typography.monoMicro,
+              color = colors.inkSecondary,
+            )
+          }
         }
       }
     }

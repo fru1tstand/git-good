@@ -6,9 +6,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
+import me.fru1t.gitgood.core.contracts.character.BodyweightStore
 import me.fru1t.gitgood.core.contracts.character.LedgerStore
 import me.fru1t.gitgood.core.contracts.character.XpLedgerEngine
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
+import me.fru1t.gitgood.core.contracts.datalab.CalibrationStore
 import me.fru1t.gitgood.core.contracts.datalab.CapacityEngine
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.debrief.DebriefSnapshot
@@ -21,6 +23,7 @@ import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.domain.analytics.AnalyticsSharedHelpers
+import me.fru1t.gitgood.core.domain.workout.WorkoutAnalyticsHelpers
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
 
@@ -37,6 +40,8 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
   private val derivedCacheStore: DerivedCacheStore,
   private val preferencesStore: PreferencesStore,
   private val capacityEngine: CapacityEngine,
+  private val calibrationStore: CalibrationStore,
+  private val bodyweightStore: BodyweightStore,
   private val dispatchers: DispatcherProvider,
 ) : ObserveDebriefUseCase {
 
@@ -162,6 +167,12 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       capacityEngine = capacityEngine,
     )
 
+    val currentCalib = calibrationStore.getAllCalibrationState()
+    val bwEffKg = WorkoutAnalyticsHelpers.computeBodyweightEffKg(
+      bodyweightStore = bodyweightStore,
+      targetDate = commitAgg.commit.localDate,
+    )
+
     return DebriefSnapshot(
       commitId = commitAgg.commit.id,
       segmentId = seg.id,
@@ -183,7 +194,15 @@ class ObserveDebriefUseCaseImpl @Inject constructor(
       workingSetsCount = workingSets.size,
       totalCompletedReps = totalReps,
       isSoleZeroRepCommit = isSoleZeroRep,
-      workoutDiff = DebriefSnapshotBuilders.buildWorkoutDiff(commitAgg, segAgg, commitStore, versionsById),
+      workoutDiff = DebriefSnapshotBuilders.buildWorkoutDiff(
+        commitAgg = commitAgg,
+        segAgg = segAgg,
+        commitStore = commitStore,
+        versionsById = versionsById,
+        exercisesById = exercisesById,
+        currentCalib = currentCalib,
+        bwEffKg = bwEffKg,
+      ),
       muscleLoadPercents = musclePercents,
       systemicRatio = systemicRatio,
       capacityHighMuscles = capacityHighMuscles,

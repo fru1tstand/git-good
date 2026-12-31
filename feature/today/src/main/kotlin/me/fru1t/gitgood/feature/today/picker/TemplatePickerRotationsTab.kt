@@ -143,11 +143,13 @@ private fun ActiveRotationCard(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(
-          modifier = Modifier.weight(1f),
+          modifier = Modifier
+            .weight(1f)
+            .testTag("picker_active_rotation_header"),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           PulsingActiveRotationLabel()
@@ -158,19 +160,25 @@ private fun ActiveRotationCard(
             modifier = Modifier.testTag("picker_active_rotation_name"),
           )
         }
-        StatusPillBadge(
-          label = "$completedCount/${content.branchTemplates.size} done",
-          containerColor = colors.commitSoftFill,
-          borderColor = colors.commitSoftBorder,
-          textColor = colors.commitHi,
-        )
-        content.activeBranchId?.let { activeBranchId ->
-          PickerEditIconButton(
-            onClick = { onEvent(TemplatePickerUiEvent.EditRotationClicked(activeBranchId)) },
-            contentDescription = "Edit ${content.activeBranchName ?: "Active Rotation"}",
-            tag = "picker_active_rotation_edit",
-            enabled = !content.isLaunching,
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          StatusPillBadge(
+            label = "$completedCount/${content.branchTemplates.size} done",
+            containerColor = colors.commitSoftFill,
+            borderColor = colors.commitSoftBorder,
+            textColor = colors.commitHi,
+            modifier = Modifier.testTag("picker_active_rotation_progress_pill"),
           )
+          content.activeBranchId?.let { activeBranchId ->
+            PickerEditIconButton(
+              onClick = { onEvent(TemplatePickerUiEvent.EditRotationClicked(activeBranchId)) },
+              contentDescription = "Edit ${content.activeBranchName ?: "Active Rotation"}",
+              tag = "picker_active_rotation_edit",
+              enabled = !content.isLaunching,
+            )
+          }
         }
       }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,6 +78,7 @@ internal fun ExerciseSearchAndPickerCard(
   }
 }
 
+// TODO(datalab-station-curves): Render shared PredictionCurveChart (Station Input + Total Effective Load) with HoloDeckTabBar tabs for each StationPreset used on this exercise.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PerExerciseDetailSection(
@@ -113,7 +115,7 @@ internal fun PerExerciseDetailSection(
           modifier = Modifier.testTag("datalab_deepdive_exercise_title"),
         )
         Text(text = detail.metadataLabel)
-        detail.latestA1eLabel?.let { Text(text = "Latest A_{1,e} (Est. 1RM): $it") }
+        detail.latestA1eLabel?.let { MathFormulaText(text = "Latest A_{1,e} (Est. 1RM): $it") }
 
         Text(text = "Pinned Tuple Filter")
         FlowRow(
@@ -165,7 +167,7 @@ internal fun PerExerciseDetailSection(
         if (cal == null) {
           Text(text = "No calibration parameters recorded yet for this muscle.")
         } else {
-          Text(text = "k_e: ${cal.keLabel} • s_{e,m}: ${cal.semLabel}")
+          MathFormulaText(text = "k_e: ${cal.keLabel} • s_{e,m}: ${cal.semLabel}")
           Text(text = "Samples: ${cal.sessionCount} sessions • Confidence: ${cal.confidenceLabel} (${cal.clampLabel})")
         }
       }

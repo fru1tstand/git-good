@@ -195,6 +195,19 @@ fun ActiveWorkoutSetList(
               )
             }
             if (!isAnyCanvasItemDragging && section.plannedSets.isNotEmpty()) {
+              if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
+                item(key = "missing_bw_${section.sectionId}") {
+                  MissingBodyweightBanner(
+                    onLogBodyweight = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
+                    tag = if (section.sectionId == firstBwSectionId) {
+                      "workout_missing_bw_banner"
+                    } else {
+                      "workout_missing_bw_banner_${section.sectionId}"
+                    },
+                    modifier = workoutAnimateItem(),
+                  )
+                }
+              }
               val exerciseSlotById = section.exercises.mapIndexed { idx, ex -> ex.draftExerciseId to idx }.toMap()
               itemsIndexed(
                 items = section.plannedSets,
@@ -229,19 +242,6 @@ fun ActiveWorkoutSetList(
                   onEvent = onEvent,
                   modifier = workoutAnimateItem(),
                 )
-              }
-              if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
-                item(key = "missing_bw_${section.sectionId}") {
-                  MissingBodyweightBanner(
-                    onLogBodyweight = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
-                    tag = if (section.sectionId == firstBwSectionId) {
-                      "workout_missing_bw_banner"
-                    } else {
-                      "workout_missing_bw_banner_${section.sectionId}"
-                    },
-                    modifier = workoutAnimateItem(),
-                  )
-                }
               }
             }
           }

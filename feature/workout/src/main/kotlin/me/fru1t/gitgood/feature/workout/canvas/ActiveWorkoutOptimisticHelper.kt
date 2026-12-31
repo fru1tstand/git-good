@@ -151,11 +151,29 @@ internal object ActiveWorkoutOptimisticHelper {
     val completeSeq = flags.optimisticCompletedOrder[set.setId]
     if (completeSeq != null && !set.isCompleted) {
       val provisionalCompletedAt = if (maxCompletedAt > 0L) maxCompletedAt + completeSeq else null
+      val fallbackR = set.actualReactive ?: set.plannedReactive ?: 0
+      val optLeft = if (set.isUnilateralSplit) {
+        set.actualReactiveLeft ?: set.plannedReactiveLeft ?: fallbackR
+      } else {
+        set.actualReactiveLeft
+      }
+      val optRight = if (set.isUnilateralSplit) {
+        set.actualReactiveRight ?: set.plannedReactiveRight ?: fallbackR
+      } else {
+        set.actualReactiveRight
+      }
+      val optReactive = if (set.isUnilateralSplit && optLeft != null && optRight != null) {
+        set.actualReactive ?: ((optLeft + optRight) / 2)
+      } else {
+        fallbackR
+      }
       return set.copy(
         isCompleted = true,
         completedAtUtc = provisionalCompletedAt,
         actualAnchor = set.actualAnchor ?: set.plannedAnchor ?: 0.0,
-        actualReactive = set.actualReactive ?: set.plannedReactive ?: 0,
+        actualReactive = optReactive,
+        actualReactiveLeft = optLeft,
+        actualReactiveRight = optRight,
       )
     }
     if (set.setId in flags.optimisticUncompletedIds && set.isCompleted) {

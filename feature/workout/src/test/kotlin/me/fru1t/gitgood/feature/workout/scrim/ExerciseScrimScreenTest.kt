@@ -230,8 +230,10 @@ class ExerciseScrimScreenTest {
     composeRule.onNodeWithTag("scrim_set_set_1_delete_button").performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.DeleteSet("set_1")))
 
-    // Curve tab renders Canvas curve
+    // Curve tab renders Canvas curve and subscripted calibration math labels
     composeRule.onNodeWithTag("scrim_projection_canvas").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_calibration_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Primary se,m: 1.020 · Decay ke: 0.210", substring = true).assertIsDisplayed()
 
     // Switch to History tab -> Overflow parity on history row remains intact
     composeRule.onNodeWithTag("scrim_tab_history").performScrollTo().performClick()

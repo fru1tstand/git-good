@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.contracts.datalab.CalibrationInspectorState
 import me.fru1t.gitgood.core.contracts.datalab.DecayCurveData
 import me.fru1t.gitgood.core.contracts.datalab.ExerciseCalibrationInspectorRow
@@ -34,6 +35,7 @@ import me.fru1t.gitgood.core.model.SubRegionWindow
 import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.formatMathFormulaText
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,7 +137,11 @@ class MuscleDeepDiveScreenTest {
       loadState = UiLoadState.Success(buildContent(isManualOverride = true, isInspectorOpen = true)),
     )
     composeRule.onNodeWithTag("datalab_deepdive_calibration_scrim").assertIsDisplayed()
-    composeRule.onNodeWithText("s_{e,m}=1 • k_e=0.21 • 6 sessions").assertIsDisplayed()
+    val expectedCalibLine = formatMathFormulaText(
+      raw = "s_{e,m}=1 • k_e=0.21 • 6 sessions",
+      baseFontSize = 14.sp,
+    ).text
+    composeRule.onNodeWithText(expectedCalibLine).assertIsDisplayed()
     composeRule.onNodeWithText("Confidence: Steady (6) • Clamp ±5%").assertIsDisplayed()
   }
 
@@ -153,7 +159,11 @@ class MuscleDeepDiveScreenTest {
 
     composeRule.onNodeWithTag("datalab_deepdive_exercise_search").assertIsDisplayed()
     composeRule.onNodeWithTag("datalab_deepdive_exercise_title").performScrollTo().assertIsDisplayed()
+    val expectedA1ePrefix = formatMathFormulaText("Latest A_{1,e} (Est. 1RM):", 14.sp).text
+    composeRule.onNodeWithText(expectedA1ePrefix, substring = true).performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("datalab_deepdive_exercise_calibration_card").performScrollTo().assertIsDisplayed()
+    val expectedExerciseCalibLine = formatMathFormulaText("k_e: 0.21 • s_{e,m}: 1", 14.sp).text
+    composeRule.onNodeWithText(expectedExerciseCalibLine).performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("datalab_deepdive_exercise_prs").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("5RM: 220.5 lb (Eff 220.5 lb) • 2026-01-15").assertIsDisplayed()
     composeRule.onNodeWithTag("datalab_deepdive_exercise_versions").performScrollTo().assertIsDisplayed()

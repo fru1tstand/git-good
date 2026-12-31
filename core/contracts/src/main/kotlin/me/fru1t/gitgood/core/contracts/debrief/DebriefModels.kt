@@ -6,11 +6,13 @@ import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.FrozenCalibrationDiff
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.SubRegionWindow
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.WorkoutSentiment
@@ -50,6 +52,13 @@ data class ExerciseDiffItem(
   val volumeDeltaPct: Double? = null,
   val bestSetSummary: String? = null,
   val prTypes: Set<PrType> = emptySet(),
+  val bestSetRawAnchor: Double? = null,
+  val bestSetEffectiveLoadSi: Double? = null,
+  val bestSetReactive: Int? = null,
+  val bestSetStationSnapshot: StationSnapshot? = null,
+  val measurementProfile: MeasurementProfile = MeasurementProfile.P01,
+  val bodyweightFraction: Double = 0.0,
+  val predictionCurve: ExercisePredictionCurveData? = null,
 )
 
 /** Per-muscle load comparison against recent baseline. */

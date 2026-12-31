@@ -1,16 +1,15 @@
 package me.fru1t.gitgood.feature.debrief.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -19,14 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.MathFormulaText
+import me.fru1t.gitgood.core.ui.components.PredictionCurveChart
 import me.fru1t.gitgood.core.ui.components.SetPrBadge
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -34,7 +29,7 @@ import me.fru1t.gitgood.feature.debrief.contract.CalibrationExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.contract.ExerciseDiffUi
 import me.fru1t.gitgood.feature.debrief.mapper.DebriefUiMapper
 
-/** Per-exercise Prediction Engine row with PR badges, before/after curve canvas, and `k_e` preview. */
+/** Per-exercise Prediction Engine row with PR badges, `128.dp` curve chart, and math footer. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PredictionExerciseRow(
@@ -106,17 +101,54 @@ internal fun PredictionExerciseRow(
         }
       }
 
-      MiniPredictionCurveCanvas(
-        deltaPct = exercise.volumeDeltaPct ?: 0.0,
-        curveColor = curveColor,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(64.dp)
-          .clip(RoundedCornerShape(GitGoodRadii.sm))
-          .background(colors.card)
-          .padding(horizontal = 8.dp, vertical = 6.dp)
-          .testTag("debrief_prediction_curve_${exercise.exerciseId}"),
-      )
+      val curve = exercise.predictionCurve
+      if (curve != null) {
+        if (!curve.hasPriorBaseline && curve.baselineNote != null) {
+          Surface(
+            shape = RoundedCornerShape(GitGoodRadii.xs),
+            color = colors.xpSoftFill,
+            border = BorderStroke(1.dp, colors.xpSoftBorder),
+          ) {
+            Text(
+              text = curve.baselineNote,
+              style = typography.monoMicro,
+              color = colors.xpHi,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(GitGoodRadii.sm))
+            .background(colors.card)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+          PredictionCurveChart(
+            data = curve.chartData,
+            curveColor = curveColor,
+            chartHeight = 128.dp,
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("debrief_prediction_curve_${exercise.exerciseId}"),
+          )
+        }
+      } else {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(GitGoodRadii.sm))
+            .background(colors.card)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+            .testTag("debrief_prediction_curve_${exercise.exerciseId}"),
+        ) {
+          Text(
+            text = "Not enough working-set data to plot curve.",
+            style = typography.monoMicro,
+            color = colors.inkMuted,
+          )
+        }
+      }
 
       if (calibration != null) {
         CompactCalibrationSummaryRow(item = calibration, onClick = onOpenCalibration)
@@ -125,62 +157,7 @@ internal fun PredictionExerciseRow(
   }
 }
 
-@Composable
-private fun MiniPredictionCurveCanvas(
-  deltaPct: Double,
-  curveColor: Color,
-  modifier: Modifier = Modifier,
-) {
-  val colors = GitGoodTheme.colors
-  val shiftFrac = (deltaPct / 100.0).toFloat().coerceIn(-0.14f, 0.16f)
-
-  Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val oldCurve = listOf(0.84f, 0.70f, 0.56f, 0.39f, 0.24f)
-    val newCurve = oldCurve.map { (it + shiftFrac).coerceIn(0.10f, 0.94f) }
-
-    fun buildPath(points: List<Float>): Path = Path().apply {
-      points.forEachIndexed { idx, yNorm ->
-        val x = (idx / (points.size - 1f)) * w
-        val y = h * (1f - yNorm)
-        if (idx == 0) moveTo(x, y) else lineTo(x, y)
-      }
-    }
-
-    drawLine(
-      color = colors.border,
-      start = Offset(0f, h - 1.dp.toPx()),
-      end = Offset(w, h - 1.dp.toPx()),
-      strokeWidth = 1.dp.toPx(),
-    )
-    drawPath(
-      path = buildPath(oldCurve),
-      color = colors.inkMuted.copy(alpha = 0.7f),
-      style = Stroke(
-        width = 1.4.dp.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)),
-      ),
-    )
-    drawPath(
-      path = buildPath(newCurve),
-      color = curveColor,
-      style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
-    )
-
-    val dotX = w * 0.25f
-    val dotY = h * (1f - newCurve[1])
-    drawCircle(color = colors.legendaryHi, radius = 4.dp.toPx(), center = Offset(dotX, dotY))
-    drawCircle(
-      color = colors.canvas,
-      radius = 4.dp.toPx(),
-      center = Offset(dotX, dotY),
-      style = Stroke(width = 1.2.dp.toPx()),
-    )
-  }
-}
-
-/** Compact tappable `k_e` slope & clamp band summary line inside the Prediction Engine card. */
+/** Compact tappable dimmed parameter table (`A_1`, `k_e`, `s_{e,m}`) + clamp pill. */
 @Composable
 internal fun CompactCalibrationSummaryRow(
   item: CalibrationExerciseDiffUi,
@@ -188,24 +165,85 @@ internal fun CompactCalibrationSummaryRow(
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  Row(
+  Column(
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(GitGoodRadii.xs))
+      .background(colors.card.copy(alpha = 0.55f))
       .clickable(onClick = onClick)
-      .padding(horizontal = 4.dp, vertical = 3.dp),
+      .padding(horizontal = 8.dp, vertical = 6.dp)
+      .testTag("debrief_prediction_calib_row_${item.exerciseId}"),
+    verticalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "CALIBRATION",
+        style = typography.monoMicro,
+        color = colors.inkMuted,
+      )
+      Surface(
+        shape = RoundedCornerShape(GitGoodRadii.xs),
+        color = colors.xpSoftFill,
+        border = BorderStroke(1.dp, colors.xpSoftBorder),
+      ) {
+        Text(
+          text = item.clampBandLabel,
+          style = typography.monoMicro,
+          color = colors.xpHi,
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+      }
+    }
+
+    item.newA1eLabel?.let { newA1e ->
+      val deltaSuffix = item.a1eDeltaLabel?.let { " ($it)" }.orEmpty()
+      ParameterTableRow(
+        labelMarkup = "A_1 (Est. 1RM)",
+        valueText = "${item.previousA1eLabel ?: "Initial"} → $newA1e$deltaSuffix",
+      )
+    }
+
+    val keDeltaSuffix = item.keDeltaLabel?.let { " ($it)" }.orEmpty()
+    ParameterTableRow(
+      labelMarkup = "k_e (Slope)",
+      valueText = "${item.previousKeLabel} → ${item.newKeLabel}$keDeltaSuffix",
+    )
+
+    if (item.showSemRow && item.primarySemAfterLabel != null && item.primarySemMuscleLabel != null) {
+      ParameterTableRow(
+        labelMarkup = "s_{e,${item.primarySemMuscleLabel}}",
+        valueText = "${item.primarySemBeforeLabel ?: "Initial"} → ${item.primarySemAfterLabel}",
+      )
+    }
+  }
+}
+
+@Composable
+private fun ParameterTableRow(
+  labelMarkup: String,
+  valueText: String,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Row(
+    modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(
-      text = "k_e ${item.previousKeLabel} → ${item.newKeLabel}",
+    MathFormulaText(
+      text = labelMarkup,
       style = typography.monoMicro,
-      color = colors.inkSecondary,
+      color = colors.inkMuted,
+      subscriptColor = colors.inkMuted,
     )
     Text(
-      text = item.clampBandLabel,
+      text = valueText,
       style = typography.monoMicro,
-      color = colors.xp,
+      color = colors.inkSecondary,
     )
   }
 }
