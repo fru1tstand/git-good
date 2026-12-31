@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.workout.entry
 
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
@@ -126,8 +125,10 @@ internal object SetEntryValidator {
     leftText: String,
     rightText: String,
     pinnedTexts: Map<MetricDimension, String>,
-    touchedAnchor: Boolean,
-    touchedReactive: Boolean,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
+    unpinAnchor: Boolean = false,
+    unpinReactive: Boolean = false,
     paceUnit: PaceUnit = state.defaultPaceUnit,
   ): ParsedPlannedTarget {
     return when (
@@ -145,18 +146,6 @@ internal object SetEntryValidator {
       is ParsedMetricSave.Invalid -> ParsedPlannedTarget.Invalid(parsed.error)
       is ParsedMetricSave.Valid -> {
         val m = parsed.event
-        val anchorChanged = when {
-          m.anchorValue == null && state.plannedAnchor == null -> false
-          m.anchorValue == null || state.plannedAnchor == null -> true
-          state.anchorDimension == AnchorDimension.SPEED ->
-            abs(m.anchorValue - state.plannedAnchor) > 1e-4
-          else -> m.anchorValue != state.plannedAnchor
-        }
-        val reactiveChanged = if (state.isUnilateralSplit) {
-          m.leftReactive != state.plannedReactiveLeft || m.rightReactive != state.plannedReactiveRight
-        } else {
-          m.reactiveValue != state.plannedReactive
-        }
         ParsedPlannedTarget.Valid(
           SetEntryUiEvent.SavePlannedTarget(
             setId = state.setId,
@@ -164,8 +153,10 @@ internal object SetEntryValidator {
             reactiveValue = m.reactiveValue,
             leftReactive = m.leftReactive,
             rightReactive = m.rightReactive,
-            pinAnchor = touchedAnchor || anchorChanged,
-            pinReactive = touchedReactive || reactiveChanged,
+            pinAnchor = pinAnchor,
+            pinReactive = pinReactive,
+            unpinAnchor = unpinAnchor,
+            unpinReactive = unpinReactive,
             pinnedValues = m.pinnedValues,
           ),
         )

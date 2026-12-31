@@ -34,7 +34,7 @@ class CompactEffortAndRirTest {
 
   @Test
   fun compactEffortStrip_supportsDismissLockAndHoldToUnlockTransitions() {
-    var effort by mutableStateOf(6f)
+    var effort by mutableStateOf(3f)
     var isLocked by mutableStateOf(false)
     var lockApplyClicks = 0
     var dismissClicks = 0

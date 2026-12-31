@@ -7,6 +7,7 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.EffectiveLoad
 import me.fru1t.gitgood.core.model.EffectiveLoadResult
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
@@ -109,19 +110,25 @@ object PredictionMath {
   }
 
   /**
-   * Piecewise-linear Effort Slider (`0..10`) overload fraction:
-   * `0 -> 0%`, `5 -> +1.5%`, `10 -> +4.0%`.
+   * Effort Slider (`0..6`) overload fraction sourced from [EffortLevelSpec] when using
+   * [XpEconomyConfig.Default], or piecewise-linearly interpolated over `0..EffortLevelSpec.MAX`
+   * (`0 -> lowOverload`, `DEFAULT -> midOverload`, `MAX -> highOverload`) for custom configs.
    */
   fun effortOverloadFraction(
     effortSlider: Int,
     config: XpEconomyConfig = XpEconomyConfig.Default,
   ): Double {
-    val clamped = effortSlider.coerceIn(0, 10)
-    return if (clamped <= 5) {
-      val t = clamped / 5.0
+    val clamped = EffortLevelSpec.clamp(effortSlider)
+    if (config == XpEconomyConfig.Default) {
+      return EffortLevelSpec.resolve(clamped).overloadFraction
+    }
+    val mid = EffortLevelSpec.DEFAULT
+    val max = EffortLevelSpec.MAX
+    return if (clamped <= mid) {
+      val t = clamped / mid.toDouble()
       config.effortSliderLowOverload + t * (config.effortSliderMidOverload - config.effortSliderLowOverload)
     } else {
-      val t = (clamped - 5) / 5.0
+      val t = (clamped - mid) / (max - mid).toDouble()
       config.effortSliderMidOverload + t * (config.effortSliderHighOverload - config.effortSliderMidOverload)
     }
   }

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
@@ -92,6 +93,8 @@ internal fun PlannerConstraintsCard(
         }
       }
 
+      val clampedEffort = EffortLevelSpec.clamp(content.effortSlider)
+      val effortSpec = EffortLevelSpec.resolve(clampedEffort)
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -99,31 +102,31 @@ internal fun PlannerConstraintsCard(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = "Effort Readiness: ${content.effortSlider} / 10",
+            text = "Effort Readiness: ${effortSpec.label} ($clampedEffort/${EffortLevelSpec.MAX})",
             modifier = Modifier.testTag("planner_effort_label"),
           )
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
               onClick = {
-                onEvent(SingleWorkoutPlannerUiEvent.EffortSliderChanged(content.effortSlider - 1))
+                onEvent(SingleWorkoutPlannerUiEvent.EffortSliderChanged(clampedEffort - 1))
               },
-              enabled = content.effortSlider > 0,
+              enabled = clampedEffort > EffortLevelSpec.MIN,
               modifier = Modifier.testTag("planner_effort_minus"),
             ) { Text(text = "-") }
             OutlinedButton(
               onClick = {
-                onEvent(SingleWorkoutPlannerUiEvent.EffortSliderChanged(content.effortSlider + 1))
+                onEvent(SingleWorkoutPlannerUiEvent.EffortSliderChanged(clampedEffort + 1))
               },
-              enabled = content.effortSlider < 10,
+              enabled = clampedEffort < EffortLevelSpec.MAX,
               modifier = Modifier.testTag("planner_effort_plus"),
             ) { Text(text = "+") }
           }
         }
         Slider(
-          value = content.effortSlider.toFloat(),
+          value = clampedEffort.toFloat(),
           onValueChange = { onEvent(SingleWorkoutPlannerUiEvent.EffortSliderChanged(it.roundToInt())) },
-          valueRange = 0f..10f,
-          steps = 9,
+          valueRange = EffortLevelSpec.MIN.toFloat()..EffortLevelSpec.MAX.toFloat(),
+          steps = 5,
           modifier = Modifier
             .fillMaxWidth()
             .testTag("planner_effort_slider"),

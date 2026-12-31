@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.history.CopyCommitToDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 
 /**
  * Clones a historical [CommitAggregate] into a standalone `COPY` [DraftAggregate]
@@ -62,7 +63,7 @@ class CopyCommitToDraftUseCaseImpl @Inject constructor(
     val copiedDraft = commitCopyHelper.buildCopyDraftFromCommit(
       commitAgg = commitAgg,
       copiedFromTemplateName = templateName,
-      effortSlider = commitAgg.segments.lastOrNull()?.segment?.effortSlider ?: 5,
+      effortSlider = commitAgg.segments.lastOrNull()?.segment?.effortSlider ?: EffortLevelSpec.DEFAULT,
       todayLocalDate = clockProvider.currentLocalDate(),
       nowUtc = clockProvider.nowUtcMillis(),
     )

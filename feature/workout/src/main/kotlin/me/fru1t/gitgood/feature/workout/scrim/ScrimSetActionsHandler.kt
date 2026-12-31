@@ -1,12 +1,9 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
-import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
@@ -14,12 +11,10 @@ import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
-import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.feature.workout.canvas.ActiveWorkoutOptimisticHelper
 import me.fru1t.gitgood.feature.workout.canvas.PendingTargetPropagation
 import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
+import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 
@@ -37,6 +32,7 @@ internal class ScrimSetActionsHandler(
   private val currentContent: () -> ExerciseScrimContent?,
   private val updateContent: ((ExerciseScrimContent) -> ExerciseScrimContent) -> Unit,
   private val setOverlayTarget: (ScrimOverlayTarget?) -> Unit,
+  private val updateOverlayTarget: ((ScrimOverlayTarget?) -> ScrimOverlayTarget?) -> Unit = {},
   private val onPendingPropagationChanged: (PendingTargetPropagation?) -> Unit = {},
 ) {
 
@@ -107,6 +103,7 @@ internal class ScrimSetActionsHandler(
       SetEntryUiEvent.Dismiss -> setOverlayTarget(null)
       is SetEntryUiEvent.SaveMetrics -> saveMetrics(event)
       is SetEntryUiEvent.SavePlannedTarget -> savePlannedTarget(event)
+      is SetEntryUiEvent.RequestEffortPreview -> requestEffortPreview(event)
       is SetEntryUiEvent.ToggleLrSplit -> toggleUnilateralSplit(event.setId)
       is SetEntryUiEvent.UpdateTargetZone -> runMutation {
         mutateDraftUseCase.editSetMetrics(
@@ -194,6 +191,39 @@ internal class ScrimSetActionsHandler(
     }
   }
 
+  private fun requestEffortPreview(event: SetEntryUiEvent.RequestEffortPreview) {
+    scope.launch(dispatchers.io) {
+      val res = mutateDraftUseCase.previewSetMetricForEffort(
+        setId = event.setId,
+        anchorOverride = event.anchorValue,
+        reactiveOverride = event.reactiveValue,
+        leftOverride = event.leftReactive,
+        rightOverride = event.rightReactive,
+        isAnchorManual = event.isAnchorManual,
+        isReactiveManual = event.isReactiveManual,
+      )
+      if (res is AppResult.Ok) {
+        val p = res.value
+        updateOverlayTarget { target ->
+          val editor = target as? ScrimOverlayTarget.MetricEditor
+          if (editor != null && editor.setId == event.setId) {
+            editor.copy(
+              effortPreview = MetricEffortPreviewUi(
+                requestId = event.requestId,
+                anchor = p.anchor,
+                reactive = p.reactive,
+                leftReactive = p.leftReactive,
+                rightReactive = p.rightReactive,
+              ),
+            )
+          } else {
+            target
+          }
+        }
+      }
+    }
+  }
+
   private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
     scope.launch(dispatchers.io) {
       val result = mutateDraftUseCase.savePlannedSetTarget(
@@ -204,13 +234,14 @@ internal class ScrimSetActionsHandler(
         right = event.rightReactive,
         pinAnchor = event.pinAnchor,
         pinReactive = event.pinReactive,
+        unpinAnchor = event.unpinAnchor,
+        unpinReactive = event.unpinReactive,
       )
       when (result) {
         is AppResult.Ok -> {
           setOverlayTarget(null)
           val pending = if (event.pinAnchor || event.pinReactive) {
-            val ctx = latestContext()
-            val draftSnapshot = ctx?.let(::toSyntheticDraftState)
+            val draftSnapshot = latestContext()?.let(ScrimSetOverlayMapper::toSyntheticDraftState)
             ActiveWorkoutOptimisticHelper.buildPendingPropagation(draftSnapshot, event)
           } else {
             null
@@ -238,9 +269,7 @@ internal class ScrimSetActionsHandler(
     }
   }
 
-  fun dismissTargetPropagation() {
-    onPendingPropagationChanged(null)
-  }
+  fun dismissTargetPropagation() = onPendingPropagationChanged(null)
 
   companion object {
     fun resolvePropagationPrompt(
@@ -249,32 +278,8 @@ internal class ScrimSetActionsHandler(
     ): TargetPropagationPromptUi? {
       if (pending == null) return null
       return ActiveWorkoutOptimisticHelper.resolvePropagationPrompt(
-        draft = toSyntheticDraftState(ctx),
+        draft = ScrimSetOverlayMapper.toSyntheticDraftState(ctx),
         pending = pending,
-      )
-    }
-
-    private fun toSyntheticDraftState(ctx: ExerciseScrimContext): ActiveDraftState {
-      val exItem = ScrimSetOverlayMapper.toDraftExerciseItem(ctx)
-      val section = ActiveDraftSectionItem(
-        sectionId = "scrim_${ctx.draftExerciseId}",
-        sortOrder = 0,
-        isSupersetGroup = false,
-        exercises = listOf(exItem),
-        completedSets = ctx.todaySets.filter { it.isCompleted },
-        plannedSets = ctx.todaySets.filter { !it.isCompleted },
-      )
-      return ActiveDraftState(
-        draftId = "scrim_${ctx.draftExerciseId}",
-        state = DraftState.ACTIVE,
-        originType = OriginType.BLANK,
-        originLocalDate = LocalDate.MIN,
-        effortSlider = 5,
-        completedSetRowsCount = section.completedSets.size,
-        totalSetRowsCount = ctx.todaySets.size,
-        totalCompletedExercises = 0,
-        totalCompletedReps = 0,
-        sections = listOf(section),
       )
     }
   }

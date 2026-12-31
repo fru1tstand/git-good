@@ -281,5 +281,9 @@ private fun DataLabOverviewBody(
         onDismiss = { onEvent(DataLabOverviewUiEvent.DismissInsightClicked(it)) },
       )
     }
+
+    item(key = "datalab_todo_notes") {
+      DataLabOverviewTodoNotesSection()
+    }
   }
 }

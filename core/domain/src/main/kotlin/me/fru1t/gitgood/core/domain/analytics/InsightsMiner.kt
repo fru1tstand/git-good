@@ -14,7 +14,7 @@ object InsightsMiner {
 
   const val MIN_BUCKET_N: Int = 10
   private const val DELTA_EPSILON: Double = 1e-6
-  private const val HIGH_EFFORT_THRESHOLD: Int = 7
+  private const val HIGH_EFFORT_THRESHOLD: Int = 4
   private const val MILLIS_PER_MINUTE: Double = 60_000.0
   private const val DENSITY_PRE_SET_MIN: Double = 0.75
 

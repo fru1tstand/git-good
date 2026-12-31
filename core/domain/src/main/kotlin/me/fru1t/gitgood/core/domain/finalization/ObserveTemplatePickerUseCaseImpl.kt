@@ -32,6 +32,7 @@ import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.domain.analytics.TodayHubMuscleSummaryBuilder
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDailySnapshot
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.SeasonId
@@ -276,6 +277,6 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
   )
 
   companion object {
-    private const val DEFAULT_EFFORT_SLIDER = 5
+    private const val DEFAULT_EFFORT_SLIDER = EffortLevelSpec.DEFAULT
   }
 }

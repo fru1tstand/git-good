@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.canvas.TargetPropagationPromptUi
+import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
@@ -213,6 +214,7 @@ internal sealed interface ScrimOverlayTarget {
     val setId: String,
     val isCustomAchievedCompletion: Boolean,
     val initialField: MetricTargetField,
+    val effortPreview: MetricEffortPreviewUi? = null,
   ) : ScrimOverlayTarget
 
   data class AttributesPopover(val setId: String) : ScrimOverlayTarget
@@ -241,11 +243,7 @@ sealed interface ExerciseScrimUiEvent {
   data class ToggleSetComplete(val setId: String) : ExerciseScrimUiEvent
   data class CompleteSetAsPlanned(val setId: String) : ExerciseScrimUiEvent
   data class UncompleteSet(val setId: String) : ExerciseScrimUiEvent
-  data class OpenMetricEditor(
-    val setId: String,
-    val focusAnchor: Boolean,
-    val isCustomAchievedCompletion: Boolean,
-  ) : ExerciseScrimUiEvent
+  data class OpenMetricEditor(val setId: String, val focusAnchor: Boolean, val isCustomAchievedCompletion: Boolean) : ExerciseScrimUiEvent
 
   data class OpenAttributesPopover(val setId: String) : ExerciseScrimUiEvent
   data class ToggleUnilateralSplit(val setId: String) : ExerciseScrimUiEvent

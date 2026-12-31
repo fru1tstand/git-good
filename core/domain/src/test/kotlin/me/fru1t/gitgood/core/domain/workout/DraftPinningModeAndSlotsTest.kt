@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.domain.management.PortabilitySnapshotMapper
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -80,8 +81,8 @@ class DraftPinningModeAndSlotsTest {
     assertTrue(s0Pinned.isAnchorPinned && s0Pinned.isReactivePinned)
     assertFalse(s0Pinned.isCompleted)
 
-    // Move effort slider to 10 (max)
-    assertTrue(harness.mutateDraftUseCase.setEffortSlider(10) is AppResult.Ok)
+    // Move effort slider to max (6)
+    assertTrue(harness.mutateDraftUseCase.setEffortSlider(EffortLevelSpec.MAX) is AppResult.Ok)
     val atHighEffort = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.associateBy { it.id }
 
     // Both pinned: strictly untouched
@@ -126,7 +127,7 @@ class DraftPinningModeAndSlotsTest {
   @Test
   fun setCountModeFixed3VsAutoScalesUneditedExercisesAndRespectsManualEditsAndDeload() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
-    harness.startDraftUseCase.start(LaunchSource.BlankSlate, effortSlider = 5)
+    harness.startDraftUseCase.start(LaunchSource.BlankSlate, effortSlider = EffortLevelSpec.DEFAULT)
     assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_press_1") is AppResult.Ok)
     assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_row_1") is AppResult.Ok)
 
@@ -135,8 +136,8 @@ class DraftPinningModeAndSlotsTest {
     assertEquals(3, draft.sections[0].exercises.single().sets.size)
     assertEquals(3, draft.sections[1].exercises.single().sets.size)
 
-    // In FIXED_3, effort slider 10 does NOT change working set count
-    harness.mutateDraftUseCase.setEffortSlider(10)
+    // In FIXED_3, effort slider MAX does NOT change working set count
+    harness.mutateDraftUseCase.setEffortSlider(EffortLevelSpec.MAX)
     draft = harness.draftStore.getActiveDraft()!!
     assertEquals(3, draft.sections[0].exercises.single().sets.size)
 
@@ -147,7 +148,7 @@ class DraftPinningModeAndSlotsTest {
     assertTrue(draft.sections[1].exercises.single().exercise.isSetCountManuallyEdited)
     assertEquals(4, draft.sections[1].exercises.single().sets.size)
 
-    // Switch to AUTO at effort 10 -> unedited ex_press_1 scales to 4; manually edited ex_row_1 stays 4
+    // Switch to AUTO at effort MAX -> unedited ex_press_1 scales to 4; manually edited ex_row_1 stays 4
     harness.mutateDraftUseCase.setSetCountMode(DraftSetCountMode.AUTO)
     draft = harness.draftStore.getActiveDraft()!!
     assertEquals(DraftSetCountMode.AUTO, draft.draft.setCountMode)
@@ -275,12 +276,12 @@ class DraftPinningModeAndSlotsTest {
     harness.exerciseStore.upsertExerciseAndVersion(uniEx.copy(defaultStationPresetId = uniPreset.id), uniVer)
     harness.commitStore.upsertCommitAggregate(SyntheticFixtures.commitAggregate(commitId = "c_uni_hist", exerciseId = "ex_uni_curl", setCount = 3))
 
-    assertTrue(harness.startDraftUseCase.start(LaunchSource.BlankSlate, effortSlider = 5) is AppResult.Ok)
+    assertTrue(harness.startDraftUseCase.start(LaunchSource.BlankSlate, effortSlider = EffortLevelSpec.DEFAULT) is AppResult.Ok)
     assertTrue(harness.mutateDraftUseCase.addExerciseSection("ex_uni_curl") is AppResult.Ok)
     val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
     assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 3 && it.all { s -> s.isUnilateralSplit } })
 
-    assertTrue(harness.mutateDraftUseCase.setEffortSlider(10) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.setEffortSlider(EffortLevelSpec.MAX) is AppResult.Ok)
     assertTrue(harness.mutateDraftUseCase.setSetCountMode(DraftSetCountMode.AUTO) is AppResult.Ok)
     assertTrue(harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets.let { it.size == 4 && it.all { s -> s.isUnilateralSplit } })
 

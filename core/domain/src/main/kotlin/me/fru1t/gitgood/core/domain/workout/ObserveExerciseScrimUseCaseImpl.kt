@@ -224,6 +224,8 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
       calibrationCard = ScrimAnalyticsBuilder.buildCalibrationCard(detail, selectedTuple, calib, baselinePrediction.predictionTier),
       versionHistory = ScrimAnalyticsBuilder.buildVersionHistory(detail),
       hasSetupNotesOverride = draftEx.setupNotesOverride != null,
+      effortSlider = draftAgg.draft.effortSlider,
+      isEffortLocked = draftAgg.draft.isEffortLocked,
     )
   }
 }

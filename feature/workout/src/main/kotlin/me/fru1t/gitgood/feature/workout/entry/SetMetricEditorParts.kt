@@ -55,6 +55,8 @@ internal fun MetricLoadStepperCard(
   onStep: (Double) -> Unit,
   onAnchorTextChange: (String) -> Unit,
   onToggleAnchorSign: () -> Unit = {},
+  isAnchorManual: Boolean = false,
+  onResetAnchorToEffort: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -85,13 +87,8 @@ internal fun MetricLoadStepperCard(
     state.bwEffKg != null &&
     state.anchorDimension == AnchorDimension.WEIGHT
   ) {
-    val parsedAnchor = when {
-      anchorText.isBlank() -> 0.0
-      else -> (NumpadValidator.validate(
-        rawText = anchorText,
-        mode = NumpadMode.ANCHOR_DECIMAL,
-        allowNegativeLoad = state.allowNegativeAnchor,
-      ) as? NumpadValidationResult.Valid)?.value
+    val parsedAnchor = if (anchorText.isBlank()) 0.0 else {
+      (NumpadValidator.validate(anchorText, NumpadMode.ANCHOR_DECIMAL, state.allowNegativeAnchor) as? NumpadValidationResult.Valid)?.value
     }
     parsedAnchor?.let { raw ->
       val effKg = EffectiveLoad.computeTotal(
@@ -104,9 +101,7 @@ internal fun MetricLoadStepperCard(
       )
       "(${UnitFormatters.formatWeight(effKg, state.unitSystem)})"
     }
-  } else {
-    null
-  }
+  } else null
   val bwPrefix = if (state.bodyweightFraction >= 0.999) {
     "BW"
   } else {
@@ -143,6 +138,13 @@ internal fun MetricLoadStepperCard(
               modifier = Modifier.testTag("entry_bw_fraction_badge"),
             )
           }
+          MetricEffortStatusBadge(
+            isCompleted = state.isCompleted,
+            isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null,
+            isManual = isAnchorManual,
+            onResetToEffort = onResetAnchorToEffort,
+            tagPrefix = "entry_anchor",
+          )
           if (state.allowNegativeAnchor) {
             SmallChipButton(
               icon = GitGoodIconType.PLUS_MINUS,

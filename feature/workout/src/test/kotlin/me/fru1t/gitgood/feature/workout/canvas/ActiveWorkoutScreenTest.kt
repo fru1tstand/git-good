@@ -110,6 +110,9 @@ class ActiveWorkoutScreenTest {
       stationSnapshot = station,
       measurementProfile = MeasurementProfile.P01,
       bodyweightFraction = if (missingBw) 1.0 else 0.0,
+      preFatigueWarnings = listOf(
+        SynergistPreFatigueWarning(MajorMuscleGroup.BACK, -0.7, 0.88, "BACK pre-fatigued", readinessPct = 39f),
+      ),
       sets = allSets,
     )
     val total = allSets.size
@@ -118,7 +121,7 @@ class ActiveWorkoutScreenTest {
       state = DraftState.ACTIVE,
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
-      effortSlider = 5,
+      effortSlider = 3,
       completedSetRowsCount = completedCount,
       totalSetRowsCount = total,
       totalCompletedExercises = if (total >= 1 && completedCount == total) 1 else 0,
@@ -166,11 +169,16 @@ class ActiveWorkoutScreenTest {
     }
 
     composeRule.onNodeWithTag("state_success").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_synergist_warnings").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_synergist_warnings").assertDoesNotExist()
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_section_sec_1_fatigue_pills"))
+    composeRule.onNodeWithTag("workout_section_sec_1_fatigue_pills").assertIsDisplayed()
+    composeRule.onNodeWithTag("workout_fatigue_pill_sec_1_back")
+      .assertIsDisplayed()
+      .assertTextContains("Back 39%", substring = true)
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_set_set_p1"))
-    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertIsDisplayed()
-    composeRule.onNodeWithTag("workout_tier0_tooltip_dismiss_dex_1").performClick()
+    // Tier-0 tooltip stays hidden on initial load (only triggers post Lock & Set Goal cascade)
     composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
     composeRule.onNodeWithTag("workout_set_set_p1_reactive_metric")
       .assertTextContains("∞")

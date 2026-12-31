@@ -61,6 +61,8 @@ internal class ActiveWorkoutCommandHandler(
 
   fun handleEntryEvent(event: SetEntryUiEvent) = handleActiveWorkoutEntryEvent(
     event = event,
+    scope = scope,
+    dispatchers = dispatchers,
     flagsFlow = flagsFlow,
     mutateDraftUseCase = mutateDraftUseCase,
     latestDraft = latestDraft,
@@ -231,8 +233,15 @@ internal class ActiveWorkoutCommandHandler(
   private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
     scope.launch(dispatchers.main) {
       val result = mutateDraftUseCase.savePlannedSetTarget(
-        event.setId, event.anchorValue, event.reactiveValue,
-        event.leftReactive, event.rightReactive, event.pinAnchor, event.pinReactive,
+        setId = event.setId,
+        anchor = event.anchorValue,
+        reactive = event.reactiveValue,
+        left = event.leftReactive,
+        right = event.rightReactive,
+        pinAnchor = event.pinAnchor,
+        pinReactive = event.pinReactive,
+        unpinAnchor = event.unpinAnchor,
+        unpinReactive = event.unpinReactive,
       )
       when (result) {
         is AppResult.Ok -> {

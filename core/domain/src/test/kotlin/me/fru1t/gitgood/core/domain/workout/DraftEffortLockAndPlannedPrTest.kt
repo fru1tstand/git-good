@@ -5,10 +5,13 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
+import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,11 +53,11 @@ class DraftEffortLockAndPlannedPrTest {
         pinReactive = true,
       ) is AppResult.Ok,
     )
-    assertTrue(harness.mutateDraftUseCase.lockAndApplyEffortGoal(10) is AppResult.Ok)
+    assertTrue(harness.mutateDraftUseCase.lockAndApplyEffortGoal(EffortLevelSpec.MAX) is AppResult.Ok)
 
     val locked = harness.observeActiveDraftUseCase.observe().first()!!
     assertTrue(locked.isEffortLocked)
-    assertEquals(10, locked.effortSlider)
+    assertEquals(EffortLevelSpec.MAX, locked.effortSlider)
     val sets = locked.sections.single().exercises.single().sets
     assertEquals(155.0, sets[0].plannedAnchor!!, 1e-6)
     assertTrue(sets[1].plannedAnchor!! > initialAnchor)
@@ -128,5 +131,162 @@ class DraftEffortLockAndPlannedPrTest {
     val afterComplete = harness.observeActiveDraftUseCase.observe().first()!!
     val completedSet = afterComplete.sections.single().exercises.single().sets.first { it.isCompleted }
     assertTrue(PrType.ANCHOR_AT_REACTIVE in completedSet.prTypes)
+  }
+
+  @Test
+  fun lockedEffortPreviewAndSave_isOneWayAnchorToReactiveAndNoOpsTier0AndWarmup() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    harness.commitStore.upsertCommitAggregate(
+      SyntheticFixtures.commitAggregate(commitId = "c_hist", exerciseId = "ex_press_1", setCount = 2),
+    )
+    harness.startBlankAndAddExercises("ex_press_1", "ex_row_1", clearSeededSets = false)
+    assertTrue(harness.mutateDraftUseCase.lockAndApplyEffortGoal(EffortLevelSpec.DEFAULT) is AppResult.Ok)
+
+    val draft = harness.draftStore.getActiveDraft()!!
+    val pressSets = draft.sections[0].exercises.single().sets
+    val tier1Set = pressSets[0]
+    val warmupSet = pressSets[1]
+    assertTrue(harness.mutateDraftUseCase.toggleSetAttribute(warmupSet.id, SetAttribute.WARMUP) is AppResult.Ok)
+
+    // Tier-1 Anchor edit previews lower reps AND persists without marking reactive pinned
+    val anchorPreview = (
+      harness.mutateDraftUseCase.previewSetMetricForEffort(
+        setId = tier1Set.id,
+        anchorOverride = 180.0,
+        reactiveOverride = tier1Set.plannedReactive,
+        leftOverride = null,
+        rightOverride = null,
+        isAnchorManual = true,
+        isReactiveManual = false,
+      ) as AppResult.Ok
+      ).value
+    assertEquals(180.0, anchorPreview.anchor!!, 1e-6)
+    assertTrue(anchorPreview.reactive!! < tier1Set.plannedReactive!!)
+
+    assertTrue(
+      harness.mutateDraftUseCase.savePlannedSetTarget(
+        setId = tier1Set.id,
+        anchor = 180.0,
+        pinAnchor = true,
+        pinReactive = false,
+      ) is AppResult.Ok,
+    )
+    val afterAnchorSave = harness.draftStore.getActiveDraft()!!.sections[0].exercises.single().sets[0]
+    assertEquals(180.0, afterAnchorSave.plannedAnchor!!, 1e-6)
+    assertEquals(anchorPreview.reactive, afterAnchorSave.plannedReactive)
+    assertTrue(afterAnchorSave.isAnchorPinned)
+    assertFalse(afterAnchorSave.isReactivePinned)
+
+    // Failure-set counterexample: editing Reactive NEVER mutates Anchor
+    val reactivePreview = (
+      harness.mutateDraftUseCase.previewSetMetricForEffort(
+        setId = tier1Set.id,
+        anchorOverride = 180.0,
+        reactiveOverride = 3,
+        leftOverride = null,
+        rightOverride = null,
+        isAnchorManual = false,
+        isReactiveManual = true,
+      ) as AppResult.Ok
+      ).value
+    assertEquals(180.0, reactivePreview.anchor!!, 1e-6)
+    assertEquals(3, reactivePreview.reactive)
+
+    assertTrue(
+      harness.mutateDraftUseCase.savePlannedSetTarget(
+        setId = tier1Set.id,
+        reactive = 3,
+        pinAnchor = false,
+        pinReactive = true,
+      ) is AppResult.Ok,
+    )
+    val afterReactiveSave = harness.draftStore.getActiveDraft()!!.sections[0].exercises.single().sets[0]
+    assertEquals(180.0, afterReactiveSave.plannedAnchor!!, 1e-6)
+    assertEquals(3, afterReactiveSave.plannedReactive)
+    assertTrue(afterReactiveSave.isReactivePinned)
+
+    // Warmup set & Tier-0 set strictly no-op reactive
+    val warmupBefore = harness.draftStore.getActiveDraft()!!.sections[0].exercises.single().sets[1]
+    val warmupPreview = (
+      harness.mutateDraftUseCase.previewSetMetricForEffort(
+        setId = warmupBefore.id,
+        anchorOverride = 95.0,
+        reactiveOverride = 10,
+        leftOverride = null,
+        rightOverride = null,
+        isAnchorManual = true,
+        isReactiveManual = false,
+      ) as AppResult.Ok
+      ).value
+    assertEquals(10, warmupPreview.reactive)
+
+    val tier0Set = draft.sections[1].exercises.single().sets[0]
+    assertEquals(0, tier0Set.predictionTier)
+    assertNull(tier0Set.plannedAnchor)
+    val tier0Preview = (
+      harness.mutateDraftUseCase.previewSetMetricForEffort(
+        setId = tier0Set.id,
+        anchorOverride = 135.0,
+        reactiveOverride = tier0Set.plannedReactive,
+        leftOverride = null,
+        rightOverride = null,
+        isAnchorManual = true,
+        isReactiveManual = false,
+      ) as AppResult.Ok
+      ).value
+    assertEquals(tier0Set.plannedReactive, tier0Preview.reactive)
+  }
+
+  @Test
+  fun perMetricUnpin_ignoresIncomingValueAndRestoresEffortBaseline() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    harness.commitStore.upsertCommitAggregate(
+      SyntheticFixtures.commitAggregate(commitId = "c_hist", exerciseId = "ex_press_1", setCount = 2),
+    )
+    harness.startBlankAndAddExercises("ex_press_1", clearSeededSets = false)
+    val initialSet = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets[0]
+    val baseAnchor = initialSet.plannedAnchor!!
+    val baseReactive = initialSet.plannedReactive!!
+
+    // Pin both metrics to custom values
+    assertTrue(
+      harness.mutateDraftUseCase.savePlannedSetTarget(
+        setId = initialSet.id,
+        anchor = 185.0,
+        reactive = 4,
+        pinAnchor = true,
+        pinReactive = true,
+      ) is AppResult.Ok,
+    )
+
+    // Unpin anchor only: incoming anchor=999.0 is ignored and effort baseline is restored while reactive stays 4
+    assertTrue(
+      harness.mutateDraftUseCase.savePlannedSetTarget(
+        setId = initialSet.id,
+        anchor = 999.0,
+        unpinAnchor = true,
+      ) is AppResult.Ok,
+    )
+    val afterUnpinAnchor = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets[0]
+    assertFalse(afterUnpinAnchor.isAnchorPinned)
+    assertTrue(afterUnpinAnchor.isReactivePinned)
+    assertEquals(4, afterUnpinAnchor.plannedReactive)
+    assertTrue(afterUnpinAnchor.plannedAnchor!! != 185.0 && afterUnpinAnchor.plannedAnchor!! != 999.0)
+
+    // Unpin reactive only: incoming reactive=99 is ignored and baseline reactive is restored
+    assertTrue(
+      harness.mutateDraftUseCase.savePlannedSetTarget(
+        setId = initialSet.id,
+        reactive = 99,
+        unpinReactive = true,
+      ) is AppResult.Ok,
+    )
+    val afterUnpinReactive = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets[0]
+    assertFalse(afterUnpinAnchor.isAnchorPinned)
+    assertFalse(afterUnpinReactive.isReactivePinned)
+    assertEquals(baseAnchor, afterUnpinReactive.plannedAnchor!!, 1e-6)
+    assertEquals(baseReactive, afterUnpinReactive.plannedReactive)
+    assertNull(afterUnpinReactive.basePlannedAnchor)
+    assertNull(afterUnpinReactive.basePlannedReactive)
   }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -17,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MetricDimension
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
@@ -44,8 +44,14 @@ fun SetMetricEditorModal(
   var rightText by remember(state.setId, state.initialReactiveRightText) { mutableStateOf(state.initialReactiveRightText) }
   var paceUnit by remember(state.setId, state.defaultPaceUnit) { mutableStateOf(state.defaultPaceUnit) }
   var selectedZone by remember(state.setId, state.targetZone) { mutableStateOf(state.targetZone) }
-  var touchedAnchor by remember(state.setId) { mutableStateOf(false) }
-  var touchedReactive by remember(state.setId) { mutableStateOf(false) }
+  var isAnchorManual by remember(state.setId, state.isAnchorPinned) { mutableStateOf(state.isAnchorPinned) }
+  var isReactiveManual by remember(state.setId, state.isReactivePinned) { mutableStateOf(state.isReactivePinned) }
+  var editedAnchor by remember(state.setId) { mutableStateOf(false) }
+  var editedReactive by remember(state.setId) { mutableStateOf(false) }
+  var unpinAnchor by remember(state.setId) { mutableStateOf(false) }
+  var unpinReactive by remember(state.setId) { mutableStateOf(false) }
+  var previewRequestId by remember(state.setId) { mutableIntStateOf(0) }
+  var previewBaseReactive by remember(state.setId, state.plannedReactive) { mutableStateOf(state.plannedReactive) }
   val pinnedTexts = remember(state.setId, state.initialPinnedValues) {
     mutableStateMapOf<MetricDimension, String>().apply { putAll(state.initialPinnedValues) }
   }
@@ -54,18 +60,28 @@ fun SetMetricEditorModal(
   var isLrChained by remember(state.setId, state.isUnilateralSplit) {
     mutableStateOf(state.initialReactiveLeftText == state.initialReactiveRightText)
   }
+  val isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null
 
-  val isShortfall = !state.isCompleted && !state.isWarmup && !state.isDropSet &&
-    state.plannedReactive != null && run {
-    val entered = if (state.isUnilateralSplit) {
-      val l = SetEntryValidator.parseReactiveValue(leftText, state.reactiveDimension)
-      val r = SetEntryValidator.parseReactiveValue(rightText, state.reactiveDimension)
-      if (l != null && r != null) minOf(l, r) else null
-    } else {
-      SetEntryValidator.parseReactiveValue(reactiveText, state.reactiveDimension)
+  LaunchedEffect(state.effortPreview) {
+    val preview = state.effortPreview ?: return@LaunchedEffect
+    if (preview.requestId != previewRequestId) return@LaunchedEffect
+    if (!isAnchorManual && preview.anchor != null) {
+      anchorText = formatAnchorValueForInput(preview.anchor, currentState.anchorDimension, paceUnit)
     }
-    entered != null && entered < state.plannedReactive
+    if (!isReactiveManual) {
+      preview.reactive?.let { r ->
+        reactiveText = formatReactiveValueForInput(r, currentState.reactiveDimension)
+        previewBaseReactive = r
+      }
+      if (currentState.isUnilateralSplit) {
+        (preview.leftReactive ?: preview.reactive)?.let { leftText = formatReactiveValueForInput(it, currentState.reactiveDimension) }
+        (preview.rightReactive ?: preview.reactive)?.let { rightText = formatReactiveValueForInput(it, currentState.reactiveDimension) }
+      }
+    }
   }
+
+  val effectivePlannedReactive = previewBaseReactive ?: state.plannedReactive
+  val isShortfall = computeMetricShortfall(state, effectivePlannedReactive, reactiveText, leftText, rightText)
 
   fun submitMetrics(forceCompletion: Boolean) {
     when (
@@ -74,14 +90,8 @@ fun SetMetricEditorModal(
         paceUnit = paceUnit, targetZone = selectedZone, forceCustomCompletion = forceCompletion,
       )
     ) {
-      is SetEntryValidator.ParsedMetricSave.Valid -> {
-        localError = null
-        onEvent(parsed.event)
-      }
-      is SetEntryValidator.ParsedMetricSave.Invalid -> {
-        localError = parsed.error
-        validationErrorCount++
-      }
+      is SetEntryValidator.ParsedMetricSave.Valid -> { localError = null; onEvent(parsed.event) }
+      is SetEntryValidator.ParsedMetricSave.Invalid -> { localError = parsed.error; validationErrorCount++ }
     }
   }
 
@@ -89,44 +99,38 @@ fun SetMetricEditorModal(
     when (
       val parsed = SetEntryValidator.validateAndBuildPlannedTarget(
         currentState, anchorText, reactiveText, leftText, rightText, pinnedTexts,
-        touchedAnchor = touchedAnchor, touchedReactive = touchedReactive, paceUnit = paceUnit,
+        pinAnchor = editedAnchor, pinReactive = editedReactive,
+        unpinAnchor = unpinAnchor && !isAnchorManual, unpinReactive = unpinReactive && !isReactiveManual,
+        paceUnit = paceUnit,
       )
     ) {
-      is SetEntryValidator.ParsedPlannedTarget.Valid -> {
-        localError = null
-        onEvent(parsed.event)
-      }
-      is SetEntryValidator.ParsedPlannedTarget.Invalid -> {
-        localError = parsed.error
-        validationErrorCount++
-      }
+      is SetEntryValidator.ParsedPlannedTarget.Valid -> { localError = null; onEvent(parsed.event) }
+      is SetEntryValidator.ParsedPlannedTarget.Invalid -> { localError = parsed.error; validationErrorCount++ }
     }
   }
 
-  fun stepAnchor(delta: Double) {
-    touchedAnchor = true
-    localError = null
-    anchorText = NumpadValidator.step(
-      current = anchorText,
-      delta = delta,
-      mode = SetEntryValidator.anchorNumpadMode(currentState.anchorDimension),
-      allowNegativeLoad = currentState.allowNegativeAnchor,
-    )
+  fun dispatchEffortPreview(nextAnchorText: String, anchorManual: Boolean, reactiveManual: Boolean) {
+    val req = buildEffortPreviewRequestEvent(
+      currentState, previewRequestId + 1, nextAnchorText, reactiveText, leftText, rightText,
+      paceUnit, anchorManual, reactiveManual,
+    ) ?: return
+    previewRequestId = req.requestId
+    onEvent(req)
   }
 
-  fun stepReactiveText(current: String, delta: Int): String = NumpadValidator.step(
-    current = current,
-    delta = delta.toDouble(),
-    mode = SetEntryValidator.reactiveNumpadMode(currentState.reactiveDimension),
-    allowNegativeLoad = false,
+  fun onAnchorEdited(nextText: String) {
+    anchorText = nextText; isAnchorManual = true; editedAnchor = true; unpinAnchor = false; localError = null
+    if (currentState.isEffortLocked && !isReactiveManual) {
+      dispatchEffortPreview(nextText, anchorManual = true, reactiveManual = false)
+    }
+  }
+
+  fun stepAnchor(delta: Double) = onAnchorEdited(
+    NumpadValidator.step(anchorText, delta, SetEntryValidator.anchorNumpadMode(currentState.anchorDimension), currentState.allowNegativeAnchor),
   )
 
-  fun formatReactiveForInput(value: Int): String =
-    if (currentState.reactiveDimension == ReactiveDimension.DURATION) {
-      NumpadValidator.durationInputFromSeconds(value)
-    } else {
-      value.toString()
-    }
+  fun stepReactiveText(current: String, delta: Int): String =
+    NumpadValidator.step(current, delta.toDouble(), SetEntryValidator.reactiveNumpadMode(currentState.reactiveDimension), false)
 
   ModalScrimScaffold(
     onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
@@ -161,11 +165,21 @@ fun SetMetricEditorModal(
         }
       },
       onStep = { stepAnchor(it) },
-      onAnchorTextChange = { touchedAnchor = true; localError = null; anchorText = it },
+      onAnchorTextChange = ::onAnchorEdited,
       onToggleAnchorSign = {
-        touchedAnchor = true
+        onAnchorEdited(NumpadValidator.toggleSign(anchorText, NumpadMode.ANCHOR_DECIMAL, currentState.allowNegativeAnchor))
+      },
+      isAnchorManual = isAnchorManual,
+      onResetAnchorToEffort = {
+        isAnchorManual = false
+        editedAnchor = false
+        unpinAnchor = true
         localError = null
-        anchorText = NumpadValidator.toggleSign(anchorText, NumpadMode.ANCHOR_DECIMAL, currentState.allowNegativeAnchor)
+        if (isTier0Uncalibrated || currentState.isWarmup) {
+          anchorText = currentState.initialAnchorText
+        } else {
+          dispatchEffortPreview(anchorText, anchorManual = false, reactiveManual = isReactiveManual)
+        }
       },
     )
 
@@ -176,32 +190,28 @@ fun SetMetricEditorModal(
       rightText = rightText,
       isLrChained = isLrChained,
       isShortfall = isShortfall,
-      onStepSingle = { touchedReactive = true; localError = null; reactiveText = stepReactiveText(reactiveText, it) },
-      onSelectPreset = { touchedReactive = true; localError = null; reactiveText = formatReactiveForInput(it) },
-      onReactiveTextChange = { touchedReactive = true; localError = null; reactiveText = it },
+      onStepSingle = { isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null; reactiveText = stepReactiveText(reactiveText, it) },
+      onSelectPreset = { isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null; reactiveText = formatReactiveValueForInput(it, currentState.reactiveDimension) },
+      onReactiveTextChange = { isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null; reactiveText = it },
       onStepLeft = { delta ->
-        touchedReactive = true
-        localError = null
+        isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null
         val next = stepReactiveText(leftText, delta)
         leftText = next
         if (isLrChained) rightText = next
       },
       onStepRight = { delta ->
-        touchedReactive = true
-        localError = null
+        isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null
         val next = stepReactiveText(rightText, delta)
         rightText = next
         if (isLrChained) leftText = next
       },
       onLeftTextChange = { next ->
-        touchedReactive = true
-        localError = null
+        isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null
         leftText = next
         if (isLrChained) rightText = next
       },
       onRightTextChange = { next ->
-        touchedReactive = true
-        localError = null
+        isReactiveManual = true; editedReactive = true; unpinReactive = false; localError = null
         rightText = next
         if (isLrChained) leftText = next
       },
@@ -211,25 +221,29 @@ fun SetMetricEditorModal(
           isLrChained = false
         } else {
           isLrChained = true
-          val lVal = SetEntryValidator.parseReactiveValue(leftText, state.reactiveDimension)
-          val rVal = SetEntryValidator.parseReactiveValue(rightText, state.reactiveDimension)
-          val syncVal = when {
-            lVal != null && rVal != null -> maxOf(lVal, rVal)
-            lVal != null -> lVal
-            rVal != null -> rVal
-            else -> null
-          }
-          if (syncVal != null) {
-            val formatted = formatReactiveForInput(syncVal)
+          resolveChainSyncFormatted(leftText, rightText, state.reactiveDimension)?.let { formatted ->
             if (leftText != formatted || rightText != formatted) {
-              touchedReactive = true
-              leftText = formatted
-              rightText = formatted
+              isReactiveManual = true; editedReactive = true; unpinReactive = false
+              leftText = formatted; rightText = formatted
             }
           }
         }
       },
       onToggleLrSplit = { onEvent(SetEntryUiEvent.ToggleLrSplit(state.setId)) },
+      isReactiveManual = isReactiveManual,
+      onResetReactiveToEffort = {
+        isReactiveManual = false
+        editedReactive = false
+        unpinReactive = true
+        localError = null
+        if (isTier0Uncalibrated || currentState.isWarmup) {
+          reactiveText = currentState.initialReactiveText
+          leftText = currentState.initialReactiveLeftText
+          rightText = currentState.initialReactiveRightText
+        } else {
+          dispatchEffortPreview(anchorText, anchorManual = isAnchorManual, reactiveManual = false)
+        }
+      },
     )
 
     if (state.showTargetZoneSelector) {

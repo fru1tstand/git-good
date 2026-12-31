@@ -57,6 +57,8 @@ internal object MutateDraftTargetPropagation {
               reactive = reactive,
               left = left,
               right = right,
+              pinAnchor = pinAnchor,
+              pinReactive = pinReactive,
             )
           }
         },
@@ -78,30 +80,46 @@ internal object MutateDraftTargetPropagation {
     reactive: Int?,
     left: Int?,
     right: Int?,
+    pinAnchor: Boolean,
+    pinReactive: Boolean,
   ): DraftSet {
     val baseAnchor = target.basePlannedAnchor ?: target.plannedAnchor
     val baseReactive = target.basePlannedReactive ?: target.plannedReactive
 
-    val nextAnchor = anchor ?: source.plannedAnchor
-    val nextAnchorPinned = nextAnchor != null
+    val nextAnchor = if (pinAnchor) (anchor ?: source.plannedAnchor) else target.plannedAnchor
+    val nextAnchorPinned = if (pinAnchor) (nextAnchor != null) else target.isAnchorPinned
 
-    val nextUnilateral = source.isUnilateralSplit || (left != null && right != null)
-    val nextLeft = if (nextUnilateral) {
-      left ?: source.plannedReactiveLeft ?: reactive ?: source.plannedReactive
+    val nextUnilateral: Boolean
+    val nextLeft: Int?
+    val nextRight: Int?
+    val nextReactive: Int?
+    val nextReactivePinned: Boolean
+
+    if (pinReactive) {
+      nextUnilateral = source.isUnilateralSplit || (left != null && right != null)
+      nextLeft = if (nextUnilateral) {
+        left ?: source.plannedReactiveLeft ?: reactive ?: source.plannedReactive
+      } else {
+        null
+      }
+      nextRight = if (nextUnilateral) {
+        right ?: source.plannedReactiveRight ?: reactive ?: source.plannedReactive
+      } else {
+        null
+      }
+      nextReactive = when {
+        reactive != null -> reactive
+        nextUnilateral && nextLeft != null && nextRight != null -> (nextLeft + nextRight) / 2
+        else -> source.plannedReactive
+      }
+      nextReactivePinned = nextReactive != null
     } else {
-      null
+      nextUnilateral = target.isUnilateralSplit
+      nextLeft = target.plannedReactiveLeft
+      nextRight = target.plannedReactiveRight
+      nextReactive = target.plannedReactive
+      nextReactivePinned = target.isReactivePinned
     }
-    val nextRight = if (nextUnilateral) {
-      right ?: source.plannedReactiveRight ?: reactive ?: source.plannedReactive
-    } else {
-      null
-    }
-    val nextReactive = when {
-      reactive != null -> reactive
-      nextUnilateral && nextLeft != null && nextRight != null -> (nextLeft + nextRight) / 2
-      else -> source.plannedReactive
-    }
-    val nextReactivePinned = nextReactive != null
 
     return target.copy(
       plannedAnchor = nextAnchor,

@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftSection
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.StationSnapshot
 
@@ -189,7 +190,7 @@ class CommitCopyHelper @Inject constructor(
         workoutTemplateId = null,
         branchId = null,
         copiedFromTemplateName = copiedFromTemplateName,
-        effortSlider = effortSlider.coerceIn(0, 10),
+        effortSlider = EffortLevelSpec.clamp(effortSlider),
         startedAtUtc = nowUtc,
         lastActivityAtUtc = nowUtc,
         firstSetTimestampUtc = null,

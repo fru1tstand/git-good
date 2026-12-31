@@ -442,7 +442,7 @@ class ExerciseScrimViewModelTest {
     )
     advanceUntilIdle()
     val prompt = (vm.uiState.value.loadState as UiLoadState.Success).data.targetPropagationPrompt
-    assertEquals("Apply 145 lb × 8 reps to 1 remaining set?", prompt?.summaryLabel)
+    assertEquals("Apply 145 lb to 1 remaining set?", prompt?.summaryLabel)
 
     vm.onEvent(ExerciseScrimUiEvent.ApplyTargetPropagation)
     advanceUntilIdle()

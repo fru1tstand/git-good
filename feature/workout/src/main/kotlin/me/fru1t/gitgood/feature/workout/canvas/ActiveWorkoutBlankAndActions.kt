@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.AddExerciseMuscleCard
@@ -56,7 +57,7 @@ fun BlankSlateWorkoutContent(
       onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
       isLocked = footerState.isEffortLocked,
       onLockAndApply = {
-        onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(draftSlider.roundToInt().coerceIn(0, 10)))
+        onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(EffortLevelSpec.clamp(draftSlider.roundToInt())))
       },
       onDismissEffort = { onEvent(ActiveWorkoutUiEvent.DismissEffortCard) },
       onUnlockEffort = { onEvent(ActiveWorkoutUiEvent.UnlockEffortSlider) },
@@ -137,9 +138,6 @@ internal fun computeFlatListKeys(state: ActiveWorkoutUiState): List<String> {
   return buildList {
     add("session_eyebrow")
     add("draft_effort_strip")
-    if (content.synergistPreFatigueWarnings.isNotEmpty()) {
-      add("session_warnings")
-    }
     if (content.unifiedCompletedSets.isNotEmpty()) {
       add("unified_completed_header")
       content.unifiedCompletedSets.forEach { add("set_${it.set.setId}") }

@@ -2,6 +2,7 @@ package me.fru1t.gitgood.core.contracts.workout
 
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseFamily
@@ -40,7 +41,7 @@ interface PredictionEngine {
     exercise: Exercise,
     activeVersion: ExerciseVersion,
     exerciseCalibration: ExerciseCalibration? = null,
-    effortSlider: Int = 5,
+    effortSlider: Int = EffortLevelSpec.DEFAULT,
     bwEffKg: Double? = null,
   ): Map<String, LiveAdjustmentChip>
 
@@ -88,7 +89,7 @@ interface PredictionEngine {
     muscleScales: List<ExerciseMuscleScale> = emptyList(),
     muscleStrengthIndices: List<MuscleStrengthIndex> = emptyList(),
     familiesById: Map<String, ExerciseFamily> = emptyMap(),
-    effortSlider: Int = 5,
+    effortSlider: Int = EffortLevelSpec.DEFAULT,
     deloadActive: Boolean = false,
     bwEffKg: Double? = null,
   ): List<SwapCandidate>

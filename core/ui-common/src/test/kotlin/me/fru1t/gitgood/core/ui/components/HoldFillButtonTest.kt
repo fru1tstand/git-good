@@ -1,8 +1,10 @@
 package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,5 +133,46 @@ class HoldFillButtonTest {
     composeRule.onNodeWithTag("hold_btn_trigger").performTouchInput { up() }
     composeRule.mainClock.advanceTimeBy(60L)
     assertEquals(2, holdCompletions)
+  }
+
+  @Test
+  fun externalProgress_drivesHoldAndReportsHoldingStateTransitions() {
+    var holdCompletions = 0
+    val holdingTransitions = mutableListOf<Boolean>()
+    lateinit var capturedProgress: Animatable<Float, *>
+
+    composeRule.setContent {
+      GitGoodTheme {
+        capturedProgress = remember { Animatable(0f) }
+        HoldFillButton(
+          onHoldComplete = { holdCompletions++ },
+          holdDurationMs = 200L,
+          fillDirection = HoldFillDirection.HORIZONTAL_LTR,
+          drawInternalFill = false,
+          externalProgress = capturedProgress,
+          onHoldingChanged = { holdingTransitions += it },
+          modifier = Modifier.testTag("hold_btn_external"),
+        ) {
+          Text(text = "Log")
+        }
+      }
+    }
+
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onNodeWithTag("hold_btn_external").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(80L)
+    assertTrue(holdingTransitions.last())
+    assertTrue(capturedProgress.value > 0.1f)
+    composeRule.onNodeWithTag("hold_btn_external").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(150L)
+    assertFalse(holdingTransitions.last())
+    assertEquals(0, holdCompletions)
+
+    composeRule.onNodeWithTag("hold_btn_external").performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(240L)
+    composeRule.onNodeWithTag("hold_btn_external").performTouchInput { up() }
+    composeRule.mainClock.advanceTimeBy(60L)
+    assertEquals(1, holdCompletions)
+    assertFalse(holdingTransitions.last())
   }
 }

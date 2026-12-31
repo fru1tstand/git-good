@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.feature.workout.entry.MetricEffortPreviewUi
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
@@ -20,6 +21,7 @@ sealed interface OverlayTarget {
     val setId: String,
     val isCustomAchievedCompletion: Boolean,
     val initialField: MetricTargetField,
+    val effortPreview: MetricEffortPreviewUi? = null,
   ) : OverlayTarget
 
   data class AttributesPopover(val setId: String) : OverlayTarget
@@ -252,38 +254,44 @@ internal object ActiveWorkoutOptimisticHelper {
     pending: PendingTargetPropagation,
     remainingCount: Int,
   ): String {
-    val anchorVal = pending.anchorValue ?: source.plannedAnchor
-    val anchorPart = if (anchorVal != null) {
-      if (exercise.bodyweightFraction > 0.0 &&
-        exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
-      ) {
-        UnitFormatters.formatBodyweightAnchorFull(
-          rawAnchor = anchorVal,
-          bodyweightFraction = exercise.bodyweightFraction,
+    val anchorPart = if (pending.pinAnchor) {
+      val anchorVal = pending.anchorValue ?: source.plannedAnchor
+      anchorVal?.let {
+        if (exercise.bodyweightFraction > 0.0 &&
+          exercise.measurementProfile.anchorDimension == AnchorDimension.WEIGHT
+        ) {
+          UnitFormatters.formatBodyweightAnchorFull(
+            rawAnchor = it,
+            bodyweightFraction = exercise.bodyweightFraction,
+            inputUnit = source.stationSnapshot.inputUnit,
+          )
+        } else {
+          null
+        } ?: UnitFormatters.formatAnchorValue(
+          rawAnchor = it,
+          profile = exercise.measurementProfile,
           inputUnit = source.stationSnapshot.inputUnit,
         )
-      } else {
-        null
-      } ?: UnitFormatters.formatAnchorValue(
-        rawAnchor = anchorVal,
-        profile = exercise.measurementProfile,
-        inputUnit = source.stationSnapshot.inputUnit,
-      )
+      }
     } else {
       null
     }
-    val leftVal = pending.leftReactive ?: source.plannedReactiveLeft
-    val rightVal = pending.rightReactive ?: source.plannedReactiveRight
-    val reactiveVal = pending.reactiveValue ?: source.plannedReactive
-    val reactivePart = when {
-      leftVal != null && rightVal != null -> "$leftVal:$rightVal L:R"
-      reactiveVal != null && exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION ->
-        UnitFormatters.formatDurationMmSs(reactiveVal)
-      reactiveVal != null -> {
-        val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
-        "$reactiveVal $unit"
+    val reactivePart = if (pending.pinReactive) {
+      val leftVal = pending.leftReactive ?: source.plannedReactiveLeft
+      val rightVal = pending.rightReactive ?: source.plannedReactiveRight
+      val reactiveVal = pending.reactiveValue ?: source.plannedReactive
+      when {
+        leftVal != null && rightVal != null -> "$leftVal:$rightVal L:R"
+        reactiveVal != null && exercise.measurementProfile.reactiveDimension == ReactiveDimension.DURATION ->
+          UnitFormatters.formatDurationMmSs(reactiveVal)
+        reactiveVal != null -> {
+          val unit = SetEntryUiMapper.reactiveUnitLabel(exercise.measurementProfile.reactiveDimension)
+          "$reactiveVal $unit"
+        }
+        else -> null
       }
-      else -> null
+    } else {
+      null
     }
     val valueSummary = listOfNotNull(anchorPart, reactivePart).joinToString(" × ")
     val setNoun = if (remainingCount == 1) "remaining set" else "remaining sets"

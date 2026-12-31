@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.Draft
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.OriginType
 
 /**
@@ -65,7 +66,7 @@ class StartDraftUseCaseImpl @Inject constructor(
         if (finalizeRes is AppResult.Err) return@withContext finalizeRes
       }
 
-      val clampedEffort = effortSlider.coerceIn(0, 10)
+      val clampedEffort = EffortLevelSpec.clamp(effortSlider)
       val today = clockProvider.currentLocalDate()
       val nowUtc = clockProvider.nowUtcMillis()
 

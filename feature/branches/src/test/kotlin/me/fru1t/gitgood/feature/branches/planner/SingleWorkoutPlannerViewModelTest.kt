@@ -20,6 +20,7 @@ import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.PlannedExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.PlannerConstraints
 import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
@@ -84,14 +85,14 @@ class SingleWorkoutPlannerViewModelTest {
       startDraftUseCase = startDraft,
       credentialStore = FakeCredentialStore(initialApiKey = null),
       preferencesStore = FakePreferencesStore(),
-      savedStateHandle = SavedStateHandle(mapOf("initialEffortSlider" to 7)),
+      savedStateHandle = SavedStateHandle(mapOf("initialEffortSlider" to 4)),
       dispatchers = FakeDispatcherProvider(dispatcher),
     )
 
     vm.effects.test {
       advanceUntilIdle()
       var content = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals(7, content.effortSlider)
+      assertEquals(4, content.effortSlider)
       assertTrue(content.localPlanState is UiLoadState.Success)
       assertTrue(content.geminiPlanState is GeminiPlanPanelState.Error)
       assertTrue((content.geminiPlanState as GeminiPlanPanelState.Error).isAuthError)
@@ -117,7 +118,7 @@ class SingleWorkoutPlannerViewModelTest {
       vm.onEvent(SingleWorkoutPlannerUiEvent.StartWorkoutNow(PlanSource.LOCAL))
       advanceUntilIdle()
       assertEquals(
-        LaunchSource.FromPlan(localPlan, OriginType.LOCAL_PLAN) to 7,
+        LaunchSource.FromPlan(localPlan, OriginType.LOCAL_PLAN) to 4,
         startDraft.recordedStarts.single(),
       )
       assertEquals(
@@ -230,7 +231,7 @@ class SingleWorkoutPlannerViewModelTest {
     assertEquals(setOf(MajorMuscleGroup.CHEST), lastConstraints.targetMuscles)
     assertEquals(setOf(EquipmentType.DUMBBELL), lastConstraints.availableEquipment)
     assertEquals(CatalogScope.FULL_CATALOG_AND_WEB, lastConstraints.catalogScope)
-    assertEquals(10, lastConstraints.effortSlider)
+    assertEquals(EffortLevelSpec.MAX, lastConstraints.effortSlider)
 
     val content = (vm.uiState.value.loadState as UiLoadState.Success).data
     val localRows = (content.localPlanState as UiLoadState.Success).data.exercises

@@ -3,6 +3,7 @@ package me.fru1t.gitgood.feature.workout.footer
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 
 /** Immutable UI state for the View 6 Pinned Floating Footer, Session Drawer, and Back Pause Dialog. */
 @Immutable
@@ -21,7 +22,7 @@ data class FooterUiState(
   val completedSets: Int = 0,
   val totalSets: Int = 0,
   val completedReps: Int = 0,
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val isEffortLocked: Boolean = false,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
   val hasManualPins: Boolean = false,

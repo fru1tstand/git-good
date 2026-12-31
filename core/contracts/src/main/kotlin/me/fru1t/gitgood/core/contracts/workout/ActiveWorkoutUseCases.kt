@@ -77,6 +77,7 @@ data class ActiveDraftExerciseItem(
   val rirFeedback: RirFeedback? = null,
   val autoFilledFromMuscleSlotId: String? = null,
   val hasActiveInjury: Boolean = false,
+  val preFatigueWarnings: List<SynergistPreFatigueWarning> = emptyList(),
   val sets: List<ActiveDraftSetItem>,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
@@ -111,6 +112,16 @@ data class SynergistPreFatigueWarning(
   val freshness: Double,
   val intraSessionFatigue: Double,
   val message: String,
+  val readinessPct: Float = 0f,
+)
+
+/** Live effort-recomputed preview for a planned set's anchor/reactive metrics (`View 7`). */
+@Serializable
+data class SetMetricEffortPreview(
+  val anchor: Double? = null,
+  val reactive: Int? = null,
+  val leftReactive: Int? = null,
+  val rightReactive: Int? = null,
 )
 
 /** Complete reactive state for the Active Workout Canvas (`View 5`). */

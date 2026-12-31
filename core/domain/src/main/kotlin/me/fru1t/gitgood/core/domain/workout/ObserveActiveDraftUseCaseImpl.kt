@@ -77,6 +77,11 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
     val calib = calibrationStore.getAllCalibrationState()
     val commits = commitStore.getCommitsFromDate(draft.originLocalDate.minusDays(180))
     val snapshots = derivedCacheStore.getLatestSnapshots()
+    val warningsByExercise = if (isStale) {
+      emptyMap()
+    } else {
+      mapperHelper.computePreFatigueWarningsByExercise(draftAgg, byExerciseId, calib, snapshots)
+    }
 
     val historyByExercise = HashMap<String, List<CommitSet>>()
     var missingBw = false
@@ -225,6 +230,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           rirFeedback = exAgg.exercise.rirFeedback,
           autoFilledFromMuscleSlotId = exAgg.exercise.autoFilledFromMuscleSlotId,
           hasActiveInjury = hasInjury,
+          preFatigueWarnings = warningsByExercise[exAgg.exercise.id].orEmpty(),
           sets = mappedSets,
         )
       }
@@ -242,11 +248,12 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
       )
     }
 
-    val warnings = if (isStale) {
-      emptyList()
-    } else {
-      mapperHelper.computePreFatigueWarnings(draftAgg, byExerciseId, calib, snapshots)
-    }
+    val warnings = warningsByExercise.values
+      .asSequence()
+      .flatten()
+      .distinctBy { it.muscleId }
+      .sortedBy { it.readinessPct }
+      .toList()
 
     return ActiveDraftState(
       draftId = draft.id,

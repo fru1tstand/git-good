@@ -44,6 +44,21 @@ class LogRetroAndBodyweightUseCaseTest {
     )
     assertTrue(res is AppResult.Err)
     assertTrue((res as AppResult.Err).error is AppError.ValidationError)
+
+    val outOfRangeEffort = h.logRetroWorkoutUseCase.save(
+      RetroDraft(
+        localDate = today,
+        effortSlider = 7,
+        exercises = listOf(
+          RetroExerciseDraft(
+            exerciseId = "ex_press_1",
+            sets = listOf(RetroSetDraft(rawAnchor = 135.0, rawReactive = 8, stationSnapshot = SyntheticFixtures.stationSnapshot())),
+          ),
+        ),
+      ),
+    )
+    assertTrue(outOfRangeEffort is AppResult.Err)
+    assertTrue((outOfRangeEffort as AppResult.Err).error is AppError.ValidationError)
   }
 
   @Test

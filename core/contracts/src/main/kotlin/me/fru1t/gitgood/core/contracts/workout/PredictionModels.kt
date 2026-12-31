@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.contracts.workout
 
 import kotlinx.serialization.Serializable
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
@@ -36,7 +37,7 @@ data class GhostOverloadInput(
   val pinnedTupleKey: String = "",
   val candidateAnchor: Double? = null,
   val candidateReactive: Int? = null,
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val stationSnapshot: StationSnapshot? = null,
 )
 
@@ -126,7 +127,7 @@ data class PlannerConstraints(
   val targetDurationMinutes: Int,
   val targetMuscles: Set<MajorMuscleGroup> = emptySet(),
   val availableEquipment: Set<EquipmentType> = emptySet(),
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val catalogScope: CatalogScope = CatalogScope.ENABLED_ONLY,
   val lockedExerciseIds: Set<String> = emptySet(),
   val excludedExerciseIds: Set<String> = emptySet(),

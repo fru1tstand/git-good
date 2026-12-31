@@ -66,7 +66,7 @@ private fun CoreUiPrimitivesPreviewBody() {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       CompactEffortStrip(
-        effortValue = 6f,
+        effortValue = 3f,
         onEffortChange = {},
         isFixedThreeSets = false,
         onToggleSetCountMode = {},
@@ -76,7 +76,7 @@ private fun CoreUiPrimitivesPreviewBody() {
         onDismissEffort = {},
       )
       CompactEffortStrip(
-        effortValue = 7f,
+        effortValue = 4f,
         onEffortChange = {},
         isFixedThreeSets = true,
         onToggleSetCountMode = {},

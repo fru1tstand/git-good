@@ -6,10 +6,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -36,10 +37,12 @@ import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.rememberResponsiveSquareStepperSize
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 /** Flanked Achieved Reactive (Reps / mm:ss Duration / Distance / Cycles or L/R) card. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MetricReactiveStepperCard(
   state: SetEntryOverlayState.MetricEditor,
@@ -57,6 +60,8 @@ internal fun MetricReactiveStepperCard(
   onRightTextChange: (String) -> Unit,
   onToggleLrChain: () -> Unit = {},
   onToggleLrSplit: () -> Unit = {},
+  isReactiveManual: Boolean = false,
+  onResetReactiveToEffort: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -64,10 +69,12 @@ internal fun MetricReactiveStepperCard(
   val isDuration = state.reactiveDimension == ReactiveDimension.DURATION
   val fineDelta = if (isDuration) 15 else 1
   val fineLabel = if (isDuration) "15s" else ""
+  val isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null
+  val keyboardController = LocalSoftwareKeyboardController.current
 
   if (state.isUnilateralSplit) {
     val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val chainHeight = rememberResponsiveSquareStepperSize()
     ObsidianCard(
       modifier = modifier.fillMaxWidth().testTag("entry_lr_unified_card"),
       containerColor = colors.card,
@@ -76,11 +83,14 @@ internal fun MetricReactiveStepperCard(
       contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (isShortfall) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            AutoFailureShortfallBadge()
-          }
-        }
+        UnilateralReactiveHeaderRow(
+          unitLabel = state.reactiveUnitLabel,
+          isShortfall = isShortfall,
+          isCompleted = state.isCompleted,
+          isTier0Uncalibrated = isTier0Uncalibrated,
+          isReactiveManual = isReactiveManual,
+          onResetReactiveToEffort = onResetReactiveToEffort,
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -110,8 +120,7 @@ internal fun MetricReactiveStepperCard(
               color = if (isLrChained) colors.xpSoftFill else colors.interactive,
               border = BorderStroke(1.dp, if (isLrChained) colors.xpSoftBorder else colors.borderStrong),
               modifier = Modifier
-                .padding(bottom = 2.dp)
-                .size(width = 30.dp, height = 34.dp)
+                .size(width = 30.dp, height = chainHeight)
                 .testTag("entry_lr_chain_toggle"),
             ) {
               Box(contentAlignment = Alignment.Center) {
@@ -144,8 +153,6 @@ internal fun MetricReactiveStepperCard(
   }
 
   val reactiveFocusRequester = remember { FocusRequester() }
-  val focusManager = LocalFocusManager.current
-  val keyboardController = LocalSoftwareKeyboardController.current
   val headerTitle = when (state.reactiveDimension) {
     ReactiveDimension.REPS -> "ACHIEVED REPS"
     ReactiveDimension.DURATION -> "DURATION (MM:SS)"
@@ -171,11 +178,19 @@ internal fun MetricReactiveStepperCard(
           style = typography.monoLabelSm.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
           color = colors.inkSecondary,
         )
-        Row(
+        FlowRow(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+          itemVerticalAlignment = Alignment.CenterVertically,
         ) {
           if (isShortfall) AutoFailureShortfallBadge()
+          MetricEffortStatusBadge(
+            isCompleted = state.isCompleted,
+            isTier0Uncalibrated = isTier0Uncalibrated,
+            isManual = isReactiveManual,
+            onResetToEffort = onResetReactiveToEffort,
+            tagPrefix = "entry_reactive",
+          )
           if (state.supportsLrSplit) {
             SmallChipButton(
               label = "L/R Split",
@@ -263,38 +278,11 @@ internal fun MetricReactiveStepperCard(
         }
       }
 
-      val presets = buildReactivePresets(state, reactiveText)
-      val currentVal = SetEntryValidator.parseReactiveValue(reactiveText, state.reactiveDimension)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        presets.forEachIndexed { idx, preset ->
-          val active = currentVal == preset.value
-          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            Surface(
-              onClick = {
-                focusManager.clearFocus()
-                keyboardController?.hide()
-                onSelectPreset(preset.value)
-              },
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (active) colors.xpSoftFill else colors.interactive.copy(alpha = 0.7f),
-              border = BorderStroke(1.dp, if (active) colors.xp else colors.border),
-              modifier = Modifier.weight(1f).heightIn(min = 36.dp).testTag("entry_rep_preset_$idx"),
-            ) {
-              Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = preset.label,
-                  style = typography.monoBodyMd.copy(fontWeight = FontWeight.ExtraBold),
-                  color = if (active) colors.xpHi else colors.inkSecondary,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-        }
-      }
+      ReactivePresetButtonsRow(
+        state = state,
+        reactiveText = reactiveText,
+        onSelectPreset = onSelectPreset,
+      )
     }
   }
 }

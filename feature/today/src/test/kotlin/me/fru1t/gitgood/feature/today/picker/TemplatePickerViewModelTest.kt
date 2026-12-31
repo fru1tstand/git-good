@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
@@ -98,7 +99,7 @@ class TemplatePickerViewModelTest {
           InactiveBranchPickerGroup("branch_2", "PPL Split", listOf(tplPplPush)),
         ),
         standaloneTemplates = listOf(tplArms),
-        defaultEffortSlider = 6,
+        defaultEffortSlider = 9,
         hasAnyCommitsForCopy = true,
         muscleReadinessPct = mapOf(
           MajorMuscleGroup.BICEPS to 40,
@@ -150,7 +151,7 @@ class TemplatePickerViewModelTest {
       vm.onEvent(TemplatePickerUiEvent.TemplateSelected("tpl_ppl_push", isBranchTemplate = true, explicitBranchId = "branch_2"))
       advanceUntilIdle()
       assertEquals(
-        LaunchSource.FromTemplate("tpl_ppl_push", "branch_2") to 6,
+        LaunchSource.FromTemplate("tpl_ppl_push", "branch_2") to EffortLevelSpec.MAX,
         startDraft.recordedStarts.last(),
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())
@@ -164,7 +165,7 @@ class TemplatePickerViewModelTest {
       assertEquals(
         LaunchSource.FromMuscles(
           listOf(MajorMuscleGroup.BACK, MajorMuscleGroup.BICEPS, MajorMuscleGroup.TRICEPS),
-        ) to 6,
+        ) to EffortLevelSpec.MAX,
         startDraft.recordedStarts.last(),
       )
       assertEquals(TemplatePickerUiEffect.NavigateToActiveWorkout, awaitItem())

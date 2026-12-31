@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
@@ -75,7 +76,10 @@ internal fun CommitSegmentReadCard(
           }.joinToString(" · ")
           Text(text = subLine, style = typography.monoLabelSm, color = colors.inkSecondary)
         }
-        SetStatusTagPill(label = "Effort ${segment.effortSlider}/10", accent = colors.xpHi)
+        SetStatusTagPill(
+          label = "Effort ${EffortLevelSpec.resolve(segment.effortSlider).label}",
+          accent = colors.xpHi,
+        )
       }
 
       FlowRow(

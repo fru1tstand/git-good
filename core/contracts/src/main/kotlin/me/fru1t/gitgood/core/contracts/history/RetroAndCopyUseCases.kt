@@ -4,6 +4,7 @@ import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.debrief.FinalizedReceipt
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -45,7 +46,7 @@ data class RetroDraft(
   val elapsedDurationMinutes: Int? = null,
   val workoutTemplateId: String? = null,
   val branchId: String? = null,
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val overallSentiment: WorkoutSentiment? = null,
   val note: String? = null,
   val exercises: List<RetroExerciseDraft>,

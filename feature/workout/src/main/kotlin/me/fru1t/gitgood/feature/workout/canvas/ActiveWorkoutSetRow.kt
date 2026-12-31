@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,7 @@ fun ActiveWorkoutSetRow(
     }
   }
 
+  val rowHoldProgress = remember(set.setId) { Animatable(0f) }
   val rowShape = RoundedCornerShape(GitGoodRadii.md)
   val isPrAnticipation = set.isPrFlagged && !set.isCompleted
   val isBursting = isPrBursting || localPrBursting
@@ -176,10 +178,18 @@ fun ActiveWorkoutSetRow(
           val rowBgModifier = if (isPrAnticipation && !isDraggedOverlay) {
             Modifier.clip(rowShape).background(Brush.horizontalGradient(PrAnticipationGradientColors))
           } else {
-            Modifier
+            Modifier.clip(rowShape)
           }
           Row(
-            modifier = Modifier.fillMaxWidth().then(rowBgModifier).height(IntrinsicSize.Min),
+            modifier = Modifier
+              .fillMaxWidth()
+              .then(rowBgModifier)
+              .plannedRowHoldFillSweep(
+                progress = rowHoldProgress,
+                fillColor = if (isPrAnticipation) colors.legendary else colors.commit,
+                fillAlpha = if (isPrAnticipation) 0.42f else 0.38f,
+              )
+              .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             if (isSupersetGroup) {
@@ -217,17 +227,15 @@ fun ActiveWorkoutSetRow(
                   onShortTap = { callbacks.onOpenCustomAchieved(set.setId) },
                   holdDurationMs = 450L,
                   resetFillOnComplete = false,
+                  drawInternalFill = false,
+                  externalProgress = rowHoldProgress,
                   containerColor = when {
                     isPrAnticipation -> colors.legendarySoftFill
                     isCurrentSet -> colors.xpSoftFill
                     else -> colors.interactive
                   },
                   fillColor = if (isPrAnticipation) colors.legendary else colors.commit,
-                  borderColor = when {
-                    isPrAnticipation -> colors.legendary
-                    isCurrentSet -> colors.xp
-                    else -> colors.borderStrong
-                  },
+                  borderColor = if (isPrAnticipation) colors.legendary else if (isCurrentSet) colors.xp else colors.borderStrong,
                   contentColor = if (isPrAnticipation) colors.legendaryHi else colors.inkPrimary,
                   cornerRadius = GitGoodRadii.sm,
                   holdActionLabel = "Complete set as planned",
@@ -242,12 +250,7 @@ fun ActiveWorkoutSetRow(
                 }
               }
               if (showTier0Hint && !set.isCompleted) {
-                Text(
-                  text = "No baseline yet — log Set 1 to calibrate",
-                  style = typography.labelSm,
-                  color = colors.inkSecondary,
-                  modifier = Modifier.testTag("${tagPrefix}_${set.setId}_tier0_hint"),
-                )
+                Text("No baseline yet — log Set 1 to calibrate", style = typography.labelSm, color = colors.inkSecondary, modifier = Modifier.testTag("${tagPrefix}_${set.setId}_tier0_hint"))
               }
               val chip = set.liveAdjustmentChip
               if (chip != null && !set.isCompleted) {

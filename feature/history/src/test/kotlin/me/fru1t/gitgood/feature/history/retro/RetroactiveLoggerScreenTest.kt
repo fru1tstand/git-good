@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import java.time.LocalDate
@@ -81,6 +82,8 @@ class RetroactiveLoggerScreenTest {
     )
 
     composeRule.onNodeWithTag("retro_closed_season_badge").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("retro_effort_label").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Effort: Improvement (3/6)").assertIsDisplayed()
     composeRule.onNodeWithTag("retro_set_set_1_overflow_trigger").performScrollTo().performClick()
     composeRule.onNodeWithTag("retro_set_set_1_overflow_duplicate").performClick()
     assertTrue(events.contains(RetroactiveLoggerUiEvent.DuplicateSet("ex_1", "set_1")))

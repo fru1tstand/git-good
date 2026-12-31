@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -84,10 +85,17 @@ class MutateDraftAndSupersetTest {
     harness.mutateDraftUseCase.toggleSetAttribute(setIds[0], SetAttribute.FAILURE)
     val completedBefore = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets[0]
 
-    harness.mutateDraftUseCase.setEffortSlider(10)
-    val afterEffort = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
-    assertEquals(completedBefore, afterEffort[0])
-    assertTrue(afterEffort[1].plannedAnchor != 135.0)
+    harness.mutateDraftUseCase.setEffortSlider(EffortLevelSpec.MAX)
+    val afterMax = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
+    assertEquals(completedBefore, afterMax[0])
+
+    // Note: 60 kg history (~132.28 lb) * 1.065 (MAX) * ~0.959 intra-fatigue rounds to 135.0 lb;
+    // dropping to MIN (-10%) recomputes set 1 down to ~115.0 lb while leaving completed set 0 frozen.
+    harness.mutateDraftUseCase.setEffortSlider(EffortLevelSpec.MIN)
+    val afterMin = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
+    assertEquals(completedBefore, afterMin[0])
+    assertTrue(afterMin[1].plannedAnchor != 135.0)
+    assertTrue(afterMin[1].plannedAnchor!! < afterMax[1].plannedAnchor!!)
 
     // RIR feedback must never touch [F]
     harness.mutateDraftUseCase.setExerciseRir(dexId, RirFeedback.EASY)

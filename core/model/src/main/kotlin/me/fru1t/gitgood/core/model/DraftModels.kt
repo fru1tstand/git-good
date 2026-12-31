@@ -103,7 +103,7 @@ data class Draft(
   val workoutTemplateId: String? = null,
   val branchId: String? = null,
   val copiedFromTemplateName: String? = null,
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val startedAtUtc: Long,
   val lastActivityAtUtc: Long,
   val firstSetTimestampUtc: Long? = null,

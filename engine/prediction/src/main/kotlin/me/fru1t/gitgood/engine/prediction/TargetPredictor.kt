@@ -115,15 +115,70 @@ internal class TargetPredictor(
         rationale = buildRationale(baseline, deloadActive, isFloorClamped = true),
       )
     } else {
-      val anchor = PredictionMath.effectiveSiToStationAnchor(
+      val roundedAnchor = PredictionMath.effectiveSiToStationAnchor(
         targetPerSideEffectiveSi = targetEffectivePerSideSi,
         unitClass = unitClass,
         station = station,
         bodyweightFraction = exercise.bodyweightFraction,
         bwEffKg = bwEffKg,
       )
+      if (!ReactiveScaling.bypassesRepPowerLaw(profile) && station.incrementStep > 0.0) {
+        val roundedPerSideSi = PredictionMath.rawAnchorToEffectiveSi(
+          rawAnchor = roundedAnchor,
+          unitClass = unitClass,
+          station = station,
+          bodyweightFraction = exercise.bodyweightFraction,
+          bwEffKg = bwEffKg,
+        ).perSideEffectiveLoadSi
+        if (roundedPerSideSi > 0.0) {
+          val impliedBlocks = PredictionMath.impliedReactive(adjustedA1, baseline.ke, roundedPerSideSi)
+          if (impliedBlocks.isFinite()) {
+            val impliedRawR = ReactiveScaling.blocksToRaw(impliedBlocks, profile)
+            if (impliedRawR > targetReactiveMax) {
+              val steppedUpAnchor = PredictionMath.roundToIncrement(
+                value = roundedAnchor + station.incrementStep,
+                incrementStep = station.incrementStep,
+                allowNegative = exercise.bodyweightFraction > 0.0,
+              )
+              val steppedUpSi = PredictionMath.rawAnchorToEffectiveSi(
+                rawAnchor = steppedUpAnchor,
+                unitClass = unitClass,
+                station = station,
+                bodyweightFraction = exercise.bodyweightFraction,
+                bwEffKg = bwEffKg,
+              ).perSideEffectiveLoadSi
+              if (steppedUpSi > 0.0) {
+                val steppedUpBlocks = PredictionMath.impliedReactive(adjustedA1, baseline.ke, steppedUpSi)
+                if (steppedUpBlocks.isFinite()) {
+                  val steppedUpRawR = ReactiveScaling.blocksToRaw(steppedUpBlocks, profile)
+                  if (steppedUpRawR in targetReactiveMin..targetReactiveMax) {
+                    return PredictedSetTarget(
+                      predictedAnchor = steppedUpAnchor,
+                      predictedReactive = steppedUpRawR,
+                      isReactiveInfinity = ReactiveScaling.isReactiveInfinity(steppedUpRawR, profile) || isTargetInfinity,
+                      predictionTier = baseline.tier,
+                      estimated1RmSi = baseA1PerSide,
+                      rationale = buildRationale(baseline, deloadActive, isFloorClamped = false),
+                    )
+                  }
+                }
+              }
+            }
+            val solvedRawR = PredictionMath.clampRawReactiveForProfile(impliedRawR, profile)
+            val solvedInfinity = ReactiveScaling.isReactiveInfinity(impliedRawR, profile) || isTargetInfinity
+            return PredictedSetTarget(
+              predictedAnchor = roundedAnchor,
+              predictedReactive = solvedRawR,
+              isReactiveInfinity = solvedInfinity,
+              predictionTier = baseline.tier,
+              estimated1RmSi = baseA1PerSide,
+              rationale = buildRationale(baseline, deloadActive, isFloorClamped = false),
+            )
+          }
+        }
+      }
       PredictedSetTarget(
-        predictedAnchor = anchor,
+        predictedAnchor = roundedAnchor,
         predictedReactive = midpointR,
         isReactiveInfinity = isTargetInfinity,
         predictionTier = baseline.tier,

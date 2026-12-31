@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
+import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
@@ -190,7 +191,7 @@ class ActiveWorkoutViewModelPolishTest {
     advanceUntilIdle()
 
     val prompt = successOf(vm).targetPropagationPrompt
-    assertEquals(TargetPropagationPromptUi("set_1", 1, "Apply 115 lb × 8 reps to 1 remaining set?"), prompt)
+    assertEquals(TargetPropagationPromptUi("set_1", 1, "Apply 115 lb to 1 remaining set?"), prompt)
 
     vm.onEvent(ActiveWorkoutUiEvent.ApplyTargetPropagation)
     advanceUntilIdle()
@@ -346,5 +347,49 @@ class ActiveWorkoutViewModelPolishTest {
     assertTrue(mutate.recordedCalls.contains("lockAndApplyEffortGoal(8)"))
     assertTrue(mutate.recordedCalls.contains("setEffortLocked(true)"))
     assertTrue(mutate.recordedCalls.contains("setEffortLocked(false)"))
+  }
+
+  @Test
+  fun requestEffortPreviewPopulatesOverlayAndSaveTargetForwardsUnpinFlags() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val mutate = FakeMutateDraftUseCase().apply {
+      nextMetricPreviewResult = AppResult.Ok(SetMetricEffortPreview(anchor = 100.0, reactive = 7))
+    }
+    val vm = ActiveWorkoutViewModel(
+      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)),
+      completeSetUseCase = FakeCompleteSetUseCase(),
+      mutateDraftUseCase = mutate,
+      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+      timerServiceController = FakeTimerServiceController(),
+      preferencesStore = FakePreferencesStore(),
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+    advanceUntilIdle()
+
+    vm.onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_1", focusAnchor = true))
+    vm.onEvent(
+      ActiveWorkoutUiEvent.Entry(
+        SetEntryUiEvent.RequestEffortPreview(
+          requestId = 1, setId = "set_1", anchorValue = 110.0, reactiveValue = null,
+          leftReactive = null, rightReactive = null, isAnchorManual = true, isReactiveManual = false,
+        ),
+      ),
+    )
+    advanceUntilIdle()
+
+    val editor = vm.uiState.value.entryOverlay as me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState.MetricEditor
+    assertEquals(1, editor.effortPreview?.requestId)
+    assertEquals(7, editor.effortPreview?.reactive)
+
+    vm.onEvent(
+      ActiveWorkoutUiEvent.Entry(
+        SetEntryUiEvent.SavePlannedTarget(
+          setId = "set_1", anchorValue = 100.0, reactiveValue = 8, leftReactive = null, rightReactive = null,
+          pinAnchor = false, pinReactive = false, unpinAnchor = true, unpinReactive = false,
+        ),
+      ),
+    )
+    advanceUntilIdle()
+    assertTrue(mutate.recordedCalls.any { it.contains("unpinAnchor=true, unpinReactive=false") })
   }
 }

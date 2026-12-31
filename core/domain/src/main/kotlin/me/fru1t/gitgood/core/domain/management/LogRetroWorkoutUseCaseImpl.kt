@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.domain.finalization.BranchCycleStateMachine
 import me.fru1t.gitgood.core.domain.finalization.FinalizationEvaluators
 import me.fru1t.gitgood.core.model.BodyweightEff
 import me.fru1t.gitgood.core.model.CommitSegment
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SeasonId
@@ -72,9 +73,12 @@ class LogRetroWorkoutUseCaseImpl @Inject constructor(
         AppError.ValidationError("exercises", "At least 1 set is required to log a past workout."),
       )
     }
-    if (draft.effortSlider !in 0..10) {
+    if (draft.effortSlider !in EffortLevelSpec.MIN..EffortLevelSpec.MAX) {
       return AppResult.Err(
-        AppError.ValidationError("effortSlider", "Effort slider must be between 0 and 10."),
+        AppError.ValidationError(
+          "effortSlider",
+          "Effort slider must be between ${EffortLevelSpec.MIN} and ${EffortLevelSpec.MAX}.",
+        ),
       )
     }
 

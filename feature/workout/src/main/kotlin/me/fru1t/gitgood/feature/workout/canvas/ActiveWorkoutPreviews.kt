@@ -65,13 +65,19 @@ private fun ActiveWorkoutPrReadyFoldedPreview() {
 @Composable
 private fun SetMetricEditorModalPreview() {
   val benchEx = sampleExercise("dx_bench", "ex_bench", "Barbell Bench Press", restSec = 120)
-  val benchSet = sampleSet("s2", benchEx, 1, false, 83.9, 8, attrs = SetAttributes(warmup = true))
+  val benchSet = sampleSet("s2", benchEx, 1, false, 83.9, 8, attrs = SetAttributes(warmup = true)).copy(isAnchorPinned = true)
   val modalState = SetEntryUiMapper.buildMetricEditor(
-    set = benchSet,
-    exercise = benchEx.copy(sets = listOf(benchSet)),
-    isCustomAchievedCompletion = false,
-    initialField = me.fru1t.gitgood.feature.workout.entry.MetricTargetField.REACTIVE,
+    benchSet, benchEx.copy(sets = listOf(benchSet)), false, me.fru1t.gitgood.feature.workout.entry.MetricTargetField.REACTIVE, isEffortLocked = true,
   )
+  GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
+}
+
+@Preview(name = "Set Metric Editor Unilateral Folded (344dp)", widthDp = 344, heightDp = 760, showBackground = true, backgroundColor = CANVAS_BG)
+@Composable
+private fun SetMetricEditorUnilateralFoldedPreview() {
+  val ex = sampleExercise("dx_curl", "ex_curl", "DB Curl", restSec = 90)
+  val uniSet = sampleSet("u1", ex, 0, false, 15.9, 10).copy(isUnilateralSplit = true, plannedReactiveLeft = 10, plannedReactiveRight = 9)
+  val modalState = SetEntryUiMapper.buildMetricEditor(uniSet, ex.copy(sets = listOf(uniSet)), false, me.fru1t.gitgood.feature.workout.entry.MetricTargetField.LEFT_REACTIVE)
   GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
 }
 
@@ -155,7 +161,12 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
   val dipSet = sampleSet("d5", dipEx, 0, false, 11.3, 8, attrs = SetAttributes(dropSet = true))
   val curlFull = curlEx.copy(sets = listOf(curlDone, curlNext), rirFeedback = RirFeedback.HARD)
   val triFull = triEx.copy(sets = listOf(triDone, triNext))
-  val dipFull = dipEx.copy(sets = listOf(dipSet))
+  val dipFull = dipEx.copy(
+    preFatigueWarnings = listOf(
+      SynergistPreFatigueWarning(MajorMuscleGroup.TRICEPS, 0.62, 0.88, "Triceps fatigued", readinessPct = 36f),
+    ),
+    sets = listOf(dipSet),
+  )
   return ActiveWorkoutUiState(
     loadState = UiLoadState.Success(
       ActiveWorkoutSuccessContent(
@@ -174,9 +185,7 @@ private fun workoutDenseState(): ActiveWorkoutUiState {
           CompletedCanvasSetRow("sec_ss", triDone, triFull, true, 1),
         ),
         finishedExercisesForRir = listOf(curlFull),
-        synergistPreFatigueWarnings = listOf(
-          SynergistPreFatigueWarning(MajorMuscleGroup.TRICEPS, 0.62, 1.18, "Triceps pre-fatigued before dips"),
-        ),
+        synergistPreFatigueWarnings = emptyList(),
         missingBodyweightForRelativeExercise = true,
         nextUncompletedSetId = "d3",
         completedSetRowsCount = 2,

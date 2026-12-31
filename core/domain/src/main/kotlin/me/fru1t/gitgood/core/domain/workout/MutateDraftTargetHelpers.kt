@@ -220,7 +220,7 @@ class MutateDraftTargetHelpers @Inject constructor(
     return PredictionMath.roundToIncrement(converted, targetStation.incrementStep)
   }
 
-  private suspend fun loadTargetContext(today: LocalDate): TargetContext {
+  internal suspend fun loadTargetContext(today: LocalDate): TargetContext {
     val windows = recoveryStore.getWindowsOverlapping(today, today)
     return TargetContext(
       catalog = exerciseStore.getAllExercises().associateBy { it.exercise.uuid },
@@ -232,7 +232,7 @@ class MutateDraftTargetHelpers @Inject constructor(
     )
   }
 
-  private fun computeIntraFatigue(draftAgg: DraftAggregate, exerciseId: String, ctx: TargetContext): Double =
+  internal fun computeIntraFatigue(draftAgg: DraftAggregate, exerciseId: String, ctx: TargetContext): Double =
     WorkoutAnalyticsHelpers.computeIntraSessionFatigueForExercise(
       draftAgg, exerciseId, ctx.catalog, ctx.calib, capacityEngine,
     )
@@ -271,7 +271,7 @@ class MutateDraftTargetHelpers @Inject constructor(
     return true
   }
 
-  private data class TargetContext(
+  internal data class TargetContext(
     val catalog: Map<String, ExerciseWithActiveVersion>,
     val calib: CalibrationSnapshot,
     val commits: List<CommitAggregate>,

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -73,7 +74,7 @@ data class RetroactiveLoggerContent(
   val targetSeasonId: SeasonId? = null,
   val isClosedSeason: Boolean = false,
   val durationMinutesText: String = "",
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val overallSentiment: WorkoutSentiment? = null,
   val note: String = "",
   val workoutTemplateId: String? = null,

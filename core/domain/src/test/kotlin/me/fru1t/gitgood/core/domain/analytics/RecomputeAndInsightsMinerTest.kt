@@ -18,8 +18,8 @@ class RecomputeAndInsightsMinerTest {
     // 9 commits in Bucket A (effort >= 7) + 9 commits in Bucket B (effort < 7) => empty
     val nineEach = (0 until 9).flatMap { i ->
       listOf(
-        h.buildCommit("hi_$i", base.plusDays(i.toLong()), effortSlider = 8, stimulus = 2.5, sentiment = WorkoutSentiment.GREAT),
-        h.buildCommit("lo_$i", base.plusDays((i + 20).toLong()), effortSlider = 4, stimulus = 1.0, sentiment = WorkoutSentiment.NEUTRAL),
+        h.buildCommit("hi_$i", base.plusDays(i.toLong()), effortSlider = 5, stimulus = 2.5, sentiment = WorkoutSentiment.GREAT),
+        h.buildCommit("lo_$i", base.plusDays((i + 20).toLong()), effortSlider = 2, stimulus = 1.0, sentiment = WorkoutSentiment.NEUTRAL),
       )
     }
     val gatedEmpty = InsightsMiner.mine(nineEach, nowUtcMillis = 1000L)
@@ -27,8 +27,8 @@ class RecomputeAndInsightsMinerTest {
 
     // 10 commits in Bucket A + 10 commits in Bucket B => insight surfaced
     val tenEach = nineEach + listOf(
-      h.buildCommit("hi_9", base.plusDays(9), effortSlider = 8, stimulus = 2.5, sentiment = WorkoutSentiment.GREAT),
-      h.buildCommit("lo_9", base.plusDays(29), effortSlider = 4, stimulus = 1.0, sentiment = WorkoutSentiment.NEUTRAL),
+      h.buildCommit("hi_9", base.plusDays(9), effortSlider = 5, stimulus = 2.5, sentiment = WorkoutSentiment.GREAT),
+      h.buildCommit("lo_9", base.plusDays(29), effortSlider = 2, stimulus = 1.0, sentiment = WorkoutSentiment.NEUTRAL),
     )
     val surfaced = InsightsMiner.mine(tenEach, nowUtcMillis = 2000L)
     assertTrue(surfaced.isNotEmpty())
@@ -46,10 +46,10 @@ class RecomputeAndInsightsMinerTest {
 
     for (i in 0 until 10) {
       h.commitStore.upsertCommitAggregate(
-        h.buildCommit("hi_$i", start.plusDays(i.toLong()), effortSlider = 9, stimulus = 2.2),
+        h.buildCommit("hi_$i", start.plusDays(i.toLong()), effortSlider = 6, stimulus = 2.2),
       )
       h.commitStore.upsertCommitAggregate(
-        h.buildCommit("lo_$i", start.plusDays((i + 12).toLong()), effortSlider = 4, stimulus = 1.0),
+        h.buildCommit("lo_$i", start.plusDays((i + 12).toLong()), effortSlider = 2, stimulus = 1.0),
       )
     }
 

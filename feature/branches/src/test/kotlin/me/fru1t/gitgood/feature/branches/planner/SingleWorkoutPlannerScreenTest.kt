@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertTrue
@@ -54,7 +55,7 @@ class SingleWorkoutPlannerScreenTest {
       targetDurationMinutes = 45,
       selectedMuscles = emptySet(),
       selectedEquipment = emptySet(),
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       catalogScope = CatalogScope.ENABLED_ONLY,
       refinementPrompt = "",
       displayMode = PlannerDisplayMode.SIDE_BY_SIDE,
@@ -81,6 +82,7 @@ class SingleWorkoutPlannerScreenTest {
       )
     }
 
+    composeRule.onNodeWithText("Effort Readiness: Improvement (3/6)").assertIsDisplayed()
     composeRule.onNodeWithTag("planner_scroll_list")
       .performScrollToNode(hasTestTag("planner_local_panel"))
     composeRule.onNodeWithTag("planner_local_title").assertIsDisplayed()

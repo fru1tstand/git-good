@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.ObserveTemplatePickerUseCase
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.UiLoadState
 
 @HiltViewModel
@@ -281,7 +282,7 @@ class TemplatePickerViewModel @Inject constructor(
   }
 
   private fun defaultEffortSlider(): Int =
-    (latestPickerState?.defaultEffortSlider ?: 5).coerceIn(0, 10)
+    EffortLevelSpec.clamp(latestPickerState?.defaultEffortSlider ?: EffortLevelSpec.DEFAULT)
 
   private fun formatError(error: AppError): String = when (error) {
     is AppError.ValidationError -> "${error.field}: ${error.reason}"

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
@@ -19,6 +20,16 @@ enum class MetricTargetField {
   LEFT_REACTIVE,
   RIGHT_REACTIVE,
 }
+
+/** Live effort-recomputed preview values delivered to [SetEntryOverlayState.MetricEditor]. */
+@Immutable
+data class MetricEffortPreviewUi(
+  val requestId: Int,
+  val anchor: Double? = null,
+  val reactive: Int? = null,
+  val leftReactive: Int? = null,
+  val rightReactive: Int? = null,
+)
 
 /** Descriptor for an attribute toggle row inside View 7 Attributes Popover. */
 @Immutable
@@ -74,6 +85,12 @@ sealed interface SetEntryOverlayState {
     val initialReactiveRightText: String,
     val pinnedDimensions: List<MetricDimension> = emptyList(),
     val initialPinnedValues: Map<MetricDimension, String> = emptyMap(),
+    val isAnchorPinned: Boolean = false,
+    val isReactivePinned: Boolean = false,
+    val isEffortLocked: Boolean = false,
+    val effortSlider: Int = EffortLevelSpec.DEFAULT,
+    val predictionTier: Int = 1,
+    val effortPreview: MetricEffortPreviewUi? = null,
     val validationError: String? = null,
   ) : SetEntryOverlayState
 
@@ -111,7 +128,20 @@ sealed interface SetEntryUiEvent {
     val rightReactive: Int?,
     val pinAnchor: Boolean,
     val pinReactive: Boolean,
+    val unpinAnchor: Boolean = false,
+    val unpinReactive: Boolean = false,
     val pinnedValues: Map<MetricDimension, Double>? = null,
+  ) : SetEntryUiEvent
+
+  data class RequestEffortPreview(
+    val requestId: Int,
+    val setId: String,
+    val anchorValue: Double?,
+    val reactiveValue: Int?,
+    val leftReactive: Int?,
+    val rightReactive: Int?,
+    val isAnchorManual: Boolean,
+    val isReactiveManual: Boolean,
   ) : SetEntryUiEvent
 
   data class ToggleLrSplit(val setId: String) : SetEntryUiEvent

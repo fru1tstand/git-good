@@ -29,6 +29,7 @@ import me.fru1t.gitgood.core.contracts.settings.CredentialStore
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.ui.UiLoadState
 
@@ -43,13 +44,13 @@ class SingleWorkoutPlannerViewModel @Inject constructor(
   private val dispatchers: DispatcherProvider,
 ) : ViewModel() {
 
-  private val initialEffort: Int = (
+  private val initialEffort: Int = EffortLevelSpec.clamp(
     savedStateHandle.get<Int>("initialEffortSlider")
       ?: runCatching {
         savedStateHandle.toRoute<NavRoute.CompetingPlanner>().initialEffortSlider
       }.getOrNull()
-      ?: 5
-    ).coerceIn(0, 10)
+      ?: EffortLevelSpec.DEFAULT,
+  )
 
   private val _uiState = MutableStateFlow(SingleWorkoutPlannerUiState())
   val uiState: StateFlow<SingleWorkoutPlannerUiState> = _uiState.asStateFlow()

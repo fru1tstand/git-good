@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
@@ -137,15 +139,17 @@ internal fun RetroMetadataSection(
           .testTag("retro_duration_input"),
       )
 
+      val clampedEffort = EffortLevelSpec.clamp(content.effortSlider)
+      val effortSpec = EffortLevelSpec.resolve(clampedEffort)
       Text(
-        text = "Effort Slider: ${content.effortSlider}/10",
+        text = "Effort: ${effortSpec.label} ($clampedEffort/${EffortLevelSpec.MAX})",
         modifier = Modifier.testTag("retro_effort_label"),
       )
       Slider(
-        value = content.effortSlider.toFloat(),
-        onValueChange = { onEvent(RetroactiveLoggerUiEvent.EffortSliderChanged(it.toInt())) },
-        valueRange = 0f..10f,
-        steps = 9,
+        value = clampedEffort.toFloat(),
+        onValueChange = { onEvent(RetroactiveLoggerUiEvent.EffortSliderChanged(it.roundToInt())) },
+        valueRange = EffortLevelSpec.MIN.toFloat()..EffortLevelSpec.MAX.toFloat(),
+        steps = 5,
         modifier = Modifier.testTag("retro_effort_slider"),
       )
 

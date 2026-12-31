@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MetricDimension
@@ -27,6 +28,9 @@ object SetEntryUiMapper {
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
     equipmentType: EquipmentType? = null,
     bwEffKg: Double? = null,
+    isEffortLocked: Boolean = false,
+    effortSlider: Int = EffortLevelSpec.DEFAULT,
+    effortPreview: MetricEffortPreviewUi? = null,
   ): SetEntryOverlayState.MetricEditor {
     val profile = exercise.measurementProfile
     val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem, equipmentType)
@@ -115,6 +119,12 @@ object SetEntryUiMapper {
       initialReactiveRightText = formatReactiveInputText(rightSource, profile.reactiveDimension),
       pinnedDimensions = profile.pinnedTrackedDimensions,
       initialPinnedValues = pinnedStrings,
+      isAnchorPinned = set.isAnchorPinned,
+      isReactivePinned = set.isReactivePinned,
+      isEffortLocked = isEffortLocked,
+      effortSlider = effortSlider,
+      predictionTier = set.predictionTier,
+      effortPreview = effortPreview,
     )
   }
 

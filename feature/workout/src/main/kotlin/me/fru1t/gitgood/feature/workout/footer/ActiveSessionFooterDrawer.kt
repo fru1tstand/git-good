@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
@@ -42,7 +43,7 @@ private val DrawerSlideUpEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private const val DRAWER_SLIDE_UP_MS = 240
 
 /**
- * View 6 — Active Session Footer Drawer exposing [CompactEffortStrip] (`Session Effort 0–10`,
+ * View 6 — Active Session Footer Drawer exposing [CompactEffortStrip] (`Session Effort 0–6`,
  * `Sets: 3 / Auto`, conditional `↺ Auto`), Rest/Stopwatch controls, `Pause & Hub`,
  * `Finish Early`, and 2-step destructive `Discard Workout`.
  */
@@ -90,7 +91,7 @@ fun ActiveSessionFooterDrawer(
       onResetManualPins = { onEvent(FooterUiEvent.ResetManualPins) },
       isLocked = state.isEffortLocked,
       onLockAndApply = {
-        onEvent(FooterUiEvent.LockAndApplyEffortGoal(sliderPosition.roundToInt().coerceIn(0, 10)))
+        onEvent(FooterUiEvent.LockAndApplyEffortGoal(EffortLevelSpec.clamp(sliderPosition.roundToInt())))
         onEvent(FooterUiEvent.CloseDrawer)
       },
       onDismissEffort = { onEvent(FooterUiEvent.DismissEffortCard) },

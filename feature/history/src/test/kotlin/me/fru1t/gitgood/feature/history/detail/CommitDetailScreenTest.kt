@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import java.time.LocalDate
@@ -45,7 +46,7 @@ class CommitDetailScreenTest {
           segmentNumber = 1,
           totalSegments = 1,
           originType = OriginType.TEMPLATE,
-          effortSlider = 7,
+          effortSlider = 4,
           durationLabel = "45:00",
           templateCompletionStatus = me.fru1t.gitgood.core.model.TemplateCompletionStatus.COMPLETE,
           finalizationStatus = me.fru1t.gitgood.core.model.FinalizationStatus.FINALIZED,
@@ -102,6 +103,7 @@ class CommitDetailScreenTest {
     }
 
     composeRule.onNodeWithTag("commit_closed_season_notice").assertIsDisplayed()
+    composeRule.onNodeWithText("Effort Hard Push", substring = false, useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("commit_detail_replay_debrief_button").assertDoesNotExist()
     composeRule.onNodeWithTag("commit_segment_replay_seg_1").assertDoesNotExist()
     composeRule.onNodeWithTag("commit_detail_copy_to_today_button").performClick()

@@ -3,6 +3,7 @@ package me.fru1t.gitgood.core.contracts.workout
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.OriginType
@@ -44,7 +45,7 @@ sealed interface LaunchSource {
 interface StartDraftUseCase {
   suspend fun start(
     source: LaunchSource,
-    effortSlider: Int = 5,
+    effortSlider: Int = EffortLevelSpec.DEFAULT,
   ): AppResult<String>
 }
 

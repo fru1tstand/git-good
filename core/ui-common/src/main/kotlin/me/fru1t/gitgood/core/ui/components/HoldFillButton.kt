@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,9 +47,16 @@ import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+/** Direction of the internal fill progress bar on [HoldFillButton]. */
+enum class HoldFillDirection {
+  HORIZONTAL_LTR,
+  HORIZONTAL_RTL,
+  VERTICAL_BTT,
+}
+
 /**
- * Press-and-hold bottom-to-top fill-progress button used for the right-edge `[6]` set completion
- * box and confirmation actions.
+ * Press-and-hold fill-progress button used for the right-edge `[6]` set completion box and
+ * confirmation actions.
  *
  * Uses draw-phase progress rendering (`drawBehind`, zero layout thrashing) and consumes micro-drift
  * within generous thumb slop so parent `SwipeToDismissBox` or `LazyColumn` gestures never cancel
@@ -63,6 +71,10 @@ fun HoldFillButton(
   enabled: Boolean = true,
   resetFillOnComplete: Boolean = false,
   resetTrigger: Int = 0,
+  fillDirection: HoldFillDirection = HoldFillDirection.HORIZONTAL_LTR,
+  drawInternalFill: Boolean = true,
+  externalProgress: Animatable<Float, AnimationVector1D>? = null,
+  onHoldingChanged: ((Boolean) -> Unit)? = null,
   containerColor: Color = GitGoodTheme.colors.interactive,
   fillColor: Color = GitGoodTheme.colors.commit,
   borderColor: Color = GitGoodTheme.colors.borderStrong,
@@ -75,15 +87,17 @@ fun HoldFillButton(
   val colors = GitGoodTheme.colors
   val haptic = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
-  val progress = remember { Animatable(0f) }
+  val internalProgress = remember { Animatable(0f) }
+  val progress = externalProgress ?: internalProgress
   var isPressed by remember { mutableStateOf(false) }
 
   val currentOnHoldComplete by rememberUpdatedState(onHoldComplete)
   val currentOnShortTap by rememberUpdatedState(onShortTap)
   val currentEnabled by rememberUpdatedState(enabled)
   val currentResetFillOnComplete by rememberUpdatedState(resetFillOnComplete)
+  val currentOnHoldingChanged by rememberUpdatedState(onHoldingChanged)
 
-  LaunchedEffect(resetTrigger) {
+  LaunchedEffect(resetTrigger, progress) {
     if (resetTrigger > 0) {
       progress.animateTo(0f, animationSpec = tween(durationMillis = 120))
     }
@@ -110,22 +124,55 @@ fun HoldFillButton(
       .clip(shape)
       .background(resolvedContainer)
       .drawBehind {
+        if (!drawInternalFill) return@drawBehind
         val p = progress.value.coerceIn(0f, 1f)
         if (p > 0.002f) {
-          val fillH = size.height * p
-          val topY = size.height - fillH
-          drawRect(
-            color = fillColor.copy(alpha = 0.86f),
-            topLeft = Offset(0f, topY),
-            size = Size(size.width, fillH),
-          )
-          // Crisp luminous leading edge as the fill rises bottom-to-top
-          drawLine(
-            color = Color.White.copy(alpha = 0.55f),
-            start = Offset(0f, topY),
-            end = Offset(size.width, topY),
-            strokeWidth = 1.5.dp.toPx(),
-          )
+          when (fillDirection) {
+            HoldFillDirection.HORIZONTAL_LTR -> {
+              val fillW = size.width * p
+              drawRect(
+                color = fillColor.copy(alpha = 0.86f),
+                topLeft = Offset.Zero,
+                size = Size(fillW, size.height),
+              )
+              drawLine(
+                color = Color.White.copy(alpha = 0.55f),
+                start = Offset(fillW, 0f),
+                end = Offset(fillW, size.height),
+                strokeWidth = 1.5.dp.toPx(),
+              )
+            }
+            HoldFillDirection.HORIZONTAL_RTL -> {
+              val fillW = size.width * p
+              val leftX = size.width - fillW
+              drawRect(
+                color = fillColor.copy(alpha = 0.86f),
+                topLeft = Offset(leftX, 0f),
+                size = Size(fillW, size.height),
+              )
+              drawLine(
+                color = Color.White.copy(alpha = 0.55f),
+                start = Offset(leftX, 0f),
+                end = Offset(leftX, size.height),
+                strokeWidth = 1.5.dp.toPx(),
+              )
+            }
+            HoldFillDirection.VERTICAL_BTT -> {
+              val fillH = size.height * p
+              val topY = size.height - fillH
+              drawRect(
+                color = fillColor.copy(alpha = 0.86f),
+                topLeft = Offset(0f, topY),
+                size = Size(size.width, fillH),
+              )
+              drawLine(
+                color = Color.White.copy(alpha = 0.55f),
+                start = Offset(0f, topY),
+                end = Offset(size.width, topY),
+                strokeWidth = 1.5.dp.toPx(),
+              )
+            }
+          }
         }
       }
       .border(width = 1.dp, color = resolvedBorder, shape = shape)
@@ -151,12 +198,13 @@ fun HoldFillButton(
           }
         }
       }
-      .pointerInput(holdDurationMs) {
+      .pointerInput(holdDurationMs, progress) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           if (!currentEnabled) return@awaitEachGesture
           down.consume()
           isPressed = true
+          currentOnHoldingChanged?.invoke(true)
 
           var completed = false
           val duration = holdDurationMs.coerceAtLeast(1L).toInt()
@@ -168,6 +216,7 @@ fun HoldFillButton(
             )
             completed = true
             isPressed = false
+            currentOnHoldingChanged?.invoke(false)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             currentOnHoldComplete()
             if (currentResetFillOnComplete) {
@@ -179,41 +228,44 @@ fun HoldFillButton(
           var cancelledByDrift = false
           val maxSlopPx = (viewConfiguration.touchSlop * 2.2f).coerceAtLeast(24f)
 
-          while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id }
-            if (change == null) {
-              cancelledByDrift = true
-              break
+          try {
+            while (true) {
+              val event = awaitPointerEvent()
+              val change = event.changes.firstOrNull { it.id == down.id }
+              if (change == null) {
+                cancelledByDrift = true
+                break
+              }
+              if (!change.pressed) {
+                change.consume()
+                releasedCleanly = true
+                break
+              }
+              if (completed) {
+                change.consume()
+                continue
+              }
+              val drift = (change.position - down.position).getDistance()
+              if (drift > maxSlopPx) {
+                cancelledByDrift = true
+                break
+              }
+              if (change.position != change.previousPosition) {
+                change.consume()
+              }
             }
-            if (!change.pressed) {
-              change.consume()
-              releasedCleanly = true
-              break
-            }
-            if (completed) {
-              change.consume()
-              continue
-            }
-            val drift = (change.position - down.position).getDistance()
-            if (drift > maxSlopPx) {
-              cancelledByDrift = true
-              break
-            }
-            if (change.position != change.previousPosition) {
-              change.consume()
+          } finally {
+            isPressed = false
+            currentOnHoldingChanged?.invoke(false)
+            if (!completed) {
+              fillJob.cancel()
+              scope.launch {
+                progress.animateTo(0f, animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
+              }
             }
           }
-
-          isPressed = false
-          if (!completed) {
-            fillJob.cancel()
-            scope.launch {
-              progress.animateTo(0f, animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing))
-            }
-            if (releasedCleanly && !cancelledByDrift) {
-              currentOnShortTap?.invoke()
-            }
+          if (!completed && releasedCleanly && !cancelledByDrift) {
+            currentOnShortTap?.invoke()
           }
         }
       },

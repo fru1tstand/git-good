@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MuscleId
@@ -28,6 +29,16 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   var nextPropagateTargetResult: AppResult<Int> = AppResult.Ok(1)
   var nextUnitResult: AppResult<Unit> = AppResult.Ok(Unit)
   var nextUndoTokenResult: AppResult<UndoToken>? = null
+  var nextMetricPreviewResult: AppResult<SetMetricEffortPreview>? = null
+  var nextMetricPreviewProvider: ((
+    setId: String,
+    anchorOverride: Double?,
+    reactiveOverride: Int?,
+    leftOverride: Int?,
+    rightOverride: Int?,
+    isAnchorManual: Boolean,
+    isReactiveManual: Boolean,
+  ) -> SetMetricEffortPreview)? = null
 
   val recordedCalls = mutableListOf<String>()
   val reorderedCanvasItems = mutableListOf<List<CanvasOrderEntry>>()
@@ -178,11 +189,54 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
     right: Int?,
     pinAnchor: Boolean,
     pinReactive: Boolean,
+    unpinAnchor: Boolean,
+    unpinReactive: Boolean,
   ): AppResult<Unit> {
+    val unpinSuffix = if (unpinAnchor || unpinReactive) {
+      ", unpinAnchor=$unpinAnchor, unpinReactive=$unpinReactive"
+    } else {
+      ""
+    }
     recordedCalls.add(
-      "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive)",
+      "savePlannedSetTarget($setId, anchor=$anchor, reactive=$reactive, left=$left, right=$right, pinAnchor=$pinAnchor, pinReactive=$pinReactive$unpinSuffix)",
     )
     return nextUnitResult
+  }
+
+  override suspend fun previewSetMetricForEffort(
+    setId: String,
+    anchorOverride: Double?,
+    reactiveOverride: Int?,
+    leftOverride: Int?,
+    rightOverride: Int?,
+    isAnchorManual: Boolean,
+    isReactiveManual: Boolean,
+  ): AppResult<SetMetricEffortPreview> {
+    recordedCalls.add(
+      "previewSetMetricForEffort($setId, anchor=$anchorOverride, reactive=$reactiveOverride, left=$leftOverride, right=$rightOverride, anchorManual=$isAnchorManual, reactiveManual=$isReactiveManual)",
+    )
+    nextMetricPreviewResult?.let { return it }
+    nextMetricPreviewProvider?.let { provider ->
+      return AppResult.Ok(
+        provider(
+          setId,
+          anchorOverride,
+          reactiveOverride,
+          leftOverride,
+          rightOverride,
+          isAnchorManual,
+          isReactiveManual,
+        ),
+      )
+    }
+    return AppResult.Ok(
+      SetMetricEffortPreview(
+        anchor = anchorOverride,
+        reactive = reactiveOverride,
+        leftReactive = leftOverride,
+        rightReactive = rightOverride,
+      ),
+    )
   }
 
   override suspend fun propagatePlannedTargetToRemainingSets(

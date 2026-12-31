@@ -4,6 +4,7 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
 import me.fru1t.gitgood.core.contracts.workout.PlannerConstraints
 import me.fru1t.gitgood.core.contracts.workout.WorkoutPlanProposal
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -13,7 +14,7 @@ internal class SingleWorkoutPlannerStateHolder(initialEffort: Int) {
   var targetDurationMinutes: Int = SingleWorkoutPlannerUiMapper.DEFAULT_DURATION_MINUTES
   var selectedMuscles: Set<MajorMuscleGroup> = emptySet()
   var selectedEquipment: Set<EquipmentType> = emptySet()
-  var effortSlider: Int = initialEffort.coerceIn(0, 10)
+  var effortSlider: Int = EffortLevelSpec.clamp(initialEffort)
   var catalogScope: CatalogScope = CatalogScope.ENABLED_ONLY
   var refinementPrompt: String = ""
   var displayMode: PlannerDisplayMode = PlannerDisplayMode.SIDE_BY_SIDE
@@ -45,7 +46,7 @@ internal class SingleWorkoutPlannerStateHolder(initialEffort: Int) {
       true
     }
     is SingleWorkoutPlannerUiEvent.EffortSliderChanged -> {
-      effortSlider = event.value.coerceIn(0, 10)
+      effortSlider = EffortLevelSpec.clamp(event.value)
       true
     }
     is SingleWorkoutPlannerUiEvent.CatalogScopeChanged -> {

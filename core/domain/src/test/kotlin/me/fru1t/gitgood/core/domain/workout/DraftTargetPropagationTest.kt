@@ -5,6 +5,7 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.workout.AddSetsRequest
 import me.fru1t.gitgood.core.contracts.workout.LiveAdjustmentChip
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -49,13 +50,13 @@ class DraftTargetPropagationTest {
     assertEquals(165.0, afterProp[1].plannedAnchor!!, 1e-6)
     assertEquals(origReactive0, afterProp[1].plannedReactive)
     assertTrue(afterProp[1].isAnchorPinned)
-    assertTrue(afterProp[1].isReactivePinned)
+    assertFalse(afterProp[1].isReactivePinned)
     assertEquals(origAnchor1, afterProp[1].basePlannedAnchor!!, 1e-6)
 
     assertEquals(165.0, afterProp[2].plannedAnchor!!, 1e-6)
     assertEquals(origReactive0, afterProp[2].plannedReactive)
     assertTrue(afterProp[2].isAnchorPinned)
-    assertTrue(afterProp[2].isReactivePinned)
+    assertFalse(afterProp[2].isReactivePinned)
     assertEquals(origAnchor2, afterProp[2].basePlannedAnchor!!, 1e-6)
 
     assertTrue(harness.mutateDraftUseCase.resetManualPins() is AppResult.Ok)
@@ -67,7 +68,34 @@ class DraftTargetPropagationTest {
   }
 
   @Test
-  fun reactiveOnlyPropagation_copiesSourceAnchorAndEditedRepsAndPinsBoth() = runTest {
+  fun anchorOnlyPropagation_underLockedEffortRecomputesUnpinnedReactiveWithoutPinningReactive() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    harness.commitStore.upsertCommitAggregate(
+      SyntheticFixtures.commitAggregate(commitId = "c_hist", exerciseId = "ex_press_1", setCount = 3),
+    )
+    harness.startBlankAndAddExercises("ex_press_1", clearSeededSets = false)
+    assertTrue(harness.mutateDraftUseCase.lockAndApplyEffortGoal(EffortLevelSpec.DEFAULT) is AppResult.Ok)
+
+    val sets0 = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
+    val res = harness.mutateDraftUseCase.propagatePlannedTargetToRemainingSets(
+      sourceSetId = sets0[0].id,
+      anchor = 180.0,
+      pinAnchor = true,
+      pinReactive = false,
+    )
+    assertEquals(AppResult.Ok(2), res)
+
+    val afterProp = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
+    for (idx in 1..2) {
+      assertEquals(180.0, afterProp[idx].plannedAnchor!!, 1e-6)
+      assertTrue(afterProp[idx].isAnchorPinned)
+      assertFalse(afterProp[idx].isReactivePinned)
+      assertTrue(afterProp[idx].plannedReactive!! < sets0[idx].plannedReactive!!)
+    }
+  }
+
+  @Test
+  fun reactiveOnlyPropagation_preservesTargetAnchorsAndPinsOnlyReactive() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
     harness.startBlankAndAddExercises("ex_press_1")
     val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
@@ -86,18 +114,16 @@ class DraftTargetPropagationTest {
 
     val updated = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().sets
     assertEquals(8, updated[0].plannedReactive)
-    assertEquals(120.0, updated[1].plannedAnchor!!, 1e-6)
+    assertEquals(130.0, updated[1].plannedAnchor!!, 1e-6)
     assertEquals(12, updated[1].plannedReactive)
-    assertTrue(updated[1].isAnchorPinned)
+    assertFalse(updated[1].isAnchorPinned)
     assertTrue(updated[1].isReactivePinned)
-    assertEquals(130.0, updated[1].basePlannedAnchor!!, 1e-6)
     assertEquals(8, updated[1].basePlannedReactive)
 
-    assertEquals(120.0, updated[2].plannedAnchor!!, 1e-6)
+    assertEquals(140.0, updated[2].plannedAnchor!!, 1e-6)
     assertEquals(12, updated[2].plannedReactive)
-    assertTrue(updated[2].isAnchorPinned)
+    assertFalse(updated[2].isAnchorPinned)
     assertTrue(updated[2].isReactivePinned)
-    assertEquals(140.0, updated[2].basePlannedAnchor!!, 1e-6)
   }
 
   @Test

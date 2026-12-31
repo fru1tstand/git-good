@@ -44,31 +44,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.roundToInt
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Holistic plain-English intensity tier for the discrete `0..10` Session Effort slider. */
+/** Holistic plain-English intensity tier for the discrete `0..6` Session Effort slider. */
 fun effortIntensityLabel(effortValue: Float): String =
-  when (effortValue.roundToInt().coerceIn(0, 10)) {
-    in 0..1 -> "Recovery"
-    in 2..4 -> "Light"
-    5 -> "Maintaining"
-    6 -> "Improvement"
-    in 7..8 -> "Hard Push"
-    9 -> "All-Out"
-    else -> "To Failure"
-  }
+  EffortLevelSpec.resolve(effortValue.roundToInt()).label
 
-/** Default percentage overload delta preview for an effort value on `0..10` centered at `5.0`. */
+/** Default percentage overload delta preview for an effort value on `0..6` centered at `2` (Maintaining). */
 fun defaultOverloadDeltaPct(effortValue: Float): Float =
-  (effortValue.coerceIn(0f, 10f) - 5.0f) * 2.5f
+  EffortLevelSpec.resolve(effortValue.roundToInt()).overloadPercent
 
-/** Default approximate RIR readout for an effort value on `0..10`. */
+/** Default approximate RIR readout for an effort value on `0..6`. */
 fun defaultEstimatedRir(effortValue: Float): Int =
-  ((10.0f - effortValue.coerceIn(0f, 10f)) * 0.5f).roundToInt().coerceIn(0, 5)
+  EffortLevelSpec.resolve(effortValue.roundToInt()).estimatedRir.roundToInt().coerceIn(0, 5)
 
 /**
- * Discrete Session Effort (`0–10`) setup strip shared by View 5 (`Draft` top bar) and View 6
+ * Discrete Session Effort (`0–6`) setup strip shared by View 5 (`Draft` top bar) and View 6
  * (Footer Drawer), collapsing into a dimmed one-line `Hold to Unlock` bar once [isLocked] is true.
  */
 @Composable
@@ -89,9 +82,10 @@ fun CompactEffortStrip(
   onUnlockEffort: (() -> Unit)? = null,
   tagPrefix: String = "effort_strip",
 ) {
-  val discrete = effortValue.coerceIn(0f, 10f).roundToInt()
-  val intensityLabel = effortIntensityLabel(discrete.toFloat())
-  val deltaPct = overloadDeltaPct ?: defaultOverloadDeltaPct(discrete.toFloat())
+  val discrete = EffortLevelSpec.clamp(effortValue.roundToInt())
+  val spec = EffortLevelSpec.resolve(discrete)
+  val intensityLabel = spec.label
+  val deltaPct = overloadDeltaPct ?: spec.overloadPercent
   val deltaSign = if (deltaPct >= 0f) "+" else ""
   val deltaFormatted = String.format(Locale.US, "%s%.1f%%", deltaSign, deltaPct)
 
@@ -113,10 +107,9 @@ fun CompactEffortStrip(
       )
     } else {
       UnlockedCompactEffortCard(
-        discrete = discrete,
-        intensityLabel = intensityLabel,
+        spec = spec,
         deltaFormatted = deltaFormatted,
-        estimatedRir = estimatedRir ?: defaultEstimatedRir(discrete.toFloat()),
+        estimatedRirOverride = estimatedRir,
         onEffortChange = onEffortChange,
         onEffortChangeFinished = if (onLockAndApply == null) onEffortChangeFinished else null,
         isFixedThreeSets = isFixedThreeSets,
@@ -134,10 +127,9 @@ fun CompactEffortStrip(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnlockedCompactEffortCard(
-  discrete: Int,
-  intensityLabel: String,
+  spec: EffortLevelSpec,
   deltaFormatted: String,
-  estimatedRir: Int,
+  estimatedRirOverride: Int?,
   onEffortChange: (Float) -> Unit,
   onEffortChangeFinished: (() -> Unit)?,
   isFixedThreeSets: Boolean,
@@ -151,7 +143,8 @@ private fun UnlockedCompactEffortCard(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   val haptic = LocalHapticFeedback.current
-  val isToFailure = discrete == 10
+  val discrete = spec.tick
+  val isToFailure = spec.isToFailure
 
   var lastDiscrete by remember { mutableIntStateOf(discrete) }
   LaunchedEffect(discrete) { lastDiscrete = discrete }
@@ -169,21 +162,26 @@ private fun UnlockedCompactEffortCard(
   }
 
   val bandAccent = when (discrete) {
-    in 0..1 -> colors.deload
-    in 2..4 -> colors.xp
-    5 -> colors.commit
-    6 -> colors.commitHi
-    in 7..8 -> colors.resume
-    9 -> colors.cardio
+    0 -> colors.deload
+    1 -> colors.xp
+    2 -> colors.commit
+    3 -> colors.commitHi
+    4 -> colors.resume
+    5 -> colors.cardio
     else -> colors.destructive
+  }
+  val rirLabel = if (estimatedRirOverride != null && !isToFailure) {
+    "~$estimatedRirOverride RIR"
+  } else {
+    spec.rirDisplayLabel
   }
   val summaryText = buildAnnotatedString {
     withStyle(SpanStyle(color = bandAccent, fontWeight = FontWeight.Bold)) { append(deltaFormatted) }
     withStyle(SpanStyle(color = colors.inkSecondary)) { append(" · ") }
     if (isToFailure) {
-      withStyle(SpanStyle(color = colors.destructive, fontWeight = FontWeight.Bold)) { append("To Failure") }
+      withStyle(SpanStyle(color = colors.destructive, fontWeight = FontWeight.Bold)) { append(rirLabel) }
     } else {
-      withStyle(SpanStyle(color = colors.inkSecondary)) { append("~$estimatedRir RIR") }
+      withStyle(SpanStyle(color = colors.inkSecondary)) { append(rirLabel) }
     }
   }
 
@@ -196,7 +194,7 @@ private fun UnlockedCompactEffortCard(
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
       EffortHeaderRow(
-        intensityLabel = intensityLabel,
+        intensityLabel = spec.label,
         bandAccent = bandAccent,
         shakeOffsetDp = shakeOffsetState?.value,
         tagPrefix = tagPrefix,
@@ -206,7 +204,7 @@ private fun UnlockedCompactEffortCard(
         Slider(
           value = discrete.toFloat(),
           onValueChange = { raw ->
-            val snapped = raw.roundToInt().coerceIn(0, 10)
+            val snapped = EffortLevelSpec.clamp(raw.roundToInt())
             if (snapped != lastDiscrete) {
               lastDiscrete = snapped
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -214,8 +212,8 @@ private fun UnlockedCompactEffortCard(
             onEffortChange(snapped.toFloat())
           },
           onValueChangeFinished = onEffortChangeFinished,
-          valueRange = 0f..10f,
-          steps = 9,
+          valueRange = EffortLevelSpec.MIN.toFloat()..EffortLevelSpec.MAX.toFloat(),
+          steps = 5,
           colors = SliderDefaults.colors(
             thumbColor = bandAccent,
             activeTrackColor = bandAccent,

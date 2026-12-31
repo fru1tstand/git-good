@@ -3,13 +3,20 @@ package me.fru1t.gitgood.engine.prediction
 import kotlin.math.pow
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.EffortLevelSpec
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
+import me.fru1t.gitgood.core.model.InputUnit
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleStrengthIndex
+import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.StationSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TargetPredictionTest {
@@ -30,7 +37,7 @@ class TargetPredictionTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
     )
@@ -62,7 +69,7 @@ class TargetPredictionTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 1,
       targetReactiveMax = 1,
@@ -76,7 +83,7 @@ class TargetPredictionTest {
 
     val fatigue = PredictionMath.computeIntraSessionFatigue(4.0)
     assertEquals(0.90, fatigue, 1e-9)
-    val expectedTotalSi = 100.0 * 1.04 * 0.90 * 0.90 * 5.0.pow(-ke)
+    val expectedTotalSi = 100.0 * 1.065 * 0.90 * 0.90 * 5.0.pow(-ke)
     val expectedRounded = PredictionMath.roundToIncrement(expectedTotalSi, 2.5)
 
     val modified = engine.predictSetTargets(
@@ -89,14 +96,16 @@ class TargetPredictionTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = mapOf(MajorMuscleGroup.CHEST to 0.0),
       intraSessionFatigue = fatigue,
-      effortSlider = 10,
+      effortSlider = EffortLevelSpec.MAX,
       deloadActive = true,
       targetReactiveMin = 5,
       targetReactiveMax = 5,
       stationSnapshot = PredictionTestFixtures.kgStation,
     )
     assertEquals(expectedRounded, modified.predictedAnchor!!, 1e-6)
-    assertEquals(5, modified.predictedReactive)
+    // Discrete 2.5 kg rounding drops 73.44 kg -> 72.5 kg; residual-rep solver computes ~5.69 -> 6 reps
+    // (75.0 kg yields 4 reps < targetReactiveMin = 5, so promotion does not trigger).
+    assertEquals(6, modified.predictedReactive)
   }
 
   @Test
@@ -124,7 +133,7 @@ class TargetPredictionTest {
       muscleStrengthIndices = msis,
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 0.90,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 1,
       targetReactiveMax = 1,
@@ -150,7 +159,7 @@ class TargetPredictionTest {
       muscleStrengthIndices = msis,
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
     )
@@ -165,5 +174,112 @@ class TargetPredictionTest {
     assertEquals(1.0, PredictionMath.computeLayoffRampScale(14), 1e-9)
     assertEquals(1.0, PredictionMath.computeLayoffRampScale(15), 1e-9)
     assertEquals(1.0, PredictionMath.computeLayoffRampScale(0), 1e-9)
+  }
+
+  @Test
+  fun discreteIncrementSolverDifferentiatesEffortTicksPromotesAndUnloads() {
+    val dbEx = PredictionTestFixtures.exercise(
+      id = "ex-db-curl",
+      name = "Dumbbell Curl",
+      equipment = EquipmentType.DUMBBELL,
+      defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE,
+    )
+    val dbVer = PredictionTestFixtures.version(exerciseId = "ex-db-curl")
+    val dbStation = StationSnapshot(
+      pulleyRatio = 1.0,
+      implementCount = 2,
+      loadMode = LoadMode.SYMMETRIC_PER_SIDE,
+      incrementStep = 5.0,
+      inputUnit = InputUnit.LB,
+    )
+    val calib = ExerciseCalibration(dbEx.uuid, "", ke = 0.075, sessionCount = 3, updatedAtUtc = 1L)
+
+    // 5 lb x 8 across +1.5%, +3.0%, +5.0%, +6.5% stays at 5 lb and yields strictly increasing reps
+    val lightHistory = listOf(
+      PredictionTestFixtures.commitSet(
+        rawAnchor = 5.0,
+        rawReactive = 8,
+        effectiveLoadSi = SiConversions.lbToKg(10.0),
+        station = dbStation,
+      ),
+    )
+    val repsByTick = (3..6).map { tick ->
+      val pred = engine.predictSetTargets(
+        exercise = dbEx,
+        activeVersion = dbVer,
+        pinnedTupleKey = "",
+        history = lightHistory,
+        exerciseCalibration = calib,
+        muscleScales = emptyList(),
+        muscleStrengthIndices = emptyList(),
+        muscleFreshness = emptyMap(),
+        intraSessionFatigue = 1.0,
+        effortSlider = tick,
+        deloadActive = false,
+        targetReactiveMin = 8,
+        targetReactiveMax = 12,
+        stationSnapshot = dbStation,
+      )
+      assertEquals(5.0, pred.predictedAnchor!!, 1e-6)
+      pred.predictedReactive!!
+    }
+    assertTrue(repsByTick.zipWithNext().all { (a, b) -> b > a })
+
+    // 60 lb x 11 at To Failure (+6.5%) exceeds maxR=12 at 60 lb -> promotes to 65 lb x lower reps in 8..12
+    val ceilingHistory = listOf(
+      PredictionTestFixtures.commitSet(
+        rawAnchor = 60.0,
+        rawReactive = 11,
+        effectiveLoadSi = SiConversions.lbToKg(120.0),
+        station = dbStation,
+      ),
+    )
+    val promoted = engine.predictSetTargets(
+      exercise = dbEx,
+      activeVersion = dbVer,
+      pinnedTupleKey = "",
+      history = ceilingHistory,
+      exerciseCalibration = calib,
+      muscleScales = emptyList(),
+      muscleStrengthIndices = emptyList(),
+      muscleFreshness = emptyMap(),
+      intraSessionFatigue = 1.0,
+      effortSlider = EffortLevelSpec.MAX,
+      deloadActive = false,
+      targetReactiveMin = 8,
+      targetReactiveMax = 12,
+      stationSnapshot = dbStation,
+    )
+    assertEquals(65.0, promoted.predictedAnchor!!, 1e-6)
+    assertTrue(promoted.predictedReactive!! in 8..12)
+
+    // Recovery (-10%) on a coarse 25 lb step drops reps below targetReactiveMin=8 instead of clamping up
+    val coarseStation = dbStation.copy(incrementStep = 25.0)
+    val recoveryHistory = listOf(
+      PredictionTestFixtures.commitSet(
+        rawAnchor = 50.0,
+        rawReactive = 8,
+        effectiveLoadSi = SiConversions.lbToKg(100.0),
+        station = coarseStation,
+      ),
+    )
+    val recovery = engine.predictSetTargets(
+      exercise = dbEx,
+      activeVersion = dbVer,
+      pinnedTupleKey = "",
+      history = recoveryHistory,
+      exerciseCalibration = calib,
+      muscleScales = emptyList(),
+      muscleStrengthIndices = emptyList(),
+      muscleFreshness = emptyMap(),
+      intraSessionFatigue = 1.0,
+      effortSlider = 0,
+      deloadActive = false,
+      targetReactiveMin = 8,
+      targetReactiveMax = 12,
+      stationSnapshot = coarseStation,
+    )
+    assertEquals(50.0, recovery.predictedAnchor!!, 1e-6)
+    assertTrue(recovery.predictedReactive!! < 8)
   }
 }

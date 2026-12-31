@@ -172,5 +172,12 @@ class DataLabOverviewScreenTest {
       .performScrollToNode(hasTestTag("datalab_insight_dismiss_ins_1"))
     composeRule.onNodeWithTag("datalab_insight_dismiss_ins_1").performClick()
     assertTrue(events.contains(DataLabOverviewUiEvent.DismissInsightClicked("ins_1")))
+
+    composeRule.onNodeWithTag("datalab_overview_list")
+      .performScrollToNode(hasTestTag("datalab_todo_card_acwr_readiness"))
+    composeRule.onNodeWithTag("datalab_todo_card_acwr_readiness", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("datalab_overview_list")
+      .performScrollToNode(hasTestTag("datalab_todo_card_powerlaw_overload"))
+    composeRule.onNodeWithTag("datalab_todo_card_powerlaw_overload", useUnmergedTree = true).assertIsDisplayed()
   }
 }

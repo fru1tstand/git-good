@@ -156,14 +156,7 @@ internal fun PlannedSetDragRowItem(
     }
 
   if (showTier0Tooltip) {
-    Column(
-      modifier = modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Tier0BaselineTooltipBanner(
-        draftExerciseId = set.draftExerciseId,
-        onDismiss = onDismissTier0Tooltip,
-      )
+    Box(modifier = modifier.fillMaxWidth()) {
       ActiveWorkoutSetRow(
         sectionId = section.sectionId,
         set = set,
@@ -186,6 +179,10 @@ internal fun PlannedSetDragRowItem(
           alpha = if (isDraggingRow) 0f else 1f
           translationY = if (isRowDragInSection && !isDraggingRow) animatedRowShift else 0f
         },
+      )
+      Tier0BaselineTooltipPopup(
+        draftExerciseId = set.draftExerciseId,
+        onDismiss = onDismissTier0Tooltip,
       )
     }
   } else {

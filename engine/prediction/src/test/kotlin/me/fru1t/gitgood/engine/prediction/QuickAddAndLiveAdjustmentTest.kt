@@ -2,6 +2,7 @@ package me.fru1t.gitgood.engine.prediction
 
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.LoadMode
@@ -38,7 +39,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -76,7 +77,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.dbPairKgStation,
@@ -100,7 +101,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -123,7 +124,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       isFirstExerciseOfFreshMajorMuscle = false,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -160,7 +161,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = false,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -189,7 +190,7 @@ class QuickAddAndLiveAdjustmentTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = false,
       deloadActive = false,
       stationSnapshot = cardioStation,

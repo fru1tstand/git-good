@@ -12,6 +12,7 @@ import me.fru1t.gitgood.core.contracts.branches.CatalogBenchmarkRef
 import me.fru1t.gitgood.core.contracts.branches.ExerciseSeedFields
 import me.fru1t.gitgood.core.contracts.workout.CatalogScope
 import me.fru1t.gitgood.core.contracts.workout.PlannerConstraints
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 
 /**
  * Pure helper ensuring outbound Gemini payloads never contain PII, raw workout/set logs,
@@ -146,7 +147,7 @@ object GeminiPayloadAnonymizer {
     targetDurationMinutes = constraints.targetDurationMinutes.coerceIn(10, 240),
     targetMuscles = constraints.targetMuscles,
     availableEquipment = constraints.availableEquipment,
-    effortSlider = constraints.effortSlider.coerceIn(0, 10),
+    effortSlider = EffortLevelSpec.clamp(constraints.effortSlider),
     catalogScope = scope,
     lockedExerciseIds = constraints.lockedExerciseIds,
     excludedExerciseIds = constraints.excludedExerciseIds,

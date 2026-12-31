@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.engine.prediction
 
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -50,7 +51,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -71,7 +72,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -92,7 +93,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -139,7 +140,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = PredictionTestFixtures.kgStation,
@@ -164,7 +165,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = bwStation,
@@ -193,7 +194,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = bwStation,
@@ -214,7 +215,7 @@ class QuickAddFallbackTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 5,
+      effortSlider = EffortLevelSpec.DEFAULT,
       isFirstExerciseOfFreshMajorMuscle = true,
       deloadActive = false,
       stationSnapshot = bwStation,

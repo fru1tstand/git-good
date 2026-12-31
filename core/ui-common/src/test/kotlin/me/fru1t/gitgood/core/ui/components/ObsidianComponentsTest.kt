@@ -37,7 +37,7 @@ class ObsidianComponentsTest {
 
   @Test
   fun compactEffortStrip_rendersBandsToggleAndConditionalResetPill() {
-    var effort by mutableStateOf(1.0f)
+    var effort by mutableStateOf(0.0f)
     var fixedThree by mutableStateOf(true)
     var hasPins by mutableStateOf(false)
     var toggleCount = 0
@@ -60,6 +60,7 @@ class ObsidianComponentsTest {
     }
 
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Recovery")
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("-10.0% · ~5 RIR")
     composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Working sets: 3")
     composeRule.onNodeWithTag("effort_strip_reset_pins").assertDoesNotExist()
 
@@ -67,26 +68,28 @@ class ObsidianComponentsTest {
     assertEquals(1, toggleCount)
     composeRule.onNodeWithTag("effort_strip_set_mode_toggle").assertTextContains("Working sets: Auto")
 
-    effort = 3.0f
+    effort = 1.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Light")
-    effort = 5.0f
+    effort = 2.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Maintaining")
-    effort = 6.0f
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+0.0% · ~2–3 RIR")
+    effort = 3.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Improvement")
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+1.5% · ~2 RIR")
 
-    effort = 7.0f
+    effort = 4.0f
     hasPins = true
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("Hard Push")
-    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+5.0% · ~2 RIR")
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+3.0% · ~1 RIR")
     composeRule.onNodeWithTag("effort_strip_reset_pins").assertIsDisplayed().performClick()
     assertEquals(1, resetCount)
 
-    effort = 9.0f
+    effort = 5.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("All-Out")
 
-    effort = 10.0f
+    effort = 6.0f
     composeRule.onNodeWithTag("effort_strip_intensity").assertTextContains("To Failure")
-    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+12.5% · To Failure")
+    composeRule.onNodeWithTag("effort_strip_summary").assertTextContains("+6.5% · To Failure")
   }
 
   @Test

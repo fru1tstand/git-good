@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -66,7 +67,7 @@ data class ActiveWorkoutSuccessContent(
   val draftId: String,
   val draftState: DraftState,
   val copiedFromTemplateName: String?,
-  val effortSlider: Int = 5,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val isEffortLocked: Boolean = false,
   val effortCascadeToken: Int = 0,
   val setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,

@@ -120,9 +120,11 @@ internal class WorkoutUseCaseTestHarness(
     draftStore, exerciseStore, preferencesStore, targetHelpers, transactionRunner, clock,
   )
 
+  val effortPreviewHelper = MutateDraftEffortPreviewHelper(targetHelpers, predictionEngine)
+
   val planningActions = MutateDraftPlanningActions(
     draftStore, exerciseStore, recoveryStore, preferencesStore, targetHelpers,
-    liveAdjustmentCache, transactionRunner, clock,
+    effortPreviewHelper, liveAdjustmentCache, transactionRunner, clock,
   )
 
   val mutateDraftUseCase = MutateDraftUseCaseImpl(

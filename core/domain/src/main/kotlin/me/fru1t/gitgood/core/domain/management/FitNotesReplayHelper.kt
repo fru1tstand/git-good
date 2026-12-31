@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.model.BodyweightEff
 import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.Commit
 import me.fru1t.gitgood.core.model.CommitSegment
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.OriginType
@@ -46,7 +47,7 @@ internal data class DayReplayOutcome(
 internal object FitNotesReplayHelper {
 
   private const val DEFAULT_IMPORT_DURATION_MS = 45L * 60_000L
-  private const val DEFAULT_IMPORT_EFFORT = 5
+  private const val DEFAULT_IMPORT_EFFORT = EffortLevelSpec.NEUTRAL
 
   suspend fun replayDay(
     date: LocalDate,

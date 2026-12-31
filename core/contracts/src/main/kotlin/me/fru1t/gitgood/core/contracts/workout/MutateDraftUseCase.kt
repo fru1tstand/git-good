@@ -172,7 +172,19 @@ interface MutateDraftUseCase {
     right: Int? = null,
     pinAnchor: Boolean = false,
     pinReactive: Boolean = false,
+    unpinAnchor: Boolean = false,
+    unpinReactive: Boolean = false,
   ): AppResult<Unit>
+
+  suspend fun previewSetMetricForEffort(
+    setId: String,
+    anchorOverride: Double?,
+    reactiveOverride: Int?,
+    leftOverride: Int?,
+    rightOverride: Int?,
+    isAnchorManual: Boolean,
+    isReactiveManual: Boolean,
+  ): AppResult<SetMetricEffortPreview>
 
   suspend fun propagatePlannedTargetToRemainingSets(
     sourceSetId: String,

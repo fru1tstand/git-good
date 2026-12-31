@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftSectionAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
+import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
@@ -32,6 +33,7 @@ class MutateDraftPlanningActions @Inject constructor(
   private val recoveryStore: RecoveryStore,
   private val preferencesStore: PreferencesStore,
   private val targetHelpers: MutateDraftTargetHelpers,
+  private val effortPreviewHelper: MutateDraftEffortPreviewHelper,
   private val liveAdjustmentCache: LiveAdjustmentCache,
   private val transactionRunner: TransactionRunner,
   private val clockProvider: ClockProvider,
@@ -45,6 +47,8 @@ class MutateDraftPlanningActions @Inject constructor(
     right: Int? = null,
     pinAnchor: Boolean = false,
     pinReactive: Boolean = false,
+    unpinAnchor: Boolean = false,
+    unpinReactive: Boolean = false,
   ): AppResult<Unit> {
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
@@ -56,39 +60,52 @@ class MutateDraftPlanningActions @Inject constructor(
 
     val exDetail = exerciseStore.getExerciseWithVersions(loc.exerciseAgg.exercise.exerciseId)
     val isBwRel = exDetail?.exercise?.isBodyweightRelative ?: false
-    if ((reactive != null && reactive < 0) || (left != null && left < 0) || (right != null && right < 0)) {
+    if ((!unpinReactive && ((reactive != null && reactive < 0) || (left != null && left < 0) || (right != null && right < 0)))) {
       return AppResult.Err(AppError.ValidationError("reactive", "Planned reactive value must be >= 0."))
     }
-    if (anchor != null && anchor < 0.0 && !isBwRel) {
+    if (!unpinAnchor && anchor != null && anchor < 0.0 && !isBwRel) {
       return AppResult.Err(AppError.ValidationError("anchor", "Planned anchor cannot be negative."))
     }
 
-    val updated = DraftTransformHelpers.updateSetInDraft(draftAgg, setId) { oldSet ->
-      val baseAnchor = oldSet.basePlannedAnchor ?: oldSet.plannedAnchor
-      val baseReactive = oldSet.basePlannedReactive ?: oldSet.plannedReactive
-      val nextLeft = left ?: oldSet.plannedReactiveLeft
-      val nextRight = right ?: oldSet.plannedReactiveRight
-      val nextUnilateral = oldSet.isUnilateralSplit || (left != null && right != null)
-      val nextReactive = when {
-        reactive != null -> reactive
-        (left != null || right != null) && nextLeft != null && nextRight != null -> (nextLeft + nextRight) / 2
-        else -> oldSet.plannedReactive
-      }
-      oldSet.copy(
-        plannedAnchor = anchor ?: oldSet.plannedAnchor,
-        plannedReactive = nextReactive,
-        plannedReactiveLeft = nextLeft,
-        plannedReactiveRight = nextRight,
-        isUnilateralSplit = nextUnilateral,
-        isAnchorPinned = oldSet.isAnchorPinned || pinAnchor,
-        isReactivePinned = oldSet.isReactivePinned || pinReactive,
-        basePlannedAnchor = baseAnchor,
-        basePlannedReactive = baseReactive,
-      )
-    }
+    val resolvedSet = effortPreviewHelper.resolveUpdatedSetOnSave(
+      draftAgg = draftAgg,
+      oldSet = loc.set,
+      anchor = anchor,
+      reactive = reactive,
+      left = left,
+      right = right,
+      pinAnchor = pinAnchor,
+      pinReactive = pinReactive,
+      unpinAnchor = unpinAnchor,
+      unpinReactive = unpinReactive,
+    )
+    val updated = DraftTransformHelpers.updateSetInDraft(draftAgg, setId) { resolvedSet }
     liveAdjustmentCache.removeChip(setId)
     persistDraft(updated)
     return AppResult.Ok(Unit)
+  }
+
+  suspend fun previewSetMetricForEffort(
+    setId: String,
+    anchorOverride: Double?,
+    reactiveOverride: Int?,
+    leftOverride: Int?,
+    rightOverride: Int?,
+    isAnchorManual: Boolean,
+    isReactiveManual: Boolean,
+  ): AppResult<SetMetricEffortPreview> {
+    val draftAgg = draftStore.getActiveDraft()
+      ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
+    return effortPreviewHelper.previewSetMetricForEffort(
+      draftAgg = draftAgg,
+      setId = setId,
+      anchorOverride = anchorOverride,
+      reactiveOverride = reactiveOverride,
+      leftOverride = leftOverride,
+      rightOverride = rightOverride,
+      isAnchorManual = isAnchorManual,
+      isReactiveManual = isReactiveManual,
+    )
   }
 
   suspend fun propagatePlannedTargetToRemainingSets(
@@ -104,9 +121,17 @@ class MutateDraftPlanningActions @Inject constructor(
     )) {
       is AppResult.Err -> res
       is AppResult.Ok -> {
-        res.value.updatedSetIds.forEach(liveAdjustmentCache::removeChip)
-        if (res.value.updatedSetIds.isNotEmpty()) persistDraft(res.value.updatedDraft)
-        AppResult.Ok(res.value.updatedSetIds.size)
+        val updatedIds = res.value.updatedSetIds
+        updatedIds.forEach(liveAdjustmentCache::removeChip)
+        if (updatedIds.isNotEmpty()) {
+          val finalDraft = if (draftAgg.draft.isEffortLocked && pinAnchor && !pinReactive) {
+            effortPreviewHelper.recomputeUnpinnedReactiveAfterPropagation(res.value.updatedDraft, updatedIds.toSet())
+          } else {
+            res.value.updatedDraft
+          }
+          persistDraft(finalDraft)
+        }
+        AppResult.Ok(updatedIds.size)
       }
     }
   }
@@ -115,31 +140,7 @@ class MutateDraftPlanningActions @Inject constructor(
     val draftAgg = draftStore.getActiveDraft()
       ?: return AppResult.Err(AppError.NotFound("Draft", "active"))
     val prefs = preferencesStore.getPreferences()
-
-    val cleared = draftAgg.copy(
-      sections = draftAgg.sections.map { secAgg ->
-        secAgg.copy(
-          exercises = secAgg.exercises.map { exAgg ->
-            exAgg.copy(
-              sets = exAgg.sets.map { set ->
-                if (set.isCompleted) {
-                  set
-                } else {
-                  set.copy(
-                    plannedAnchor = set.basePlannedAnchor ?: set.plannedAnchor,
-                    plannedReactive = set.basePlannedReactive ?: set.plannedReactive,
-                    isAnchorPinned = false,
-                    isReactivePinned = false,
-                    basePlannedAnchor = null,
-                    basePlannedReactive = null,
-                  )
-                }
-              },
-            )
-          },
-        )
-      },
-    )
+    val cleared = effortPreviewHelper.clearManualPinsOnDraft(draftAgg)
     val recomputed = targetHelpers.recomputeUncompletedPlannedSets(
       draftAgg = cleared,
       newEffort = cleared.draft.effortSlider,

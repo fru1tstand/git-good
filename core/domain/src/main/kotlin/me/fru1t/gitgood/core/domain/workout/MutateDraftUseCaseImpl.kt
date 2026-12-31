@@ -16,9 +16,11 @@ import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.MetricPatch
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
+import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
@@ -107,7 +109,7 @@ class MutateDraftUseCaseImpl @Inject constructor(
       val prefs = preferencesStore.getPreferences()
       val updated = targetHelpers.recomputeUncompletedPlannedSets(
         draftAgg = draftAgg,
-        newEffort = value0to10.coerceIn(0, 10),
+        newEffort = EffortLevelSpec.clamp(value0to10),
         adjustSetCounts = draftAgg.draft.setCountMode == DraftSetCountMode.AUTO,
         defaultWorkingSets = prefs.defaultWorkingSets,
       )
@@ -130,7 +132,7 @@ class MutateDraftUseCaseImpl @Inject constructor(
       val prefs = preferencesStore.getPreferences()
       val updated = targetHelpers.recomputeUncompletedPlannedSets(
         draftAgg = draftAgg,
-        newEffort = value0to10.coerceIn(0, 10),
+        newEffort = EffortLevelSpec.clamp(value0to10),
         adjustSetCounts = draftAgg.draft.setCountMode == DraftSetCountMode.AUTO,
         defaultWorkingSets = prefs.defaultWorkingSets,
       )
@@ -138,68 +140,38 @@ class MutateDraftUseCaseImpl @Inject constructor(
       AppResult.Ok(Unit)
     }
 
-  override suspend fun setExerciseSetupNotesOverride(draftExerciseId: String, notes: String?): AppResult<Unit> =
-    withContext(dispatcherProvider.io) {
-      val draftAgg = draftStore.getActiveDraft() ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-      if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
-        return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
-      }
-      val normalized = notes?.trim()?.takeIf { it.isNotEmpty() }
-      persistDraft(DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) {
-        it.copy(exercise = it.exercise.copy(setupNotesOverride = normalized))
-      })
-      AppResult.Ok(Unit)
-    }
+  override suspend fun setExerciseSetupNotesOverride(draftExerciseId: String, notes: String?): AppResult<Unit> {
+    val normalized = notes?.trim()?.takeIf { it.isNotEmpty() }
+    return updateDraftExercise(draftExerciseId) { it.copy(exercise = it.exercise.copy(setupNotesOverride = normalized)) }
+  }
 
   override suspend fun setExerciseRir(draftExerciseId: String, rir: RirFeedback?): AppResult<Unit> =
-    withContext(dispatcherProvider.io) {
-      val draftAgg = draftStore.getActiveDraft()
-        ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-      if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
-        return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
-      }
-      // RIR feedback feeds calibration/stimulus only and NEVER mutates any set's [F] flag.
-      persistDraft(
-        DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
-          exAgg.copy(exercise = exAgg.exercise.copy(rirFeedback = rir))
-        },
-      )
-      AppResult.Ok(Unit)
-    }
+    // RIR feedback feeds calibration/stimulus only and NEVER mutates any set's [F] flag.
+    updateDraftExercise(draftExerciseId) { it.copy(exercise = it.exercise.copy(rirFeedback = rir)) }
 
   override suspend fun setExerciseCutShort(draftExerciseId: String, cutShort: Boolean): AppResult<Unit> =
-    withContext(dispatcherProvider.io) {
-      val draftAgg = draftStore.getActiveDraft()
-        ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-      if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
-        return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
-      }
-      persistDraft(
-        DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
-          exAgg.copy(exercise = exAgg.exercise.copy(isCutShort = cutShort))
-        },
-      )
-      AppResult.Ok(Unit)
-    }
+    updateDraftExercise(draftExerciseId) { it.copy(exercise = it.exercise.copy(isCutShort = cutShort)) }
 
-  override suspend fun setDraftRestOverride(draftExerciseId: String, restSeconds: Int?): AppResult<Unit> =
-    withContext(dispatcherProvider.io) {
-      if (restSeconds != null && restSeconds < 0) {
-        return@withContext AppResult.Err(AppError.ValidationError("restSeconds", "Rest seconds must be >= 0."))
-      }
-      val draftAgg = draftStore.getActiveDraft()
-        ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
-      if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
-        return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
-      }
-      // Mutates Draft ONLY — never canonical Exercise or WorkoutTemplate.
-      persistDraft(
-        DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId) { exAgg ->
-          exAgg.copy(exercise = exAgg.exercise.copy(restSecondsOverride = restSeconds))
-        },
-      )
-      AppResult.Ok(Unit)
+  override suspend fun setDraftRestOverride(draftExerciseId: String, restSeconds: Int?): AppResult<Unit> {
+    if (restSeconds != null && restSeconds < 0) {
+      return AppResult.Err(AppError.ValidationError("restSeconds", "Rest seconds must be >= 0."))
     }
+    // Mutates Draft ONLY — never canonical Exercise or WorkoutTemplate.
+    return updateDraftExercise(draftExerciseId) { it.copy(exercise = it.exercise.copy(restSecondsOverride = restSeconds)) }
+  }
+
+  private suspend fun updateDraftExercise(
+    draftExerciseId: String,
+    transform: (me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate) -> me.fru1t.gitgood.core.contracts.workout.DraftExerciseAggregate,
+  ): AppResult<Unit> = withContext(dispatcherProvider.io) {
+    val draftAgg = draftStore.getActiveDraft()
+      ?: return@withContext AppResult.Err(AppError.NotFound("Draft", "active"))
+    if (DraftTransformHelpers.findExerciseLocation(draftAgg, draftExerciseId) == null) {
+      return@withContext AppResult.Err(AppError.NotFound("DraftExercise", draftExerciseId))
+    }
+    persistDraft(DraftTransformHelpers.updateExerciseInDraft(draftAgg, draftExerciseId, transform))
+    AppResult.Ok(Unit)
+  }
 
   override suspend fun applyStationToDraft(
     draftExerciseId: String,
@@ -248,9 +220,19 @@ class MutateDraftUseCaseImpl @Inject constructor(
   }
 
   override suspend fun savePlannedSetTarget(
-    setId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?, pinAnchor: Boolean, pinReactive: Boolean,
+    setId: String, anchor: Double?, reactive: Int?, left: Int?, right: Int?,
+    pinAnchor: Boolean, pinReactive: Boolean, unpinAnchor: Boolean, unpinReactive: Boolean,
   ): AppResult<Unit> = withContext(dispatcherProvider.io) {
-    planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive)
+    planningActions.savePlannedSetTarget(setId, anchor, reactive, left, right, pinAnchor, pinReactive, unpinAnchor, unpinReactive)
+  }
+
+  override suspend fun previewSetMetricForEffort(
+    setId: String, anchorOverride: Double?, reactiveOverride: Int?, leftOverride: Int?,
+    rightOverride: Int?, isAnchorManual: Boolean, isReactiveManual: Boolean,
+  ): AppResult<SetMetricEffortPreview> = withContext(dispatcherProvider.default) {
+    planningActions.previewSetMetricForEffort(
+      setId, anchorOverride, reactiveOverride, leftOverride, rightOverride, isAnchorManual, isReactiveManual,
+    )
   }
 
   override suspend fun propagatePlannedTargetToRemainingSets(

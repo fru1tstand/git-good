@@ -70,6 +70,7 @@ class ExerciseScrimViewModel @Inject constructor(
     currentContent = ::currentSuccess,
     updateContent = ::updateSuccess,
     setOverlayTarget = ::setOverlayTarget,
+    updateOverlayTarget = ::updateOverlayTarget,
     onPendingPropagationChanged = ::setPendingPropagation,
   )
 
@@ -253,6 +254,10 @@ class ExerciseScrimViewModel @Inject constructor(
       }
       content.copy(activeSetOverlay = resolved)
     }
+  }
+
+  private fun updateOverlayTarget(transform: (ScrimOverlayTarget?) -> ScrimOverlayTarget?) {
+    setOverlayTarget(transform(activeOverlayTarget))
   }
 
   private fun currentSuccess(): ExerciseScrimContent? = (_uiState.value.loadState as? UiLoadState.Success)?.data

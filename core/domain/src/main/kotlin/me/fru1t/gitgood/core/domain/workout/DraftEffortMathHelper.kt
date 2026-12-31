@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.contracts.workout.PredictionEngine
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.DraftSet
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.ExerciseMuscleScale
 import me.fru1t.gitgood.core.model.LoadMode
@@ -28,7 +29,7 @@ import me.fru1t.gitgood.engine.prediction.PredictionMath
  */
 internal object DraftEffortMathHelper {
 
-  private const val NEUTRAL_EFFORT: Int = 5
+  private const val NEUTRAL_EFFORT: Int = EffortLevelSpec.NEUTRAL
   private const val DEFAULT_TARGET_REACTIVE: Int = 10
 
   fun applyDeloadToSetCount(
@@ -53,9 +54,9 @@ internal object DraftEffortMathHelper {
   ): Int {
     val rawCount = when (mode) {
       DraftSetCountMode.FIXED_3 -> defaultWorkingSets.coerceAtLeast(1)
-      DraftSetCountMode.AUTO -> when (effortSlider.coerceIn(0, 10)) {
-        in 0..2 -> 2
-        in 3..7 -> 3
+      DraftSetCountMode.AUTO -> when (EffortLevelSpec.clamp(effortSlider)) {
+        in 0..1 -> 2
+        in 2..4 -> 3
         else -> 4
       }
     }
@@ -111,9 +112,12 @@ internal object DraftEffortMathHelper {
     )
 
     if (!set.isAnchorPinned && !set.isReactivePinned) {
+      val nextReactive = pred.predictedReactive ?: set.plannedReactive
       return set.copy(
         plannedAnchor = pred.predictedAnchor ?: set.plannedAnchor,
-        plannedReactive = pred.predictedReactive ?: set.plannedReactive,
+        plannedReactive = nextReactive,
+        plannedReactiveLeft = if (set.isUnilateralSplit) nextReactive else set.plannedReactiveLeft,
+        plannedReactiveRight = if (set.isUnilateralSplit) nextReactive else set.plannedReactiveRight,
         predictionTier = pred.predictionTier,
       )
     }
@@ -146,8 +150,8 @@ internal object DraftEffortMathHelper {
     )
     return set.copy(
       plannedReactive = nextReactive,
-      plannedReactiveLeft = set.plannedReactiveLeft?.let { nextReactive },
-      plannedReactiveRight = set.plannedReactiveRight?.let { nextReactive },
+      plannedReactiveLeft = if (set.isUnilateralSplit) nextReactive else set.plannedReactiveLeft,
+      plannedReactiveRight = if (set.isUnilateralSplit) nextReactive else set.plannedReactiveRight,
       predictionTier = pred.predictionTier,
     )
   }
@@ -243,6 +247,7 @@ internal object DraftEffortMathHelper {
     if (ReactiveScaling.bypassesRepPowerLaw(profile)) return baseR
     val unitClass = profile.anchorUnitClass
     val baseA1 = pred.estimated1RmSi
+    if (pred.predictionTier == 0 && baseA1 == null) return baseR
     if (baseA1 != null && baseA1 > 0.0 && pinnedAnchor != null) {
       val pinnedEffSi = PredictionMath.rawAnchorToEffectiveSi(
         rawAnchor = pinnedAnchor,

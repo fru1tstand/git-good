@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,8 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -55,6 +61,8 @@ fun CompletedWorkoutSetRow(
   val supersetAccent = colors.supersetColor(row.supersetSlotIndex)
   val effectiveZone = set.targetZone ?: row.exercise.targetZone
   val showE1rmPr = shouldShowE1rmHeaderPr(set.prTypes)
+  val rowUndoProgress = remember(set.setId) { Animatable(0f) }
+  var isHoldingUndo by remember(set.setId) { mutableStateOf(false) }
   val burstState = rememberPrCompletionBurstState(
     isBursting = isPrBursting,
     onFinished = onPrBurstFinished,
@@ -96,7 +104,16 @@ fun CompletedWorkoutSetRow(
         .testTag("${tagPrefix}_${set.setId}"),
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(GitGoodRadii.sm))
+          .completedRowUndoFillSweep(
+            progress = rowUndoProgress,
+            isHoldingUndo = isHoldingUndo,
+            fillColor = if (set.isPrFlagged) colors.legendary else colors.commit,
+            fillAlpha = if (set.isPrFlagged) 0.38f else 0.34f,
+          )
+          .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (row.isAutoSuperset) {
@@ -198,6 +215,9 @@ fun CompletedWorkoutSetRow(
               onShortTap = { callbacks.onOpenInlineMetricEditor(set.setId, false) },
               holdDurationMs = 450L,
               resetFillOnComplete = false,
+              drawInternalFill = false,
+              externalProgress = rowUndoProgress,
+              onHoldingChanged = { isHoldingUndo = it },
               containerColor = if (set.isPrFlagged) colors.legendarySoftFill else colors.commitSoftFill,
               fillColor = colors.destructive,
               borderColor = if (set.isPrFlagged) colors.legendarySoftBorder else colors.commitSoftBorder,

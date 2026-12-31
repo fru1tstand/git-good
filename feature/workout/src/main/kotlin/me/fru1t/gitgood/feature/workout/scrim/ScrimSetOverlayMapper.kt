@@ -1,12 +1,17 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
 import me.fru1t.gitgood.core.model.AnchorDimension
+import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -63,9 +68,37 @@ internal object ScrimSetOverlayMapper {
         initialField = target.initialField,
         unitSystem = unitSystem,
         bwEffKg = context.bwEffKg,
+        isEffortLocked = context.isEffortLocked,
+        effortSlider = context.effortSlider,
+        effortPreview = target.effortPreview,
       )
       is ScrimOverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exerciseItem)
     }
+  }
+
+  fun toSyntheticDraftState(ctx: ExerciseScrimContext): ActiveDraftState {
+    val exItem = toDraftExerciseItem(ctx)
+    val section = ActiveDraftSectionItem(
+      sectionId = "scrim_${ctx.draftExerciseId}",
+      sortOrder = 0,
+      isSupersetGroup = false,
+      exercises = listOf(exItem),
+      completedSets = ctx.todaySets.filter { it.isCompleted },
+      plannedSets = ctx.todaySets.filter { !it.isCompleted },
+    )
+    return ActiveDraftState(
+      draftId = "scrim_${ctx.draftExerciseId}",
+      state = DraftState.ACTIVE,
+      originType = OriginType.BLANK,
+      originLocalDate = LocalDate.MIN,
+      effortSlider = ctx.effortSlider,
+      isEffortLocked = ctx.isEffortLocked,
+      completedSetRowsCount = section.completedSets.size,
+      totalSetRowsCount = ctx.todaySets.size,
+      totalCompletedExercises = 0,
+      totalCompletedReps = 0,
+      sections = listOf(section),
+    )
   }
 
   fun toDraftExerciseItem(context: ExerciseScrimContext): ActiveDraftExerciseItem =

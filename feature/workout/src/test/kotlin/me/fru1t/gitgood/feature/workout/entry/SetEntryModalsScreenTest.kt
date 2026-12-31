@@ -421,11 +421,15 @@ class SetEntryModalsScreenTest {
     useUnilateral = true
     listOf("entry_left_minus", "entry_left_plus", "entry_right_minus", "entry_right_plus")
       .forEach(::assertButton38dpAndInside344dp)
-    val leftPlusRight = composeRule.onNodeWithTag("entry_left_plus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right
+    val leftPlusBounds = composeRule.onNodeWithTag("entry_left_plus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val leftPlusRight = leftPlusBounds.right
     val chainBounds = composeRule.onNodeWithTag("entry_lr_chain_toggle", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     val rightMinusLeft = composeRule.onNodeWithTag("entry_right_minus", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
     assertTrue("Left+ ($leftPlusRight) must precede chain (${chainBounds.left})", leftPlusRight <= chainBounds.left + 1f)
     assertTrue("Chain (${chainBounds.right}) must precede Right- ($rightMinusLeft)", chainBounds.right <= rightMinusLeft + 1f)
+    val chainHeightDp = with(composeRule.density) { chainBounds.height.toDp() }
+    val leftPlusHeightDp = with(composeRule.density) { leftPlusBounds.height.toDp() }
+    assertTrue("Chain height ($chainHeightDp) must match stepper height ($leftPlusHeightDp)", kotlin.math.abs(chainHeightDp.value - leftPlusHeightDp.value) <= 1.0f)
   }
 
   @Test
@@ -466,5 +470,79 @@ class SetEntryModalsScreenTest {
     composeRule.onNodeWithTag("entry_lr_chain_toggle").performScrollTo().performClick()
     composeRule.onNodeWithTag("entry_field_left", useUnmergedTree = true).assertTextContains("11")
     composeRule.onNodeWithTag("entry_field_right", useUnmergedTree = true).assertTextContains("11")
+  }
+
+  @Test
+  fun metricEditorDisplaysEffortManualResetBadgesTier0NoBaselineAndOneWayLockedCoupling() {
+    val (baseSet, baseEx) = sampleSetAndExercise()
+    val tier0State = SetEntryUiMapper.buildMetricEditor(
+      baseSet.copy(plannedAnchor = null, predictionTier = 0), baseEx,
+      isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+    )
+    var editorState by mutableStateOf(tier0State)
+    val events = mutableListOf<SetEntryUiEvent>()
+
+    composeRule.setContent { SetMetricEditorModal(state = editorState, onEvent = { events += it }) }
+
+    // Q10: Tier-0 uncalibrated shows muted No baseline pill on both cards
+    composeRule.onNodeWithTag("entry_anchor_no_baseline").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reactive_no_baseline").performScrollTo().assertIsDisplayed()
+
+    // Q6 & Q7: Locked Effort calibrated set -> Effort badge on both cards; editing Anchor requests preview
+    editorState = SetEntryUiMapper.buildMetricEditor(
+      baseSet.copy(predictionTier = 1), baseEx,
+      isCustomAchievedCompletion = false, initialField = MetricTargetField.ANCHOR,
+      isEffortLocked = true,
+    )
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("entry_anchor_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reactive_effort_auto").performScrollTo().assertIsDisplayed()
+
+    composeRule.onNodeWithTag("entry_load_plus").performScrollTo().performClick()
+    composeRule.onNodeWithTag("entry_anchor_manual_badge").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_anchor_reset_effort").performScrollTo().assertIsDisplayed()
+    val previewReq = events.last() as SetEntryUiEvent.RequestEffortPreview
+    assertTrue(previewReq.isAnchorManual)
+    assertFalse(previewReq.isReactiveManual)
+
+    // Delivering preview lowers reps 10 -> 8 without marking Reps manual or flashing Auto-lights [F]
+    editorState = editorState.copy(
+      effortPreview = MetricEffortPreviewUi(previewReq.requestId, anchor = 55.0, reactive = 8),
+    )
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("entry_field_reactive").performScrollTo().assertTextContains("8")
+    composeRule.onNodeWithTag("entry_reactive_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_auto_failure_badge").assertDoesNotExist()
+
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val saveAfterAnchor = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertTrue(saveAfterAnchor.pinAnchor)
+    assertFalse(saveAfterAnchor.pinReactive)
+
+    // Tapping Reset on Anchor dispatches RequestEffortPreview(isAnchorManual = false) and Save emits unpinAnchor = true
+    composeRule.onNodeWithTag("entry_anchor_reset_effort").performScrollTo().performClick()
+    val resetReq = events.last() as SetEntryUiEvent.RequestEffortPreview
+    assertFalse(resetReq.isAnchorManual)
+    composeRule.onNodeWithTag("entry_anchor_effort_auto").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val saveAfterReset = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertFalse(saveAfterReset.pinAnchor)
+    assertTrue(saveAfterReset.unpinAnchor)
+
+    // Editing ONLY Reps on an already-Weight-pinned set must send pinAnchor = false, pinReactive = true, and NEVER request Anchor preview
+    val eventsBeforeReps = events.size
+    editorState = SetEntryUiMapper.buildMetricEditor(
+      baseSet.copy(predictionTier = 1, isAnchorPinned = true), baseEx,
+      isCustomAchievedCompletion = false, initialField = MetricTargetField.REACTIVE,
+      isEffortLocked = true,
+    )
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("entry_anchor_manual_badge").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_reps_minus").performScrollTo().performClick()
+    assertTrue(events.drop(eventsBeforeReps).none { it is SetEntryUiEvent.RequestEffortPreview })
+    composeRule.onNodeWithTag("entry_metric_save_target").performClick()
+    val repsOnlySave = events.last() as SetEntryUiEvent.SavePlannedTarget
+    assertFalse(repsOnlySave.pinAnchor)
+    assertTrue(repsOnlySave.pinReactive)
   }
 }

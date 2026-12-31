@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.fru1t.gitgood.core.contracts.workout.SynergistPreFatigueWarning
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -131,39 +130,6 @@ fun MissingBodyweightBanner(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
           )
         }
-      }
-    }
-  }
-}
-
-/** Session-level synergist pre-fatigue warnings banner. */
-@Composable
-fun WorkoutSessionWarningsBanner(
-  warnings: List<SynergistPreFatigueWarning>,
-  modifier: Modifier = Modifier,
-) {
-  if (warnings.isEmpty()) return
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-  ObsidianCard(
-    containerColor = colors.roughDaySurface,
-    borderColor = colors.roughDayBorder.copy(alpha = 0.40f),
-    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-    modifier = modifier.fillMaxWidth().testTag("workout_synergist_warnings"),
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(
-        text = "SYNERGIST PRE-FATIGUE",
-        style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-        color = colors.roughDayBorder,
-      )
-      warnings.forEach { warning ->
-        Text(
-          text = "• ${warning.message}",
-          style = typography.labelSm,
-          color = colors.roughDayInk,
-          modifier = Modifier.testTag("workout_synergist_warning_${warning.muscleId.name.lowercase()}"),
-        )
       }
     }
   }

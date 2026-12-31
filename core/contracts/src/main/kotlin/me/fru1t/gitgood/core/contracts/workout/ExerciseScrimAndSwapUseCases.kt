@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.model.CardioZone
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.LocalDateAsIsoStringSerializer
@@ -113,6 +114,8 @@ data class ExerciseScrimContext(
   val calibrationCard: ScrimCalibrationCard,
   val versionHistory: List<ScrimVersionSummary>,
   val hasSetupNotesOverride: Boolean = false,
+  val effortSlider: Int = EffortLevelSpec.DEFAULT,
+  val isEffortLocked: Boolean = false,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

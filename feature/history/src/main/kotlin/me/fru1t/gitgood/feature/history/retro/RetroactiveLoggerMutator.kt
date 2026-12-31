@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.toRoute
 import java.util.UUID
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.StationSnapshot
@@ -22,7 +23,7 @@ internal fun applyRetroBuilderEvent(
     durationMinutesText = event.text, saveError = null,
   )
   is RetroactiveLoggerUiEvent.EffortSliderChanged -> content.copy(
-    effortSlider = event.value.coerceIn(0, 10),
+    effortSlider = EffortLevelSpec.clamp(event.value),
   )
   is RetroactiveLoggerUiEvent.SentimentSelected -> content.copy(overallSentiment = event.sentiment)
   is RetroactiveLoggerUiEvent.NoteChanged -> content.copy(note = event.note)

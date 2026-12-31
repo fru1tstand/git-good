@@ -128,6 +128,9 @@ object ActiveWorkoutUiMapper {
         initialField = target.initialField,
         unitSystem = unitSystem,
         bwEffKg = draft.bwEffKg,
+        isEffortLocked = draft.isEffortLocked,
+        effortSlider = draft.effortSlider,
+        effortPreview = target.effortPreview,
       )
       is OverlayTarget.AttributesPopover -> SetEntryUiMapper.buildAttributesPopover(set, exercise)
     }

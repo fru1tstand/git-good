@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.workout.entry
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,24 +10,32 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 internal data class ReactivePresetOption(
@@ -65,6 +74,47 @@ internal fun buildReactivePresets(
     val base = (state.plannedReactive ?: parsed ?: 8).coerceAtLeast(1)
     listOf(0, (base - 2).coerceAtLeast(1), (base - 1).coerceAtLeast(1), base, base + 2)
       .map { ReactivePresetOption(it.toString(), it) }
+  }
+}
+
+@Composable
+internal fun ReactivePresetButtonsRow(
+  state: SetEntryOverlayState.MetricEditor,
+  reactiveText: String,
+  onSelectPreset: (Int) -> Unit,
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val presets = buildReactivePresets(state, reactiveText)
+  val currentVal = SetEntryValidator.parseReactiveValue(reactiveText, state.reactiveDimension)
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    presets.forEachIndexed { idx, preset ->
+      val active = currentVal == preset.value
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Surface(
+          onClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onSelectPreset(preset.value)
+          },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = if (active) colors.xpSoftFill else colors.interactive.copy(alpha = 0.7f),
+          border = BorderStroke(1.dp, if (active) colors.xp else colors.border),
+          modifier = Modifier.weight(1f).heightIn(min = 36.dp).testTag("entry_rep_preset_$idx"),
+        ) {
+          Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Text(
+              text = preset.label,
+              style = typography.monoBodyMd.copy(fontWeight = FontWeight.ExtraBold),
+              color = if (active) colors.xpHi else colors.inkSecondary,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+    }
   }
 }
 

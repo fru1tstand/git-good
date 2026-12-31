@@ -7,6 +7,7 @@ import me.fru1t.gitgood.core.contracts.history.RetroDraft
 import me.fru1t.gitgood.core.contracts.history.RetroExerciseDraft
 import me.fru1t.gitgood.core.contracts.history.RetroSetDraft
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationPreset
@@ -209,7 +210,7 @@ internal object RetroactiveLoggerUiMapper {
         elapsedDurationMinutes = durationMin,
         workoutTemplateId = content.workoutTemplateId,
         branchId = content.branchId,
-        effortSlider = content.effortSlider.coerceIn(0, 10),
+        effortSlider = EffortLevelSpec.clamp(content.effortSlider),
         overallSentiment = content.overallSentiment,
         note = content.note.trim().ifBlank { null },
         exercises = exercises,

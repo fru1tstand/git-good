@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SeasonId
@@ -113,7 +114,14 @@ class RetroactiveLoggerViewModelTest {
     advanceUntilIdle()
 
     val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals(EffortLevelSpec.DEFAULT, initial.effortSlider)
     assertTrue(initial.isClosedSeason)
+
+    vm.onEvent(RetroactiveLoggerUiEvent.EffortSliderChanged(10))
+    assertEquals(
+      EffortLevelSpec.MAX,
+      (vm.uiState.value.loadState as UiLoadState.Success).data.effortSlider,
+    )
 
     vm.effects.test {
       vm.onEvent(RetroactiveLoggerUiEvent.AddExerciseClicked)

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
@@ -67,13 +69,20 @@ fun ActiveWorkoutSetList(
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
   val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
   val popState = rememberEffortCascadeController(content, state, listState)
-  var dismissedTier0ExerciseIds by remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
 
   rememberNextSetAutoScroll(content = content, state = state, listState = listState)
 
   val canvasItems = remember(content.sections, content.muscleSlots) {
     ActiveWorkoutMutationHelpers.buildOrderedCanvasItems(content.sections, content.muscleSlots)
   }
+  val (tier0TooltipSetId, dismissTier0Tooltip) = rememberTier0TooltipTargetSetId(
+    draftId = content.draftId,
+    canvasItems = canvasItems,
+    popState = popState,
+    listState = listState,
+    entryOverlay = state.entryOverlay,
+    completedSetRowsCount = content.completedSetRowsCount,
+  )
   val firstBwSectionId = remember(canvasItems, content.missingBodyweightForRelativeExercise) {
     if (!content.missingBodyweightForRelativeExercise) {
       null
@@ -127,21 +136,12 @@ fun ActiveWorkoutSetList(
           onResetManualPins = { onEvent(ActiveWorkoutUiEvent.ResetManualPins) },
           isLocked = content.isEffortLocked,
           onLockAndApply = {
-            onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(draftSlider.roundToInt().coerceIn(0, 10)))
+            onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(EffortLevelSpec.clamp(draftSlider.roundToInt())))
           },
           onDismissEffort = { onEvent(ActiveWorkoutUiEvent.DismissEffortCard) },
           onUnlockEffort = { onEvent(ActiveWorkoutUiEvent.UnlockEffortSlider) },
           tagPrefix = "workout_draft_effort_strip",
         )
-      }
-
-      if (content.synergistPreFatigueWarnings.isNotEmpty()) {
-        item(key = "session_warnings") {
-          WorkoutSessionWarningsBanner(
-            warnings = content.synergistPreFatigueWarnings,
-            modifier = workoutAnimateItem(),
-          )
-        }
       }
 
       unifiedCompletedBlockItems(
@@ -192,10 +192,7 @@ fun ActiveWorkoutSetList(
                 items = section.plannedSets,
                 key = { _, set -> "set_${set.setId}" },
               ) { idx, set ->
-                val showTier0Tooltip = idx == 0 &&
-                  set.predictionTier == 0 &&
-                  set.plannedAnchor == null &&
-                  set.draftExerciseId !in dismissedTier0ExerciseIds
+                val showTier0Tooltip = set.setId == tier0TooltipSetId
                 PlannedSetDragRowItem(
                   section = section,
                   set = set,
@@ -204,9 +201,7 @@ fun ActiveWorkoutSetList(
                   isCurrentSet = set.setId == content.nextUncompletedSetId,
                   unitSystem = state.unitSystem,
                   showTier0Tooltip = showTier0Tooltip,
-                  onDismissTier0Tooltip = {
-                    dismissedTier0ExerciseIds = dismissedTier0ExerciseIds + set.draftExerciseId
-                  },
+                  onDismissTier0Tooltip = dismissTier0Tooltip,
                   anchorPopTrigger = popState.anchorPopTriggers[set.setId] ?: 0,
                   reactivePopTrigger = popState.reactivePopTriggers[set.setId] ?: 0,
                   isSwipeDeleteEnabled = isUserScrollEnabled,

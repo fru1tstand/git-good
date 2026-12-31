@@ -1,11 +1,14 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -15,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,9 +28,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
@@ -39,6 +51,7 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 internal data class SetPopTriggerState(
   val anchorPopTriggers: Map<String, Int> = emptyMap(),
   val reactivePopTriggers: Map<String, Int> = emptyMap(),
+  val cascadeFinishedToken: Int = 0,
 )
 
 @Composable
@@ -109,7 +122,7 @@ internal fun rememberEffortCascadeController(
         } else {
           popState.reactivePopTriggers
         }
-        popState = SetPopTriggerState(
+        popState = popState.copy(
           anchorPopTriggers = nextAnchors,
           reactivePopTriggers = nextReactives,
         )
@@ -119,6 +132,7 @@ internal fun rememberEffortCascadeController(
     if (!listState.isScrollInProgress) {
       listState.animateScrollToItem(0)
     }
+    popState = popState.copy(cascadeFinishedToken = popState.cascadeFinishedToken + 1)
   }
 
   return popState
@@ -168,57 +182,103 @@ internal fun rememberNextSetAutoScroll(
   }
 }
 
-/** Compact dismissible Tier-0 baseline hint rendered inside Set 1's item column. */
+private class AboveStartTooltipPositionProvider(
+  private val marginPx: Int,
+  private val gapPx: Int,
+) : PopupPositionProvider {
+  override fun calculatePosition(
+    anchorBounds: IntRect,
+    windowSize: IntSize,
+    layoutDirection: LayoutDirection,
+    popupContentSize: IntSize,
+  ): IntOffset {
+    val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+    val x = anchorBounds.left.coerceIn(marginPx, maxX)
+    val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+    val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+    val y = if (aboveY >= marginPx) {
+      aboveY
+    } else {
+      (anchorBounds.bottom + gapPx).coerceAtMost(maxY)
+    }
+    return IntOffset(x, y)
+  }
+}
+
+/** Floating dismissible Tier-0 baseline hint anchored above Set 1's load cell post-cascade. */
 @Composable
-internal fun Tier0BaselineTooltipBanner(
+internal fun Tier0BaselineTooltipPopup(
   draftExerciseId: String,
   onDismiss: () -> Unit,
-  modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
-  Surface(
-    shape = RoundedCornerShape(GitGoodRadii.sm),
-    color = colors.xpSoftFill,
-    border = BorderStroke(1.dp, colors.xpSoftBorder),
-    modifier = modifier
-      .fillMaxWidth()
-      .testTag("workout_tier0_tooltip_$draftExerciseId"),
+  val density = LocalDensity.current
+  val positionProvider = remember(density) {
+    with(density) { AboveStartTooltipPositionProvider(12.dp.roundToPx(), 4.dp.roundToPx()) }
+  }
+  Popup(
+    popupPositionProvider = positionProvider,
+    onDismissRequest = onDismiss,
+    properties = PopupProperties(focusable = false, dismissOnBackPress = true, dismissOnClickOutside = true),
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = "Needs a baseline — log Set 1 to calibrate",
-        style = typography.labelSm,
-        color = colors.xpHi,
-        modifier = Modifier.weight(1f),
-      )
-      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Surface(
-          onClick = onDismiss,
-          shape = RoundedCornerShape(GitGoodRadii.xs),
-          color = colors.interactive,
-          modifier = Modifier
-            .size(24.dp)
-            .testTag("workout_tier0_tooltip_dismiss_$draftExerciseId"),
+    Column(horizontalAlignment = Alignment.Start) {
+      Surface(
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        color = colors.elevated,
+        border = BorderStroke(1.dp, colors.xpSoftBorder),
+        shadowElevation = 8.dp,
+        modifier = Modifier
+          .widthIn(max = 264.dp)
+          .testTag("workout_tier0_tooltip_$draftExerciseId"),
+      ) {
+        Row(
+          modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            GitGoodIcon(
-              icon = GitGoodIconType.CLOSE,
-              contentDescription = "Dismiss baseline hint",
-              tint = colors.xpHi,
-              size = 13.dp,
-            )
+          Text(
+            text = "Needs a baseline — log Set 1 to calibrate",
+            style = typography.labelSm,
+            color = colors.xpHi,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+              onClick = onDismiss,
+              shape = RoundedCornerShape(GitGoodRadii.xs),
+              color = colors.interactive,
+              modifier = Modifier
+                .size(22.dp)
+                .testTag("workout_tier0_tooltip_dismiss_$draftExerciseId"),
+            ) {
+              Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                GitGoodIcon(GitGoodIconType.CLOSE, "Dismiss baseline hint", tint = colors.xpHi, size = 12.dp)
+              }
+            }
           }
         }
+      }
+      val bubbleFill = colors.elevated
+      val caretBorder = colors.xpSoftBorder
+      Canvas(
+        modifier = Modifier
+          .padding(start = 18.dp)
+          .size(width = 12.dp, height = 6.dp),
+      ) {
+        val fillPath = Path().apply {
+          moveTo(0f, 0f)
+          lineTo(size.width, 0f)
+          lineTo(size.width / 2f, size.height)
+          close()
+        }
+        drawPath(fillPath, color = bubbleFill)
+        val borderPath = Path().apply {
+          moveTo(0f, 0f)
+          lineTo(size.width / 2f, size.height)
+          lineTo(size.width, 0f)
+        }
+        drawPath(borderPath, color = caretBorder, style = Stroke(width = 1.dp.toPx()))
       }
     }
   }

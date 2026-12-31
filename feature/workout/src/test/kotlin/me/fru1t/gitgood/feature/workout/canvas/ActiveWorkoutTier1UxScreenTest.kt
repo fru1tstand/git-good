@@ -49,6 +49,8 @@ class ActiveWorkoutTier1UxScreenTest {
     hasManualPins: Boolean = false,
     setCountMode: DraftSetCountMode = DraftSetCountMode.FIXED_3,
     isEffortLocked: Boolean = completedCount > 0,
+    effortCascadeToken: Int = 0,
+    tier0NoBaseline: Boolean = false,
   ): ActiveWorkoutUiState {
     val station = StationSnapshot()
     val completedSets = (1..completedCount).map { idx ->
@@ -76,8 +78,9 @@ class ActiveWorkoutTier1UxScreenTest {
       exerciseVersionId = "ex_1_v1",
       sequenceIndex = completedCount,
       isCompleted = false,
-      plannedAnchor = 145.0,
+      plannedAnchor = if (tier0NoBaseline) null else 145.0,
       plannedReactive = 6,
+      predictionTier = if (tier0NoBaseline) 0 else 1,
       isAnchorPinned = hasManualPins,
       isReactivePinned = hasManualPins,
       stationSnapshot = station,
@@ -112,7 +115,7 @@ class ActiveWorkoutTier1UxScreenTest {
       originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 1),
       copiedFromTemplateName = "Upper Push A",
-      effortSlider = 6,
+      effortSlider = 3,
       isEffortLocked = isEffortLocked,
       completedSetRowsCount = completedCount,
       totalSetRowsCount = if (withSections) completedCount + 1 else 0,
@@ -127,7 +130,7 @@ class ActiveWorkoutTier1UxScreenTest {
       draft = draft,
       timer = TimerSnapshot(),
       unitSystem = UnitSystem.IMPERIAL,
-      flags = CanvasInteractionFlags(),
+      flags = CanvasInteractionFlags(effortCascadeToken = effortCascadeToken),
     )
   }
 
@@ -158,7 +161,7 @@ class ActiveWorkoutTier1UxScreenTest {
     composeRule.onNodeWithTag("workout_draft_effort_strip_dismiss").assertIsDisplayed().performClick()
     assertEquals(ActiveWorkoutUiEvent.DismissEffortCard, events.last())
     composeRule.onNodeWithTag("workout_draft_effort_strip_lock_apply").assertIsDisplayed().performClick()
-    assertEquals(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(6), events.last())
+    assertEquals(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(3), events.last())
 
     // Manual override icon appears on pinned planned set
     composeRule.onNodeWithTag("workout_canvas_list")
@@ -219,5 +222,31 @@ class ActiveWorkoutTier1UxScreenTest {
 
     composeRule.onNodeWithTag("workout_add_exercise_card_search").performClick()
     assertTrue(events.contains(ActiveWorkoutUiEvent.AddExerciseClicked))
+  }
+
+  @Test
+  fun tier0TooltipPopupArmsStrictlyPostLockCascadeAndDismissesViaCloseButton() {
+    var uiState by mutableStateOf(
+      buildDraftState(completedCount = 0, isEffortLocked = false, effortCascadeToken = 0, tier0NoBaseline = true),
+    )
+
+    composeRule.setContent { ActiveWorkoutContent(state = uiState, onEvent = {}) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
+
+    // Dismissing Effort (isEffortLocked = true without cascade token) must NOT arm tooltip
+    uiState = buildDraftState(completedCount = 0, isEffortLocked = true, effortCascadeToken = 0, tier0NoBaseline = true)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
+
+    // Lock & Set Goal (effortCascadeToken increments) arms tooltip after cascade completes
+    uiState = buildDraftState(completedCount = 0, isEffortLocked = true, effortCascadeToken = 1, tier0NoBaseline = true)
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dismiss_dex_1").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("workout_tier0_tooltip_dex_1").assertDoesNotExist()
   }
 }

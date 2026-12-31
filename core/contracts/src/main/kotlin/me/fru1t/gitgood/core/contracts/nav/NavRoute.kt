@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.contracts.nav
 
 import kotlinx.serialization.Serializable
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 /** Launch presentation mode for the Post-Workout Debrief screen. */
@@ -110,7 +111,7 @@ sealed interface NavRoute {
 
   @Serializable
   data class CompetingPlanner(
-    val initialEffortSlider: Int = 5,
+    val initialEffortSlider: Int = EffortLevelSpec.DEFAULT,
   ) : NavRoute
 
   @Serializable

@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.engine.prediction
 
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseCalibration
 import me.fru1t.gitgood.core.model.LoadMode
@@ -32,7 +33,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 1,
       targetReactiveMax = 1,
@@ -66,7 +67,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 1,
       targetReactiveMax = 1,
@@ -101,7 +102,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 25,
       targetReactiveMax = 30,
@@ -121,7 +122,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 35,
       targetReactiveMax = 40,
@@ -147,7 +148,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 25,
       targetReactiveMax = 30,
@@ -191,14 +192,14 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 45,
       targetReactiveMax = 60,
       stationSnapshot = plankStation,
       bwEffKg = 80.0,
     )
-    assertEquals(53, plankPred.predictedReactive)
+    assertEquals(50, plankPred.predictedReactive)
     assertFalse(plankPred.isReactiveInfinity)
     assertEquals(10.0, plankPred.predictedAnchor!!, 2.5)
 
@@ -231,7 +232,7 @@ class TargetPredictionDualAndNonRepTest {
       muscleStrengthIndices = emptyList(),
       muscleFreshness = emptyMap(),
       intraSessionFatigue = 1.0,
-      effortSlider = 0,
+      effortSlider = EffortLevelSpec.NEUTRAL,
       deloadActive = false,
       targetReactiveMin = 720,
       targetReactiveMax = 720,
