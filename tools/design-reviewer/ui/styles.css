@@ -811,6 +811,22 @@ kbd {
   font-weight: 800;
   font-size: 10.5px;
   letter-spacing: 0.04em;
+  cursor: pointer;
+  appearance: none;
+  transition: filter 0.14s ease, border-color 0.14s ease;
+}
+.live-pill:hover {
+  filter: brightness(1.12);
+}
+.live-pill.degraded {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: var(--gg-legendary-hi);
+}
+.live-pill.degraded .live-dot {
+  background: var(--gg-legendary-hi);
+  box-shadow: none;
+  animation: none;
 }
 .live-pill.resyncing {
   background: rgba(245, 158, 11, 0.16);
@@ -943,6 +959,36 @@ kbd {
   border-radius: 4px;
   z-index: 10;
 }
+.hover-box-label {
+  position: absolute;
+  left: -2px;
+  bottom: calc(100% + 4px);
+  max-width: 200px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(9, 13, 20, 0.92);
+  border: 1px solid var(--gg-xp);
+  color: var(--gg-xp);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.hover-box.label-inside .hover-box-label {
+  bottom: auto;
+  top: 3px;
+  left: 3px;
+}
+.hover-box.label-right .hover-box-label {
+  left: auto;
+  right: -2px;
+}
+.hover-box.label-inside.label-right .hover-box-label {
+  right: 3px;
+}
 .selected-box {
   position: absolute;
   pointer-events: none;
@@ -1002,30 +1048,6 @@ kbd {
 }
 .hw-keys, .hw-mode-mini { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .hw-text-form { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 160px; max-width: 280px; }
-
-.inspector-bar {
-  width: 100%;
-  max-width: 760px;
-  min-height: 28px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: var(--gg-card);
-  border: 1px solid var(--gg-border);
-  font-size: 11px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.inspector-ancestors {
-  color: var(--gg-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Right Feedback Drawer */
 .drawer {

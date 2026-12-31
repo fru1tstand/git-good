@@ -7,6 +7,7 @@
 
 import http from 'node:http';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 import {
   computeCappedScreenrecordSize,
@@ -16,6 +17,8 @@ import {
 } from './device-hub-bridge.mjs';
 import { AnnexBParser } from './h264-parser.mjs';
 import { createLiveInputShell } from './live-input-shell.mjs';
+import { createLiveMirrorLogger } from './live-mirror-log.mjs';
+import { getPaths } from './paths.mjs';
 import { acceptWebSocketUpgrade, rejectUpgrade } from './ws-frame.mjs';
 
 export const FRAME_KIND_H264 = 0x01;
@@ -53,6 +56,8 @@ function tokensEqual(a, b) {
 
 export function createLiveMirrorServer({
   adbService,
+  repoRoot,
+  logFilePath,
   spawnFn = spawn,
   displayWatchIntervalMs = 2500,
   pngFallbackIntervalMs = 260,
@@ -61,13 +66,18 @@ export function createLiveMirrorServer({
   openDeviceHubSessionFn = openDeviceHubMirrorSession,
   resyncCooldownMs = 1500,
   backpressureResyncDelayMs = 1500,
+  screenrecordRetryBaseMs = 500,
+  screenrecordRetryMaxMs = 5000,
 } = {}) {
   const authToken = crypto.randomBytes(24).toString('hex');
   const sessions = new Map();
+  const resolvedLogPath = logFilePath !== undefined
+    ? logFilePath
+    : (repoRoot ? path.join(getPaths(repoRoot).reviewDir, 'live-mirror.log') : null);
+  const logger = createLiveMirrorLogger({ logFilePath: resolvedLogPath });
   const hubManager = deviceHubManager || (enableDeviceHub
     ? createDeviceHubManager({
-        getAndroidBinary: () => adbService.getAndroidBinaryPath?.() || 'android',
-        spawnFn,
+        onLog: (ev, d) => logger.log(ev, { source: 'server', ...d }),
       })
     : null);
   let server = null;
@@ -84,6 +94,7 @@ export function createLiveMirrorServer({
     let restartTimer = null;
     let deviceHubRetryTimer = null;
     let streamStarting = false;
+    let streamGen = 0;
     let pngLoopRunning = false;
     let stopped = false;
     let startTime = Date.now();
@@ -92,8 +103,7 @@ export function createLiveMirrorServer({
     let consecutiveH264Failures = 0;
     let receivedAnyH264Frame = false;
     let deviceHubRetried = false;
-    let triedPrivateHub = false;
-    let lastHubEndpoint = null;
+    let degradedReason = '';
     let lastConfigPacket = null;
     let lastKeyframePacket = null;
     let lastPngFrame = null;
@@ -136,6 +146,7 @@ export function createLiveMirrorServer({
       codec: displayMeta.codec || parser?.codec || null,
       mode,
       backend,
+      degradedReason,
     });
 
     const stopDisplayWatcher = () => {
@@ -146,6 +157,7 @@ export function createLiveMirrorServer({
     };
 
     const stopActiveStream = () => {
+      streamGen += 1;
       if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
       if (deviceHubRetryTimer) { clearTimeout(deviceHubRetryTimer); deviceHubRetryTimer = null; }
       if (deviceHubSession) {
@@ -230,6 +242,10 @@ export function createLiveMirrorServer({
       if (backend === 'device-hub') {
         hasEverReceivedDeviceHubFrame = true;
         deviceHubRetried = false;
+        if (degradedReason) {
+          degradedReason = '';
+          broadcastJson(currentMetaPayload());
+        }
       }
       lastFrameSeq += 1;
       const packet = packMirrorFrame({
@@ -293,7 +309,7 @@ export function createLiveMirrorServer({
         while (!stopped && mode === 'png' && clients.size > 0) {
           const t0 = Date.now();
           try {
-            const frame = await adbService.captureLiveFrame({ device: serial, rawBuffer: true });
+            const frame = await adbService.captureLiveFrame({ device: serial, rawBuffer: true, skipDeviceCheck: true });
             if (frame?.pngBuffer && !stopped && mode === 'png') {
               if (frame.width > 0 && frame.height > 0) {
                 if (frame.width !== displayMeta.deviceWidth || frame.height !== displayMeta.deviceHeight) {
@@ -331,25 +347,52 @@ export function createLiveMirrorServer({
       if (mode === 'png') return;
       mode = 'png';
       backend = 'png';
+      degradedReason = reason || 'PNG stream fallback';
       if (pendingResyncTimer) { clearTimeout(pendingResyncTimer); pendingResyncTimer = null; }
       if (backpressureResyncTimer) { clearTimeout(backpressureResyncTimer); backpressureResyncTimer = null; }
       isResyncing = false;
       stopActiveStream();
       ensureDisplayWatcher();
+      logger.log('png_fallback_entered', { source: 'server', serial, reason: degradedReason });
       broadcastJson(currentMetaPayload());
-      broadcastJson({ type: 'status', state: 'streaming', mode: 'png', backend: 'png', message: reason || 'PNG stream fallback' });
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'png', backend: 'png', message: degradedReason });
       void runPngLoop();
     }
 
-    function requestResync(reason = 'client') {
-      if (stopped || clients.size === 0 || mode !== 'h264') return;
+    function upgradeToH264(reason = 'manual_upgrade') {
+      if (stopped || clients.size === 0) return;
+      mode = 'h264';
+      consecutiveH264Failures = 0;
+      deviceHubRetried = false;
+      isResyncing = true;
+      degradedReason = '';
+      if (pendingResyncTimer) { clearTimeout(pendingResyncTimer); pendingResyncTimer = null; }
+      if (backpressureResyncTimer) { clearTimeout(backpressureResyncTimer); backpressureResyncTimer = null; }
+      stopActiveStream();
+      hubManager?.invalidateEndpoint?.(reason);
+      for (const c of clients) c.needsKeyframe = true;
+      logger.log('h264_upgrade_requested', { source: 'server', serial, reason });
+      if (enableDeviceHub && hubManager) {
+        void startDeviceHubStream({ isResync: true });
+      } else {
+        ensureDisplayWatcher();
+        void startH264ScreenrecordStream({ isResync: true });
+      }
+    }
+
+    function requestResync(reason = 'client', { preferDeviceHub = false } = {}) {
+      if (stopped || clients.size === 0) return;
+      if (mode !== 'h264' || (preferDeviceHub && backend !== 'device-hub' && enableDeviceHub && hubManager)) {
+        upgradeToH264(reason);
+        return;
+      }
       if (streamStarting) return;
       const elapsed = Date.now() - lastResyncAt;
       if (lastResyncAt > 0 && elapsed < resyncCooldownMs) {
         if (!pendingResyncTimer) {
           pendingResyncTimer = setTimeout(() => {
             pendingResyncTimer = null;
-            requestResync(reason);
+            requestResync(reason, { preferDeviceHub });
           }, Math.max(1, resyncCooldownMs - elapsed));
           pendingResyncTimer.unref?.();
         }
@@ -362,7 +405,7 @@ export function createLiveMirrorServer({
       for (const c of clients) c.needsKeyframe = true;
       broadcastJson({ type: 'status', state: 'resyncing', mode: 'h264', backend, message: reason });
       if (backend === 'device-hub') {
-        void startDeviceHubStream({ forcePrivate: triedPrivateHub, isResync: true });
+        void startDeviceHubStream({ isResync: true });
       } else {
         void startH264ScreenrecordStream({ isResync: true });
       }
@@ -372,41 +415,45 @@ export function createLiveMirrorServer({
       if (stopped || clients.size === 0 || mode !== 'h264') return;
       stopActiveStream();
       backend = 'screenrecord';
+      degradedReason = reason || 'Using screenrecord fallback';
       ensureDisplayWatcher();
       broadcastJson(currentMetaPayload());
-      broadcastJson({ type: 'status', state: 'streaming', mode: 'h264', backend: 'screenrecord', message: reason || 'Using screenrecord fallback' });
+      broadcastJson({ type: 'status', state: 'streaming', mode: 'h264', backend: 'screenrecord', message: degradedReason });
       void startH264ScreenrecordStream();
     }
 
     function handleDeviceHubFailure(reason) {
       if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'device-hub') return;
-      if (lastHubEndpoint && !lastHubEndpoint.owned && !triedPrivateHub) {
-        triedPrivateHub = true;
-        stopActiveStream();
-        broadcastJson({ type: 'status', state: 'reconnecting', mode: 'h264', backend: 'device-hub', message: reason });
-        void startDeviceHubStream({ forcePrivate: true, isResync: isResyncing });
-        return;
-      }
-      if ((receivedAnyH264Frame || (isResyncing && hasEverReceivedDeviceHubFrame)) && !deviceHubRetried) {
+      logger.log('device_hub_failure', {
+        source: 'server',
+        serial,
+        reason,
+        receivedAnyH264Frame,
+        deviceHubRetried,
+      });
+      hubManager?.invalidateEndpoint?.(reason);
+      if ((receivedAnyH264Frame || (isResyncing && hasEverReceivedDeviceHubFrame)) && !deviceHubRetried && !/another view/i.test(String(reason || ''))) {
         deviceHubRetried = true;
         stopActiveStream();
         broadcastJson({ type: 'status', state: 'reconnecting', mode: 'h264', backend: 'device-hub', message: reason });
         deviceHubRetryTimer = setTimeout(() => {
           deviceHubRetryTimer = null;
           if (!stopped && clients.size > 0 && mode === 'h264' && backend === 'device-hub') {
-            void startDeviceHubStream({ forcePrivate: triedPrivateHub, isResync: isResyncing });
+            void startDeviceHubStream({ isResync: isResyncing });
           }
         }, 500);
         deviceHubRetryTimer.unref?.();
         return;
       }
       isResyncing = false;
-      downgradeToScreenrecord(reason);
+      degradedReason = reason || 'Device Hub unavailable';
+      downgradeToScreenrecord(degradedReason);
     }
 
-    async function startDeviceHubStream({ forcePrivate = false, isResync = false } = {}) {
+    async function startDeviceHubStream({ isResync = false } = {}) {
       if (stopped || clients.size === 0 || mode !== 'h264' || !hubManager) return;
       stopActiveStream();
+      const myGen = streamGen;
       stopDisplayWatcher();
       backend = 'device-hub';
       streamStarting = true;
@@ -422,21 +469,20 @@ export function createLiveMirrorServer({
 
       void adbService.listDevices().then(({ devices }) => {
         const match = (devices || []).find((d) => d.serial === serial);
-        if (match?.model && match.model !== displayMeta.model && !stopped && backend === 'device-hub') {
+        if (match?.model && match.model !== displayMeta.model && !stopped && backend === 'device-hub' && myGen === streamGen) {
           displayMeta.model = match.model;
           broadcastJson(currentMetaPayload());
         }
       }).catch(() => {});
 
       try {
-        const endpoint = await hubManager.ensureReady({ forcePrivate });
-        lastHubEndpoint = endpoint;
-        if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'device-hub') {
-          streamStarting = false;
+        const endpoint = await hubManager.ensureReady();
+        if (myGen !== streamGen || stopped || clients.size === 0 || mode !== 'h264' || backend !== 'device-hub') {
+          if (myGen === streamGen) streamStarting = false;
           return;
         }
         let sessionRef = null;
-        const isCurrentSession = () => !stopped && backend === 'device-hub' && (!sessionRef || deviceHubSession === sessionRef);
+        const isCurrentSession = () => myGen === streamGen && !stopped && backend === 'device-hub' && (!sessionRef || deviceHubSession === sessionRef);
         sessionRef = openDeviceHubSessionFn({
           wsUrl: endpoint.wsUrl,
           serial,
@@ -508,13 +554,14 @@ export function createLiveMirrorServer({
             handleDeviceHubFailure(err?.message || 'Device Hub stream error');
           },
         });
-        if (stopped || backend !== 'device-hub' || clients.size === 0) {
+        if (myGen !== streamGen || stopped || backend !== 'device-hub' || clients.size === 0) {
           try { sessionRef?.close?.(); } catch { /* ignore */ }
           return;
         }
         deviceHubSession = sessionRef;
         streamStarting = false;
       } catch (err) {
+        if (myGen !== streamGen) return;
         streamStarting = false;
         handleDeviceHubFailure(err?.message || 'Device Hub unavailable');
       }
@@ -523,13 +570,14 @@ export function createLiveMirrorServer({
     async function startH264ScreenrecordStream({ isResync = false } = {}) {
       if (stopped || clients.size === 0 || mode !== 'h264') return;
       stopActiveStream();
+      const myGen = streamGen;
       backend = 'screenrecord';
       streamStarting = true;
       isResyncing = Boolean(isResync);
       ensureDisplayWatcher();
       await refreshDisplayMeta();
-      if (stopped || clients.size === 0 || mode !== 'h264' || backend !== 'screenrecord') {
-        streamStarting = false;
+      if (myGen !== streamGen || stopped || clients.size === 0 || mode !== 'h264' || backend !== 'screenrecord') {
+        if (myGen === streamGen) streamStarting = false;
         return;
       }
 
@@ -570,11 +618,67 @@ export function createLiveMirrorServer({
       });
 
       let stderrText = '';
+      let childHandled = false;
       const child = spawnFn(adbBin, srArgs, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       proc = child;
       streamStarting = false;
       broadcastJson(currentMetaPayload());
-      broadcastJson({ type: 'status', state: isResync ? 'resyncing' : 'streaming', mode: 'h264', backend: 'screenrecord' });
+      broadcastJson({ type: 'status', state: isResync ? 'resyncing' : 'streaming', mode: 'h264', backend: 'screenrecord', message: degradedReason });
+
+      const scheduleScreenrecordRetry = (delayMs, fn) => {
+        if (restartTimer) {
+          clearTimeout(restartTimer);
+          restartTimer = null;
+        }
+        restartTimer = setTimeout(() => {
+          restartTimer = null;
+          fn();
+        }, delayMs);
+        restartTimer.unref?.();
+      };
+
+      const handleScreenrecordTermination = ({ isError = false, code = null, err = null } = {}) => {
+        if (childHandled || proc !== child || stopped || clients.size === 0 || mode !== 'h264') return;
+        childHandled = true;
+        proc = null;
+        if (!isError) parser?.flush();
+        const elapsedMs = Date.now() - startTime;
+        const detail = isError ? (err?.message || 'ADB screenrecord spawn error') : stderrText.trim();
+        logger.log(isError ? 'screenrecord_error' : 'screenrecord_exit', {
+          source: 'server',
+          serial,
+          code: isError ? (err?.code || 'SPAWN_ERROR') : code,
+          elapsedMs,
+          receivedAnyH264Frame,
+          stderr: detail,
+        });
+        if (!isError && !receivedAnyH264Frame && useSizeCap && /size|resolution|invalid/i.test(stderrText)) {
+          useSizeCap = false;
+          scheduleScreenrecordRetry(120, () => void startH264ScreenrecordStream({ isResync: true }));
+          return;
+        }
+        if (!isError && !receivedAnyH264Frame && useZeroTimeLimit && /time-limit|invalid|range/i.test(stderrText)) {
+          useZeroTimeLimit = false;
+          scheduleScreenrecordRetry(120, () => void startH264ScreenrecordStream({ isResync: true }));
+          return;
+        }
+        if (!receivedAnyH264Frame || isError) {
+          consecutiveH264Failures += 1;
+          const delay = Math.min(screenrecordRetryMaxMs, screenrecordRetryBaseMs * (2 ** Math.min(4, consecutiveH264Failures - 1)));
+          const statusMsg = detail || 'H.264 screenrecord restarting…';
+          degradedReason = statusMsg;
+          broadcastJson({ type: 'status', state: 'reconnecting', mode: 'h264', backend: 'screenrecord', message: statusMsg });
+          if (consecutiveH264Failures % 3 === 0 && enableDeviceHub && hubManager) {
+            deviceHubRetried = false;
+            hubManager.invalidateEndpoint?.('screenrecord_periodic_hub_retry');
+            scheduleScreenrecordRetry(delay, () => void startDeviceHubStream({ isResync: true }));
+          } else {
+            scheduleScreenrecordRetry(delay, () => void startH264ScreenrecordStream({ isResync: true }));
+          }
+          return;
+        }
+        scheduleScreenrecordRetry(200, () => void startH264ScreenrecordStream({ isResync: true }));
+      };
 
       child.stdout?.on('data', (chunk) => {
         if (proc !== child || stopped) return;
@@ -583,35 +687,8 @@ export function createLiveMirrorServer({
       child.stderr?.on('data', (chunk) => {
         if (stderrText.length < 2048) stderrText += chunk.toString('utf8');
       });
-      child.on('error', () => {
-        if (proc !== child || stopped) return;
-        consecutiveH264Failures += 1;
-        switchToPngMode('ADB screenrecord spawn error');
-      });
-      child.on('close', (code) => {
-        if (proc !== child || stopped || clients.size === 0 || mode !== 'h264') return;
-        proc = null;
-        parser?.flush();
-        const elapsed = Date.now() - startTime;
-        if (!receivedAnyH264Frame && useSizeCap && /size|resolution|invalid/i.test(stderrText)) {
-          useSizeCap = false;
-          restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 120);
-          return;
-        }
-        if (!receivedAnyH264Frame && useZeroTimeLimit && /time-limit|invalid|range/i.test(stderrText)) {
-          useZeroTimeLimit = false;
-          restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 120);
-          return;
-        }
-        if (!receivedAnyH264Frame) {
-          consecutiveH264Failures += 1;
-          if (consecutiveH264Failures >= 2 || (code && elapsed < 1500)) {
-            switchToPngMode(stderrText.trim() || 'H.264 stream unavailable, using PNG stream');
-            return;
-          }
-        }
-        restartTimer = setTimeout(() => void startH264ScreenrecordStream(), 200);
-      });
+      child.on('error', (err) => handleScreenrecordTermination({ isError: true, err }));
+      child.on('close', (code) => handleScreenrecordTermination({ isError: false, code }));
     }
 
     function ensureDisplayWatcher() {
@@ -636,11 +713,33 @@ export function createLiveMirrorServer({
           const reason = typeof msg.reason === 'string' && msg.reason.trim()
             ? msg.reason.trim().slice(0, 64)
             : 'client';
-          requestResync(reason);
+          requestResync(reason, { preferDeviceHub: Boolean(msg.preferDeviceHub) });
+          return;
+        }
+        if (msg.type === 'request_upgrade_h264') {
+          const reason = typeof msg.reason === 'string' && msg.reason.trim()
+            ? msg.reason.trim().slice(0, 64)
+            : 'client_upgrade';
+          upgradeToH264(reason);
           return;
         }
         if (msg.type === 'request_png_fallback') {
-          switchToPngMode('Client requested PNG stream');
+          const reason = typeof msg.reason === 'string' && msg.reason.trim()
+            ? msg.reason.trim().slice(0, 120)
+            : 'WebCodecs unsupported';
+          if (msg.permanent !== true) {
+            logger.log('client_png_fallback_ignored', { source: 'server', serial, reason });
+            return;
+          }
+          logger.log('client_png_fallback_requested', { source: 'server', serial, reason });
+          switchToPngMode(reason);
+          return;
+        }
+        if (msg.type === 'client_diag') {
+          const rawEvent = typeof msg.event === 'string' ? msg.event.trim() : '';
+          if (!/^[a-zA-Z0-9_.-]{1,48}$/.test(rawEvent)) return;
+          const detail = msg.detail && typeof msg.detail === 'object' && !Array.isArray(msg.detail) ? msg.detail : {};
+          logger.log(`client_${rawEvent}`, { ...detail, source: 'client', serial, backend, mode });
           return;
         }
         if (backend === 'device-hub' && deviceHubSession?.isOpen() && ['touch', 'scroll', 'tap', 'key', 'text'].includes(msg.type)) {
@@ -784,10 +883,6 @@ export function createLiveMirrorServer({
     return getInfo();
   }
 
-  function attachToHttpServer(httpServer, { requireAuth = false } = {}) {
-    httpServer.on('upgrade', (req, socket, head) => handleUpgrade(req, socket, head, { requireAuth }));
-  }
-
   function getInfo() {
     if (!boundPort) return null;
     return {
@@ -796,6 +891,7 @@ export function createLiveMirrorServer({
       wsOrigin: `ws://127.0.0.1:${boundPort}`,
       httpOrigin: `http://127.0.0.1:${boundPort}`,
       wsUrl: `ws://127.0.0.1:${boundPort}/mirror`,
+      logFilePath: logger.logFilePath,
     };
   }
 
@@ -811,5 +907,5 @@ export function createLiveMirrorServer({
     }
   }
 
-  return { start, stop, getInfo, attachToHttpServer, getActiveSessionCount: () => sessions.size };
+  return { start, stop, getInfo, getActiveSessionCount: () => sessions.size };
 }

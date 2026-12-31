@@ -1,8 +1,57 @@
+const AUTO_MIRROR_COMMENT_UID = 'plugin_auto_live_mirror_error';
+
 export function initFeedbackDrawer(ctx) {
   const {
     app, state, el, escapeHtml, formatTime, showToast, showBanner, copyTextToClipboard,
     callTool, hasOnlineDevice, openConfirmModal, ensureSnapshotImage,
   } = ctx;
+
+  let mirrorIssueCount = 0;
+  let lastMirrorSig = '';
+  let dismissedMirrorSig = '';
+  let lastMirrorPersistAt = 0;
+
+  function reportMirrorIssue({ reason, backend, mode, detail } = {}) {
+    if (state.dispatching) return;
+    const cleanDetail = String(detail || reason || 'Live mirror error').trim();
+    const sig = `${reason || ''}|${backend || ''}|${mode || ''}|${cleanDetail.slice(0, 80)}`;
+    if (dismissedMirrorSig && dismissedMirrorSig === sig) return;
+
+    mirrorIssueCount += 1;
+    lastMirrorSig = sig;
+    const text = `[Auto-logged live mirror issue ×${mirrorIssueCount}] ${cleanDetail} (backend=${backend || 'unknown'}, mode=${mode || 'unknown'}). See .design-review/live-mirror.log for the full server+client timeline.`;
+    const existingIdx = state.comments.findIndex((c) => c.uid === AUTO_MIRROR_COMMENT_UID);
+    const nowIso = new Date().toISOString();
+    const comment = {
+      uid: AUTO_MIRROR_COMMENT_UID,
+      targetScope: 'plugin',
+      routeName: 'Plugin · Stage',
+      designId: 'plugin:#metaLiveText',
+      testTag: '#metaLiveText',
+      label: 'Live Mirror Diagnostics (auto-logged)',
+      text,
+      createdAt: existingIdx >= 0 ? (state.comments[existingIdx].createdAt || nowIso) : nowIso,
+      updatedAt: nowIso,
+      pluginMeta: {
+        selector: '#metaLiveText',
+        domId: 'metaLiveText',
+        domTag: 'span',
+        panel: 'Plugin · Stage',
+      },
+    };
+    if (existingIdx >= 0) {
+      state.comments[existingIdx] = comment;
+    } else {
+      state.comments.push(comment);
+    }
+    renderDrawer();
+
+    const now = Date.now();
+    if (mirrorIssueCount === 1 || now - lastMirrorPersistAt >= 3000) {
+      lastMirrorPersistAt = now;
+      void callTool('save_draft_comment', { comment }, { silentErrorBanner: true }).catch(() => {});
+    }
+  }
 
   function deleteSnapshot(snapshotId) {
     if (!snapshotId) return;
@@ -35,6 +84,10 @@ export function initFeedbackDrawer(ctx) {
   }
 
   function deleteComment(uid, snapshotId) {
+    if (uid === AUTO_MIRROR_COMMENT_UID && lastMirrorSig) {
+      dismissedMirrorSig = lastMirrorSig;
+      mirrorIssueCount = 0;
+    }
     state.comments = state.comments.filter((c) => c.uid !== uid);
     void callTool('delete_draft_comment', { uid }, { silentErrorBanner: true }).catch(() => {});
     // Drop snapshot from batch if it no longer has any comments
@@ -129,7 +182,7 @@ export function initFeedbackDrawer(ctx) {
     `;
     el.liveDeviceSlot.querySelector('#drawerLiveCard')?.addEventListener('click', () => {
       if (state.viewMode === 'live') {
-        ctx.liveMirror?.resync({ reason: 'manual' });
+        ctx.liveMirror?.resync({ reason: 'manual', forceDeviceHub: true });
       } else {
         ctx.enterLiveMode?.();
       }
@@ -545,6 +598,10 @@ export function initFeedbackDrawer(ctx) {
           }
 
           const count = commentsBatch.length;
+          if (jobUids.includes(AUTO_MIRROR_COMMENT_UID) && lastMirrorSig) {
+            dismissedMirrorSig = lastMirrorSig;
+            mirrorIssueCount = 0;
+          }
           await callTool('remove_draft_comments', { uids: jobUids }, { silentErrorBanner: true }).catch(() => {});
           ctx.removeDispatchedFeedback?.(jobUids);
           void callTool(
@@ -659,6 +716,10 @@ export function initFeedbackDrawer(ctx) {
       confirmLabel: 'Clear Queue',
       destructive: true,
       onConfirm: async () => {
+        if (lastMirrorSig) {
+          dismissedMirrorSig = lastMirrorSig;
+          mirrorIssueCount = 0;
+        }
         await ctx.clearInMemoryFeedback?.({ persist: true });
         showToast('Cleared queued draft comments', 'ok');
       },
@@ -669,4 +730,10 @@ export function initFeedbackDrawer(ctx) {
   ctx.syncLiveSlotStatus = syncLiveSlotStatus;
   ctx.deleteComment = deleteComment;
   ctx.deleteSnapshot = deleteSnapshot;
+  ctx.reportMirrorIssue = reportMirrorIssue;
+  ctx.resetMirrorIssueDismissal = () => {
+    dismissedMirrorSig = '';
+    mirrorIssueCount = 0;
+    lastMirrorPersistAt = 0;
+  };
 }

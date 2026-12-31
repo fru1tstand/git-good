@@ -6,7 +6,6 @@
   "scripts": {
     "build:ui": "node scripts/build-app.mjs",
     "test": "node --test layout-parser.test.mjs source-resolver.test.mjs mcp-server.test.mjs dispatch-sidecar.test.mjs fitnotes-service.test.mjs live-mirror.test.mjs date-utils.test.mjs",
-    "start:http": "node server.mjs",
     "start:mcp": "node mcp-server.mjs"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 export function initViewport(ctx) {
   const {
-    state, el, escapeHtml, showToast, runSerialized, callTool,
+    state, el, showToast, runSerialized, callTool,
     cacheSnapshotImage, ensureSnapshotImage, hasOnlineDevice, activeSnapshot,
   } = ctx;
 
@@ -34,8 +34,21 @@ export function initViewport(ctx) {
           ? 'RECONNECTING'
           : `LIVE · ${tag}${fpsSuffix}`;
     if (el.metaLivePill) {
-      el.metaLivePill.title = [tag, m.codec, m.statusMessage].filter(Boolean).join(' · ');
+      const isDegraded =
+        m.transport === 'mcp' ||
+        m.backend === 'screenrecord' ||
+        m.backend === 'png' ||
+        m.mode === 'png' ||
+        m.state === 'error';
+      const detail = m.degradedReason || m.lastError || m.statusMessage || '';
+      el.metaLivePill.title = [
+        tag,
+        m.codec,
+        detail,
+        isDegraded ? 'Click to retry Device Hub H.264' : 'Click to resync live stream',
+      ].filter(Boolean).join(' · ');
       el.metaLivePill.classList.toggle('resyncing', m.state === 'resyncing' || m.state === 'reconnecting');
+      el.metaLivePill.classList.toggle('degraded', isDegraded);
     }
     const dev = state.devices.find((d) => d.serial === state.selectedDevice);
     const dims = m.deviceWidth && m.deviceHeight ? `${m.deviceWidth}×${m.deviceHeight}` : '';
@@ -85,7 +98,6 @@ export function initViewport(ctx) {
       } else {
         el.metaStateBadge.classList.add('hidden');
       }
-      el.inspectorBar.innerHTML = '<span class="muted">Left-click tap · Drag swipe · Scroll · <strong>Right-click</strong> anywhere to snapshot &amp; comment</span>';
       renderLiveStatus();
       ctx.syncFrameBounds?.();
       return;
@@ -114,10 +126,6 @@ export function initViewport(ctx) {
     if (snap.layoutWarning) {
       el.metaWarning.textContent = '⚠ Layout unavailable';
       el.metaWarning.title = snap.layoutWarning;
-    }
-
-    if (!state.hoverTarget) {
-      el.inspectorBar.innerHTML = '<span class="muted">Hover to inspect Compose tags · <strong>Right-click</strong> to comment · <kbd>Esc</kbd> for Live</span>';
     }
 
     const imgUrl = state.imageCache.get(snap.id);
@@ -371,19 +379,22 @@ export function initViewport(ctx) {
     if (state.viewMode !== 'snapshot' || state.popover || state.isDragging) return;
     const top = ctx.candidatesAtPoint?.(e.clientX, e.clientY)?.[0] || null;
     state.hoverTarget = top;
-    if (!top) return el.hoverBox.classList.add('hidden');
+    if (!top) {
+      el.hoverBoxLabel?.classList.add('hidden');
+      return el.hoverBox.classList.add('hidden');
+    }
+    const tagText = top.testTag || top.designId || '';
+    if (el.hoverBoxLabel) {
+      el.hoverBoxLabel.textContent = tagText;
+      el.hoverBoxLabel.classList.toggle('hidden', !tagText);
+    }
     ctx.positionBox?.(el.hoverBox, top.bounds);
-    const chain = top.ancestorTags?.length ? `[${top.ancestorTags.slice(0, 3).join(' → ')}]` : '';
-    el.inspectorBar.innerHTML = `
-      <span class="mono accent-xp">${escapeHtml(top.designId)}</span>
-      <span class="muted">·</span>
-      <span>${escapeHtml(top.label)}</span>
-      ${chain ? `<span class="inspector-ancestors">${escapeHtml(chain)}</span>` : ''}
-      <span class="mono muted tabular" style="margin-left:auto">${top.bounds.width}×${top.bounds.height}</span>
-    `;
   });
 
-  el.screenFrame.addEventListener('mouseleave', () => el.hoverBox.classList.add('hidden'));
+  el.screenFrame.addEventListener('mouseleave', () => {
+    el.hoverBoxLabel?.classList.add('hidden');
+    el.hoverBox.classList.add('hidden');
+  });
 
   el.screenFrame.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -432,6 +443,10 @@ export function initViewport(ctx) {
   el.refreshDevicesBtn.addEventListener('click', refreshDevices);
   el.heroRefreshBtn.addEventListener('click', refreshDevices);
   el.backToLiveBtn.addEventListener('click', () => ctx.enterLiveMode());
+  el.metaLivePill?.addEventListener('click', () => {
+    if (state.viewMode !== 'live' || !hasOnlineDevice()) return;
+    ctx.liveMirror?.resync({ reason: 'manual_pill', forceDeviceHub: true });
+  });
 
   const toggleBoxes = () => { state.showBoxes = !state.showBoxes; ctx.renderAll(); };
   const togglePins = () => { state.showPins = !state.showPins; ctx.renderAll(); };

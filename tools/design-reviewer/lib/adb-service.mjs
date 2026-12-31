@@ -320,19 +320,28 @@ export function createAdbService({ repoRoot, sessionStore, execRunner, sleepFn }
     return res;
   }
 
-  async function captureLiveFrame({ device, rawBuffer = false } = {}) {
-    const chosen = await resolveTargetDevice(device);
-    const displayInfo = await getActiveDisplayInfo(chosen.serial);
-    const { pngBuffer } = await captureScreenshot(chosen.serial, null, displayInfo.physicalDisplayId, { preferAdbMemory: true });
+  async function captureLiveFrame({ device, rawBuffer = false, skipDeviceCheck = false } = {}) {
+    let serial;
+    let model;
+    if (skipDeviceCheck && device) {
+      serial = String(device);
+      model = serial;
+    } else {
+      const chosen = await resolveTargetDevice(device);
+      serial = chosen.serial;
+      model = chosen.model || chosen.serial;
+    }
+    const displayInfo = await getActiveDisplayInfo(serial);
+    const { pngBuffer } = await captureScreenshot(serial, null, displayInfo.physicalDisplayId, { preferAdbMemory: true });
     const dims = readPngDimensionsFromBuffer(pngBuffer);
     const width = dims.width || displayInfo.width || 0;
     const height = dims.height || displayInfo.height || 0;
     if (rawBuffer) {
-      return { pngBuffer, width, height, deviceSerial: chosen.serial, deviceModel: chosen.model || chosen.serial };
+      return { pngBuffer, width, height, deviceSerial: serial, deviceModel: model };
     }
     return {
       dataUrl: `${DATA_URL_PNG_PREFIX}${pngBuffer.toString('base64')}`,
-      width, height, deviceSerial: chosen.serial, deviceModel: chosen.model || chosen.serial,
+      width, height, deviceSerial: serial, deviceModel: model,
     };
   }
 

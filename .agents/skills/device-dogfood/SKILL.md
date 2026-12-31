@@ -19,7 +19,7 @@ Debug builds enable two debug-only hooks stripped to no-ops in release:
 - `Modifier.debugDesignReviewRoot(routeTag)` (`testTagsAsResourceId = true` + `gg_route:<Route>`).
 - `app/src/debug/java/me/fru1t/gitgood/debug/` Time-Machine clock override, synthetic scenario seeder, `FullDataSnapshot` loader, and `day_workout.json` queue player.
 
-Prefer **Android CLI** (`android layout --diff`, `android screen capture`, `android-device-hub`) or `node tools/scripts/adb-snap.mjs` over raw `adb exec-out` redirects. Run `node tools/design-reviewer/server.mjs` for interactive Snap & Annotate.
+Prefer **Android CLI** (`android layout --diff`, `android screen capture`, `android-device-hub`) or `node tools/scripts/adb-snap.mjs` over raw `adb exec-out` redirects. Use the **Git Good Lab** MCP App (`open_beta_lab`) for interactive Snap & Annotate.
 
 ## 2. Supported `adb` Launch Extras
 Target `me.fru1t.gitgood/.MainActivity` with **`am start -S -W`** (required so an already-running `MainActivity` cold-restarts and applies new extras):

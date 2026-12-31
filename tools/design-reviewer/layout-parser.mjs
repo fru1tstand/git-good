@@ -2,8 +2,8 @@
  * Pure layout-tree parser, hit-tester, and agent Markdown/JSON prompt generator
  * for `android layout --full` JSON dumps.
  *
- * NOTE: Imported by both Node (`server.mjs`, `mcp-server.mjs`) and the browser
- * (`public/app.js`), so this file MUST stay 100% browser-safe (no `node:*` imports).
+ * NOTE: Imported by both Node (`mcp-server.mjs`) and the bundled MCP App UI
+ * (`ui/overlays.js`), so this file MUST stay 100% browser-safe (no `node:*` imports).
  */
 
 const BOUNDS_RE = /^\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]$/;

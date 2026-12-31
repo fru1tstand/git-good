@@ -537,7 +537,7 @@ if (isEntrypoint(import.meta.url)) {
   const paths = getPaths(resolveRepoRoot());
   const store = createSessionStore({ repoRoot: paths.repoRoot });
   const adb = createAdbService({ repoRoot: paths.repoRoot, sessionStore: store });
-  const mirrorServer = createLiveMirrorServer({ adbService: adb });
+  const mirrorServer = createLiveMirrorServer({ adbService: adb, repoRoot: paths.repoRoot });
   try {
     await mirrorServer.start();
   } catch (err) {

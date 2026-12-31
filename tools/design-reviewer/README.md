@@ -37,18 +37,13 @@ Manage or toggle the plugin via `[gitgood-lab](customization://gitgood-lab)`.
 - **Inside Antigravity:**
   - Call the `open_beta_lab` MCP tool (auto-opens the **Git Good Lab** side pane `aux_pane`), or
   - Open **Git Good Lab** from the side-pane **`+`** menu or left sidebar (**`global`** view).
-- **Standalone HTTP Fallback:**
-  ```powershell
-  node tools/design-reviewer/server.mjs
-  ```
-  Opens at `http://127.0.0.1:4173` (reuses the same shared `lib/*` backend services and `.design-review/` storage).
 
 ## 3. Capabilities & Shortcuts
 
-- **Live Mirrored Phone Viewport (`ui/live-mirror.js`, `ui/avcc-decoder.js`, `ui/viewport.js`):**
-  - Requires Android CLI (`android`) on the workstation. Streams the selected online device at up to 60fps via **Android CLI Device Hub** (`screen-sharing-agent`, reusing Antigravity's running sidecar or lazily spawning one) into a WebCodecs AVCC + `requestAnimationFrame`-coalesced `<canvas>` pipeline, with a live `LIVE · <BACKEND> · <N>fps` badge and automatic fallback to resolution-capped `adb exec-out screenrecord`, WebSocket PNG, and MCP `get_live_frame` polling. Follows foldable display/orientation transitions automatically.
+- **Live Mirrored Phone Viewport (`ui/live-mirror.js`, `ui/avcc-decoder.js`, `ui/viewport.js`, `ui/overlays.js`):**
+  - Requires Android CLI (`android`) on the workstation. Streams the selected online device at up to 60fps via Antigravity's shared **Android CLI Device Hub** (`screen-sharing-agent`, never spawning a competing private sidecar) into a WebCodecs AVCC + `requestAnimationFrame`-coalesced `<canvas>` pipeline, with a clickable `LIVE · <BACKEND> · <N>fps` status pill (`#metaLivePill` — turns amber when degraded to `SCREENRECORD`, `PNG`, or `FALLBACK` with full error details in its tooltip, and clicks force-retry shared Device Hub H.264). Transient decode/stream stalls never auto-downgrade to 1fps PNG (reserving PNG strictly for permanent WebCodecs-unsupported environments) and automatically degrade to resolution-capped `adb exec-out screenrecord` H.264 when Device Hub is unavailable or busy. Diagnostics log to gitignored `.design-review/live-mirror.log` (256 KB rolling JSONL) and auto-upsert a deduplicated `PLUGIN` diagnostic comment on unrecovered mirror errors. Follows foldable display/orientation transitions automatically.
   - Left-click tap, click-and-drag swipe, wheel scroll, hardware keys (`Back`, `Home`, `Recents`, `Enter`, `Del`), and inline text input control the live device directly without creating snapshots.
-  - **Right-click (Phone)** anywhere on the live screen freezes the frame, captures an **ephemeral** (in-memory) screenshot + Compose `testTag` hierarchy (`gg_route:<Route>`, pixel bounds, ancestor chain), and opens the comment popover at the clicked element (`Ctrl+Enter` save, `Esc` cancel).
+  - **Right-click (Phone)** anywhere on the live screen freezes the frame, captures an **ephemeral** (in-memory) screenshot + Compose `testTag` hierarchy (`gg_route:<Route>`, pixel bounds, ancestor chain), and opens the comment popover at the clicked element (`Ctrl+Enter` save, `Esc` cancel). In snapshot mode, hovering elements displays an edge-clamped monospace `testTag`/`designId` pill directly on the `#hoverBox`.
   - Cancelling or closing the popover without adding a comment discards the ephemeral snapshot (nothing written to disk) and returns immediately to the live view. Saving a comment commits the snapshot to `.design-review/snapshots/`, renders amber numbered pins onto `<id>.annotated.png`, and stays on the snapshot so you can add more comments or click **Back to Live** (`Esc`).
 - **Plugin Self-Feedback & Resizable Popover (`ui/plugin-inspector.js`, `ui/popover.js`):**
   - **Right-click (Plugin UI)** any Git Good Lab element inside `#appShell` outside `#screenFrame` (excluding `#commentPopover`, confirmation modals, and focused text inputs; hold `Shift+Right-click` for the native browser menu) to queue `PLUGIN` feedback — even when zero Android devices are connected.

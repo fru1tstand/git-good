@@ -14,11 +14,6 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 
 - **Preferred (inside Antigravity):** Call the `gitgood-lab` MCP tool `open_beta_lab` (all arguments optional: `initialTab`, `device`, `route`). Calling `open_beta_lab` opens or focuses the **Git Good Lab** side pane (`aux_pane`). Users can also open it manually from the side-pane `+` menu or the left sidebar **Git Good Lab** entry.
 - **Workspace-bundled plugin:** Lives at `.agents/plugins/gitgood-lab/` (auto-discovered by Antigravity on any workstation; `launch.mjs` bootstraps `tools/design-reviewer` dependencies and `dist/app.html` automatically; `sidecars/dispatcher/` powers 1-click Global dispatch and Project/Model catalog refresh; `skills/refresh-models/SKILL.md` handles `update_model_catalog`).
-- **Fallback standalone browser UI:** If running outside Antigravity or testing localhost directly, start:
-  ```powershell
-  node tools/design-reviewer/server.mjs
-  ```
-  and open `http://127.0.0.1:4173`.
 - **Plugin management link:** `[gitgood-lab](customization://gitgood-lab)`.
 - **Hot-restart MCP server after backend/UI edits:** Follow `.agents/skills/restart-mcp/SKILL.md` and run the single whitelistable command (retry with `BypassSandbox: true` on Windows if loopback is blocked in the sandbox):
   ```bash

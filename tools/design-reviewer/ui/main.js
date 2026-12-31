@@ -24,6 +24,7 @@ const state = {
   liveMeta: {
     serial: '', model: '', deviceWidth: 0, deviceHeight: 0,
     codec: null, mode: '', transport: '', state: 'idle', hasFrame: false, statusMessage: '',
+    degradedReason: '', lastError: '',
   },
   ephemeralSnapshot: null,
   capturingSnapshot: false,
@@ -560,7 +561,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('beforeunload', () => {
-  ctx.liveMirror?.disconnect();
+  ctx.liveMirror?.destroy?.();
 });
 
 async function bootstrap() {

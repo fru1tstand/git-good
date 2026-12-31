@@ -4,10 +4,8 @@
  */
 
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
 import { extractAvcCodecFromSps, findStartCode } from './h264-parser.mjs';
 import { assertAllowedKeycode } from './route-catalog.mjs';
 
@@ -225,48 +223,16 @@ function readLastListeningPort(filePath) {
   }
 }
 
-async function allocateFreeLoopbackPort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const port = srv.address()?.port || 0;
-      srv.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
-}
-
 export function createDeviceHubManager({
-  getAndroidBinary = () => (IS_WIN ? 'android.exe' : 'android'),
   fetchFn = globalThis.fetch,
-  spawnFn = spawn,
-  spawnSyncFn = spawnSync,
   logPaths,
   healthTimeoutMs = 1500,
-  spawnTimeoutMs = 12_000,
+  onLog = null,
 } = {}) {
   const candidateLogs = Array.isArray(logPaths) ? logPaths : defaultLogPaths();
   let activeEndpoint = null;
   let startingPromise = null;
-  let ownedChild = null;
-
-  function killOwnedChildSync() {
-    process.off('exit', killOwnedChildSync);
-    const child = ownedChild;
-    ownedChild = null;
-    if (!child?.pid) return;
-    if (IS_WIN) {
-      try {
-        spawnSyncFn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-      } catch { /* ignore */ }
-    } else {
-      try { process.kill(-child.pid, 'SIGTERM'); }
-      catch {
-        try { child.kill?.('SIGTERM'); } catch { /* ignore */ }
-      }
-    }
-  }
+  let endpointGen = 0;
 
   async function probeHealth(port) {
     if (!port || typeof fetchFn !== 'function') return false;
@@ -282,117 +248,59 @@ export function createDeviceHubManager({
     }
   }
 
-  async function spawnPrivateSidecar() {
-    const requestedPort = await allocateFreeLoopbackPort();
-    const bin = getAndroidBinary();
-    const child = spawnFn(bin, ['sidecar', 'run', 'device-hub'], {
-      windowsHide: true,
-      detached: !IS_WIN,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ANDROID_CLI_SIDECAR: '1',
-        ANTIGRAVITY_SIDECAR_WEB_PORT: String(requestedPort),
-      },
-    });
-    ownedChild = child;
-    process.once('exit', killOwnedChildSync);
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let listenedPort = 0;
-      let outputTail = '';
-      let probing = false;
-
-      const finish = (err, endpoint) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (err) {
-          killOwnedChildSync();
-          reject(err);
-        } else {
-          resolve(endpoint);
-        }
-      };
-
-      const timer = setTimeout(() => {
-        finish(new Error(`Device Hub sidecar startup timed out after ${spawnTimeoutMs}ms${outputTail ? `: ${outputTail.slice(-300)}` : ''}`));
-      }, spawnTimeoutMs);
-      timer.unref?.();
-
-      const onOutput = (chunk) => {
-        const text = chunk.toString('utf8');
-        outputTail = (outputTail + text).slice(-2048);
-        LISTENING_RE.lastIndex = 0;
-        for (const m of text.matchAll(LISTENING_RE)) {
-          const p = Number(m[1]);
-          if (Number.isInteger(p) && p > 0) listenedPort = p;
-        }
-        if (listenedPort && !probing && !settled) {
-          probing = true;
-          void (async () => {
-            for (let i = 0; i < 6 && !settled; i += 1) {
-              if (await probeHealth(listenedPort)) {
-                finish(null, { port: listenedPort, wsUrl: `ws://127.0.0.1:${listenedPort}/mirror/ws`, owned: true });
-                return;
-              }
-              await new Promise((r) => setTimeout(r, 150));
-            }
-            probing = false;
-          })();
-        }
-      };
-
-      child.stdout?.on('data', onOutput);
-      child.stderr?.on('data', onOutput);
-      child.on('error', (err) => finish(err));
-      child.on('exit', (code) => {
-        if (ownedChild === child) {
-          ownedChild = null;
-          process.off('exit', killOwnedChildSync);
-        }
-        if (!settled) {
-          finish(new Error(`Device Hub sidecar exited (${code})${outputTail ? `: ${outputTail.trim().slice(-300)}` : ''}`));
-        }
-      });
-    });
-  }
-
-  async function ensureReady({ forcePrivate = false } = {}) {
-    if (activeEndpoint && (!forcePrivate || activeEndpoint.owned) && await probeHealth(activeEndpoint.port)) {
+  async function ensureReady({ forceRefresh = false } = {}) {
+    if (forceRefresh) {
+      activeEndpoint = null;
+      endpointGen += 1;
+      startingPromise = null;
+    }
+    if (activeEndpoint && await probeHealth(activeEndpoint.port)) {
       return activeEndpoint;
     }
     activeEndpoint = null;
     if (startingPromise) return startingPromise;
 
-    startingPromise = (async () => {
-      if (!forcePrivate) {
-        for (const logPath of candidateLogs) {
-          const port = readLastListeningPort(logPath);
-          if (port && await probeHealth(port)) {
-            activeEndpoint = { port, wsUrl: `ws://127.0.0.1:${port}/mirror/ws`, owned: false };
-            return activeEndpoint;
+    const myGen = endpointGen;
+    const p = (async () => {
+      for (const logPath of candidateLogs) {
+        const port = readLastListeningPort(logPath);
+        if (port && await probeHealth(port)) {
+          const ep = { port, wsUrl: `ws://127.0.0.1:${port}/mirror/ws`, owned: false };
+          if (myGen === endpointGen) {
+            activeEndpoint = ep;
           }
+          onLog?.('device_hub_ready', { port });
+          return ep;
         }
       }
-      activeEndpoint = await spawnPrivateSidecar();
-      return activeEndpoint;
+      onLog?.('device_hub_unavailable', { checkedLogs: candidateLogs.length });
+      throw new Error('Jetski shared Device Hub sidecar unavailable');
     })();
+    startingPromise = p;
 
     try {
-      return await startingPromise;
+      return await p;
     } finally {
-      startingPromise = null;
+      if (startingPromise === p) startingPromise = null;
     }
   }
 
-  function stop() {
-    killOwnedChildSync();
+  function invalidateEndpoint(reason = '') {
+    endpointGen += 1;
+    startingPromise = null;
+    if (activeEndpoint) {
+      onLog?.('device_hub_endpoint_invalidated', { port: activeEndpoint.port, reason });
+    }
     activeEndpoint = null;
   }
 
-  return { ensureReady, stop, killOwnedChildSync };
+  function stop() {
+    endpointGen += 1;
+    startingPromise = null;
+    activeEndpoint = null;
+  }
+
+  return { ensureReady, invalidateEndpoint, stop };
 }
 
 export function openDeviceHubMirrorSession({

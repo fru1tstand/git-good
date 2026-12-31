@@ -13,7 +13,6 @@ import {
   APP_RESOURCE_URI,
   createGitGoodLabMcpServer,
 } from './mcp-server.mjs';
-import { createServer as createHttpServer } from './server.mjs';
 import { ALL_ROUTES, SCENARIOS } from './lib/route-catalog.mjs';
 import { evaluateHookPayload } from '../../.agents/scripts/guard-git-stage.mjs';
 
@@ -1036,81 +1035,6 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
   } finally {
     await client.close();
     fs.rmSync(tmpPluginData, { recursive: true, force: true });
-  }
-});
-
-test('fallback HTTP server.mjs preserves static assets, session CRUD, snapshots, and ADB endpoints', async () => {
-  const tmpDir = createTempRepo();
-  const { runner } = createMockExecRunner(tmpDir);
-  const httpServer = createHttpServer({ repoRoot: tmpDir, execRunner: runner, sleepFn: async () => {} });
-
-  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
-  const { port } = httpServer.address();
-  const base = `http://127.0.0.1:${port}`;
-
-  try {
-    const health = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(health.ok, true);
-
-    const staticRes = await fetch(`${base}/`);
-    assert.equal(staticRes.status, 200);
-    assert.match(await staticRes.text(), /Android Design Reviewer/);
-
-    const devicesRes = await (await fetch(`${base}/api/devices`)).json();
-    assert.equal(devicesRes.devices[0].serial, 'R5CX123456');
-
-    const snapRes = await (
-      await fetch(`${base}/api/snap`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-    ).json();
-    const snapId = snapRes.snapshot.id;
-    assert.equal(snapRes.snapshot.activeRoute, 'TodayHub');
-
-    const imgRes = await fetch(`${base}/api/snapshots/${snapId}/image`);
-    assert.equal(imgRes.status, 200);
-    assert.equal(imgRes.headers.get('content-type'), 'image/png');
-
-    const createComment = await fetch(`${base}/api/comments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        snapshotId: snapId,
-        designId: 'today_start_cta',
-        testTag: 'today_start_cta',
-        text: 'Align button.',
-      }),
-    });
-    assert.equal(createComment.status, 201);
-    const { comment } = await createComment.json();
-
-    const patchComment = await fetch(`${base}/api/comments/${comment.uid}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: 'Align button left.' }),
-    });
-    assert.equal(patchComment.status, 200);
-
-    const annRes = await fetch(`${base}/api/snapshots/${snapId}/annotated-image`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dataUrl: TINY_PNG_DATA_URL }),
-    });
-    assert.equal(annRes.status, 200);
-
-    const session = await (await fetch(`${base}/api/session`)).json();
-    assert.equal(session.comments[0].text, 'Align button left.');
-
-    const delComment = await fetch(`${base}/api/comments/${comment.uid}`, { method: 'DELETE' });
-    assert.equal(delComment.status, 200);
-
-    const delSnap = await fetch(`${base}/api/snapshots/${snapId}`, { method: 'DELETE' });
-    assert.equal(delSnap.status, 200);
-  } finally {
-    await new Promise((resolve) => httpServer.close(resolve));
-    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 

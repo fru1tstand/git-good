@@ -149,10 +149,10 @@
             <button id="backToLiveBtn" class="btn btn-commit btn-sm hidden" type="button" title="Return to live mirrored screen (Esc)">
               ◀ Back to Live
             </button>
-            <span id="metaLivePill" class="live-pill hidden">
+            <button id="metaLivePill" class="live-pill hidden" type="button">
               <span class="live-dot" aria-hidden="true"></span>
               <span id="metaLiveText">LIVE</span>
-            </span>
+            </button>
             <span id="metaEphemeralPill" class="ephemeral-pill hidden">UNSAVED SNAPSHOT</span>
             <span id="metaRoute" class="route-pill hidden">TodayHub</span>
             <span id="metaDevice" class="mono muted tabular"></span>
@@ -179,7 +179,7 @@
                 </div>
               </div>
               <div id="boxesLayer" class="overlay-layer hidden"></div>
-              <div id="hoverBox" class="hover-box hidden"></div>
+              <div id="hoverBox" class="hover-box hidden"><span id="hoverBoxLabel" class="hover-box-label mono hidden"></span></div>
               <div id="selectedBox" class="selected-box hidden"></div>
               <div id="gestureLayer" class="overlay-layer gesture-layer"></div>
               <div id="pinsLayer" class="overlay-layer pins-layer"></div>
@@ -203,11 +203,6 @@
               <button id="compactBoxesBtn" class="btn btn-toggle btn-sm" type="button" title="Toggle Boxes">Boxes</button>
               <button id="compactPinsBtn" class="btn btn-toggle btn-sm" type="button" title="Toggle Pins">Pins</button>
             </div>
-          </div>
-
-          <!-- Hover testTag Inspector / Live Hint Bar -->
-          <div id="inspectorBar" class="inspector-bar">
-            <span class="muted">Left-click tap · Drag swipe · Scroll · <strong>Right-click</strong> to snapshot &amp; comment</span>
           </div>
         </div>
       </main>

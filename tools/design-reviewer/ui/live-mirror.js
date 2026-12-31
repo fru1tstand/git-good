@@ -24,10 +24,12 @@ export function createLiveMirrorClient(ctx, options = {}) {
   const { state, el, callTool, showToast } = ctx;
   const {
     resyncCooldownMs = 1500,
-    stallTimeoutMs = 1500,
+    stallTimeoutMs = 2500,
+    resyncTimeoutMs = 8000,
     manualEscalateTimeoutMs = 2500,
     maxResyncAttemptsBeforeReconnect = 2,
-    maxReconnectsBeforePngFallback = 1,
+    reconnectBackoffBaseMs = 1500,
+    reconnectBackoffMaxMs = 5000,
     healthyPaintResetCount = 3,
     WebSocketCtor = globalThis.WebSocket,
     VideoDecoderCtor = globalThis.VideoDecoder,
@@ -36,6 +38,8 @@ export function createLiveMirrorClient(ctx, options = {}) {
     cancelAnimationFrameFn = globalThis.cancelAnimationFrame,
     createImageBitmapFn = globalThis.createImageBitmap,
     reconnectCloseWaitMs = 150,
+    getDocumentHiddenFn = () => (typeof document !== 'undefined' && document.visibilityState === 'hidden'),
+    visibilityTarget = (typeof document !== 'undefined' ? document : null),
   } = options;
   const WS_OPEN = WebSocketCtor?.OPEN ?? 1;
   const WS_CONNECTING = WebSocketCtor?.CONNECTING ?? 0;
@@ -74,10 +78,41 @@ export function createLiveMirrorClient(ctx, options = {}) {
   let pngDecodeBusy = false;
   let pendingPngBlob = null;
   let connectionSeq = 0;
+  let permanentPngOnly = !VideoDecoderCtor || !EncodedVideoChunkCtor;
+  let needsResyncOnVisible = false;
+  let recoveryFailureTimestamps = [];
+  let lastReportedDegradedSig = '';
+  let destroyed = false;
 
   const frameTimes = [];
   let lastFpsReportAt = 0;
   let fpsDecayTimer = null;
+
+  function sendDiag(event, detail = {}) {
+    if (!ws || ws.readyState !== WS_OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: 'client_diag', event, detail }));
+    } catch { /* ignore */ }
+  }
+
+  function isDeviceOnline() {
+    if (typeof ctx.hasOnlineDevice === 'function') return ctx.hasOnlineDevice();
+    return Boolean(
+      state.selectedDevice &&
+      state.devices?.some((d) => d.serial === state.selectedDevice && d.state === 'device'),
+    );
+  }
+
+  function maybeReportMirrorIssue({ reason, detail } = {}) {
+    if (destroyed || getDocumentHiddenFn() || !isDeviceOnline()) return;
+    if (/another view/i.test(String(detail || ''))) return;
+    ctx.reportMirrorIssue?.({
+      reason,
+      backend: state.liveMeta.backend,
+      mode: state.liveMeta.mode,
+      detail,
+    });
+  }
 
   function updateMeta(patch) {
     Object.assign(state.liveMeta, patch);
@@ -150,9 +185,28 @@ export function createLiveMirrorClient(ctx, options = {}) {
     paintedSinceRecovery += 1;
     if (paintedSinceRecovery >= healthyPaintResetCount) {
       consecutiveRecoveryFailures = 0;
+      recoveryFailureTimestamps = [];
     }
-    if (!state.liveMeta.hasFrame || state.liveMeta.state !== 'streaming' || state.liveMeta.statusMessage) {
-      updateMeta({ hasFrame: true, state: 'streaming', statusMessage: '' });
+    const isHealthyDeviceHub =
+      state.liveMeta.mode === 'h264' &&
+      state.liveMeta.backend === 'device-hub' &&
+      state.liveMeta.transport === 'ws';
+    if (isHealthyDeviceHub) {
+      lastReportedDegradedSig = '';
+      if (paintedSinceRecovery >= healthyPaintResetCount) {
+        ctx.resetMirrorIssueDismissal?.();
+      }
+    }
+    const patch = {};
+    if (!state.liveMeta.hasFrame) patch.hasFrame = true;
+    if (state.liveMeta.state !== 'streaming') patch.state = 'streaming';
+    if (state.liveMeta.statusMessage) patch.statusMessage = '';
+    if (isHealthyDeviceHub && (state.liveMeta.degradedReason || state.liveMeta.lastError)) {
+      patch.degradedReason = '';
+      patch.lastError = '';
+    }
+    if (Object.keys(patch).length > 0) {
+      updateMeta(patch);
     }
   }
 
@@ -191,16 +245,27 @@ export function createLiveMirrorClient(ctx, options = {}) {
     waitingForKeyframe = true;
   }
 
-  function requestPngFallback(reason) {
+  function requestPngFallback(reason, { permanent = true } = {}) {
+    if (!permanent) return;
+    permanentPngOnly = true;
     clearStallWatchdog();
     clearManualResyncTimer();
     manualResyncPending = false;
     recoveryInFlight = false;
     closeDecoder();
     if (ws && ws.readyState === WS_OPEN) {
-      try { ws.send(JSON.stringify({ type: 'request_png_fallback' })); } catch { /* ignore */ }
-      updateMeta({ mode: 'png', backend: 'png', statusMessage: reason || '' });
+      try {
+        ws.send(JSON.stringify({ type: 'request_png_fallback', permanent: true, reason }));
+      } catch { /* ignore */ }
     }
+    updateMeta({
+      mode: 'png',
+      backend: 'png',
+      statusMessage: reason || '',
+      degradedReason: reason || 'WebCodecs unsupported',
+      lastError: reason || '',
+    });
+    maybeReportMirrorIssue({ reason: 'png_permanent_fallback', detail: reason || 'WebCodecs unsupported' });
   }
 
   function sendResyncMessage(reason, { bypassCooldown = false } = {}) {
@@ -219,11 +284,11 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function armStallWatchdog(reason, timeoutMs = stallTimeoutMs) {
-    if (frozen || manualResyncPending || stallTimer !== null) return;
+    if (destroyed || frozen || manualResyncPending || stallTimer !== null || getDocumentHiddenFn()) return;
     if (!ws || ws.readyState !== WS_OPEN || state.liveMeta.mode !== 'h264') return;
     stallTimer = setTimeout(() => {
       stallTimer = null;
-      if (frozen || manualResyncPending) return;
+      if (destroyed || frozen || manualResyncPending || getDocumentHiddenFn()) return;
       if (!ws || ws.readyState !== WS_OPEN || state.liveMeta.mode !== 'h264') return;
       recoveryInFlight = false;
       triggerRecovery(reason || 'resync_timeout');
@@ -231,12 +296,20 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function triggerRecovery(reason = 'decode_error') {
-    if (frozen || mcpFallbackActive || !activeSerial) return;
+    if (destroyed || frozen || mcpFallbackActive || !activeSerial) return;
     if (state.liveMeta.mode && state.liveMeta.mode !== 'h264') return;
     if (recoveryInFlight) return;
+    if (getDocumentHiddenFn()) {
+      needsResyncOnVisible = true;
+      recoveryInFlight = false;
+      clearStallWatchdog();
+      sendDiag('hidden_recovery_deferred', { reason });
+      return;
+    }
 
     consecutiveRecoveryFailures += 1;
     paintedSinceRecovery = 0;
+    sendDiag('recovery_triggered', { reason, attempt: consecutiveRecoveryFailures });
 
     if (consecutiveRecoveryFailures <= maxResyncAttemptsBeforeReconnect) {
       recoveryInFlight = true;
@@ -246,20 +319,41 @@ export function createLiveMirrorClient(ctx, options = {}) {
         void configureDecoderWithAvcc(lastSps, lastPps);
       }
       sendResyncMessage(reason);
-      updateMeta({ state: 'resyncing', statusMessage: reason });
-      armStallWatchdog('resync_timeout', stallTimeoutMs);
+      updateMeta({ state: 'resyncing', statusMessage: reason, lastError: reason });
+      armStallWatchdog('resync_timeout', resyncTimeoutMs);
       return;
     }
 
-    if (consecutiveRecoveryFailures <= maxResyncAttemptsBeforeReconnect + maxReconnectsBeforePngFallback) {
-      recoveryInFlight = true;
-      clearStallWatchdog();
+    const now = Date.now();
+    recoveryFailureTimestamps = recoveryFailureTimestamps.filter((t) => now - t < 60_000);
+    recoveryFailureTimestamps.push(now);
+    if (recoveryFailureTimestamps.length >= 3) {
+      maybeReportMirrorIssue({
+        reason: 'repeated_recovery_failures',
+        detail: `${reason} (${recoveryFailureTimestamps.length} failures in 60s)`,
+      });
+    }
+
+    const reconnectAttempt = consecutiveRecoveryFailures - maxResyncAttemptsBeforeReconnect;
+    recoveryInFlight = true;
+    clearStallWatchdog();
+    if (reconnectAttempt <= 1) {
       void connect(activeSerial, { force: true, preserveEscalation: true });
       return;
     }
-
-    clearStallWatchdog();
-    requestPngFallback(reason || 'Video decode error');
+    const delay = Math.min(
+      reconnectBackoffMaxMs,
+      reconnectBackoffBaseMs * (2 ** Math.min(3, reconnectAttempt - 2)),
+    );
+    const targetSerial = activeSerial;
+    updateMeta({ state: 'reconnecting', statusMessage: reason, lastError: reason });
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (!destroyed && activeSerial === targetSerial && state.selectedDevice === targetSerial) {
+        void connect(targetSerial, { force: true, preserveEscalation: true });
+      }
+    }, delay);
   }
 
   function submitChunk({ type, timestampUs, data, correction }) {
@@ -294,7 +388,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
 
   function configureDecoderWithAvcc(sps, pps) {
     if (!VideoDecoderCtor || !EncodedVideoChunkCtor) {
-      requestPngFallback('WebCodecs unavailable');
+      requestPngFallback('WebCodecs unavailable', { permanent: true });
       return null;
     }
     const avcc = buildAvcDecoderConfigurationRecord(sps, pps);
@@ -319,18 +413,19 @@ export function createLiveMirrorClient(ctx, options = {}) {
         });
         if (seq !== configureSeq) return false;
         if (!support.supported) {
-          requestPngFallback(`Codec ${avcc.codec} unsupported`);
+          requestPngFallback(`Codec ${avcc.codec} unsupported`, { permanent: true });
           return false;
         }
         const nextDecoder = new VideoDecoderCtor({
           output: (frame) => {
+            clearStallWatchdog();
             const correction = frameCorrectionMap.get(frame.timestamp) ?? (state.liveMeta.orientationCorrection ?? 0);
             frameCorrectionMap.delete(frame.timestamp);
             if (pendingVideoFrame) {
               try { pendingVideoFrame.frame.close(); } catch { /* ignore */ }
             }
             pendingVideoFrame = { frame, correction };
-            if (!frozen && rafId === null) {
+            if (!frozen && !getDocumentHiddenFn() && rafId === null) {
               rafId = requestAnimationFrameFn(paintPendingFrame);
             }
           },
@@ -363,11 +458,12 @@ export function createLiveMirrorClient(ctx, options = {}) {
           submitChunk(chunk);
         }
         return true;
-      } catch {
+      } catch (err) {
         if (seq === configureSeq) {
           configuringKey = null;
           configuringPromise = null;
-          requestPngFallback('Decoder init failed');
+          sendDiag('decoder_init_error', { message: err?.message || 'Decoder init failed' });
+          triggerRecovery('decoder_init_error');
         }
         return false;
       }
@@ -479,10 +575,18 @@ export function createLiveMirrorClient(ctx, options = {}) {
     mcpPollTimer = null;
   }
 
-  function startMcpFallback(serial, seq) {
+  function startMcpFallback(serial, seq, reason = 'WebSocket mirror unavailable') {
     if (mcpFallbackActive || seq !== connectionSeq || serial !== activeSerial) return;
     mcpFallbackActive = true;
-    updateMeta({ transport: 'mcp', mode: 'png', backend: 'png', state: 'streaming' });
+    updateMeta({
+      transport: 'mcp',
+      mode: 'png',
+      backend: 'png',
+      state: 'streaming',
+      degradedReason: reason,
+      lastError: reason,
+    });
+    maybeReportMirrorIssue({ reason: 'mcp_fallback', detail: reason });
 
     const tick = async () => {
       if (!mcpFallbackActive || seq !== connectionSeq || serial !== activeSerial) return;
@@ -537,7 +641,12 @@ export function createLiveMirrorClient(ctx, options = {}) {
     manualResyncPending = false;
     recoveryInFlight = false;
     paintedSinceRecovery = 0;
-    if (!preserveEscalation) consecutiveRecoveryFailures = 0;
+    if (!preserveEscalation) {
+      consecutiveRecoveryFailures = 0;
+      recoveryFailureTimestamps = [];
+      needsResyncOnVisible = false;
+      permanentPngOnly = !VideoDecoderCtor || !EncodedVideoChunkCtor;
+    }
     stopMcpFallback();
     stopFpsMeter();
     let closePromise = Promise.resolve();
@@ -578,7 +687,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
     if (clearCanvas && canvas.width && canvas.height) {
       ctx2d.clearRect(0, 0, canvas.width, canvas.height);
     }
-    updateMeta({
+    const metaReset = {
       state: 'idle',
       hasFrame: false,
       statusMessage: '',
@@ -588,11 +697,17 @@ export function createLiveMirrorClient(ctx, options = {}) {
       mode: '',
       transport: '',
       codec: null,
-    });
+    };
+    if (!preserveEscalation) {
+      metaReset.degradedReason = '';
+      metaReset.lastError = '';
+    }
+    updateMeta(metaReset);
     return closePromise;
   }
 
   function connect(serial, { force = false, preserveEscalation = false } = {}) {
+    if (destroyed) return Promise.resolve();
     if (!serial) {
       return disconnect({ clearCanvas: true, preserveEscalation: false });
     }
@@ -617,13 +732,13 @@ export function createLiveMirrorClient(ctx, options = {}) {
 
     const mirror = state.liveMirrorInfo;
     if (!mirror?.available || !mirror.wsUrl || !mirror.token) {
-      startMcpFallback(serial, seq);
+      startMcpFallback(serial, seq, 'WebSocket mirror info unavailable');
       return Promise.resolve();
     }
 
     const openSocket = () => {
-      if (seq !== connectionSeq) return;
-      const wantPng = !VideoDecoderCtor;
+      if (seq !== connectionSeq || destroyed) return;
+      const wantPng = permanentPngOnly || !VideoDecoderCtor || !EncodedVideoChunkCtor;
       const url = `${mirror.wsUrl}?device=${encodeURIComponent(serial)}&token=${encodeURIComponent(mirror.token)}${wantPng ? '&mode=png' : ''}`;
       let opened = false;
 
@@ -635,7 +750,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
         connectGuardTimer = setTimeout(() => {
           if (!opened && seq === connectionSeq) {
             try { sock.close(); } catch { /* ignore */ }
-            startMcpFallback(serial, seq);
+            startMcpFallback(serial, seq, 'WebSocket mirror handshake timed out');
           }
         }, 3000);
 
@@ -652,7 +767,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
             let msg;
             try { msg = JSON.parse(evt.data); } catch { return; }
             if (msg.type === 'meta') {
-              updateMeta({
+              const metaPatch = {
                 model: msg.model || state.liveMeta.model,
                 deviceWidth: msg.deviceWidth || state.liveMeta.deviceWidth,
                 deviceHeight: msg.deviceHeight || state.liveMeta.deviceHeight,
@@ -662,18 +777,36 @@ export function createLiveMirrorClient(ctx, options = {}) {
                 orientationCorrection: Number.isInteger(msg.orientationCorrection)
                   ? msg.orientationCorrection
                   : (state.liveMeta.orientationCorrection ?? 0),
-              });
+              };
+              if (typeof msg.degradedReason === 'string' && msg.degradedReason) {
+                metaPatch.degradedReason = msg.degradedReason;
+              }
+              updateMeta(metaPatch);
             } else if (msg.type === 'status') {
               const nextState = msg.state || 'streaming';
+              const nextBackend = msg.backend || state.liveMeta.backend;
+              const nextMode = msg.mode || state.liveMeta.mode;
+              const isDegradedBackend = nextBackend === 'screenrecord' || nextMode === 'png' || nextBackend === 'png';
               const patch = {
-                mode: msg.mode || state.liveMeta.mode,
-                backend: msg.backend || state.liveMeta.backend,
+                mode: nextMode,
+                backend: nextBackend,
               };
+              if (isDegradedBackend && msg.message) {
+                patch.degradedReason = msg.message;
+                patch.lastError = msg.message;
+              }
               if (!(nextState === 'streaming' && (manualResyncPending || recoveryInFlight))) {
                 patch.state = nextState;
                 patch.statusMessage = msg.message || '';
               }
               updateMeta(patch);
+              if (nextBackend === 'screenrecord' && msg.message && !/another view/i.test(msg.message)) {
+                const sig = `screenrecord|${msg.message}`;
+                if (lastReportedDegradedSig !== sig) {
+                  lastReportedDegradedSig = sig;
+                  maybeReportMirrorIssue({ reason: 'device_hub_degraded', detail: msg.message });
+                }
+              }
             } else if (msg.type === 'input_error' && msg.message) {
               showToast(msg.message, 'error');
             }
@@ -688,7 +821,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
           if (seq !== connectionSeq) return;
           if (!opened) {
             clearTimeout(connectGuardTimer);
-            startMcpFallback(serial, seq);
+            startMcpFallback(serial, seq, 'WebSocket mirror connection error');
           }
         };
 
@@ -701,24 +834,24 @@ export function createLiveMirrorClient(ctx, options = {}) {
           manualResyncPending = false;
           recoveryInFlight = false;
           if (!opened) {
-            startMcpFallback(serial, seq);
+            startMcpFallback(serial, seq, 'WebSocket mirror closed before opening');
             return;
           }
           updateMeta({ state: 'reconnecting' });
           reconnectTimer = setTimeout(() => {
-            if (seq === connectionSeq && activeSerial === serial && state.selectedDevice === serial) {
-              void connect(serial, { force: true });
+            if (!destroyed && seq === connectionSeq && activeSerial === serial && state.selectedDevice === serial) {
+              void connect(serial, { force: true, preserveEscalation: true });
             }
-          }, 1500);
+          }, reconnectBackoffBaseMs);
         };
       } catch {
-        startMcpFallback(serial, seq);
+        startMcpFallback(serial, seq, 'WebSocket mirror initialization failed');
       }
     };
 
     if (prevSocketOpen) {
       return closePromise.then(() => {
-        if (seq !== connectionSeq) return;
+        if (seq !== connectionSeq || destroyed) return;
         openSocket();
       });
     }
@@ -751,25 +884,30 @@ export function createLiveMirrorClient(ctx, options = {}) {
     }
   }
 
-  function resync({ reason = 'manual' } = {}) {
-    if (frozen) return;
+  function resync({ reason = 'manual', forceDeviceHub = false } = {}) {
+    if (destroyed || frozen) return;
     if (!activeSerial) {
       if (state.selectedDevice) {
         void connect(state.selectedDevice, { force: true });
       }
       return;
     }
+    if (permanentPngOnly) {
+      void connect(activeSerial, { force: true, preserveEscalation: true });
+      return;
+    }
     if (mcpFallbackActive || !ws || ws.readyState !== WS_OPEN) {
       void connect(activeSerial, { force: true });
       return;
     }
-    if (manualResyncPending || state.liveMeta.mode !== 'h264') {
+    if (manualResyncPending) {
       manualResyncPending = false;
       clearManualResyncTimer();
       void connect(activeSerial, { force: true });
       return;
     }
 
+    const wantUpgrade = forceDeviceHub || state.liveMeta.mode !== 'h264' || state.liveMeta.backend !== 'device-hub';
     clearStallWatchdog();
     manualResyncPending = true;
     recoveryInFlight = false;
@@ -781,16 +919,73 @@ export function createLiveMirrorClient(ctx, options = {}) {
     }
     waitingForKeyframe = true;
 
-    sendResyncMessage(reason, { bypassCooldown: true });
-    updateMeta({ state: 'resyncing', statusMessage: 'Resyncing live stream…' });
+    if (wantUpgrade) {
+      try {
+        ws.send(JSON.stringify({ type: 'request_upgrade_h264', reason }));
+      } catch {
+        manualResyncPending = false;
+        void connect(activeSerial, { force: true });
+        return;
+      }
+    } else {
+      sendResyncMessage(reason, { bypassCooldown: true });
+    }
+    updateMeta({
+      state: 'resyncing',
+      statusMessage: wantUpgrade ? 'Upgrading to Device Hub H.264…' : 'Resyncing live stream…',
+    });
 
     clearManualResyncTimer();
     manualResyncTimer = setTimeout(() => {
       manualResyncTimer = null;
-      if (!manualResyncPending || frozen) return;
+      if (!manualResyncPending || frozen || destroyed) return;
       manualResyncPending = false;
+      if (getDocumentHiddenFn()) {
+        needsResyncOnVisible = true;
+        return;
+      }
       void connect(activeSerial, { force: true });
     }, manualEscalateTimeoutMs);
+  }
+
+  function onVisibilityChange() {
+    if (destroyed) return;
+    if (getDocumentHiddenFn()) {
+      clearStallWatchdog();
+      if (rafId !== null) {
+        cancelAnimationFrameFn(rafId);
+        rafId = null;
+      }
+      return;
+    }
+    if (frozen || !activeSerial) return;
+    if (pendingVideoFrame) {
+      paintPendingFrame();
+    }
+    if (needsResyncOnVisible) {
+      needsResyncOnVisible = false;
+      resync({ reason: 'visibility_resume' });
+      return;
+    }
+    if (
+      !permanentPngOnly &&
+      ws?.readyState === WS_OPEN &&
+      state.liveMeta.mode === 'h264' &&
+      state.liveMeta.backend === 'screenrecord' &&
+      !/another view/i.test(state.liveMeta.degradedReason || '')
+    ) {
+      try {
+        ws.send(JSON.stringify({ type: 'request_upgrade_h264', reason: 'visibility_upgrade' }));
+      } catch { /* ignore */ }
+    }
+  }
+  visibilityTarget?.addEventListener?.('visibilitychange', onVisibilityChange);
+
+  function destroy() {
+    if (destroyed) return Promise.resolve();
+    destroyed = true;
+    visibilityTarget?.removeEventListener?.('visibilitychange', onVisibilityChange);
+    return disconnect({ clearCanvas: false, preserveEscalation: false });
   }
 
   function isWsOpen() {
@@ -819,6 +1014,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
   return {
     connect,
     disconnect,
+    destroy,
     setFrozen,
     resync,
     isWsOpen,

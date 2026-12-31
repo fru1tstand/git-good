@@ -9,6 +9,7 @@ import { PassThrough } from 'node:stream';
 
 import { AnnexBParser, extractAvcCodecFromSps } from './lib/h264-parser.mjs';
 import { createLiveInputShell } from './lib/live-input-shell.mjs';
+import { createLiveMirrorLogger } from './lib/live-mirror-log.mjs';
 import {
   createLiveMirrorServer,
   FRAME_FLAG_CONFIG,
@@ -351,11 +352,13 @@ test('avcc-decoder builds valid ISO 14496-15 avcC record, converts Annex-B to AV
   ]);
 });
 
-test('createDeviceHubManager reuses healthy sidecar from log and lazy-spawns + sync-kills owned sidecar', async () => {
+test('createDeviceHubManager reuses shared sidecar from log, invalidates stale endpoints, and fails without spawning', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-hub-mgr-'));
-  let healthServer = null;
+  let healthServer1 = null;
+  let healthServer2 = null;
+  const logEvents = [];
   try {
-    healthServer = http.createServer((req, res) => {
+    const mkHealthServer = () => http.createServer((req, res) => {
       if (req.url === '/api/status') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));
@@ -364,54 +367,62 @@ test('createDeviceHubManager reuses healthy sidecar from log and lazy-spawns + s
       res.writeHead(404);
       res.end();
     });
-    await new Promise((r) => healthServer.listen(0, '127.0.0.1', r));
-    const livePort = healthServer.address().port;
+    healthServer1 = mkHealthServer();
+    healthServer2 = mkHealthServer();
+    await new Promise((r) => healthServer1.listen(0, '127.0.0.1', r));
+    await new Promise((r) => healthServer2.listen(0, '127.0.0.1', r));
+    const port1 = healthServer1.address().port;
+    const port2 = healthServer2.address().port;
 
     const logFile = path.join(tmpDir, 'sidecar.log');
-    fs.writeFileSync(logFile, `boot\nDevice Hub listening on http://localhost:${livePort}\n`, 'utf8');
+    fs.writeFileSync(logFile, `boot\nDevice Hub listening on http://localhost:${port1}\n`, 'utf8');
 
-    let spawnCount = 0;
-    const mgrReuse = createDeviceHubManager({
+    const mgr = createDeviceHubManager({
       logPaths: [logFile],
-      spawnFn: () => { spawnCount += 1; throw new Error('Should not spawn'); },
+      onLog: (ev, d) => logEvents.push({ ev, d }),
     });
-    const ep1 = await mgrReuse.ensureReady();
-    assert.equal(ep1.port, livePort);
+    const ep1 = await mgr.ensureReady();
+    assert.equal(ep1.port, port1);
     assert.equal(ep1.owned, false);
-    assert.equal(spawnCount, 0);
-    mgrReuse.stop();
 
-    // Missing log -> lazy spawn + sync kill on stop()
-    const syncKills = [];
-    const fakeSpawn = (_bin, _args, opts) => {
-      const child = new EventEmitter();
-      child.pid = 42424;
-      child.stdout = new PassThrough();
-      child.stderr = new PassThrough();
-      const targetPort = opts.env.ANTIGRAVITY_SIDECAR_WEB_PORT;
-      assert.equal(opts.env.ANDROID_CLI_SIDECAR, '1');
-      assert.ok(Number(targetPort) > 0);
-      setTimeout(() => {
-        child.stdout.write(`Device Hub listening on http://localhost:${livePort}\n`);
-      }, 15);
-      return child;
-    };
-    const mgrSpawn = createDeviceHubManager({
-      logPaths: [path.join(tmpDir, 'missing.log')],
-      spawnFn: fakeSpawn,
-      spawnSyncFn: (cmd, args) => { syncKills.push({ cmd, args }); },
+    // Rotate port in log and invalidate cached endpoint -> must re-read fresh port
+    fs.appendFileSync(logFile, `Device Hub listening on http://localhost:${port2}\n`, 'utf8');
+    mgr.invalidateEndpoint('test_rotate');
+    const ep2 = await mgr.ensureReady();
+    assert.equal(ep2.port, port2);
+    assert.equal(ep2.owned, false);
+    assert.ok(logEvents.some((e) => e.ev === 'device_hub_endpoint_invalidated' && e.d.port === port1));
+
+    // In-flight ensureReady invalidated before probe finishes must NOT cache stale endpoint
+    let releaseProbe;
+    const slowMgr = createDeviceHubManager({
+      logPaths: [logFile],
+      fetchFn: async (url) => {
+        if (url.includes(`:${port2}/`)) {
+          await new Promise((r) => { releaseProbe = r; });
+        }
+        return { ok: true, json: async () => ({ status: 'ok' }) };
+      },
     });
-    const ep2 = await mgrSpawn.ensureReady();
-    assert.equal(ep2.port, livePort);
-    assert.equal(ep2.owned, true);
-    mgrSpawn.stop();
-    if (process.platform === 'win32') {
-      assert.equal(syncKills.length, 1);
-      assert.equal(syncKills[0].cmd, 'taskkill');
-      assert.deepEqual(syncKills[0].args, ['/PID', '42424', '/T', '/F']);
-    }
+    const inflight = slowMgr.ensureReady();
+    await waitForCondition(() => typeof releaseProbe === 'function', 1000, 'Probe started');
+    fs.appendFileSync(logFile, `Device Hub listening on http://localhost:${port1}\n`, 'utf8');
+    slowMgr.invalidateEndpoint('inflight_cancel');
+    releaseProbe();
+    await inflight;
+    const epFresh = await slowMgr.ensureReady();
+    assert.equal(epFresh.port, port1);
+
+    // Missing log -> rejects cleanly without spawning any private process
+    const mgrMissing = createDeviceHubManager({
+      logPaths: [path.join(tmpDir, 'missing.log')],
+      onLog: (ev, d) => logEvents.push({ ev, d }),
+    });
+    await assert.rejects(() => mgrMissing.ensureReady(), /shared Device Hub sidecar unavailable/i);
+    assert.ok(logEvents.some((e) => e.ev === 'device_hub_unavailable'));
   } finally {
-    if (healthServer) await new Promise((r) => healthServer.close(r));
+    if (healthServer1) await new Promise((r) => healthServer1.close(r));
+    if (healthServer2) await new Promise((r) => healthServer2.close(r));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -619,6 +630,11 @@ test('live-mirror-server authenticates WebSocket, streams capped screenrecord H.
     await new Promise((r) => setTimeout(r, 80));
     assert.ok(adbCalls.some((c) => c.args.includes('tap') && c.args.includes('540') && c.args.includes('1200')));
 
+    // Non-permanent request_png_fallback must be ignored (never auto-downgrade transient errors)
+    ws.send(JSON.stringify({ type: 'request_png_fallback', reason: 'transient' }));
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(receivedTexts.some((m) => m.mode === 'png'), false);
+
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Timed out waiting for PNG fallback frame')), 3000);
       const onMsg = (evt) => {
@@ -629,7 +645,7 @@ test('live-mirror-server authenticates WebSocket, streams capped screenrecord H.
         }
       };
       ws.addEventListener('message', onMsg);
-      ws.send(JSON.stringify({ type: 'request_png_fallback' }));
+      ws.send(JSON.stringify({ type: 'request_png_fallback', permanent: true, reason: 'test' }));
     });
 
     ws.close();
@@ -712,51 +728,55 @@ test('live-mirror-server automatically downgrades to screenrecord when device-hu
   }
 });
 
-test('live-mirror-server retries with private device-hub sidecar when shared sidecar rejects with another view error', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-hub-priv-'));
+test('live-mirror-server invalidates shared endpoint and falls back to screenrecord H.264 on another view rejection', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-hub-shared-fallback-'));
   const mockExec = async (_cmd, args) => {
     const joined = args.join(' ');
     if (joined === 'devices -l') return { stdout: 'List of devices attached\nFOLD7 device model:SM_F966Q\n', stderr: '' };
+    if (joined.includes('dumpsys display')) {
+      return {
+        stdout: "DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:123', orientation=0, densityDpi=420, deviceWidth=1080, deviceHeight=2520}",
+        stderr: '',
+      };
+    }
     return { stdout: '', stderr: '' };
   };
 
-  const calls = [];
+  let ensureReadyCalls = 0;
+  let invalidateCount = 0;
+  const fakeSpawn = () => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => child.emit('close', 0);
+    setTimeout(() => {
+      const sc = Buffer.from([0x00, 0x00, 0x00, 0x01]);
+      const sps = Buffer.from([0x67, 0x64, 0x00, 0x34, 0xac, 0xb4]);
+      const pps = Buffer.from([0x68, 0xee, 0x06, 0xf2, 0xc0]);
+      const idr = Buffer.from([0x65, 0xb8, 0x40, 0xf7]);
+      child.stdout.write(Buffer.concat([sc, sps, sc, pps, sc, idr]));
+    }, 20);
+    return child;
+  };
+
   const adb = createAdbService({ repoRoot: root, execRunner: mockExec, sleepFn: async () => {} });
   const mirror = createLiveMirrorServer({
     adbService: adb,
     enableDeviceHub: true,
+    spawnFn: fakeSpawn,
     deviceHubManager: {
-      ensureReady: async ({ forcePrivate = false } = {}) => {
-        calls.push(forcePrivate);
-        return forcePrivate
-          ? { port: 22222, wsUrl: 'ws://127.0.0.1:22222/mirror/ws', owned: true }
-          : { port: 11111, wsUrl: 'ws://127.0.0.1:11111/mirror/ws', owned: false };
+      ensureReady: async () => {
+        ensureReadyCalls += 1;
+        return { port: 11111, wsUrl: 'ws://127.0.0.1:11111/mirror/ws', owned: false };
       },
+      invalidateEndpoint: () => { invalidateCount += 1; },
       stop: () => {},
     },
-    openDeviceHubSessionFn: ({ wsUrl, onConnected, onConfig, onFrame, onError }) => {
-      if (wsUrl.includes('11111')) {
-        setTimeout(() => {
-          onConnected?.();
-          onError?.(new Error('Mirroring was opened in another view'));
-        }, 10);
-      } else {
-        setTimeout(() => {
-          onConnected?.();
-          onConfig?.({
-            displayId: 0, width: 1080, height: 2520,
-            displayOrientation: 0, displayOrientationCorrection: 0,
-            codec: 'avc1.640034', timestampMs: 0,
-            payload: Buffer.from([0, 0, 0, 1, 0x67, 0x64, 0x00, 0x34, 0, 0, 0, 1, 0x68, 0xee]),
-          });
-          onFrame?.({
-            displayId: 0, width: 1080, height: 2520,
-            displayOrientation: 0, displayOrientationCorrection: 0,
-            isKeyframe: true, timestampMs: 16,
-            payload: Buffer.from([0, 0, 0, 1, 0x65, 0xb8, 0x40]),
-          });
-        }, 15);
-      }
+    openDeviceHubSessionFn: ({ onConnected, onError }) => {
+      setTimeout(() => {
+        onConnected?.();
+        onError?.(new Error('Mirroring was opened in another view'));
+      }, 10);
       return { isOpen: () => true, sendJson: () => true, close: () => {} };
     },
     displayWatchIntervalMs: 0,
@@ -768,7 +788,7 @@ test('live-mirror-server retries with private device-hub sidecar when shared sid
     ws.binaryType = 'arraybuffer';
     const metas = [];
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Timed out waiting for private hub frame')), 3000);
+      const timeout = setTimeout(() => reject(new Error('Timed out waiting for screenrecord H.264 fallback')), 3000);
       ws.addEventListener('message', (evt) => {
         if (typeof evt.data === 'string') {
           metas.push(JSON.parse(evt.data));
@@ -783,8 +803,12 @@ test('live-mirror-server retries with private device-hub sidecar when shared sid
       ws.addEventListener('error', (err) => { clearTimeout(timeout); reject(err); });
     });
 
-    assert.deepEqual(calls, [false, true]);
-    assert.equal(metas[metas.length - 1].backend, 'device-hub');
+    assert.equal(ensureReadyCalls, 1);
+    assert.ok(invalidateCount >= 1);
+    const lastMeta = metas.filter((m) => m.type === 'meta').pop();
+    assert.equal(lastMeta.backend, 'screenrecord');
+    assert.equal(lastMeta.mode, 'h264');
+    assert.match(lastMeta.degradedReason, /another view/i);
     ws.close();
     await new Promise((r) => setTimeout(r, 40));
   } finally {
@@ -841,7 +865,7 @@ function createFakeAdb({ serial = 'FOLD7', model = 'SM_F966Q', pngBuffer = VALID
   });
 }
 
-function createClientHarness({ onDecodeChunk } = {}) {
+function createClientHarness({ onDecodeChunk, getDocumentHiddenFn, isConfigSupportedFn } = {}) {
   const drawCalls = [];
   const canvas = {
     width: 0,
@@ -871,12 +895,15 @@ function createClientHarness({ onDecodeChunk } = {}) {
     liveMeta: {
       serial: '', model: '', deviceWidth: 0, deviceHeight: 0,
       codec: null, mode: '', transport: '', state: 'idle', hasFrame: false, statusMessage: '',
-      fps: 0, orientationCorrection: 0,
+      degradedReason: '', lastError: '', fps: 0, orientationCorrection: 0,
     },
   };
 
   const statuses = [];
   const toasts = [];
+  const reportedIssues = [];
+  let resetDismissalCount = 0;
+  const visibilityTarget = new EventTarget();
   const ctx = {
     state,
     el: { liveCanvas: canvas },
@@ -884,6 +911,8 @@ function createClientHarness({ onDecodeChunk } = {}) {
     showToast: (msg, kind) => toasts.push({ msg, kind }),
     renderLiveStatus: () => statuses.push({ ...state.liveMeta }),
     syncFrameBounds: () => {},
+    reportMirrorIssue: (issue) => reportedIssues.push(issue),
+    resetMirrorIssueDismissal: () => { resetDismissalCount += 1; },
   };
 
   let nextRafId = 1;
@@ -919,6 +948,7 @@ function createClientHarness({ onDecodeChunk } = {}) {
 
   class StubVideoDecoder {
     static async isConfigSupported(cfg) {
+      if (isConfigSupportedFn) return isConfigSupportedFn(cfg);
       return { supported: true, config: cfg };
     }
     constructor({ output, error }) {
@@ -987,6 +1017,9 @@ function createClientHarness({ onDecodeChunk } = {}) {
     drawCalls,
     statuses,
     toasts,
+    reportedIssues,
+    getResetDismissalCount: () => resetDismissalCount,
+    visibilityTarget,
     decoders,
     decodedChunks,
     createdFrames,
@@ -994,8 +1027,13 @@ function createClientHarness({ onDecodeChunk } = {}) {
     clientOptions: {
       resyncCooldownMs: 30,
       stallTimeoutMs: 60,
+      resyncTimeoutMs: 60,
       manualEscalateTimeoutMs: 90,
+      reconnectBackoffBaseMs: 30,
+      reconnectBackoffMaxMs: 60,
       reconnectCloseWaitMs: 50,
+      getDocumentHiddenFn: getDocumentHiddenFn || (() => false),
+      visibilityTarget,
       VideoDecoderCtor: StubVideoDecoder,
       EncodedVideoChunkCtor: StubEncodedVideoChunk,
       requestAnimationFrameFn,
@@ -1231,7 +1269,7 @@ test('client+server integration: freeze/unfreeze preserves latest frame and wait
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(harness.decodedChunks.length, decodedCountBeforeUnfreeze);
   } finally {
-    await client.disconnect();
+    await client.destroy();
     await mirror.stop();
   }
 });
@@ -1317,12 +1355,12 @@ test('client+server integration: single VideoDecoder error self-heals via cached
     assert.equal(harness.state.liveMeta.state, 'streaming');
     assert.equal(harness.state.liveMeta.mode, 'h264');
   } finally {
-    await client.disconnect();
+    await client.destroy();
     await mirror.stop();
   }
 });
 
-test('client+server integration: persistent decode errors escalate resync -> WS reconnect -> PNG fallback and retain frozen PNG', async () => {
+test('client+server integration: persistent decode errors keep retrying H.264 without PNG downgrade and report mirror issue', async () => {
   const adb = createFakeAdb();
   const sessions = [];
 
@@ -1367,22 +1405,72 @@ test('client+server integration: persistent decode errors escalate resync -> WS 
     await client.connect('FOLD7');
 
     await waitForCondition(
+      () => sessions.length >= 4 && harness.reportedIssues.length >= 1,
+      4000,
+      () => `Expected repeated H.264 retries + reportMirrorIssue (sessions=${sessions.length}, issues=${harness.reportedIssues.length}, mode=${harness.state.liveMeta.mode})`,
+    );
+    assert.equal(harness.state.liveMeta.mode, 'h264');
+    assert.equal(harness.bitmapDraws.length, 0);
+    assert.equal(harness.reportedIssues[0].reason, 'repeated_recovery_failures');
+  } finally {
+    await client.destroy();
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: permanent isConfigSupported=false falls back to PNG and resync stays in PNG mode', async () => {
+  const adb = createFakeAdb();
+  const sessions = [];
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    pngFallbackIntervalMs: 30,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      const sess = { closed: false, id: sessions.length + 1 };
+      sessions.push(sess);
+      setTimeout(() => {
+        if (sess.closed) return;
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+      }, 15);
+      return { isOpen: () => !sess.closed, sendJson: () => true, close: () => { sess.closed = true; } };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness({
+    isConfigSupportedFn: async () => ({ supported: false }),
+  });
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+
+    await waitForCondition(
       () => harness.state.liveMeta.mode === 'png' && harness.drawCalls.length >= 1,
       4000,
-      'Escalated to PNG fallback and painted PNG',
+      'Permanent PNG fallback painted',
     );
     assert.equal(harness.bitmapDraws.length >= 1, true);
     assert.equal(harness.drawCalls[0].src.kind, 'png-bitmap');
 
-    // Verify frozen PNG blob retention paints on setFrozen(false)
-    const drawsBeforeFreeze = harness.drawCalls.length;
-    client.setFrozen(true);
-    await new Promise((r) => setTimeout(r, 80));
-    assert.equal(harness.drawCalls.length, drawsBeforeFreeze);
-    client.setFrozen(false);
-    await waitForCondition(() => harness.drawCalls.length > drawsBeforeFreeze, 2000, 'Retained PNG painted on unfreeze');
+    // Manual resync with forceDeviceHub under permanentPngOnly reconnects in PNG mode without opening new H.264 hub session
+    const hubCountBefore = sessions.length;
+    client.resync({ reason: 'manual_pill', forceDeviceHub: true });
+    await waitForCondition(() => harness.drawCalls.length >= 2, 3000, 'Reconnected in PNG mode');
+    assert.equal(harness.state.liveMeta.mode, 'png');
+    assert.equal(sessions.length, hubCountBefore);
   } finally {
-    await client.disconnect();
+    await client.destroy();
     await mirror.stop();
   }
 });
@@ -1455,7 +1543,7 @@ test('client+server integration: manual resync() on hung upstream stays resyncin
     assert.equal(sessions[1].closed, true);
     assert.equal(harness.state.liveMeta.state, 'streaming');
   } finally {
-    await client.disconnect();
+    await client.destroy();
     await mirror.stop();
   }
 });
@@ -1560,7 +1648,7 @@ test('initFeedbackDrawer #drawerLiveCard resyncs when live, returns to live in s
   assert.match(statusSpan.innerHTML, /LIVE/);
 
   cardBtn.click();
-  assert.deepEqual(events, ['enterLiveMode', ['resync', { reason: 'manual' }]]);
+  assert.deepEqual(events, ['enterLiveMode', ['resync', { reason: 'manual', forceDeviceHub: true }]]);
 
   state.liveMeta.state = 'resyncing';
   ctx.syncLiveSlotStatus();
@@ -1573,4 +1661,505 @@ test('initFeedbackDrawer #drawerLiveCard resyncs when live, returns to live in s
   assert.equal(cardBtn, renderedBtnRef);
   assert.equal(cardBtn.classList.contains('resyncing'), false);
   assert.match(statusSpan.innerHTML, /LIVE/);
+});
+
+test('createLiveMirrorLogger sanitizes PII, writes JSONL, rotates cleanly at UTF-8 newline boundary, and survives unwritable paths', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-log-test-'));
+  try {
+    const logPath = path.join(tmpDir, 'live-mirror.log');
+    const logger = createLiveMirrorLogger({ logFilePath: logPath, maxBytes: 1024, maxRecent: 3 });
+
+    const e1 = logger.log('device_hub_failure', {
+      source: 'server',
+      serial: 'FOLD7',
+      receivedAnyH264Frame: true,
+      deviceHubRetried: false,
+      stderr: 'line1\nline2',
+      checkedLogs: 3,
+      text: 'SECRET_PII_NEVER_LOGGED',
+    });
+    assert.equal(e1.receivedAnyH264Frame, true);
+    assert.equal(e1.deviceHubRetried, false);
+    assert.equal(e1.stderr, 'line1 line2');
+    assert.equal(e1.checkedLogs, 3);
+    assert.equal('text' in e1, false);
+
+    for (let i = 0; i < 30; i += 1) {
+      logger.log('heartbeat', { source: 'server', attempt: i, message: `entry-${i}-éé-${'x'.repeat(40)}` });
+    }
+    assert.equal(logger.getRecentEvents(10).length, 3);
+    const diskSize = fs.statSync(logPath).size;
+    assert.ok(diskSize <= 1024, `Expected rotated log <= 1024 bytes, got ${diskSize}`);
+    const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+    for (const line of lines) {
+      const parsed = JSON.parse(line);
+      assert.ok(parsed.ts && parsed.event);
+    }
+
+    // Never throws on invalid path
+    const badLogger = createLiveMirrorLogger({ logFilePath: path.join(logPath, 'nested-under-file', 'err.log') });
+    assert.doesNotThrow(() => badLogger.log('safe_fail', { message: 'ok' }));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('live-mirror-server deduplicates screenrecord error+close, retries H.264 with backoff, and retries shared Device Hub on 3rd failure', async () => {
+  const adb = createFakeAdb();
+  let spawnCount = 0;
+  let hubEnsureCount = 0;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    screenrecordRetryBaseMs: 20,
+    screenrecordRetryMaxMs: 40,
+    deviceHubManager: {
+      ensureReady: async () => {
+        hubEnsureCount += 1;
+        if (hubEnsureCount === 1) throw new Error('hub temporarily unavailable');
+        return { port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false };
+      },
+      invalidateEndpoint: () => {},
+      stop: () => {},
+    },
+    openDeviceHubSessionFn: (cbs) => {
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 16, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    spawnFn: () => {
+      spawnCount += 1;
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => {};
+      setTimeout(() => {
+        // Emit BOTH error and close back-to-back to verify single handling
+        child.emit('error', new Error('spawn ENOENT'));
+        child.emit('close', 1);
+      }, 10);
+      return child;
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  try {
+    const info = await mirror.start();
+    const ws = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    ws.binaryType = 'arraybuffer';
+    const statuses = [];
+    const frames = [];
+    ws.addEventListener('message', (evt) => {
+      if (typeof evt.data === 'string') statuses.push(JSON.parse(evt.data));
+      else frames.push(new DataView(evt.data).getUint8(0));
+    });
+
+    await waitForCondition(() => frames.length >= 2 && hubEnsureCount >= 2, 3000, '3rd screenrecord failure retried Device Hub');
+    assert.equal(spawnCount, 3);
+    assert.equal(statuses.some((m) => m.mode === 'png'), false);
+    assert.ok(frames.every((k) => k === FRAME_KIND_H264));
+
+    ws.close();
+    await new Promise((r) => setTimeout(r, 40));
+  } finally {
+    await mirror.stop();
+  }
+});
+
+test('live-mirror-server upgrades degraded screenrecord back to device-hub via request_upgrade_h264 (with streamGen overlap guard) and logs client_diag', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-upgrade-test-'));
+  const logPath = path.join(tmpDir, 'live-mirror.log');
+  const adb = createFakeAdb();
+  let allowHub = false;
+  let hubEnsureResolve = null;
+  let openedHubSessions = 0;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    logFilePath: logPath,
+    enableDeviceHub: true,
+    deviceHubManager: {
+      ensureReady: () => {
+        if (!allowHub) return Promise.reject(new Error('hub down initially'));
+        return new Promise((resolve) => {
+          hubEnsureResolve = () => resolve({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false });
+        });
+      },
+      invalidateEndpoint: () => {},
+      stop: () => {},
+    },
+    openDeviceHubSessionFn: (cbs) => {
+      openedHubSessions += 1;
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 25, payload: SAMPLE_IDR,
+        });
+      }, 10);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    spawnFn: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => child.emit('close', 0);
+      setTimeout(() => child.stdout.write(Buffer.concat([SAMPLE_SPS_PPS, SAMPLE_IDR])), 15);
+      return child;
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  try {
+    const info = await mirror.start();
+    const ws1 = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    const ws2 = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    ws1.binaryType = 'arraybuffer';
+    ws2.binaryType = 'arraybuffer';
+    const metas1 = [];
+    ws1.addEventListener('message', (evt) => {
+      if (typeof evt.data === 'string') metas1.push(JSON.parse(evt.data));
+    });
+
+    await waitForCondition(
+      () => metas1.some((m) => m.type === 'meta' && m.backend === 'screenrecord'),
+      2000,
+      'Initially degraded to screenrecord',
+    );
+
+    // Send valid + malformed client_diag events
+    ws1.send(JSON.stringify({ type: 'client_diag', event: 'bad event!', detail: { message: 'ignored' } }));
+    ws1.send(JSON.stringify({ type: 'client_diag', event: 'decoder_init_error', detail: { message: 'codec reset', source: 'spoofed' } }));
+
+    // Trigger two rapid upgrades while ensureReady is still in-flight -> streamGen cancels first
+    allowHub = true;
+    ws1.send(JSON.stringify({ type: 'request_upgrade_h264', reason: 'manual_pill' }));
+    await waitForCondition(() => typeof hubEnsureResolve === 'function', 1000, 'First ensureReady started');
+    const resolveStale = hubEnsureResolve;
+    hubEnsureResolve = null;
+
+    ws1.send(JSON.stringify({ type: 'request_upgrade_h264', reason: 'manual_pill_2' }));
+    await waitForCondition(() => typeof hubEnsureResolve === 'function', 1000, 'Second ensureReady started');
+    const resolveFresh = hubEnsureResolve;
+    resolveStale();
+    resolveFresh();
+
+    await waitForCondition(
+      () => metas1.some((m) => m.type === 'meta' && m.backend === 'device-hub' && m.degradedReason === ''),
+      2000,
+      'Upgraded to device-hub and cleared degradedReason',
+    );
+    assert.equal(openedHubSessions, 1);
+
+    const logLines = fs.readFileSync(logPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(logLines.some((e) => e.event === 'client_bad event!'), false);
+    const diagEntry = logLines.find((e) => e.event === 'client_decoder_init_error');
+    assert.ok(diagEntry);
+    assert.equal(diagEntry.source, 'client');
+    assert.equal(diagEntry.serial, 'FOLD7');
+
+    ws1.close();
+    ws2.close();
+    await new Promise((r) => setTimeout(r, 40));
+  } finally {
+    await mirror.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('adbService.captureLiveFrame({ skipDeviceCheck: true }) skips adb devices -l while default still runs it', async () => {
+  const adbCalls = [];
+  const adb = createAdbService({
+    repoRoot: os.tmpdir(),
+    execRunner: async (_cmd, args) => {
+      const joined = args.join(' ');
+      adbCalls.push(joined);
+      if (joined === 'devices -l') return { stdout: 'List of devices attached\nFOLD7 device model:SM_F966Q\n', stderr: '' };
+      if (joined.includes('dumpsys display')) return { stdout: "DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:1', orientation=0, densityDpi=420, deviceWidth=1080, deviceHeight=2520}", stderr: '' };
+      if (joined.includes('screencap')) return { stdout: VALID_PNG, stderr: '' };
+      return { stdout: '', stderr: '' };
+    },
+    sleepFn: async () => {},
+  });
+
+  await adb.captureLiveFrame({ device: 'FOLD7', rawBuffer: true });
+  assert.equal(adbCalls.filter((c) => c === 'devices -l').length, 1);
+
+  await adb.captureLiveFrame({ device: 'FOLD7', rawBuffer: true, skipDeviceCheck: true });
+  assert.equal(adbCalls.filter((c) => c === 'devices -l').length, 1);
+});
+
+test('client+server integration: hidden tab with stalled rAF never trips stallTimer, coalesces frames, and paints immediately on visible', async () => {
+  const adb = createFakeAdb();
+  let hubCallbacks = null;
+  let isHidden = true;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    resyncCooldownMs: 20,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      hubCallbacks = cbs;
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 10, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness({ getDocumentHiddenFn: () => isHidden });
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+
+    // Wait past stallTimeoutMs (60ms) while tab is hidden and rAF is not firing
+    await waitForCondition(() => harness.createdFrames.length >= 1, 2000, 'IDR decoded while hidden');
+    hubCallbacks.onFrame({
+      displayId: 0, width: 1080, height: 2520,
+      displayOrientation: 0, displayOrientationCorrection: 0,
+      isKeyframe: false, timestampMs: 26, payload: SAMPLE_P_FRAME,
+    });
+    await new Promise((r) => setTimeout(r, 150));
+
+    assert.equal(harness.drawCalls.length, 0);
+    assert.equal(harness.createdFrames[0].closed, true);
+    assert.equal(harness.createdFrames[1].closed, false);
+    assert.equal(harness.state.liveMeta.mode, 'h264');
+    assert.notEqual(harness.state.liveMeta.state, 'resyncing');
+
+    // Becoming visible immediately paints the retained frame
+    isHidden = false;
+    harness.visibilityTarget.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(harness.drawCalls.length, 1);
+    assert.equal(harness.state.liveMeta.state, 'streaming');
+    assert.equal(harness.state.liveMeta.mode, 'h264');
+  } finally {
+    await client.destroy();
+    await mirror.stop();
+  }
+});
+
+test('client+server integration: degradedReason is preserved across painted screenrecord frames until device-hub resumes', async () => {
+  const adb = createFakeAdb();
+  let hubUp = false;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    deviceHubManager: {
+      ensureReady: async () => {
+        if (!hubUp) throw new Error('Device Hub busy');
+        return { port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false };
+      },
+      invalidateEndpoint: () => {},
+      stop: () => {},
+    },
+    openDeviceHubSessionFn: (cbs) => {
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 30, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    spawnFn: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => child.emit('close', 0);
+      setTimeout(() => child.stdout.write(Buffer.concat([SAMPLE_SPS_PPS, SAMPLE_IDR])), 15);
+      return child;
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness();
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+
+    await waitForCondition(
+      () => harness.drawCalls.length >= 1 && harness.state.liveMeta.backend === 'screenrecord',
+      2000,
+      'Painted degraded screenrecord frame',
+    );
+    assert.match(harness.state.liveMeta.degradedReason, /Device Hub busy/);
+
+    // Upgrade to device-hub and verify degradedReason clears once healthy frame paints
+    hubUp = true;
+    client.resync({ reason: 'manual_pill', forceDeviceHub: true });
+    await waitForCondition(
+      () => harness.state.liveMeta.backend === 'device-hub' && harness.state.liveMeta.degradedReason === '' && harness.drawCalls.length >= 2,
+      2000,
+      'Upgraded to device-hub and cleared degradedReason',
+    );
+  } finally {
+    await client.destroy();
+    await mirror.stop();
+  }
+});
+
+test('initFeedbackDrawer reportMirrorIssue upserts single deduplicated plugin comment and respects delete/clear dismissal', async () => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  const toolCalls = [];
+  const state = {
+    viewMode: 'live',
+    selectedDevice: 'FOLD7',
+    devices: [],
+    snapshots: [],
+    comments: [],
+    liveMeta: { state: 'streaming' },
+    dispatch: { prefs: {}, sidecar: {} },
+    dispatching: false,
+  };
+  const noopBtn = { disabled: false, textContent: '', title: '', addEventListener: () => {} };
+  const makeMockNode = () => {
+    const noopEl = {
+      className: '',
+      innerHTML: '',
+      textContent: '',
+      dataset: {},
+      children: [],
+      classList: makeClassList(),
+      addEventListener: () => {},
+      appendChild: (c) => { noopEl.children.push(c); return c; },
+      querySelector: () => makeMockNode(),
+    };
+    return noopEl;
+  };
+  const ctx = {
+    app: { getHostCapabilities: () => ({}) },
+    state,
+    el: {
+      liveDeviceSlot: { classList: makeClassList(['hidden']), innerHTML: '', querySelector: () => null },
+      drawerOpenBadge: { textContent: '' },
+      compactFeedbackBadge: { textContent: '' },
+      snapCountBadge: { textContent: '', classList: makeClassList(['hidden']) },
+      addressCommentsBtn: { ...noopBtn },
+      copyPromptBtn: { ...noopBtn },
+      clearDraftsBtn: { ...noopBtn },
+      commentsList: makeMockNode(),
+    },
+    escapeHtml: (s) => String(s ?? ''),
+    formatTime: () => '',
+    showToast: () => {},
+    showBanner: () => {},
+    copyTextToClipboard: async () => true,
+    callTool: async (name, args) => { toolCalls.push({ name, args }); return {}; },
+    hasOnlineDevice: () => false,
+    openConfirmModal: () => {},
+    ensureSnapshotImage: async () => null,
+    renderAll: () => ctx.renderDrawer?.(),
+  };
+
+  const prevDocument = globalThis.document;
+  globalThis.document = { createElement: () => makeMockNode() };
+  try {
+    initFeedbackDrawer(ctx);
+
+    // Guarded while dispatching
+    state.dispatching = true;
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub timeout' });
+    assert.equal(state.comments.length, 0);
+    state.dispatching = false;
+
+    // Two reports upsert ONE comment (count ×1 -> ×2) and throttle save_draft_comment
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub timeout' });
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub timeout' });
+    assert.equal(state.comments.length, 1);
+    assert.equal(state.comments[0].uid, 'plugin_auto_live_mirror_error');
+    assert.equal(state.comments[0].targetScope, 'plugin');
+    assert.match(state.comments[0].text, /×2/);
+    assert.equal(toolCalls.filter((c) => c.name === 'save_draft_comment').length, 1);
+
+    // Deleting suppresses re-upsert for same signature until resetMirrorIssueDismissal
+    ctx.deleteComment('plugin_auto_live_mirror_error');
+    assert.equal(state.comments.length, 0);
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub timeout' });
+    assert.equal(state.comments.length, 0);
+
+    ctx.resetMirrorIssueDismissal();
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub timeout' });
+    assert.equal(state.comments.length, 1);
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
+
+test('UI DOM contract & legacy HTTP fallback removal check', () => {
+  const drDir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const html = fs.readFileSync(path.join(drDir, 'ui', 'template.html'), 'utf8');
+  const css = fs.readFileSync(path.join(drDir, 'ui', 'styles.css'), 'utf8');
+
+  assert.equal(html.includes('id="inspectorBar"'), false);
+  assert.match(html, /<button[^>]+id="metaLivePill"/);
+  assert.match(html, /<div id="hoverBox"[^>]*><span id="hoverBoxLabel"[^>]*><\/span><\/div>/);
+
+  assert.equal(css.includes('.inspector-bar'), false);
+  assert.equal(css.includes('.inspector-ancestors'), false);
+  assert.equal(css.includes('.live-pill.degraded'), true);
+  assert.equal(css.includes('.hover-box-label'), true);
+
+  assert.equal(fs.existsSync(path.join(drDir, 'server.mjs')), false);
+  assert.equal(fs.existsSync(path.join(drDir, 'public')), false);
 });

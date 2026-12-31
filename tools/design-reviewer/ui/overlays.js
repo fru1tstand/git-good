@@ -55,6 +55,10 @@ export function initOverlays(ctx) {
     nodeEl.style.top = `${r.top}px`;
     nodeEl.style.width = `${Math.max(4, r.width)}px`;
     nodeEl.style.height = `${Math.max(4, r.height)}px`;
+    if (nodeEl === el.hoverBox) {
+      nodeEl.classList.toggle('label-inside', r.top < 24);
+      nodeEl.classList.toggle('label-right', r.left > m.rect.width * 0.6);
+    }
     nodeEl.classList.remove('hidden');
   }
 
