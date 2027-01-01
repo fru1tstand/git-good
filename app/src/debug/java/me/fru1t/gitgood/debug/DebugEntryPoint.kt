@@ -10,14 +10,18 @@ import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.contracts.debrief.FinalizeSegmentUseCase
 import me.fru1t.gitgood.core.contracts.debrief.MarkLootboxOpenedUseCase
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.history.DeleteCommitUseCase
+import me.fru1t.gitgood.core.contracts.history.ImportFitNotesUseCase
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.settings.ImportDataFileUseCase
+import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
 import me.fru1t.gitgood.core.contracts.workout.MutateDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
+import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.seedloader.CatalogSeedLoader
 
@@ -42,4 +46,8 @@ internal interface DebugEntryPoint {
   fun markLootboxOpened(): MarkLootboxOpenedUseCase
   fun runLazyCatchUp(): RunLazyCatchUpUseCase
   fun importDataFile(): ImportDataFileUseCase
+  fun importFitNotes(): ImportFitNotesUseCase
+  fun deleteCommit(): DeleteCommitUseCase
+  fun preferencesStore(): PreferencesStore
+  fun timerServiceController(): TimerServiceController
 }

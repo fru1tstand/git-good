@@ -195,6 +195,7 @@ async function callTool(name, args = {}, options = {}) {
       const errMsg = payload?.error || result?.content?.[0]?.text || `Tool ${name} failed`;
       const err = new Error(errMsg);
       if (payload?.code) err.code = payload.code;
+      if (payload?.details) err.details = payload.details;
       if (!options.silentErrorBanner) showBanner(errMsg, 'error');
       throw err;
     }

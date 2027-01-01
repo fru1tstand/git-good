@@ -72,6 +72,8 @@ const EXPECTED_APP_ONLY_TOOLS = [
   'set_app_clock',
   'set_debug_overlay',
   'apply_fitnotes_workout',
+  'import_fitnotes_workouts',
+  'wipe_device_db',
   'jump_route_or_scenario',
   'clear_device_sim_data',
 ];
@@ -228,7 +230,7 @@ async function connectInMemoryClient(serverOptions) {
   };
 }
 
-test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-only tools, and valid HTML bundle', async () => {
+test('MCP tools/list & resources/read expose exact _meta entrypoints, 42 app-only tools, and valid HTML bundle', async () => {
   const tmpDir = createTempRepo();
   const customHtmlPath = path.join(tmpDir, 'custom-app.html');
   fs.writeFileSync(customHtmlPath, '<!DOCTYPE html><html><body><div id="ok">Custom v1</div></body></html>', 'utf8');
@@ -247,7 +249,7 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-onl
       assert.equal(info.name, 'gitgood-lab');
 
       const listedTools = await conn.client.listTools();
-      assert.equal(listedTools.tools.length, 45);
+      assert.equal(listedTools.tools.length, 47);
 
       const byName = new Map(listedTools.tools.map((t) => [t.name, t]));
       for (const name of EXPECTED_MODEL_TOOLS) {
@@ -315,6 +317,10 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 40 app-onl
       assert.match(htmlText, /tmClockMinusMonthBtn/);
       assert.match(htmlText, /tmClockPlusMonthBtn/);
       assert.match(htmlText, /toggleDebugOverlayBtn/);
+      assert.match(htmlText, /tmImportCountInput/);
+      assert.match(htmlText, /tmImportWorkoutsBtn/);
+      assert.match(htmlText, /wipeDbBtn/);
+      assert.match(htmlText, /Simulate Workout/);
       assert.doesNotMatch(htmlText, /<header class="topbar">/);
       assert.doesNotMatch(htmlText, /toggleTmStripBtn/);
       assert.doesNotMatch(htmlText, /id="liveViewBtn"/);
@@ -967,7 +973,7 @@ test('stdio subprocess round-trip completes initialize, tools/list, resources/re
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 45);
+    assert.equal(tools.tools.length, 47);
     assert.ok(tools.tools.find((t) => t.name === 'open_beta_lab'));
 
     const res = await client.readResource({ uri: APP_RESOURCE_URI });
@@ -1029,7 +1035,7 @@ test('workspace plugin bundle in .agents/plugins/gitgood-lab uses portable ${PLU
     await client.connect(transport);
     assert.equal(client.getServerVersion().name, 'gitgood-lab');
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 45);
+    assert.equal(tools.tools.length, 47);
     const lab = await client.callTool({ name: 'open_beta_lab', arguments: {} });
     assert.equal(lab.structuredContent.draftStorageKind, 'plugin-data');
   } finally {
@@ -1506,5 +1512,162 @@ test('get_plugin_status detects UI/backend changes + dist staleness and restart_
   } finally {
     await conn.close();
     fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('import_fitnotes_workouts, wipe_device_db, and snapshot-less FitNotes App Notes work end-to-end via MCP', async () => {
+  const tmpRepo = createTempRepo();
+  const tmpPluginData = createTempRepo();
+  const dbPath = path.join(tmpRepo, 'training_data', 'batch_mcp.fitnotes');
+  seedSyntheticFitnotesDb(dbPath);
+
+  let receiptMode = 'ok';
+  let lastReqId = '';
+  const mockRunner = async (cmd, args = []) => {
+    const joined = args.join(' ');
+    if (cmd.endsWith('adb') || cmd === 'adb') {
+      if (args[0] === 'devices') {
+        return {
+          stdout: 'List of devices attached\nR5CX123456\tdevice product:q6q model:SM_F966Q device:q6q\n',
+          stderr: '',
+        };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        lastReqId = reqIdx !== -1 ? args[reqIdx + 1] : '';
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        if (receiptMode === 'wipe') {
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'wipe_db',
+              status: 'ok',
+              message: 'Wiped Git Good DB and reseeded catalog + starter plans.',
+            }),
+            stderr: '',
+          };
+        }
+        if (receiptMode === 'all_unmatched') {
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'import_fitnotes',
+              status: 'error',
+              windowStartDate: '2026-04-08',
+              windowEndDate: '2026-04-10',
+              droppedExercises: ['Obscure Lift'],
+              droppedSetCount: 3,
+              droppedItems: [{ name: 'Obscure Lift', category: 'Back', setCount: 3, workoutCount: 2, dates: ['2026-04-08', '2026-04-10'], reason: 'unmatched' }],
+              message: 'No catalog exercises matched.',
+            }),
+            stderr: '',
+          };
+        }
+        return {
+          stdout: JSON.stringify({
+            requestId: lastReqId,
+            action: 'import_fitnotes',
+            status: 'ok',
+            importedWorkoutCount: 2,
+            importedSetCount: 3,
+            overwrittenDates: ['2026-04-10'],
+            windowStartDate: '2026-04-08',
+            windowEndDate: '2026-04-10',
+            droppedExercises: ['Cable Fly'],
+            droppedSetCount: 1,
+            droppedItems: [{ name: 'Cable Fly', category: 'Chest', setCount: 1, workoutCount: 1, dates: ['2026-04-08'], reason: 'unmatched' }],
+            message: 'Imported 2 workouts (3 sets).',
+          }),
+          stderr: '',
+        };
+      }
+      return { stdout: '', stderr: '' };
+    }
+    return { stdout: '', stderr: '' };
+  };
+
+  const conn = await connectInMemoryClient({
+    repoRoot: tmpRepo,
+    pluginDataDir: tmpPluginData,
+    execRunner: mockRunner,
+    sleepFn: async () => {},
+  });
+  try {
+    const imported = await conn.client.callTool({
+      name: 'import_fitnotes_workouts',
+      arguments: { backupName: 'batch_mcp.fitnotes', workoutCount: 14, autoSnap: false },
+    });
+    assert.notEqual(imported.isError, true);
+    assert.equal(imported.structuredContent.importedWorkoutCount, 2);
+    assert.deepEqual(imported.structuredContent.overwrittenDates, ['2026-04-10']);
+    assert.equal(imported.structuredContent.droppedItems[0].name, 'Cable Fly');
+
+    receiptMode = 'all_unmatched';
+    const importErr = await conn.client.callTool({
+      name: 'import_fitnotes_workouts',
+      arguments: { backupName: 'batch_mcp.fitnotes', workoutCount: 2, autoSnap: false },
+    });
+    assert.equal(importErr.isError, true);
+    assert.equal(importErr.structuredContent.code, 'IMPORT_FAILED');
+    assert.equal(importErr.structuredContent.details.droppedItems[0].name, 'Obscure Lift');
+
+    receiptMode = 'wipe';
+    const wiped = await conn.client.callTool({
+      name: 'wipe_device_db',
+      arguments: { route: 'TodayHub', autoSnap: false },
+    });
+    assert.notEqual(wiped.isError, true);
+    assert.equal(wiped.structuredContent.ok, true);
+
+    // Save snapshot-less APP note, edit it, and verify prepare_feedback_batch resolves FitNotesImportWizard cleanly
+    const note = {
+      uid: 'c_fitnotes_1',
+      targetScope: 'app',
+      snapshotId: null,
+      routeName: 'FitNotesImportWizard',
+      designId: 'fitnotes_exercise_mapping',
+      label: 'FitNotes Import (14 workouts · 2026-04-08..2026-04-10)',
+      noteGroupId: 'fitnotes_1798763631504_a1b2',
+      noteGroupTitle: 'FitNotes Import (14 workouts · 2026-04-08..2026-04-10)',
+      noteKind: 'fitnotes_import',
+      text: 'Fix FitNotes exercise mapping:\n- Cable Fly [Chest] — 1 set across 1 workout (unmatched)',
+    };
+    const savedNote = await conn.client.callTool({
+      name: 'save_draft_comment',
+      arguments: { comment: note, snapshot: null, imageDataUrl: null },
+    });
+    assert.equal(savedNote.structuredContent.ok, true);
+    assert.equal(savedNote.structuredContent.comment.snapshotId, null);
+    assert.equal(savedNote.structuredContent.comment.noteGroupId, 'fitnotes_1798763631504_a1b2');
+
+    const updatedNote = await conn.client.callTool({
+      name: 'update_draft_comment',
+      arguments: {
+        uid: 'c_fitnotes_1',
+        text: 'Fix FitNotes exercise mapping:\n- Cable Fly [Chest] — map to Pectoral Fly (unmatched)',
+      },
+    });
+    assert.equal(updatedNote.structuredContent.ok, true);
+
+    const prepared = await conn.client.callTool({
+      name: 'prepare_feedback_batch',
+      arguments: {
+        scope: 'app',
+        snapshots: [],
+        comments: [updatedNote.structuredContent.comment],
+      },
+    });
+    assert.notEqual(prepared.isError, true);
+    assert.equal(prepared.structuredContent.commentCount, 1);
+    assert.deepEqual(prepared.structuredContent.annotatedPaths, {});
+    assert.match(prepared.structuredContent.prompt, /## Screen: `FitNotesImportWizard`/);
+    assert.match(prepared.structuredContent.prompt, /\*\*Note Group:\*\* FitNotes Import \(14 workouts · 2026-04-08\.\.2026-04-10\)/);
+    assert.match(prepared.structuredContent.prompt, /Cable Fly \[Chest\] — map to Pectoral Fly/);
+  } finally {
+    await conn.close();
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(tmpPluginData, { recursive: true, force: true });
   }
 });

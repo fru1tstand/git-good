@@ -4,7 +4,7 @@
  *
  * Exposes `ui://gitgood-lab/app.html`, 5 model-visible tools (`open_beta_lab`,
  * `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`,
- * `update_model_catalog`), and 40 app-only tools (`visibility: ["app"]`)
+ * `update_model_catalog`), and 42 app-only tools (`visibility: ["app"]`)
  * backed by shared `./lib/*` services.
  */
 
@@ -52,7 +52,7 @@ export const OPEN_BETA_LAB_META = {
 };
 
 const str = (description) => (description ? { type: 'string', description } : { type: 'string' });
-const num = () => ({ type: 'number' });
+const num = (description) => (description ? { type: 'number', description } : { type: 'number' });
 const bool = (description) => (description ? { type: 'boolean', description } : { type: 'boolean' });
 
 function buildFallbackAppHtml(targetPath) {
@@ -79,7 +79,11 @@ function errResult(err) {
   return {
     isError: true,
     content: [{ type: 'text', text: message }],
-    structuredContent: { error: message, code: err?.code || 'ERROR' },
+    structuredContent: {
+      error: message,
+      code: err?.code || 'ERROR',
+      ...(err?.details ? { details: err.details } : {}),
+    },
   };
 }
 
@@ -394,7 +398,7 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
     { forceRebuild: bool('Force rebuilding dist/app.html even if the UI fingerprint matches.') },
     async (args) => okResult(await pluginStatus.restartPlugin({ forceRebuild: Boolean(args.forceRebuild) })),
   ),
-  // App-only debug deploy, FitNotes Time-Machine & scenario tools (9)
+  // App-only debug deploy, FitNotes Time-Machine & scenario tools (11)
   appTool('deploy_debug', 'Build and install :app:installDebug on the target device and launch MainActivity.', { device: str(), autoSnap: bool() }, async (args) => okResult(await adb.deployDebug(args))),
   appTool('list_fitnotes_backups', 'List .fitnotes backup filenames in training_data/ (zero file contents).', {}, async () => okResult(fitnotes.listFitnotesBackups())),
   appTool('list_fitnotes_dates', 'List aggregate workout dates and set/exercise counts from a FitNotes backup (zero PII).', { backupName: str() }, async (args) => okResult(fitnotes.listFitnotesDates(args)), ['backupName']),
@@ -425,6 +429,30 @@ function buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnot
     },
     async (args) => okResult(await fitnotes.applyFitnotesWorkout(args)),
     ['backupName', 'date'],
+  ),
+  appTool(
+    'import_fitnotes_workouts',
+    'Push a FitNotes .fitnotes backup temporarily to device and run production ImportFitNotesUseCase for the latest X workouts (overwriting matching dates; auto-removes device backup after receipt).',
+    {
+      backupName: str('FitNotes .fitnotes backup filename in training_data/.'),
+      workoutCount: num('Number of most recent logged workout dates to import (1..365).'),
+      overwriteDates: bool('Overwrite existing Git Good commits on matched imported dates (default true).'),
+      device: str('Optional ADB device serial.'),
+      route: str('Target NavRoute after import (default TodayHub).'),
+      autoSnap: bool('Capture a post-import snapshot (default false).'),
+    },
+    async (args) => okResult(await fitnotes.importFitnotesWorkouts(args)),
+    ['backupName', 'workoutCount'],
+  ),
+  appTool(
+    'wipe_device_db',
+    'Wipe the debug app Room database, reseed curated catalog + starter plans, and reset streak/layoff prefs while preserving settings and API keys.',
+    {
+      device: str('Optional ADB device serial.'),
+      route: str('Target NavRoute after wipe (default TodayHub).'),
+      autoSnap: bool('Capture a post-wipe snapshot (default false).'),
+    },
+    async (args) => okResult(await fitnotes.wipeDeviceDb(args)),
   ),
   appTool('jump_route_or_scenario', 'Launch a DebugLaunchExtras route, clockDate, or DB-wiping scenario (requires confirmWipe: true for scenarios).', { device: str(), route: str(), scenario: { type: 'string', enum: SCENARIOS.map((s) => s.id) }, clockDate: str(), confirmWipe: bool(), autoSnap: bool() }, async (args) => okResult(await fitnotes.jumpRouteOrScenario(args))),
   appTool('clear_device_sim_data', 'Remove /sdcard/Android/data/me.fru1t.gitgood/files/sim on device and optionally reset app.', { device: str(), resetApp: bool(), clearLocalExport: bool() }, async (args) => okResult(await fitnotes.clearDeviceSimData(args))),

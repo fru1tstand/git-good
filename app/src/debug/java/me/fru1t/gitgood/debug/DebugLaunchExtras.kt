@@ -59,6 +59,10 @@ internal data class DebugLaunchRequest(
   val clearClock: Boolean = false,
   val workoutQueuePath: String? = null,
   val workoutAction: DebugWorkoutAction = DebugWorkoutAction.QUEUE,
+  val fitnotesImportPath: String? = null,
+  val fitnotesWorkoutCount: Int? = null,
+  val fitnotesOverwriteDates: Boolean = true,
+  val wipeDb: Boolean = false,
   val overlayVisible: Boolean? = null,
   val statusOutPath: String? = null,
   val statusRequestId: String? = null,
@@ -71,6 +75,8 @@ internal data class DebugLaunchRequest(
       clockDate != null ||
       clearClock ||
       workoutQueuePath != null ||
+      fitnotesImportPath != null ||
+      wipeDb ||
       overlayVisible != null ||
       warnings.isNotEmpty()
 }
@@ -84,6 +90,10 @@ internal object DebugLaunchExtras {
   const val EXTRA_CLOCK_CLEAR = "debug_clock_clear"
   const val EXTRA_WORKOUT_QUEUE_PATH = "debug_workout_queue_path"
   const val EXTRA_WORKOUT_ACTION = "debug_workout_action"
+  const val EXTRA_FITNOTES_IMPORT_PATH = "debug_fitnotes_import_path"
+  const val EXTRA_FITNOTES_WORKOUT_COUNT = "debug_fitnotes_workout_count"
+  const val EXTRA_FITNOTES_OVERWRITE_DATES = "debug_fitnotes_overwrite_dates"
+  const val EXTRA_WIPE_DB = "debug_wipe_db"
   const val EXTRA_OVERLAY_VISIBLE = "debug_overlay_visible"
   const val EXTRA_STATUS_OUT_PATH = "debug_status_out_path"
   const val EXTRA_STATUS_REQUEST_ID = "debug_status_request_id"
@@ -123,7 +133,13 @@ internal object DebugLaunchExtras {
         DebugWorkoutAction.QUEUE
       }
     }
-    val overlayVisible = parseOverlayVisible(intent, warnings)
+    val fitnotesImportPath = intent.getStringExtra(EXTRA_FITNOTES_IMPORT_PATH)
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+    val fitnotesWorkoutCount = parseWorkoutCount(intent, warnings)
+    val fitnotesOverwriteDates = parseOptionalBoolean(intent, EXTRA_FITNOTES_OVERWRITE_DATES, warnings) ?: true
+    val wipeDb = parseOptionalBoolean(intent, EXTRA_WIPE_DB, warnings) ?: false
+    val overlayVisible = parseOptionalBoolean(intent, EXTRA_OVERLAY_VISIBLE, warnings)
     val statusOutPath = intent.getStringExtra(EXTRA_STATUS_OUT_PATH)?.trim()?.takeIf { it.isNotEmpty() }
     val statusRequestId = intent.getStringExtra(EXTRA_STATUS_REQUEST_ID)?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -135,6 +151,10 @@ internal object DebugLaunchExtras {
       clearClock = clearClock,
       workoutQueuePath = workoutQueuePath,
       workoutAction = workoutAction,
+      fitnotesImportPath = fitnotesImportPath,
+      fitnotesWorkoutCount = fitnotesWorkoutCount,
+      fitnotesOverwriteDates = fitnotesOverwriteDates,
+      wipeDb = wipeDb,
       overlayVisible = overlayVisible,
       statusOutPath = statusOutPath,
       statusRequestId = statusRequestId,
@@ -142,8 +162,38 @@ internal object DebugLaunchExtras {
     )
   }
 
-  private fun parseOverlayVisible(intent: Intent, warnings: MutableList<String>): Boolean? {
-    val rawString = intent.getStringExtra(EXTRA_OVERLAY_VISIBLE)
+  private fun parseWorkoutCount(intent: Intent, warnings: MutableList<String>): Int? {
+    if (!intent.hasExtra(EXTRA_FITNOTES_WORKOUT_COUNT)) return null
+    val rawString = intent.getStringExtra(EXTRA_FITNOTES_WORKOUT_COUNT)
+    val parsed = if (rawString != null) {
+      val trimmed = rawString.trim()
+      if (trimmed.isEmpty()) return null
+      trimmed.toIntOrNull().also { value ->
+        if (value == null || value < 1) {
+          warnings += "Invalid $EXTRA_FITNOTES_WORKOUT_COUNT '$trimmed' (expected integer >= 1)."
+        }
+      }
+    } else {
+      val intVal = intent.getIntExtra(EXTRA_FITNOTES_WORKOUT_COUNT, Int.MIN_VALUE)
+      if (intVal == Int.MIN_VALUE) {
+        warnings += "Invalid $EXTRA_FITNOTES_WORKOUT_COUNT extra type (expected integer >= 1)."
+        null
+      } else if (intVal < 1) {
+        warnings += "Invalid $EXTRA_FITNOTES_WORKOUT_COUNT '$intVal' (expected integer >= 1)."
+        null
+      } else {
+        intVal
+      }
+    }
+    return parsed?.takeIf { it >= 1 }?.coerceIn(1, 365)
+  }
+
+  private fun parseOptionalBoolean(
+    intent: Intent,
+    extraKey: String,
+    warnings: MutableList<String>,
+  ): Boolean? {
+    val rawString = intent.getStringExtra(extraKey)
     if (rawString != null) {
       val trimmed = rawString.trim()
       if (trimmed.isEmpty()) return null
@@ -151,16 +201,16 @@ internal object DebugLaunchExtras {
         "true" -> true
         "false" -> false
         else -> {
-          warnings += "Invalid debug_overlay_visible '$trimmed' (expected true/false)."
+          warnings += "Invalid $extraKey '$trimmed' (expected true/false)."
           null
         }
       }
     }
-    if (!intent.hasExtra(EXTRA_OVERLAY_VISIBLE)) return null
-    val asTrue = intent.getBooleanExtra(EXTRA_OVERLAY_VISIBLE, true)
-    val asFalse = intent.getBooleanExtra(EXTRA_OVERLAY_VISIBLE, false)
+    if (!intent.hasExtra(extraKey)) return null
+    val asTrue = intent.getBooleanExtra(extraKey, true)
+    val asFalse = intent.getBooleanExtra(extraKey, false)
     if (asTrue == asFalse) return asTrue
-    warnings += "Invalid debug_overlay_visible extra type (expected true/false)."
+    warnings += "Invalid $extraKey extra type (expected true/false)."
     return null
   }
 

@@ -94,7 +94,13 @@
                 Stage to Today
               </button>
               <button id="tmFinishTodayBtn" class="btn btn-legendary btn-sm" type="button" title="Stage, complete, and finalize selected FitNotes workout onto current Today without wiping Room">
-                Save Finished
+                Simulate Workout
+              </button>
+            </div>
+            <div class="tm-action-row tm-import-row">
+              <input id="tmImportCountInput" class="select-input select-sm tabular tm-count-input" type="number" min="1" max="365" value="14" title="Number of most recent FitNotes workouts to import" aria-label="FitNotes workout count to import" />
+              <button id="tmImportWorkoutsBtn" class="btn btn-xp btn-sm" type="button" title="Import the most recent X workouts from this FitNotes backup into Room (overwrites matching dates; queues dropped exercises as an App Note)">
+                Import 14 Workouts
               </button>
             </div>
             <button id="tmLoadDayBtn" class="btn btn-commit btn-sm btn-block" type="button" title="Wipe Room DB, restore Day T-1 snapshot, and launch Day T queue">
@@ -114,7 +120,10 @@
               <select id="scenarioSelect" class="select-input select-sm" title="Debug synthetic DB scenario" aria-label="Debug scenario"></select>
               <button id="seedScenarioBtn" class="btn btn-resume btn-sm" type="button" title="Wipe Room DB and seed synthetic scenario">Seed Scenario</button>
             </div>
-            <button id="clearSimBtn" class="btn btn-ghost btn-sm btn-block" type="button" title="Remove device sim files and reset app without debug extras">Clear Sim</button>
+            <div class="tm-action-row">
+              <button id="clearSimBtn" class="btn btn-ghost btn-sm" type="button" title="Remove device sim files and reset app without debug extras">Clear Sim</button>
+              <button id="wipeDbBtn" class="btn btn-destructive btn-sm" type="button" title="Wipe Git Good Room DB and reseed catalog + starter plans (preserves settings &amp; API key)">Wipe Git Good DB</button>
+            </div>
           </div>
 
           <div id="tmProgressBar" class="tm-progress hidden">

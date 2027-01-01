@@ -119,6 +119,9 @@ function normalizeDraftQueue(raw) {
           ...c,
           targetScope: c.targetScope === 'plugin' ? 'plugin' : 'app',
           snapshotId: c.snapshotId ?? null,
+          noteGroupId: c.noteGroupId ? String(c.noteGroupId).trim().slice(0, 64) : null,
+          noteGroupTitle: c.noteGroupTitle ? String(c.noteGroupTitle).trim().slice(0, 140) : null,
+          noteKind: c.noteKind ? String(c.noteKind).trim().slice(0, 48) : null,
         }))
     : [];
   return {
@@ -208,9 +211,10 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
     }
     const targetScope = comment.targetScope === 'plugin' ? 'plugin' : 'app';
     const rawSnapId = comment.snapshotId || snapshot?.id || null;
-    const snapshotId = targetScope === 'plugin'
-      ? (rawSnapId ? assertSafeId(rawSnapId, 'snapshotId') : null)
-      : assertSafeId(rawSnapId, 'snapshotId');
+    const snapshotId = rawSnapId ? assertSafeId(rawSnapId, 'snapshotId') : null;
+    const noteGroupId = comment.noteGroupId ? assertSafeId(String(comment.noteGroupId).trim(), 'noteGroupId') : null;
+    const noteGroupTitle = comment.noteGroupTitle ? String(comment.noteGroupTitle).trim().slice(0, 140) : null;
+    const noteKind = comment.noteKind ? String(comment.noteKind).trim().slice(0, 48) : null;
     const designId = typeof comment.designId === 'string' ? comment.designId.trim() : '';
     const text = String(comment.text ?? '').trim();
     if (!designId || !text) {
@@ -255,6 +259,9 @@ export function createDraftStore({ repoRoot, pluginDataDir, draftDir } = {}) {
       label: comment.label || designId,
       textSnippet: comment.textSnippet || '',
       bounds: comment.bounds || null,
+      noteGroupId,
+      noteGroupTitle,
+      noteKind,
       ...(targetScope === 'plugin' ? { pluginMeta: sanitizePluginMeta(comment.pluginMeta) } : {}),
       text,
       createdAt: comment.createdAt || new Date().toISOString(),

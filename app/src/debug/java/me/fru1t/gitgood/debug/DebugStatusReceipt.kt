@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.debug
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
@@ -9,34 +10,74 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.common.ClockProvider
 
-/** JSON status receipt written for external tooling (`fitnotes-service.mjs`) after staging/finishing. */
+/** Structured dropped-exercise breakdown returned in debug FitNotes/queue receipts. */
+@Serializable
+internal data class DebugDroppedExerciseItem(
+  val name: String,
+  val category: String? = null,
+  val setCount: Int = 0,
+  val workoutCount: Int = 0,
+  val dates: List<String> = emptyList(),
+  val reason: String = "unmatched",
+)
+
+/** JSON status receipt written for external tooling (`fitnotes-service.mjs`) after debug actions. */
 @Serializable
 internal data class DebugActionStatusReceipt(
   val requestId: String? = null,
-  val action: String,
-  val status: String,
+  val action: String, // "queue" | "stage" | "finish_finalized" | "import_fitnotes" | "wipe_db"
+  val status: String, // "running" | "ok" | "error"
   val message: String,
   val stagedExerciseCount: Int = 0,
   val stagedSetCount: Int = 0,
+  val importedWorkoutCount: Int = 0,
+  val importedSetCount: Int = 0,
+  val overwrittenDates: List<String> = emptyList(),
+  val windowStartDate: String? = null,
+  val windowEndDate: String? = null,
   val droppedExercises: List<String> = emptyList(),
   val droppedSetCount: Int = 0,
+  val droppedItems: List<DebugDroppedExerciseItem> = emptyList(),
   val route: String? = null,
   val clockDate: String? = null,
   val writtenAtUtcMs: Long,
 )
 
-/** Best-effort UTF-8 JSON receipt writer supporting Android FUSE `/sdcard` paths. */
+/** Resolves `/sdcard/Android/data/<pkg>/files/...` paths through `getExternalFilesDir` so Android FUSE dirs initialize cleanly. */
+internal fun resolveDebugExternalFile(context: Context?, path: String): File {
+  if (context != null) {
+    val extDir = context.getExternalFilesDir(null)
+    val pkg = context.packageName
+    val prefixes = listOf(
+      "/sdcard/Android/data/$pkg/files/",
+      "/storage/emulated/0/Android/data/$pkg/files/",
+    )
+    for (prefix in prefixes) {
+      if (path.startsWith(prefix) && extDir != null) {
+        val rel = path.removePrefix(prefix)
+        return if (rel.isEmpty()) extDir else File(extDir, rel)
+      }
+    }
+  }
+  return File(path)
+}
+
+/** Best-effort UTF-8 JSON receipt writer with logcat fallback for Android FUSE `/sdcard` paths. */
 internal object DebugStatusReceiptWriter {
+  const val LOG_TAG = "GitGoodDebugReceipt"
+
   private val json = Json {
     prettyPrint = false
     encodeDefaults = true
   }
 
-  fun write(path: String, receipt: DebugActionStatusReceipt) {
+  fun write(context: Context?, path: String?, receipt: DebugActionStatusReceipt) {
+    val payload = json.encodeToString(DebugActionStatusReceipt.serializer(), receipt)
+    runCatching { Log.i(LOG_TAG, "GG_RECEIPT:${receipt.requestId.orEmpty()}:$payload") }
+    if (path.isNullOrBlank()) return
     runCatching {
-      val target = File(path)
+      val target = resolveDebugExternalFile(context, path)
       target.parentFile?.mkdirs()
-      val payload = json.encodeToString(DebugActionStatusReceipt.serializer(), receipt)
       val temp = File(target.parentFile, ".${target.name}.tmp")
       val moved = runCatching {
         temp.writeText(payload, Charsets.UTF_8)
@@ -46,7 +87,32 @@ internal object DebugStatusReceiptWriter {
         temp.delete()
         target.writeText(payload, Charsets.UTF_8)
       }
+    }.onFailure { err ->
+      runCatching { Log.e(LOG_TAG, "Failed writing debug receipt to $path", err) }
     }
+  }
+
+  fun writeRunning(
+    context: Context,
+    request: DebugLaunchRequest,
+    action: String,
+    message: String,
+    nowUtcMs: Long,
+    clockDate: LocalDate,
+  ) {
+    write(
+      context = context,
+      path = request.statusOutPath,
+      receipt = DebugActionStatusReceipt(
+        requestId = request.statusRequestId,
+        action = action,
+        status = "running",
+        message = message,
+        route = request.rawRoute,
+        clockDate = clockDate.toString(),
+        writtenAtUtcMs = nowUtcMs,
+      ),
+    )
   }
 }
 
@@ -59,31 +125,47 @@ internal suspend fun handleDebugQueueLaunch(
   onEvent: (message: String, isWarning: Boolean) -> Unit,
 ) {
   val queuePath = request.workoutQueuePath ?: return
-  val queueRes = player.loadFromPath(context, queuePath)
-  val receipt = if (queueRes is AppResult.Err) {
-    val reason = formatDebugAppError(queueRes.error)
-    onEvent("Queue failed: $reason", true)
+  val receipt = try {
+    val queueRes = player.loadFromPath(context, queuePath)
+    if (queueRes is AppResult.Err) {
+      val reason = formatDebugAppError(queueRes.error)
+      onEvent("Queue failed: $reason", true)
+      DebugActionStatusReceipt(
+        requestId = request.statusRequestId,
+        action = request.workoutAction.key,
+        status = "error",
+        message = "Queue failed: $reason",
+        route = request.rawRoute,
+        clockDate = clock.currentLocalDate().toString(),
+        writtenAtUtcMs = clock.nowUtcMillis(),
+      )
+    } else {
+      executeDebugWorkoutAction(
+        action = request.workoutAction,
+        player = player,
+        today = clock.currentLocalDate(),
+        route = request.rawRoute,
+        requestId = request.statusRequestId,
+        nowUtcMs = clock.nowUtcMillis(),
+        onEvent = onEvent,
+      )
+    }
+  } catch (t: Throwable) {
+    val msg = "${t::class.simpleName}: ${t.message ?: "Unexpected failure"}"
+    onEvent("Queue failed: $msg", true)
     DebugActionStatusReceipt(
       requestId = request.statusRequestId,
       action = request.workoutAction.key,
       status = "error",
-      message = "Queue failed: $reason",
+      message = msg,
       route = request.rawRoute,
       clockDate = clock.currentLocalDate().toString(),
       writtenAtUtcMs = clock.nowUtcMillis(),
     )
-  } else {
-    executeDebugWorkoutAction(
-      action = request.workoutAction,
-      player = player,
-      today = clock.currentLocalDate(),
-      route = request.rawRoute,
-      requestId = request.statusRequestId,
-      nowUtcMs = clock.nowUtcMillis(),
-      onEvent = onEvent,
-    )
   }
-  request.statusOutPath?.let { outPath -> DebugStatusReceiptWriter.write(outPath, receipt) }
+  if (request.statusOutPath != null || request.statusRequestId != null) {
+    DebugStatusReceiptWriter.write(context, request.statusOutPath, receipt)
+  }
 }
 
 /** Dispatches a `DebugWorkoutAction`, emits an overlay event, and builds a status receipt. */
@@ -108,10 +190,7 @@ internal suspend fun executeDebugWorkoutAction(
   DebugWorkoutAction.STAGE -> when (val res = player.stageAll()) {
     is AppResult.Ok -> {
       val out = res.value
-      val msg = formatActionMessage(
-        prefix = "Staged ${out.setCount} sets (${out.exerciseCount} exercises) on $today",
-        dropped = out.droppedExercises,
-      )
+      val msg = formatActionMessage("Staged ${out.setCount} sets (${out.exerciseCount} exercises) on $today", out.droppedExercises)
       onEvent(msg, out.droppedExercises.isNotEmpty())
       DebugActionStatusReceipt(
         requestId = requestId,
@@ -122,6 +201,7 @@ internal suspend fun executeDebugWorkoutAction(
         stagedSetCount = out.setCount,
         droppedExercises = out.droppedExercises,
         droppedSetCount = out.droppedSetCount,
+        droppedItems = withFallbackDropDate(out.droppedItems, player.state.value.date ?: today),
         route = route,
         clockDate = today.toString(),
         writtenAtUtcMs = nowUtcMs,
@@ -132,10 +212,7 @@ internal suspend fun executeDebugWorkoutAction(
   DebugWorkoutAction.FINISH_FINALIZED -> when (val res = player.finishAll(finalize = true)) {
     is AppResult.Ok -> {
       val out = res.value
-      val msg = formatActionMessage(
-        prefix = "Saved finished workout (${out.setCount} sets, ${out.exerciseCount} exercises) on $today",
-        dropped = out.droppedExercises,
-      )
+      val msg = formatActionMessage("Saved finished workout (${out.setCount} sets, ${out.exerciseCount} exercises) on $today", out.droppedExercises)
       onEvent(msg, out.droppedExercises.isNotEmpty())
       DebugActionStatusReceipt(
         requestId = requestId,
@@ -146,6 +223,7 @@ internal suspend fun executeDebugWorkoutAction(
         stagedSetCount = out.setCount,
         droppedExercises = out.droppedExercises,
         droppedSetCount = out.droppedSetCount,
+        droppedItems = withFallbackDropDate(out.droppedItems, player.state.value.date ?: today),
         route = route,
         clockDate = today.toString(),
         writtenAtUtcMs = nowUtcMs,
@@ -154,6 +232,12 @@ internal suspend fun executeDebugWorkoutAction(
     is AppResult.Err -> buildErrorReceipt(action, res.error, player, route, today, requestId, nowUtcMs, "Finish failed", onEvent)
   }
 }
+
+private fun withFallbackDropDate(
+  items: List<DebugDroppedExerciseItem>,
+  date: LocalDate,
+): List<DebugDroppedExerciseItem> =
+  items.map { if (it.dates.isEmpty()) it.copy(dates = listOf(date.toString())) else it }
 
 private fun buildErrorReceipt(
   action: DebugWorkoutAction,
@@ -177,6 +261,7 @@ private fun buildErrorReceipt(
     message = reason,
     droppedExercises = drops.exercises,
     droppedSetCount = drops.setCount,
+    droppedItems = withFallbackDropDate(drops.items, player.state.value.date ?: today),
     route = route,
     clockDate = today.toString(),
     writtenAtUtcMs = nowUtcMs,

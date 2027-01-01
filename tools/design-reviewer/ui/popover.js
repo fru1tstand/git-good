@@ -116,12 +116,17 @@ export function initPopover(ctx) {
       });
     }
 
-    // Existing in-memory comments scoped strictly to app vs plugin
-    const existing = state.comments.filter((c) =>
-      isPlugin
-        ? c.targetScope === 'plugin' && c.designId === target.designId
-        : c.targetScope !== 'plugin' && c.snapshotId === state.activeSnapshotId && c.designId === target.designId,
-    );
+    // Existing in-memory comments scoped strictly to app vs plugin (and per-run noteGroupId for snapshot-less App notes)
+    const isSnapshotlessApp = !isPlugin && target.snapshotId === null;
+    const existing = state.comments.filter((c) => {
+      if (isPlugin) return c.targetScope === 'plugin' && c.designId === target.designId;
+      if (isSnapshotlessApp) {
+        if (state.popover.editingUid) return c.uid === state.popover.editingUid;
+        if (target.noteGroupId) return c.targetScope !== 'plugin' && c.snapshotId == null && c.noteGroupId === target.noteGroupId;
+        return c.targetScope !== 'plugin' && c.snapshotId == null && c.designId === target.designId;
+      }
+      return c.targetScope !== 'plugin' && c.snapshotId === state.activeSnapshotId && c.designId === target.designId;
+    });
     el.popoverExisting.innerHTML = '';
     for (const item of existing) {
       const row = document.createElement('div');
@@ -270,10 +275,10 @@ export function initPopover(ctx) {
     const text = el.popoverInput.value.trim();
     const target = currentTarget();
     const isPlugin = target?.targetScope === 'plugin';
-    if (!text || !target || (!isPlugin && !state.activeSnapshotId)) return;
+    const editingUid = state.popover.editingUid;
+    if (!text || !target || (!isPlugin && !editingUid && !state.activeSnapshotId)) return;
 
     const snapId = isPlugin ? null : state.activeSnapshotId;
-    const editingUid = state.popover.editingUid;
     let savedComment = null;
     let snapshotToPersist = null;
     let imageToPersist = null;

@@ -189,6 +189,109 @@ export function initFeedbackDrawer(ctx) {
     });
   }
 
+  function openAppNoteEditPopover(c) {
+    ctx.openPopover?.([{
+      targetScope: 'app',
+      snapshotId: c.snapshotId ?? null,
+      designId: c.designId,
+      testTag: c.testTag,
+      ancestorTags: c.ancestorTags || [],
+      component: c.component,
+      label: c.label,
+      textSnippet: c.textSnippet || '',
+      bounds: c.bounds,
+      routeName: c.routeName,
+      noteGroupId: c.noteGroupId || null,
+      noteGroupTitle: c.noteGroupTitle || null,
+      noteKind: c.noteKind || null,
+    }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
+  }
+
+  async function queueFitnotesImportNotes({
+    sourceAction = 'FitNotes Import',
+    backupName = '',
+    dateLabel = '',
+    windowStartDate = null,
+    windowEndDate = null,
+    requestedWorkoutCount = null,
+    importedWorkoutCount = null,
+    droppedItems = [],
+    droppedExercises = [],
+    droppedSetCount = 0,
+    importedSummary = '',
+  } = {}) {
+    const normalizedItems = Array.isArray(droppedItems) && droppedItems.length > 0
+      ? droppedItems
+          .filter((item) => item && String(item.name || '').trim())
+          .map((item) => ({
+            name: String(item.name).trim(),
+            category: item.category ? String(item.category).trim() : null,
+            setCount: Number(item.setCount || 0),
+            workoutCount: Number(item.workoutCount || 0),
+            reason: typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : 'unmatched',
+          }))
+      : (Array.isArray(droppedExercises) ? droppedExercises : [])
+          .map((name) => String(name || '').trim())
+          .filter(Boolean)
+          .map((name) => ({ name, category: null, setCount: 0, workoutCount: 0, reason: 'unmatched' }));
+
+    if (normalizedItems.length === 0) return null;
+
+    const windowRange = windowStartDate && windowEndDate
+      ? (windowStartDate === windowEndDate ? windowEndDate : `${windowStartDate}..${windowEndDate}`)
+      : (dateLabel || 'Recent');
+    const countNum = Number(requestedWorkoutCount || importedWorkoutCount || 0);
+    const windowLabel = countNum > 0
+      ? `${countNum} workout${countNum === 1 ? '' : 's'} · ${windowRange}`
+      : windowRange;
+
+    const noteGroupId = `fitnotes_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`;
+    const noteGroupTitle = `${sourceAction} (${windowLabel})`;
+
+    const bulletLines = normalizedItems.map((item) => {
+      const catPart = item.category ? ` [${item.category}]` : '';
+      const metricsParts = [];
+      if (item.setCount > 0) metricsParts.push(`${item.setCount} set${item.setCount === 1 ? '' : 's'}`);
+      if (item.workoutCount > 0) metricsParts.push(`across ${item.workoutCount} workout${item.workoutCount === 1 ? '' : 's'}`);
+      const metricsStr = metricsParts.length > 0 ? ` — ${metricsParts.join(' ')}` : '';
+      return `- ${item.name}${catPart}${metricsStr} (${item.reason})`;
+    });
+
+    const headerContext = [backupName, windowLabel].filter(Boolean).join(' · ');
+    const text = [
+      `Fix FitNotes exercise mapping / default_catalog.json synonyms for dropped exercises from ${sourceAction}${headerContext ? ` (${headerContext})` : ''}:`,
+      ...bulletLines,
+    ].join('\n');
+
+    const comment = {
+      uid: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      targetScope: 'app',
+      snapshotId: null,
+      routeName: 'FitNotesImportWizard',
+      designId: 'fitnotes_exercise_mapping',
+      testTag: null,
+      ancestorTags: [],
+      component: 'FitNotesImport',
+      label: noteGroupTitle,
+      textSnippet: importedSummary || `${normalizedItems.length} dropped exercise(s)` + (droppedSetCount > 0 ? ` (${droppedSetCount} sets)` : ''),
+      bounds: null,
+      noteGroupId,
+      noteGroupTitle,
+      noteKind: 'fitnotes_import',
+      text,
+      createdAt: new Date().toISOString(),
+    };
+
+    state.comments.push(comment);
+    renderDrawer();
+    try {
+      await callTool('save_draft_comment', { comment }, { silentErrorBanner: true });
+    } catch (err) {
+      showBanner(`Warning: FitNotes note kept in view but failed to persist to disk: ${err.message}`, 'error');
+    }
+    return comment;
+  }
+
   function createCommentCard(c, globalNum, { isPlugin = false, hideRoute = false, snapRoute = '', hideScopePill = false } = {}) {
     const card = document.createElement('div');
     card.className = 'comment-card';
@@ -225,7 +328,11 @@ export function initFeedbackDrawer(ctx) {
         ctx.highlightPluginElement?.(c.pluginMeta?.selector || c.bounds, { autoReveal: true, flash: true });
         return;
       }
-      await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+      if (c.snapshotId) {
+        await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+        return;
+      }
+      openAppNoteEditPopover(c);
     });
 
     card.querySelector('.edit-btn').addEventListener('click', async () => {
@@ -245,18 +352,10 @@ export function initFeedbackDrawer(ctx) {
         }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
         return;
       }
-      await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
-      ctx.openPopover?.([{
-        targetScope: 'app',
-        designId: c.designId,
-        testTag: c.testTag,
-        ancestorTags: c.ancestorTags || [],
-        component: c.component,
-        label: c.label,
-        textSnippet: c.textSnippet || '',
-        bounds: c.bounds,
-        routeName: c.routeName,
-      }], Math.max(12, window.innerWidth / 2 - 165), 110, c.uid, c.text);
+      if (c.snapshotId) {
+        await ctx.openSavedSnapshot?.(c.snapshotId, { selectedBounds: c.bounds || null });
+      }
+      openAppNoteEditPopover(c);
     });
 
     card.querySelector('.del-btn').addEventListener('click', () => deleteComment(c.uid, c.snapshotId));
@@ -304,6 +403,7 @@ export function initFeedbackDrawer(ctx) {
 
     const indexedComments = state.comments.map((c, idx) => ({ comment: c, num: idx + 1 }));
     const appBySnap = new Map();
+    const importNoteGroups = new Map();
     const pluginEntries = [];
     const knownSnapIds = new Set(state.snapshots.map((s) => s.id));
     const orphanAppEntries = [];
@@ -315,6 +415,9 @@ export function initFeedbackDrawer(ctx) {
       } else if (c.snapshotId && knownSnapIds.has(c.snapshotId)) {
         if (!appBySnap.has(c.snapshotId)) appBySnap.set(c.snapshotId, []);
         appBySnap.get(c.snapshotId).push(entry);
+      } else if (c.noteGroupId) {
+        if (!importNoteGroups.has(c.noteGroupId)) importNoteGroups.set(c.noteGroupId, []);
+        importNoteGroups.get(c.noteGroupId).push(entry);
       } else {
         orphanAppEntries.push(entry);
       }
@@ -400,6 +503,41 @@ export function initFeedbackDrawer(ctx) {
       });
 
       el.commentsList.appendChild(group);
+    }
+
+    for (const [groupId, entries] of importNoteGroups) {
+      const first = entries[0]?.comment || {};
+      const title = first.noteGroupTitle || first.label || 'FitNotes Import';
+      const noteGroup = document.createElement('article');
+      noteGroup.className = 'import-note-group-card';
+      noteGroup.dataset.noteGroupId = groupId;
+      noteGroup.innerHTML = `
+        <div class="snap-group-head">
+          <span class="scope-pill scope-app">APP</span>
+          <span class="snap-route import-note-group-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+          <span class="snap-time tabular">${formatTime(first.createdAt)}</span>
+          <span class="snap-comment-pill tabular">💬 ${entries.length}</span>
+          <button type="button" class="snap-delete" aria-label="Remove ${escapeHtml(title)} notes" title="Remove note group">✕</button>
+        </div>
+        <div class="snap-comments-stack"></div>
+      `;
+      const stackEl = noteGroup.querySelector('.snap-comments-stack');
+      for (const entry of entries) {
+        stackEl.appendChild(
+          createCommentCard(entry.comment, entry.num, {
+            isPlugin: false,
+            hideRoute: false,
+            hideScopePill: true,
+          }),
+        );
+      }
+      noteGroup.querySelector('.snap-delete').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const uids = entries.map((item) => item.comment.uid).filter(Boolean);
+        ctx.removeDispatchedFeedback?.(uids);
+        void callTool('remove_draft_comments', { uids }, { silentErrorBanner: true }).catch(() => {});
+      });
+      el.commentsList.appendChild(noteGroup);
     }
 
     if (pluginEntries.length > 0) {
@@ -727,6 +865,7 @@ export function initFeedbackDrawer(ctx) {
   });
 
   ctx.renderDrawer = renderDrawer;
+  ctx.queueFitnotesImportNotes = queueFitnotesImportNotes;
   ctx.syncLiveSlotStatus = syncLiveSlotStatus;
   ctx.deleteComment = deleteComment;
   ctx.deleteSnapshot = deleteSnapshot;

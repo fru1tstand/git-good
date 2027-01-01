@@ -421,8 +421,12 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
         snapIdx += 1;
         const { snap, items } = rg.snapshots.get(snapId);
         if (!singleSnap) {
-          const deviceDesc = formatViewportDesc(snap);
-          bodyLines.push(`#### Snapshot ${snapIdx}${deviceDesc ? ` (${deviceDesc})` : ''}`);
+          if (snapId === 'unattached') {
+            bodyLines.push('#### App Notes (No Screenshot)');
+          } else {
+            const deviceDesc = formatViewportDesc(snap);
+            bodyLines.push(`#### Snapshot ${snapIdx}${deviceDesc ? ` (${deviceDesc})` : ''}`);
+          }
         }
         if (annotatedPaths[snapId]) {
           bodyLines.push(`- **Annotated Screenshot:** \`${annotatedPaths[snapId]}\``);
@@ -453,6 +457,9 @@ export function createFeedbackBatchService({ repoRoot, execRunner, draftStore, d
 
           bodyLines.push(`### ${seq}. \`${c.designId || c.testTag || 'Element'}\` — ${c.label || c.component || 'View'}`);
           bodyLines.push(`- **Feedback:** ${c.text}`);
+          if (c.noteGroupTitle) {
+            bodyLines.push(`- **Note Group:** ${c.noteGroupTitle}`);
+          }
           if (VALID_ROUTE_IDS.has(cRoute)) {
             bodyLines.push(`- **Route:** \`gg_route:${cRoute}\``);
           } else {

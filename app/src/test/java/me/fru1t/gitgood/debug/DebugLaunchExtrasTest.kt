@@ -95,6 +95,56 @@ class DebugLaunchExtrasTest {
   }
 
   @Test
+  fun parse_fitnotesImportAndWipeDbExtras_extractsAndValidatesCleanly() {
+    val stringIntent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_IMPORT_PATH, " /sdcard/sim/test.fitnotes ")
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_WORKOUT_COUNT, "14")
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_OVERWRITE_DATES, "false")
+      putExtra(DebugLaunchExtras.EXTRA_WIPE_DB, "true")
+    }
+    val parsedStr = DebugLaunchExtras.parse(stringIntent)
+    assertTrue(parsedStr.hasAnyAction)
+    assertEquals("/sdcard/sim/test.fitnotes", parsedStr.fitnotesImportPath)
+    assertEquals(14, parsedStr.fitnotesWorkoutCount)
+    assertFalse(parsedStr.fitnotesOverwriteDates)
+    assertTrue(parsedStr.wipeDb)
+    assertTrue(parsedStr.warnings.isEmpty())
+
+    val intAndBoolIntent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_WORKOUT_COUNT, 7)
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_OVERWRITE_DATES, false)
+      putExtra(DebugLaunchExtras.EXTRA_WIPE_DB, true)
+    }
+    val parsedTyped = DebugLaunchExtras.parse(intAndBoolIntent)
+    assertEquals(7, parsedTyped.fitnotesWorkoutCount)
+    assertFalse(parsedTyped.fitnotesOverwriteDates)
+    assertTrue(parsedTyped.wipeDb)
+    assertTrue(parsedTyped.warnings.isEmpty())
+
+    val defaultIntent = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_IMPORT_PATH, "/sdcard/sim/test.fitnotes")
+    }
+    val parsedDefault = DebugLaunchExtras.parse(defaultIntent)
+    assertNull(parsedDefault.fitnotesWorkoutCount)
+    assertTrue(parsedDefault.fitnotesOverwriteDates)
+    assertFalse(parsedDefault.wipeDb)
+
+    val invalidZero = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_WORKOUT_COUNT, 0)
+    }
+    val parsedZero = DebugLaunchExtras.parse(invalidZero)
+    assertNull(parsedZero.fitnotesWorkoutCount)
+    assertEquals(1, parsedZero.warnings.size)
+
+    val invalidAlpha = Intent().apply {
+      putExtra(DebugLaunchExtras.EXTRA_FITNOTES_WORKOUT_COUNT, "abc")
+    }
+    val parsedAlpha = DebugLaunchExtras.parse(invalidAlpha)
+    assertNull(parsedAlpha.fitnotesWorkoutCount)
+    assertEquals(1, parsedAlpha.warnings.size)
+  }
+
+  @Test
   fun parse_invalidDateScenarioAndAction_collectWarningsWithoutThrowing() {
     val intent = Intent().apply {
       putExtra(DebugLaunchExtras.EXTRA_CLOCK_DATE, "not-a-date")

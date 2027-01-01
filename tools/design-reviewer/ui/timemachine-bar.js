@@ -21,14 +21,29 @@ export function initTimeMachineBar(ctx) {
     el.toggleDebugOverlayBtn.disabled = state.timeMachineBusy;
   }
 
+  function getImportWorkoutCount() {
+    const raw = Number.parseInt(String(el.tmImportCountInput?.value || '14'), 10);
+    if (!Number.isFinite(raw)) return 14;
+    return Math.max(1, Math.min(365, raw));
+  }
+
+  function renderImportButtonLabel() {
+    if (!el.tmImportWorkoutsBtn) return;
+    const count = getImportWorkoutCount();
+    el.tmImportWorkoutsBtn.textContent = `Import ${count} Workout${count === 1 ? '' : 's'}`;
+  }
+
   function setProgress(active, text = '') {
     state.timeMachineBusy = active;
     el.tmProgressBar.classList.toggle('hidden', !active);
     el.tmProgressText.textContent = text;
     const noDay = !state.selectedBackup || !state.selectedDate;
+    const noBackupDates = !state.selectedBackup || !state.dates.length;
     el.tmLoadDayBtn.disabled = active || noDay;
     el.tmStageTodayBtn.disabled = active || noDay;
     el.tmFinishTodayBtn.disabled = active || noDay;
+    if (el.tmImportCountInput) el.tmImportCountInput.disabled = active;
+    if (el.tmImportWorkoutsBtn) el.tmImportWorkoutsBtn.disabled = active || noBackupDates;
     el.tmSetClockBtn.disabled = active || !el.tmClockInput.value;
     el.tmResetClockBtn.disabled = active;
     el.tmClockInput.disabled = active;
@@ -37,6 +52,7 @@ export function initTimeMachineBar(ctx) {
     el.jumpRouteBtn.disabled = active || !el.routeSelect.value;
     el.seedScenarioBtn.disabled = active || !el.scenarioSelect.value;
     el.clearSimBtn.disabled = active;
+    if (el.wipeDbBtn) el.wipeDbBtn.disabled = active;
   }
 
   function renderClockStatus() {
@@ -95,6 +111,9 @@ export function initTimeMachineBar(ctx) {
       el.tmPrevDayBtn.disabled = true;
       el.tmNextDayBtn.disabled = true;
       el.tmLoadDayBtn.disabled = true;
+      el.tmStageTodayBtn.disabled = true;
+      el.tmFinishTodayBtn.disabled = true;
+      if (el.tmImportWorkoutsBtn) el.tmImportWorkoutsBtn.disabled = true;
       return;
     }
     for (const d of state.dates) {
@@ -111,6 +130,9 @@ export function initTimeMachineBar(ctx) {
     el.tmLoadDayBtn.disabled = disableDayActions;
     el.tmStageTodayBtn.disabled = disableDayActions;
     el.tmFinishTodayBtn.disabled = disableDayActions;
+    if (el.tmImportWorkoutsBtn) {
+      el.tmImportWorkoutsBtn.disabled = state.timeMachineBusy || !state.selectedBackup || !state.dates.length;
+    }
   }
 
   function renderRoutesAndScenarios() {
@@ -284,10 +306,17 @@ export function initTimeMachineBar(ctx) {
     }
   });
 
+  el.tmImportCountInput?.addEventListener('input', () => renderImportButtonLabel());
+  el.tmImportCountInput?.addEventListener('change', () => {
+    if (el.tmImportCountInput) el.tmImportCountInput.value = String(getImportWorkoutCount());
+    renderImportButtonLabel();
+  });
+
   async function applyFitnotesToToday(mode) {
     if (!state.selectedBackup || !state.selectedDate) return;
     if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
-    const verb = mode === 'finish' ? 'Saving finished workout' : 'Staging workout';
+    const verb = mode === 'finish' ? 'Simulating workout' : 'Staging workout';
+    const sourceAction = mode === 'finish' ? 'Simulate Workout' : 'Stage to Today';
     setProgress(true, `${verb} from ${state.selectedDate}…`);
     try {
       const res = await runSerialized(() => callTool('apply_fitnotes_workout', {
@@ -299,19 +328,45 @@ export function initTimeMachineBar(ctx) {
       }, { timeout: 300_000 }));
       ctx.enterLiveMode?.();
       const targetNote = res.appliedClockDate ? `on mocked ${res.appliedClockDate}` : 'on today';
+      const droppedItems = Array.isArray(res.droppedItems) ? res.droppedItems : [];
       const dropped = Array.isArray(res.droppedExercises) ? res.droppedExercises : [];
       const baseMsg = mode === 'finish'
-        ? `Saved & finalized ${res.setCount} sets ${targetNote}`
+        ? `Simulated & finalized ${res.setCount} sets ${targetNote}`
         : `Staged ${res.setCount} sets ${targetNote}`;
-      if (dropped.length > 0) {
-        const summary = `${baseMsg} — dropped ${dropped.length} unmatched: ${dropped.join(', ')}`;
+      if (droppedItems.length > 0 || dropped.length > 0) {
+        await ctx.queueFitnotesImportNotes?.({
+          sourceAction,
+          backupName: state.selectedBackup,
+          dateLabel: state.selectedDate,
+          droppedItems,
+          droppedExercises: dropped,
+          droppedSetCount: Number(res.droppedSetCount || 0),
+          importedSummary: baseMsg,
+        });
+        const droppedCount = droppedItems.length || dropped.length;
+        const summary = `${baseMsg} — dropped ${droppedCount} unmatched (queued App Note in Feedback drawer)`;
         showBanner(summary, 'ok');
         showToast(summary, 'ok');
       } else {
         showToast(baseMsg, 'ok');
       }
     } catch (err) {
-      showBanner(`Apply FitNotes workout failed: ${err.message}`, 'error');
+      if (err?.details?.droppedItems?.length || err?.details?.droppedExercises?.length) {
+        await ctx.queueFitnotesImportNotes?.({
+          sourceAction,
+          backupName: state.selectedBackup,
+          dateLabel: state.selectedDate,
+          windowStartDate: err.details.windowStartDate,
+          windowEndDate: err.details.windowEndDate,
+          droppedItems: err.details.droppedItems || [],
+          droppedExercises: err.details.droppedExercises || [],
+          droppedSetCount: Number(err.details.droppedSetCount || 0),
+          importedSummary: err.message,
+        });
+        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error');
+      } else {
+        showBanner(`${sourceAction} failed: ${err.message}`, 'error');
+      }
     } finally {
       setProgress(false);
     }
@@ -319,6 +374,72 @@ export function initTimeMachineBar(ctx) {
 
   el.tmStageTodayBtn.addEventListener('click', () => applyFitnotesToToday('stage'));
   el.tmFinishTodayBtn.addEventListener('click', () => applyFitnotesToToday('finish'));
+
+  el.tmImportWorkoutsBtn?.addEventListener('click', async () => {
+    if (!state.selectedBackup || !state.dates.length) return;
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    const workoutCount = getImportWorkoutCount();
+    if (el.tmImportCountInput) el.tmImportCountInput.value = String(workoutCount);
+    renderImportButtonLabel();
+    setProgress(true, `Importing latest ${workoutCount} FitNotes workout${workoutCount === 1 ? '' : 's'}…`);
+    try {
+      const res = await runSerialized(() => callTool('import_fitnotes_workouts', {
+        backupName: state.selectedBackup,
+        workoutCount,
+        overwriteDates: true,
+        device: state.selectedDevice,
+        route: 'TodayHub',
+        autoSnap: false,
+      }, { timeout: 300_000 }));
+      ctx.enterLiveMode?.();
+      const overwritten = Array.isArray(res.overwrittenDates) ? res.overwrittenDates : [];
+      const droppedItems = Array.isArray(res.droppedItems) ? res.droppedItems : [];
+      const dropped = Array.isArray(res.droppedExercises) ? res.droppedExercises : [];
+      const overwriteNote = overwritten.length > 0
+        ? ` · overwritten ${overwritten.length} date${overwritten.length === 1 ? '' : 's'}`
+        : '';
+      const baseMsg = `Imported ${res.importedWorkoutCount} workout${res.importedWorkoutCount === 1 ? '' : 's'} (${res.importedSetCount} sets)${overwriteNote}`;
+      if (droppedItems.length > 0 || dropped.length > 0) {
+        await ctx.queueFitnotesImportNotes?.({
+          sourceAction: 'FitNotes Import',
+          backupName: state.selectedBackup,
+          windowStartDate: res.windowStartDate,
+          windowEndDate: res.windowEndDate,
+          requestedWorkoutCount: workoutCount,
+          importedWorkoutCount: res.importedWorkoutCount,
+          droppedItems,
+          droppedExercises: dropped,
+          droppedSetCount: Number(res.droppedSetCount || 0),
+          importedSummary: baseMsg,
+        });
+        const droppedCount = droppedItems.length || dropped.length;
+        const summary = `${baseMsg} · dropped ${droppedCount} unmatched (queued App Note in Feedback drawer)`;
+        showBanner(summary, 'ok');
+        showToast(summary, 'ok');
+      } else {
+        showToast(baseMsg, 'ok');
+      }
+    } catch (err) {
+      if (err?.details?.droppedItems?.length || err?.details?.droppedExercises?.length) {
+        await ctx.queueFitnotesImportNotes?.({
+          sourceAction: 'FitNotes Import',
+          backupName: state.selectedBackup,
+          windowStartDate: err.details.windowStartDate,
+          windowEndDate: err.details.windowEndDate,
+          requestedWorkoutCount: err.details.requestedWorkoutCount || workoutCount,
+          droppedItems: err.details.droppedItems || [],
+          droppedExercises: err.details.droppedExercises || [],
+          droppedSetCount: Number(err.details.droppedSetCount || 0),
+          importedSummary: err.message,
+        });
+        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error');
+      } else {
+        showBanner(`Import FitNotes failed: ${err.message}`, 'error');
+      }
+    } finally {
+      setProgress(false);
+    }
+  });
 
   el.tmLoadDayBtn.addEventListener('click', async () => {
     if (!state.selectedBackup || !state.selectedDate) return;
@@ -416,6 +537,24 @@ export function initTimeMachineBar(ctx) {
     }
   });
 
+  el.wipeDbBtn?.addEventListener('click', async () => {
+    if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
+    setProgress(true, 'Wiping Git Good DB & reseeding starter plans…');
+    try {
+      await runSerialized(() => callTool('wipe_device_db', {
+        device: state.selectedDevice,
+        route: 'TodayHub',
+        autoSnap: false,
+      }, { timeout: 60_000 }));
+      ctx.enterLiveMode?.();
+      showToast('Wiped Git Good DB & reseeded starter plans', 'ok');
+    } catch (err) {
+      showBanner(`Wipe Git Good DB failed: ${err.message}`, 'error');
+    } finally {
+      setProgress(false);
+    }
+  });
+
   el.deployBtn.addEventListener('click', async () => {
     if (state.deploying) return;
     if (!state.selectedDevice) return showToast('Connect an ADB device first', 'error');
@@ -443,6 +582,7 @@ export function initTimeMachineBar(ctx) {
     renderClockStatus();
     renderBackups();
     renderDates();
+    renderImportButtonLabel();
     renderRoutesAndScenarios();
   };
   ctx.selectBackup = selectBackup;

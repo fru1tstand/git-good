@@ -29,6 +29,7 @@ internal data class DebugStageOutcome(
   val stagedSetIds: List<String>,
   val droppedExercises: List<String> = emptyList(),
   val droppedSetCount: Int = 0,
+  val droppedItems: List<DebugDroppedExerciseItem> = emptyList(),
 )
 
 /** Result returned after staging, completing, finishing, and optionally finalizing a workout. */
@@ -39,12 +40,14 @@ internal data class DebugFinishOutcome(
   val finalized: Boolean,
   val droppedExercises: List<String> = emptyList(),
   val droppedSetCount: Int = 0,
+  val droppedItems: List<DebugDroppedExerciseItem> = emptyList(),
 )
 
 /** Tracks unmatched exercises dropped during queue staging/execution without mutating the catalog. */
 internal data class DebugDropReport(
   val exercises: List<String> = emptyList(),
   val setCount: Int = 0,
+  val items: List<DebugDroppedExerciseItem> = emptyList(),
 )
 
 /**
@@ -76,21 +79,29 @@ internal class DebugWorkoutQueueExecutor(
     val catalogById = allExercises.associateBy { it.exercise.uuid }
 
     val grouped = LinkedHashMap<String, MutableList<DebugQueuedSet>>()
-    val droppedNames = LinkedHashSet<String>()
+    val droppedCounts = LinkedHashMap<String, Int>()
+    val droppedCategories = HashMap<String, String?>()
     var droppedSets = 0
     for (step in queuedSets) {
       val resolvedId = resolveExerciseId(step, allExercises)
       if (resolvedId == null) {
-        droppedNames += step.exerciseName?.takeIf { it.isNotBlank() }
+        val name = step.exerciseName?.takeIf { it.isNotBlank() }
           ?: step.exerciseId?.takeIf { it.isNotBlank() }
           ?: "Unknown exercise"
+        droppedCounts[name] = (droppedCounts[name] ?: 0) + 1
+        if (droppedCategories[name] == null && !step.category.isNullOrBlank()) {
+          droppedCategories[name] = step.category.trim()
+        }
         droppedSets += 1
       } else {
         grouped.getOrPut(resolvedId) { mutableListOf() }.add(step)
       }
     }
-    val droppedList = droppedNames.toList()
-    lastDropReport = DebugDropReport(exercises = droppedList, setCount = droppedSets)
+    val droppedList = droppedCounts.keys.toList()
+    val droppedItems = droppedCounts.map { (name, count) ->
+      DebugDroppedExerciseItem(name = name, category = droppedCategories[name], setCount = count, workoutCount = 1)
+    }
+    lastDropReport = DebugDropReport(exercises = droppedList, setCount = droppedSets, items = droppedItems)
     if (grouped.isEmpty()) {
       return AppResult.Err(
         AppError.ValidationError("debugQueue", "No catalog exercises matched. Dropped: ${droppedList.joinToString(", ")}"),
@@ -116,33 +127,22 @@ internal class DebugWorkoutQueueExecutor(
       if (addSecRes is AppResult.Err) return addSecRes
       val sectionId = (addSecRes as AppResult.Ok).value
 
-      val draftEx = observeActiveDraft.observe().first()?.sections
-        ?.firstOrNull { it.sectionId == sectionId }
-        ?.exercises?.firstOrNull()
+      val (draftExerciseId, seedSetIds) = resolveAddedDraftExercise(sectionId)
         ?: return AppResult.Err(
           AppError.ValidationError("debugQueue", "Added section '$sectionId' did not contain exercise '$exerciseId'."),
         )
 
-      for (seedSet in draftEx.sets) {
-        val delRes = mutateDraft.deleteSetWithUndo(seedSet.setId)
+      for (seedSetId in seedSetIds) {
+        val delRes = mutateDraft.deleteSetWithUndo(seedSetId)
         if (delRes is AppResult.Err) return delRes
       }
 
       for (step in steps) {
         val metrics = step.resolveMetrics(exInfo?.activeVersion?.measurementProfile)
-        val addRes = mutateDraft.addPlannedSets(
-          draftExerciseId = draftEx.draftExerciseId,
-          request = AddSetsRequest.Manual(
-            anchor = metrics.anchor,
-            reactive = metrics.reactive,
-            count = 1,
-            pinnedValues = metrics.pinnedValues,
-            attributes = step.attributes,
-          ),
-        )
+        val req = AddSetsRequest.Manual(metrics.anchor, metrics.reactive, count = 1, pinnedValues = metrics.pinnedValues, attributes = step.attributes)
+        val addRes = mutateDraft.addPlannedSets(draftExerciseId = draftExerciseId, request = req)
         if (addRes is AppResult.Err) return addRes
-        val setId = (addRes as AppResult.Ok).value.single()
-        stagedSetIds += setId
+        stagedSetIds += (addRes as AppResult.Ok).value.single()
       }
 
       val supersetGroupId = steps.firstNotNullOfOrNull { it.supersetGroupId }
@@ -158,9 +158,18 @@ internal class DebugWorkoutQueueExecutor(
     }
 
     return AppResult.Ok(
-      DebugStageOutcome(draftId, grouped.size, stagedSetIds.size, stagedSetIds, droppedList, droppedSets),
+      DebugStageOutcome(draftId, grouped.size, stagedSetIds.size, stagedSetIds, droppedList, droppedSets, droppedItems),
     )
   }
+
+  private suspend fun resolveAddedDraftExercise(sectionId: String): Pair<String, List<String>>? =
+    if (draftStore != null) {
+      draftStore.getActiveDraft()?.sections?.firstOrNull { it.section.id == sectionId }
+        ?.exercises?.firstOrNull()?.let { ex -> ex.exercise.id to ex.sets.map { it.id } }
+    } else {
+      observeActiveDraft.observe().first()?.sections?.firstOrNull { it.sectionId == sectionId }
+        ?.exercises?.firstOrNull()?.let { ex -> ex.draftExerciseId to ex.sets.map { it.setId } }
+    }
 
   suspend fun finishAll(
     queuedSets: List<DebugQueuedSet>,
@@ -190,7 +199,7 @@ internal class DebugWorkoutQueueExecutor(
     }
 
     return AppResult.Ok(
-      DebugFinishOutcome(ref, staged.exerciseCount, staged.setCount, finalize, staged.droppedExercises, staged.droppedSetCount),
+      DebugFinishOutcome(ref, staged.exerciseCount, staged.setCount, finalize, staged.droppedExercises, staged.droppedSetCount, staged.droppedItems),
     )
   }
 
@@ -228,27 +237,16 @@ internal class DebugWorkoutQueueExecutor(
 
     val refreshedEx = observeActiveDraft.observe().first()?.sections
       ?.flatMap { it.exercises }?.firstOrNull { it.draftExerciseId == draftExerciseId }
+    val req = AddSetsRequest.Manual(metrics.anchor, metrics.reactive, count = 1, pinnedValues = metrics.pinnedValues, attributes = step.attributes)
     val targetSet = refreshedEx?.sets?.firstOrNull { !it.isCompleted }
     val setId = if (targetSet != null) {
       syncAttributes(targetSet.setId, targetSet.attributes, step.attributes)
       if (metrics.pinnedValues.isNotEmpty()) {
-        mutateDraft.editSetMetrics(
-          targetSet.setId,
-          MetricPatch(plannedAnchor = metrics.anchor, plannedReactive = metrics.reactive, pinnedValues = metrics.pinnedValues),
-        )
+        mutateDraft.editSetMetrics(targetSet.setId, MetricPatch(metrics.anchor, metrics.reactive, pinnedValues = metrics.pinnedValues))
       }
       targetSet.setId
     } else {
-      val addRes = mutateDraft.addPlannedSets(
-        draftExerciseId = draftExerciseId,
-        request = AddSetsRequest.Manual(
-          anchor = metrics.anchor,
-          reactive = metrics.reactive,
-          count = 1,
-          pinnedValues = metrics.pinnedValues,
-          attributes = step.attributes,
-        ),
-      )
+      val addRes = mutateDraft.addPlannedSets(draftExerciseId = draftExerciseId, request = req)
       if (addRes is AppResult.Err) return addRes
       (addRes as AppResult.Ok).value.single()
     }

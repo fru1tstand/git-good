@@ -73,13 +73,13 @@ A feedback bundle is either a single JSON object or an array of objects under `i
 | `appVersion` | No | Installed debug build version string. |
 | `deviceModel` | No | Hardware/AVD model label for breakpoint triage. |
 
-> **Compatibility with `tools/design-reviewer/` (`Git Good Lab`):** `tools/design-reviewer/mcp-server.mjs` auto-syncs **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) for legacy comment flows via `lib/session-store.mjs`, while the MCP App's durable draft queue (`lib/draft-store.mjs` under `${PLUGIN_DATA}`) and immutable per-batch dispatch (`.design-review/batches/<batchId>/` via `lib/feedback-batch.mjs` + `.agents/plugins/gitgood-lab/sidecars/dispatcher/`) isolate concurrent Swarm fix conversations from active feedback capture. The `Auto-install on phone` dispatch toggle (wire key `autoInstallAndSnap` kept backward-compatible) installs `:app:installDebug` onto a connected phone, while static UI verifies via Tier 1 `preview-snap.mjs` (`adb-snap.mjs` runs strictly for interactive/device-only E2E). The `gitgood-lab` Antigravity plugin (`ui://gitgood-lab/app.html`) exposes `open_beta_lab` (`aux_pane` + `global` entrypoints), `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`, and `update_model_catalog` to agents alongside app-only device control, draft-queue, dispatch-catalog, and FitNotes Time-Machine tools (`set_app_clock`, `apply_fitnotes_workout`, `load_fitnotes_day`, etc.).
+> **Compatibility with `tools/design-reviewer/` (`Git Good Lab`):** `tools/design-reviewer/mcp-server.mjs` auto-syncs **both** `.design-review/feedback.md` and `.design-review/feedback.json` (`gitgood-feedback/v1`) for legacy comment flows via `lib/session-store.mjs`, while the MCP App's durable draft queue (`lib/draft-store.mjs` under `${PLUGIN_DATA}`, supporting both screenshot-backed and snapshot-less `APP` notes such as FitNotes import drop reports) and immutable per-batch dispatch (`.design-review/batches/<batchId>/` via `lib/feedback-batch.mjs` + `.agents/plugins/gitgood-lab/sidecars/dispatcher/`) isolate concurrent Swarm fix conversations from active feedback capture. The `Auto-install on phone` dispatch toggle (wire key `autoInstallAndSnap` kept backward-compatible) installs `:app:installDebug` onto a connected phone, while static UI verifies via Tier 1 `preview-snap.mjs` (`adb-snap.mjs` runs strictly for interactive/device-only E2E). The `gitgood-lab` Antigravity plugin (`ui://gitgood-lab/app.html`) exposes `open_beta_lab` (`aux_pane` + `global` entrypoints), `list_open_comments`, `get_snapshot_info`, `mark_comment_resolved`, and `update_model_catalog` to agents alongside app-only device control, draft-queue, dispatch-catalog, and FitNotes Time-Machine tools (`set_app_clock`, `apply_fitnotes_workout`, `import_fitnotes_workouts`, `wipe_device_db`, `load_fitnotes_day`, etc.).
 
 ---
 
 ## 2. Offline Simulation (`:tools:sim`) ↔ Device Time-Machine Loop
 
-`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection (either via CLI or directly from **Git Good Lab**'s `load_fitnotes_day`, `set_app_clock`, `apply_fitnotes_workout`, `jump_route_or_scenario`, and `clear_device_sim_data` tools):
+`:tools:sim` (pure JVM, zero `android.*`, zero Room) and `app/src/debug/` (on-device Time-Machine + scenario launch extras) share the same real `:core:domain` use cases and `FullDataSnapshot` JSON contract, enabling a tight loop from math tuning to live UI inspection (either via CLI or directly from **Git Good Lab**'s `load_fitnotes_day`, `set_app_clock`, `apply_fitnotes_workout`, `import_fitnotes_workouts`, `wipe_device_db`, `jump_route_or_scenario`, and `clear_device_sim_data` tools):
 
 ```text
   .fitnotes backup (or synthetic test DB)
@@ -96,12 +96,17 @@ A feedback bundle is either a single JSON object or an array of objects under `i
           └── day_workout.json (fast single-day extraction without T-1 replay)
           │
           ▼  (adb push to /sdcard/Android/data/me.fru1t.gitgood/files/sim/)
-   app/src/debug/ (Time-Machine + launch extras, launched via am start -S -W)
+   app/src/debug/ (Time-Machine + launch extras, launched via am start -S -W or warm --activity-single-top)
      • debug_clock_date=T (persisted in debug SharedPreferences across cold relaunches)
      • debug_clock_clear=true (resets persisted mock clock back to real time)
      • debug_snapshot_path=.../snapshot.json
      • debug_workout_queue_path=.../day_workout.json
      • debug_workout_action=queue | stage | finish_finalized (stage/finish onto today without wiping Room)
+     • debug_fitnotes_import_path=.../gg_fitnotes_import.fitnotes (recent-X FitNotes import via ImportFitNotesUseCase)
+     • debug_fitnotes_workout_count=<1..365> (most recent logged dates anchored to backup maxDate; default 14)
+     • debug_fitnotes_overwrite_dates=true|false (default true; deletes existing commits on matched imported dates)
+     • debug_wipe_db=true (wipes Room + reseeds catalog/starter plans + resets streak/layoff prefs; preserves settings & Tink keys)
+     • debug_status_out_path=.../gg_last_action_status.json + debug_status_request_id=<id> (two-phase "running" ack -> "ok"|"error" receipt with Log.i("GitGoodDebugReceipt") GG_RECEIPT:<id>:<json> fallback)
      • debug_route=TodayHub | ActiveWorkout | ...
      • debug_scenario=empty | mid_workout_pr | stale_draft | pending_debrief
           │

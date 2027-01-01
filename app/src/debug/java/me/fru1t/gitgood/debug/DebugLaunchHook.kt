@@ -12,12 +12,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.EntryPointAccessors
-import java.time.LocalDate
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.fru1t.gitgood.core.contracts.common.AppResult
@@ -51,30 +49,28 @@ internal object DebugLaunchHook {
   }
 
   fun handleIntent(activity: ComponentActivity, intent: Intent?) {
+    val appContext = activity.applicationContext
     // Hydrate persisted Time-Machine clock & overlay visibility BEFORE early-return.
-    PlatformClockOverride.hydrateIfNeeded(activity.applicationContext)
-    DebugOverlayController.hydrateIfNeeded(activity.applicationContext)
+    PlatformClockOverride.hydrateIfNeeded(appContext)
+    DebugOverlayController.hydrateIfNeeded(appContext)
     val request = DebugLaunchExtras.parse(intent)
     if (!request.hasAnyAction) {
       suppressNextAutoCatchUp = false
       return
     }
 
-    val entryPoint = EntryPointAccessors.fromApplication(
-      activity.applicationContext,
-      DebugEntryPoint::class.java,
-    )
+    val entryPoint = EntryPointAccessors.fromApplication(appContext, DebugEntryPoint::class.java)
     ioDispatcher = entryPoint.dispatchers().io
     DebugOverlayController.configureClock(entryPoint.clockProvider())
 
     if (request.clearClock) {
-      PlatformClockOverride.clear(context = activity.applicationContext)
+      PlatformClockOverride.clear(context = appContext)
     }
     request.clockDate?.let {
-      PlatformClockOverride.pinDate(it, context = activity.applicationContext)
+      PlatformClockOverride.pinDate(it, context = appContext)
     }
     request.overlayVisible?.let {
-      DebugOverlayController.setEnabled(it, context = activity.applicationContext)
+      DebugOverlayController.setEnabled(it, context = appContext)
     }
     suppressNextAutoCatchUp = request.scenario == DebugScenario.PENDING_DEBRIEF
 
@@ -87,9 +83,16 @@ internal object DebugLaunchHook {
       request.clockDate != null ||
       request.clearClock ||
       request.workoutQueuePath != null ||
+      request.fitnotesImportPath != null ||
+      request.wipeDb ||
       request.rawRoute != null
     if (!hasAsyncWork) return
 
+    val clearQueueState = {
+      queueCollectorJob?.cancel()
+      activeQueuePlayer = null
+      queueState.value = DebugQueueUiState()
+    }
     val player = when {
       request.workoutQueuePath != null -> createQueuePlayer(entryPoint).also { created ->
         activeQueuePlayer = created
@@ -98,77 +101,21 @@ internal object DebugLaunchHook {
           created.state.collect { queueState.value = it }
         }
       }
-      request.snapshotPath != null || request.scenario != null -> {
-        queueCollectorJob?.cancel()
-        activeQueuePlayer = null
-        queueState.value = DebugQueueUiState()
+      request.snapshotPath != null || request.scenario != null || request.wipeDb -> {
+        clearQueueState()
         null
       }
       else -> null
     }
 
-    activity.lifecycleScope.launch {
-      withContext(entryPoint.dispatchers().io) {
-        var scenarioResult: DebugScenarioResult? = null
-        when {
-          request.snapshotPath != null -> {
-            val res = entryPoint.importDataFile().restoreOverwrite(request.snapshotPath)
-            if (res is AppResult.Err) {
-              DebugOverlayController.postEvent("Snapshot failed: ${formatDebugAppError(res.error)}", isWarning = true)
-            } else {
-              val receipt = (res as AppResult.Ok).value
-              DebugOverlayController.postEvent("Restored ${receipt.restoredCommitCount} commits.")
-              request.clockDate?.let { PlatformClockOverride.pinDate(it, context = activity.applicationContext) }
-              if (request.scenario != DebugScenario.PENDING_DEBRIEF) entryPoint.runLazyCatchUp().runIfNeeded()
-            }
-          }
-          request.scenario != null -> {
-            val seeder = DebugScenarioSeeder(
-              activity.applicationContext, entryPoint.database(), entryPoint.catalogSeedLoader(),
-              entryPoint.exerciseStore(), entryPoint.draftStore(), entryPoint.commitStore(),
-              entryPoint.manageBranchCycle(), entryPoint.startDraft(), entryPoint.observeActiveDraft(),
-              entryPoint.completeSet(), entryPoint.finishWorkout(), entryPoint.finalizeSegment(),
-              entryPoint.clockProvider(),
-            )
-            scenarioResult = seeder.seed(request.scenario)
-            DebugOverlayController.postEvent("Seeded scenario: ${request.scenario.key}")
-            if (request.scenario != DebugScenario.PENDING_DEBRIEF && request.clockDate != null) {
-              entryPoint.runLazyCatchUp().runIfNeeded()
-            }
-          }
-          request.clockDate != null -> {
-            entryPoint.runLazyCatchUp().runIfNeeded()
-            DebugOverlayController.postEvent("Clock pinned: ${request.clockDate}")
-          }
-          request.clearClock -> {
-            entryPoint.runLazyCatchUp().runIfNeeded()
-            DebugOverlayController.postEvent("Clock reset to real time")
-          }
-        }
-
-        if (request.workoutQueuePath != null) {
-          if (request.snapshotPath == null && request.scenario == null) {
-            entryPoint.catalogSeedLoader().seedFromAssetsIfPresent(activity.applicationContext)
-          }
-          handleDebugQueueLaunch(
-            context = activity.applicationContext,
-            request = request,
-            player = player!!,
-            clock = entryPoint.clockProvider(),
-            onEvent = { msg, warn -> DebugOverlayController.postEvent(msg, isWarning = warn) },
-          )
-        }
-
-        if (request.rawRoute != null) {
-          val resolved = DebugLaunchExtras.parseRoute(request.rawRoute, buildRouteContext(entryPoint, scenarioResult))
-          if (resolved != null) {
-            pendingNavRoute.value = resolved
-          } else {
-            DebugOverlayController.postEvent("Unknown debug_route '${request.rawRoute}'.", isWarning = true)
-          }
-        }
-      }
-    }
+    DebugLaunchDispatcher.dispatch(
+      appContext = appContext,
+      entryPoint = entryPoint,
+      request = request,
+      player = player,
+      onClearQueue = clearQueueState,
+      onNavRoute = { resolved -> pendingNavRoute.value = resolved },
+    )
   }
 
   private fun createQueuePlayer(entryPoint: DebugEntryPoint): DebugWorkoutQueuePlayer =
@@ -177,28 +124,6 @@ internal object DebugLaunchHook {
       entryPoint.mutateDraft(), entryPoint.completeSet(), entryPoint.finishWorkout(),
       entryPoint.draftStore(), entryPoint.finalizeSegment(), entryPoint.markLootboxOpened(),
     )
-
-  private suspend fun buildRouteContext(
-    entryPoint: DebugEntryPoint,
-    scenarioResult: DebugScenarioResult?,
-  ): DebugRouteContext {
-    val activeDraft = entryPoint.observeActiveDraft().observe().first()
-    val firstSetId = activeDraft?.sections?.flatMap { it.exercises }?.flatMap { it.sets }?.firstOrNull()?.setId
-    val pendingSeg = scenarioResult?.pendingDebrief
-      ?: entryPoint.commitStore().getPendingDebriefSegments().firstOrNull()?.let { ref ->
-        me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef(ref.commitId, ref.segmentId, ref.localDate, ref.originType)
-      }
-    val latestCommitId = pendingSeg?.commitId
-      ?: entryPoint.commitStore().getCommitsFromDate(LocalDate.of(1970, 1, 1))
-        .maxByOrNull { it.commit.localDate }?.commit?.id
-
-    return DebugRouteContext(
-      activeDraftId = scenarioResult?.activeDraftId ?: activeDraft?.draftId,
-      firstDraftSetId = firstSetId,
-      pendingDebrief = pendingSeg,
-      latestCommitId = latestCommitId,
-    )
-  }
 
   @Composable
   fun ObserveNavigation(navController: NavHostController) {

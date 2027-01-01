@@ -930,3 +930,286 @@ test('adb-service preserves last known route across AlertDialog/SystemUI dumps, 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('fitnotes-service two-phase receipt polling supports running ack, logcat fallback, LAUNCH_FAILED, STAGE_UNCONFIRMED, and ACTION_TIMEOUT', async () => {
+  const root = createTempRepo();
+  const paths = getPaths(root);
+  createSyntheticFitnotesDb(path.join(paths.trainingDataDir, 'two_phase.fitnotes'), { includeTrainingLog: true });
+
+  try {
+    let scenario = 'running_then_ok';
+    let catCount = 0;
+    let lastReqId = '';
+
+    const mockExec = async (cmd, args) => {
+      const joined = args.join(' ');
+      if (joined === 'devices -l') {
+        return { stdout: 'List of devices attached\nDEV1 device model:Pixel\n', stderr: '' };
+      }
+      if (args.includes('export-day')) {
+        fs.mkdirSync(paths.simDayTDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(paths.simDayTDir, 'day_workout.json'),
+          JSON.stringify({
+            exercises: [{ exerciseName: 'Bench Press' }],
+            sets: [{ setIndex: 0 }, { setIndex: 1 }],
+          }),
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        lastReqId = reqIdx !== -1 ? args[reqIdx + 1] : '';
+        catCount = 0;
+        if (scenario === 'launch_failed') {
+          return { stdout: 'Error: Activity class {me.fru1t.gitgood/.MainActivity} does not exist.', stderr: '' };
+        }
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        catCount += 1;
+        if (scenario === 'running_then_ok') {
+          if (catCount <= 26) {
+            return {
+              stdout: JSON.stringify({ requestId: lastReqId, action: 'stage', status: 'running', message: 'Running...' }),
+              stderr: '',
+            };
+          }
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'stage',
+              status: 'ok',
+              stagedExerciseCount: 1,
+              stagedSetCount: 2,
+              droppedExercises: [],
+              droppedSetCount: 0,
+              message: 'Staged 2 sets',
+            }),
+            stderr: '',
+          };
+        }
+        if (scenario === 'running_never_finishes') {
+          return {
+            stdout: JSON.stringify({ requestId: lastReqId, action: 'stage', status: 'running', message: 'Still running...' }),
+            stderr: '',
+          };
+        }
+        throw new Error('cat: No such file or directory');
+      }
+      if (joined.includes('logcat') && joined.includes('GitGoodDebugReceipt:I')) {
+        if (scenario === 'logcat_fallback') {
+          const payload = JSON.stringify({
+            requestId: lastReqId,
+            action: 'stage',
+            status: 'ok',
+            stagedExerciseCount: 1,
+            stagedSetCount: 2,
+            droppedExercises: ['Cable Fly'],
+            droppedSetCount: 1,
+            droppedItems: [{ name: 'Cable Fly', category: 'Chest', setCount: 1, workoutCount: 1, dates: ['2026-10-14'], reason: 'unmatched' }],
+            message: 'Staged via logcat fallback',
+          });
+          return {
+            stdout: `01-01 00:00:00.100 I/GitGoodDebugReceipt(1234): GG_RECEIPT:${lastReqId}:${payload}\n`,
+            stderr: '',
+          };
+        }
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: '', stderr: '' };
+    };
+
+    const store = createSessionStore({ repoRoot: root });
+    const adb = createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExec, sleepFn: async () => {} });
+    const svc = createFitnotesService({
+      repoRoot: root,
+      sessionStore: store,
+      adbService: adb,
+      execRunner: mockExec,
+      sleepFn: async () => {},
+      statusPollAttempts: 30,
+      statusPollIntervalMs: 0,
+    });
+
+    // 1. Running ack extends polling past 24-attempt ack window up to 30 attempts
+    scenario = 'running_then_ok';
+    const extendedRes = await svc.applyFitnotesWorkout({
+      backupName: 'two_phase.fitnotes',
+      date: '2026-10-14',
+      mode: 'stage',
+      autoSnap: false,
+    });
+    assert.equal(extendedRes.ok, true);
+    assert.equal(catCount, 27);
+
+    // 2. No ack within 24 attempts fast-fails with STAGE_UNCONFIRMED (before reaching 30)
+    scenario = 'no_ack';
+    await assert.rejects(
+      () => svc.applyFitnotesWorkout({ backupName: 'two_phase.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false }),
+      (err) => err.code === 'STAGE_UNCONFIRMED',
+    );
+    assert.equal(catCount, 24);
+
+    // 3. Running ack received, but total attempts expire -> ACTION_TIMEOUT
+    scenario = 'running_never_finishes';
+    await assert.rejects(
+      () => svc.applyFitnotesWorkout({ backupName: 'two_phase.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false }),
+      (err) => err.code === 'ACTION_TIMEOUT',
+    );
+    assert.equal(catCount, 30);
+
+    // 4. Logcat GG_RECEIPT fallback succeeds when cat fails
+    scenario = 'logcat_fallback';
+    const logcatRes = await svc.applyFitnotesWorkout({
+      backupName: 'two_phase.fitnotes',
+      date: '2026-10-14',
+      mode: 'stage',
+      autoSnap: false,
+    });
+    assert.equal(logcatRes.ok, true);
+    assert.equal(logcatRes.droppedItems.length, 1);
+    assert.equal(logcatRes.droppedItems[0].name, 'Cable Fly');
+
+    // 5. am start Error output fast-fails with LAUNCH_FAILED
+    scenario = 'launch_failed';
+    await assert.rejects(
+      () => svc.applyFitnotesWorkout({ backupName: 'two_phase.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false }),
+      (err) => err.code === 'LAUNCH_FAILED',
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fitnotes-service importFitnotesWorkouts and wipeDeviceDb handle receipts, cleanup, and error details', async () => {
+  const root = createTempRepo();
+  const paths = getPaths(root);
+  createSyntheticFitnotesDb(path.join(paths.trainingDataDir, 'batch_import.fitnotes'), { includeTrainingLog: true });
+
+  try {
+    const calls = [];
+    let importMode = 'ok';
+    let lastReqId = '';
+
+    const mockExec = async (cmd, args) => {
+      calls.push({ cmd, args: [...args] });
+      const joined = args.join(' ');
+      if (joined === 'devices -l') {
+        return { stdout: 'List of devices attached\nDEV1 device model:Pixel\n', stderr: '' };
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        lastReqId = reqIdx !== -1 ? args[reqIdx + 1] : '';
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('cat') && joined.includes('gg_last_action_status.json')) {
+        if (importMode === 'wipe') {
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'wipe_db',
+              status: 'ok',
+              message: 'Wiped Git Good DB and reseeded catalog + starter plans.',
+            }),
+            stderr: '',
+          };
+        }
+        if (importMode === 'all_unmatched') {
+          return {
+            stdout: JSON.stringify({
+              requestId: lastReqId,
+              action: 'import_fitnotes',
+              status: 'error',
+              windowStartDate: '2026-10-12',
+              windowEndDate: '2026-10-14',
+              droppedExercises: ['Obscure Lift'],
+              droppedSetCount: 4,
+              droppedItems: [{ name: 'Obscure Lift', category: 'Legs', setCount: 4, workoutCount: 2, dates: ['2026-10-12', '2026-10-14'], reason: 'unmatched' }],
+              message: 'No catalog exercises matched.',
+            }),
+            stderr: '',
+          };
+        }
+        return {
+          stdout: JSON.stringify({
+            requestId: lastReqId,
+            action: 'import_fitnotes',
+            status: 'ok',
+            importedWorkoutCount: 2,
+            importedSetCount: 4,
+            overwrittenDates: ['2026-10-14'],
+            windowStartDate: '2026-10-12',
+            windowEndDate: '2026-10-14',
+            droppedExercises: ['Cable Fly'],
+            droppedSetCount: 2,
+            droppedItems: [{ name: 'Cable Fly', category: 'Chest', setCount: 2, workoutCount: 1, dates: ['2026-10-12'], reason: 'unmatched' }],
+            message: 'Imported 2 workouts (4 sets).',
+          }),
+          stderr: '',
+        };
+      }
+      return { stdout: '', stderr: '' };
+    };
+
+    const store = createSessionStore({ repoRoot: root });
+    const adb = createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExec, sleepFn: async () => {} });
+    const svc = createFitnotesService({
+      repoRoot: root,
+      sessionStore: store,
+      adbService: adb,
+      execRunner: mockExec,
+      sleepFn: async () => {},
+      statusPollAttempts: 5,
+      statusPollIntervalMs: 0,
+    });
+
+    const imported = await svc.importFitnotesWorkouts({
+      backupName: 'batch_import.fitnotes',
+      workoutCount: 14,
+      overwriteDates: true,
+      autoSnap: false,
+    });
+    assert.equal(imported.ok, true);
+    assert.equal(imported.requestedWorkoutCount, 14);
+    assert.equal(imported.importedWorkoutCount, 2);
+    assert.equal(imported.importedSetCount, 4);
+    assert.deepEqual(imported.overwrittenDates, ['2026-10-14']);
+    assert.equal(imported.windowStartDate, '2026-10-12');
+    assert.equal(imported.windowEndDate, '2026-10-14');
+    assert.equal(imported.droppedItems.length, 1);
+    assert.equal(imported.droppedItems[0].name, 'Cable Fly');
+    assert.ok(calls.some((c) => c.args.includes('push') && c.args.some((a) => a.endsWith('gg_fitnotes_import.fitnotes'))));
+    assert.ok(calls.some((c) => c.args.includes('debug_fitnotes_workout_count') && c.args.includes('14')));
+    assert.ok(calls.some((c) => c.args.includes('debug_fitnotes_overwrite_dates') && c.args.includes('true')));
+    assert.ok(calls.some((c) => c.args.includes('rm') && c.args.includes('-f') && c.args.some((a) => a.endsWith('gg_fitnotes_import.fitnotes'))));
+
+    // 100% unmatched error attaches err.details.droppedItems and still cleans up device file
+    calls.length = 0;
+    importMode = 'all_unmatched';
+    await assert.rejects(
+      () => svc.importFitnotesWorkouts({ backupName: 'batch_import.fitnotes', workoutCount: 2, autoSnap: false }),
+      (err) =>
+        err.code === 'IMPORT_FAILED' &&
+        err.details?.requestedWorkoutCount === 2 &&
+        err.details?.droppedItems?.[0]?.name === 'Obscure Lift',
+    );
+    assert.ok(calls.some((c) => c.args.includes('rm') && c.args.includes('-f') && c.args.some((a) => a.endsWith('gg_fitnotes_import.fitnotes'))));
+
+    // wipeDeviceDb preserves pinnedClockDate if set, or clears when unpinned
+    await svc.setAppClock({ clockDate: '2026-10-20', autoSnap: false });
+    importMode = 'wipe';
+    const wipedWithClock = await svc.wipeDeviceDb({ route: 'TodayHub', autoSnap: false });
+    assert.equal(wipedWithClock.ok, true);
+    assert.equal(store.readSession().lastTimeMachine.pinnedClockDate, '2026-10-20');
+    assert.ok(calls.some((c) => c.args.includes('debug_wipe_db') && c.args.includes('true')));
+
+    await svc.setAppClock({ clear: true, autoSnap: false });
+    const wipedNoClock = await svc.wipeDeviceDb({ route: 'TodayHub', autoSnap: false });
+    assert.equal(wipedNoClock.ok, true);
+    assert.equal(store.readSession().lastTimeMachine, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -52,7 +52,7 @@ export function createFitnotesService({
   adbService,
   execRunner,
   sleepFn,
-  statusPollAttempts = 40,
+  statusPollAttempts = 240,
   statusPollIntervalMs = 250,
 } = {}) {
   const paths = getPaths(repoRoot);
@@ -62,6 +62,136 @@ export function createFitnotesService({
   const adb = adbService || createAdbService({ repoRoot: paths.repoRoot, sessionStore: store, execRunner: runExec, sleepFn: sleep });
   const runAdb = adb.runAdb || ((args, opts) => runExec('adb', args, opts));
   let timeMachineInProgress = false;
+
+  function normalizeDroppedItems(receipt) {
+    if (!Array.isArray(receipt?.droppedItems)) return [];
+    return receipt.droppedItems
+      .filter((item) => item && typeof item === 'object' && String(item.name || '').trim())
+      .map((item) => ({
+        name: String(item.name).trim(),
+        category: item.category != null && String(item.category).trim() ? String(item.category).trim() : null,
+        setCount: Number(item.setCount || 0),
+        workoutCount: Number(item.workoutCount || 0),
+        dates: Array.isArray(item.dates) ? item.dates.map(String) : [],
+        reason: typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : 'unmatched',
+      }));
+  }
+
+  function parseReceiptFromLogcat(logRaw, requestId) {
+    const prefix = `GG_RECEIPT:${requestId}:`;
+    const lines = String(logRaw || '').split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const idx = lines[i].indexOf(prefix);
+      if (idx === -1) continue;
+      const jsonStr = lines[i].slice(idx + prefix.length).trim();
+      if (!jsonStr) continue;
+      const candidate = JSON.parse(jsonStr);
+      if (candidate?.requestId === requestId) return candidate;
+    }
+    return null;
+  }
+
+  async function waitForActionReceipt({
+    serial,
+    requestId,
+    actionLabel,
+    errorCode = 'STAGE_FAILED',
+    ackAttempts = 24,
+    totalAttempts = statusPollAttempts,
+    amRes = null,
+    extraErrorDetails = null,
+  }) {
+    const amText = `${amRes?.stdout || ''}\n${amRes?.stderr || ''}`.trim();
+    if (/^(Error|Exception|SecurityException|Permission Denial):/mi.test(amText)) {
+      throw createCodedError(`am start failed for ${actionLabel}: ${amText}`, 'LAUNCH_FAILED');
+    }
+
+    const effectiveTotal = Math.max(1, Number(totalAttempts) || 240);
+    const effectiveAckAttempts = Math.max(1, Math.min(ackAttempts, effectiveTotal));
+    let acknowledged = false;
+    let receipt = null;
+
+    for (let attempt = 0; attempt < effectiveTotal; attempt += 1) {
+      let parsed = null;
+      try {
+        const res = await runAdb(['-s', serial, 'shell', 'cat', DEVICE_STATUS_PATH], { timeout: 5000 });
+        const raw = String(res?.stdout || '').trim();
+        if (raw) {
+          const candidate = JSON.parse(raw);
+          if (candidate?.requestId === requestId) parsed = candidate;
+        }
+      } catch {
+        // Receipt may not exist yet or adb cat returned ENOENT; retry or fallback to logcat
+      }
+
+      const isLastAckAttempt = !acknowledged && attempt + 1 === effectiveAckAttempts;
+      const isLastTotalAttempt = attempt + 1 === effectiveTotal;
+      if ((!parsed || (isLastTotalAttempt && parsed.status === 'running')) && (attempt % 4 === 3 || isLastAckAttempt || isLastTotalAttempt)) {
+        try {
+          const logRes = await runAdb(['-s', serial, 'shell', 'logcat', '-d', '-s', 'GitGoodDebugReceipt:I'], { timeout: 5000 });
+          const fromLog = parseReceiptFromLogcat(logRes?.stdout, requestId);
+          if (fromLog) parsed = fromLog;
+        } catch {
+          // Best-effort logcat fallback
+        }
+      }
+
+      if (parsed) {
+        if (parsed.status === 'running') {
+          acknowledged = true;
+        } else {
+          receipt = parsed;
+          break;
+        }
+      }
+
+      if (!acknowledged && attempt + 1 >= effectiveAckAttempts) {
+        const ackSec = Math.max(1, Math.round((effectiveAckAttempts * statusPollIntervalMs) / 1000));
+        throw createCodedError(
+          `App did not acknowledge ${actionLabel} within ${ackSec}s — click Rebuild & Install to update the debug APK and retry.`,
+          'STAGE_UNCONFIRMED',
+        );
+      }
+
+      if (attempt + 1 < effectiveTotal) {
+        await sleep(statusPollIntervalMs);
+      }
+    }
+
+    if (!receipt) {
+      const totalSec = Math.max(1, Math.round((effectiveTotal * statusPollIntervalMs) / 1000));
+      if (acknowledged) {
+        throw createCodedError(
+          `${actionLabel} started on device but did not finish within ${totalSec}s — check device or logcat.`,
+          'ACTION_TIMEOUT',
+        );
+      }
+      throw createCodedError(
+        `App did not acknowledge ${actionLabel} — click Rebuild & Install to update the debug APK and retry.`,
+        'STAGE_UNCONFIRMED',
+      );
+    }
+
+    if (receipt.status === 'error') {
+      const droppedExercises = Array.isArray(receipt.droppedExercises) ? receipt.droppedExercises.map(String) : [];
+      const droppedSetCount = Number(receipt.droppedSetCount || 0);
+      const droppedItems = normalizeDroppedItems(receipt);
+      const err = createCodedError(receipt.message || `On-device ${actionLabel} failed.`, errorCode);
+      if (droppedItems.length > 0 || droppedExercises.length > 0) {
+        err.details = {
+          droppedExercises,
+          droppedSetCount,
+          droppedItems,
+          windowStartDate: receipt.windowStartDate ?? null,
+          windowEndDate: receipt.windowEndDate ?? null,
+          ...(extraErrorDetails || {}),
+        };
+      }
+      throw err;
+    }
+
+    return receipt;
+  }
 
   function listFitnotesBackups() {
     if (!fs.existsSync(paths.trainingDataDir)) return { backups: [] };
@@ -252,7 +382,7 @@ export function createFitnotesService({
         // Best-effort cleanup of prior status receipt
       }
       await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
-      await runAdb([
+      const amRes = await runAdb([
         '-s', serial, 'shell', 'am', 'start', '-W',
         '--activity-single-top', '--activity-clear-top',
         '-n', MAIN_ACTIVITY,
@@ -263,37 +393,17 @@ export function createFitnotesService({
         '--es', 'debug_status_request_id', requestId,
       ], { timeout: 20000 });
 
-      let receipt = null;
-      for (let attempt = 0; attempt < statusPollAttempts; attempt += 1) {
-        try {
-          const res = await runAdb(['-s', serial, 'shell', 'cat', DEVICE_STATUS_PATH], { timeout: 5000 });
-          const raw = String(res?.stdout || '').trim();
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed?.requestId === requestId) {
-              receipt = parsed;
-              break;
-            }
-          }
-        } catch {
-          // Receipt may not exist yet or adb cat returned ENOENT; retry
-        }
-        if (attempt + 1 < statusPollAttempts) {
-          await sleep(statusPollIntervalMs);
-        }
-      }
-      if (!receipt) {
-        throw createCodedError(
-          'App did not confirm workout staging within 10s — click Rebuild & Install to update the debug APK and retry.',
-          'STAGE_UNCONFIRMED',
-        );
-      }
-      if (receipt.status === 'error') {
-        throw createCodedError(receipt.message || 'On-device workout staging failed.', 'STAGE_FAILED');
-      }
+      const receipt = await waitForActionReceipt({
+        serial,
+        requestId,
+        actionLabel: mode === 'finish' ? 'workout simulation' : 'workout staging',
+        errorCode: 'STAGE_FAILED',
+        amRes,
+      });
 
       const droppedExercises = Array.isArray(receipt.droppedExercises) ? receipt.droppedExercises.map(String) : [];
       const droppedSetCount = Number(receipt.droppedSetCount || 0);
+      const droppedItems = normalizeDroppedItems(receipt);
       const stagedSetCount = Number.isFinite(receipt.stagedSetCount) ? Number(receipt.stagedSetCount) : setCount;
       const stagedExerciseCount = Number.isFinite(receipt.stagedExerciseCount) ? Number(receipt.stagedExerciseCount) : exerciseCount;
 
@@ -304,7 +414,7 @@ export function createFitnotesService({
         mode: mode === 'finish' ? 'fitnotes_finish_today' : 'fitnotes_stage_today',
         backupName,
         route: targetRoute,
-        uiStateHint: `${mode === 'finish' ? 'Saved finished' : 'Staged'} FitNotes (${date})`,
+        uiStateHint: `${mode === 'finish' ? 'Simulated' : 'Staged'} FitNotes (${date})`,
       };
       store.setLastTimeMachine(stateContext);
 
@@ -317,6 +427,7 @@ export function createFitnotesService({
         exerciseCount: stagedExerciseCount,
         droppedExercises,
         droppedSetCount,
+        droppedItems,
         message: typeof receipt.message === 'string' ? receipt.message : '',
         route: targetRoute,
         serial,
@@ -324,6 +435,173 @@ export function createFitnotesService({
       if (autoSnap === true) {
         await sleep(1600);
         const snapRes = await adb.snapScreen({ device: serial, stateContext });
+        return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+      }
+      return baseResult;
+    } finally {
+      timeMachineInProgress = false;
+    }
+  }
+
+  async function importFitnotesWorkouts({
+    backupName,
+    workoutCount,
+    overwriteDates = true,
+    device,
+    route = 'TodayHub',
+    autoSnap = false,
+  } = {}) {
+    if (timeMachineInProgress) throw createCodedError('A Time-Machine load is already running.', 'BUSY');
+    timeMachineInProgress = true;
+    try {
+      const dbPath = resolveJailedFitnotesPath(backupName, paths.trainingDataDir);
+      assertSqliteHeader(dbPath);
+      const parsedCount = Number(workoutCount);
+      if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 365) {
+        throw createCodedError(`Invalid workoutCount '${workoutCount}': expected integer 1..365`, 'INVALID_ARGUMENT');
+      }
+      const targetRoute = typeof route === 'string' && route.trim() ? route.trim() : 'TodayHub';
+      assertValidRoute(targetRoute);
+      const overwrite = overwriteDates !== undefined ? Boolean(overwriteDates) : true;
+      const serial = await adb.resolveTargetSerial(device);
+
+      const deviceImportPath = `${DEVICE_SIM_DIR}/gg_fitnotes_import.fitnotes`;
+      const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+      let receipt;
+      try {
+        await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+        try {
+          await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+        } catch {
+          // Best-effort cleanup of prior status receipt
+        }
+        await runAdb(['-s', serial, 'push', dbPath, deviceImportPath], { timeout: 30000 });
+        const amRes = await runAdb([
+          '-s', serial, 'shell', 'am', 'start', '-W',
+          '--activity-single-top', '--activity-clear-top',
+          '-n', MAIN_ACTIVITY,
+          '--es', 'debug_fitnotes_import_path', deviceImportPath,
+          '--es', 'debug_fitnotes_workout_count', String(parsedCount),
+          '--es', 'debug_fitnotes_overwrite_dates', overwrite ? 'true' : 'false',
+          '--es', 'debug_route', targetRoute,
+          '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+          '--es', 'debug_status_request_id', requestId,
+        ], { timeout: 20000 });
+
+        receipt = await waitForActionReceipt({
+          serial,
+          requestId,
+          actionLabel: 'FitNotes import',
+          errorCode: 'IMPORT_FAILED',
+          amRes,
+          extraErrorDetails: { requestedWorkoutCount: parsedCount },
+        });
+      } finally {
+        try {
+          await runAdb(['-s', serial, 'shell', 'rm', '-f', deviceImportPath], { timeout: 5000 });
+        } catch {
+          // Best-effort cleanup so raw .fitnotes never lingers on /sdcard/
+        }
+      }
+
+      const droppedExercises = Array.isArray(receipt.droppedExercises) ? receipt.droppedExercises.map(String) : [];
+      const droppedSetCount = Number(receipt.droppedSetCount || 0);
+      const droppedItems = normalizeDroppedItems(receipt);
+      const overwrittenDates = Array.isArray(receipt.overwrittenDates) ? receipt.overwrittenDates.map(String) : [];
+      const importedWorkoutCount = Number(receipt.importedWorkoutCount || 0);
+      const importedSetCount = Number(receipt.importedSetCount || 0);
+      const windowStartDate = receipt.windowStartDate ?? null;
+      const windowEndDate = receipt.windowEndDate ?? null;
+
+      const prev = store.readSession().lastTimeMachine;
+      const stateContext = {
+        ...(prev && typeof prev === 'object' ? prev : {}),
+        mode: 'fitnotes_import',
+        backupName,
+        route: targetRoute,
+        uiStateHint: `Imported ${importedWorkoutCount} FitNotes workout(s)`,
+      };
+      store.setLastTimeMachine(stateContext);
+
+      const baseResult = {
+        ok: true,
+        backupName,
+        requestedWorkoutCount: parsedCount,
+        importedWorkoutCount,
+        importedSetCount,
+        overwrittenDates,
+        windowStartDate,
+        windowEndDate,
+        droppedExercises,
+        droppedSetCount,
+        droppedItems,
+        message: typeof receipt.message === 'string' ? receipt.message : '',
+        route: targetRoute,
+        serial,
+      };
+      if (autoSnap === true) {
+        await sleep(1600);
+        const snapRes = await adb.snapScreen({ device: serial, stateContext });
+        return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
+      }
+      return baseResult;
+    } finally {
+      timeMachineInProgress = false;
+    }
+  }
+
+  async function wipeDeviceDb({ device, route = 'TodayHub', autoSnap = false } = {}) {
+    if (timeMachineInProgress) throw createCodedError('A Time-Machine load is already running.', 'BUSY');
+    timeMachineInProgress = true;
+    try {
+      const targetRoute = typeof route === 'string' && route.trim() ? route.trim() : 'TodayHub';
+      assertValidRoute(targetRoute);
+      const serial = await adb.resolveTargetSerial(device);
+      const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      try {
+        await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+      } catch {
+        // Best-effort cleanup of prior status receipt
+      }
+      const amRes = await runAdb([
+        '-s', serial, 'shell', 'am', 'start', '-W',
+        '--activity-single-top', '--activity-clear-top',
+        '-n', MAIN_ACTIVITY,
+        '--es', 'debug_wipe_db', 'true',
+        '--es', 'debug_route', targetRoute,
+        '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+        '--es', 'debug_status_request_id', requestId,
+      ], { timeout: 20000 });
+
+      const receipt = await waitForActionReceipt({
+        serial,
+        requestId,
+        actionLabel: 'DB wipe',
+        errorCode: 'WIPE_FAILED',
+        amRes,
+      });
+
+      const prev = store.readSession().lastTimeMachine;
+      const nextState = prev?.pinnedClockDate
+        ? {
+            mode: 'app_clock',
+            pinnedClockDate: prev.pinnedClockDate,
+            route: targetRoute,
+            uiStateHint: 'DB wiped (clean starter plans)',
+          }
+        : null;
+      store.setLastTimeMachine(nextState);
+
+      const baseResult = {
+        ok: true,
+        serial,
+        route: targetRoute,
+        message: typeof receipt.message === 'string' ? receipt.message : 'Wiped Git Good DB.',
+      };
+      if (autoSnap === true) {
+        await sleep(1600);
+        const snapRes = await adb.snapScreen({ device: serial, stateContext: nextState });
         return { ...baseResult, snapshot: snapRes.snapshot, imageDataUrl: snapRes.imageDataUrl };
       }
       return baseResult;
@@ -411,6 +689,8 @@ export function createFitnotesService({
     setAppClock,
     setDebugOverlay,
     applyFitnotesWorkout,
+    importFitnotesWorkouts,
+    wipeDeviceDb,
     jumpRouteOrScenario,
     clearDeviceSimData,
   };
