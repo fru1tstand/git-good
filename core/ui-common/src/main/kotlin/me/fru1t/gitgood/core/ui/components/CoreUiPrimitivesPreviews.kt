@@ -86,6 +86,41 @@ private fun CoreUiPrimitivesPreviewBody() {
         onUnlockEffort = {},
         tagPrefix = "effort_strip_locked_preview",
       )
+      ObsidianCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          ObsidianActionButton(
+            label = "Primary Hero Action",
+            onClick = {},
+            size = ObsidianButtonSize.FULL,
+            colors = ObsidianActionButtonDefaults.primary(),
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ObsidianActionButton(
+              label = "+ Add Existing",
+              onClick = {},
+              size = ObsidianButtonSize.CARD,
+              modifier = Modifier.weight(1f),
+            )
+            ObsidianActionButton(
+              label = "+ Create New",
+              onClick = {},
+              enabled = false,
+              size = ObsidianButtonSize.CARD,
+              modifier = Modifier.weight(1f),
+            )
+          }
+          ObsidianActionButton(
+            label = "Compact Pill Action",
+            onClick = {},
+            size = ObsidianButtonSize.COMPACT,
+            colors = ObsidianActionButtonDefaults.softAccent(),
+          )
+        }
+      }
       MuscleSlotCard(
         muscle = MajorMuscleGroup.CHEST,
         targetWorkingSets = 3,

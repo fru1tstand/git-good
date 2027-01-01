@@ -1,22 +1,18 @@
 package me.fru1t.gitgood.feature.history.detail
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButtonDefaults
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -77,47 +73,27 @@ private fun CommitManagementFooter(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        OutlinedButton(
+        ObsidianActionButton(
+          label = "Amend Commit",
           onClick = { onEvent(CommitDetailUiEvent.EnterAmendMode) },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.borderStrong),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkPrimary,
-          ),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+          colors = ObsidianActionButtonDefaults.secondary(),
+          cornerRadius = GitGoodRadii.sm,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(1f)
-            .height(42.dp)
             .testTag("commit_detail_amend_button"),
-        ) {
-          Text(
-            text = "Amend Commit",
-            style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-          )
-        }
-        OutlinedButton(
-          onClick = { onEvent(CommitDetailUiEvent.RequestDeleteCommit) },
+        )
+        ObsidianActionButton(
+          label = if (content.isDeleting) "Deleting..." else "Delete Commit",
           enabled = !content.isDeleting,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.destructiveSoftBorder),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.destructiveSoftFill,
-            contentColor = colors.destructive,
-          ),
-          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+          onClick = { onEvent(CommitDetailUiEvent.RequestDeleteCommit) },
+          colors = ObsidianActionButtonDefaults.destructiveSoft(),
+          cornerRadius = GitGoodRadii.sm,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(1f)
-            .height(42.dp)
             .testTag("commit_detail_delete_button"),
-        ) {
-          Text(
-            text = if (content.isDeleting) "Deleting..." else "Delete Commit",
-            style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-          )
-        }
+        )
       }
     }
   }

@@ -4,11 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -23,6 +19,8 @@ import me.fru1t.gitgood.core.model.VibrateIntensity
 import me.fru1t.gitgood.core.model.VibratePattern
 import me.fru1t.gitgood.core.ui.components.HoloDeckTabBar
 import me.fru1t.gitgood.core.ui.components.HoloDeckTabItem
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButtonDefaults
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -207,20 +205,18 @@ private fun NotificationStatusHeader(
           style = typography.labelSm,
           color = colors.inkSecondary,
         )
-        Button(
+        ObsidianActionButton(
+          label = "Allow Notifications",
           onClick = onAllowClick,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          colors = ButtonDefaults.buttonColors(
+          colors = ObsidianActionButtonDefaults.primary(
             containerColor = colors.legendary,
             contentColor = colors.inkInverse,
           ),
+          cornerRadius = GitGoodRadii.sm,
           modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 40.dp)
             .testTag("settings_request_notification_button"),
-        ) {
-          Text(text = "Allow Notifications", style = typography.labelSm)
-        }
+        )
       }
     }
   } else {

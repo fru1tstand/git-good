@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.debrief.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.components.CurveScatterStyle
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButtonDefaults
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -126,28 +124,23 @@ internal fun DebriefPredictionEngineCard(
         )
       }
 
-      OutlinedButton(
+      val countSuffix = if (content.calibrationDiffItems.isNotEmpty()) {
+        " (${content.calibrationDiffItems.size})"
+      } else {
+        ""
+      }
+      ObsidianActionButton(
+        label = "Inspect Calibration Diff & Math$countSuffix →",
         onClick = { onEvent(DebriefUiEvent.OpenCalibrationDiffDrawer) },
-        shape = RoundedCornerShape(GitGoodRadii.md),
-        border = BorderStroke(1.dp, colors.xpSoftBorder),
-        colors = ButtonDefaults.outlinedButtonColors(
+        colors = ObsidianActionButtonDefaults.softAccent(
           containerColor = colors.xpSoftFill,
           contentColor = colors.xpHi,
+          borderColor = colors.xpSoftBorder,
         ),
         modifier = Modifier
           .fillMaxWidth()
           .testTag("debrief_view_calibration_diff_button"),
-      ) {
-        val countSuffix = if (content.calibrationDiffItems.isNotEmpty()) {
-          " (${content.calibrationDiffItems.size})"
-        } else {
-          ""
-        }
-        Text(
-          text = "Inspect Calibration Diff & Math$countSuffix →",
-          style = typography.monoLabelSm,
-        )
-      }
+      )
     }
   }
 }

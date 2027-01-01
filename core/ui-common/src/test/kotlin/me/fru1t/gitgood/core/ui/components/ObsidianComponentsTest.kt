@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Text
@@ -9,8 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -282,5 +289,34 @@ class ObsidianComponentsTest {
     GitGoodIconType.entries.forEach { iconType ->
       composeRule.onNodeWithTag("icon_${iconType.name.lowercase()}").assertIsDisplayed()
     }
+  }
+
+  @Test
+  fun obsidianActionButton_invokesEnabledClickBlocksDisabledAndExposesButtonRole() {
+    var enabledClicks = 0
+    var disabledClicks = 0
+    composeRule.setContent {
+      GitGoodTheme {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          ObsidianActionButton(
+            label = "+ Add Existing",
+            onClick = { enabledClicks++ },
+            modifier = Modifier.testTag("btn_enabled"),
+          )
+          ObsidianActionButton(
+            label = "+ Create New",
+            enabled = false,
+            onClick = { disabledClicks++ },
+            modifier = Modifier.testTag("btn_disabled"),
+          )
+        }
+      }
+    }
+
+    val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+    composeRule.onNodeWithTag("btn_enabled").assert(isButton).assertIsEnabled().performClick()
+    composeRule.onNodeWithTag("btn_disabled").assert(isButton).assertIsNotEnabled().performClick()
+    assertEquals(1, enabledClicks)
+    assertEquals(0, disabledClicks)
   }
 }

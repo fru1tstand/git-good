@@ -1,6 +1,5 @@
 package me.fru1t.gitgood.feature.workout.swap
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,11 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -24,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.SwapScope
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButtonDefaults
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
@@ -146,30 +143,28 @@ internal fun SmartSwapConfirmationView(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      OutlinedButton(
-        onClick = { onEvent(SmartSwapUiEvent.BackToCandidatesClicked) },
+      ObsidianActionButton(
+        label = "Back to Candidates",
         enabled = !state.isApplying,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        border = BorderStroke(1.dp, colors.borderStrong),
-        colors = ButtonDefaults.outlinedButtonColors(
-          containerColor = colors.interactive,
-          contentColor = colors.inkPrimary,
-        ),
+        onClick = { onEvent(SmartSwapUiEvent.BackToCandidatesClicked) },
+        colors = ObsidianActionButtonDefaults.secondary(),
+        cornerRadius = GitGoodRadii.sm,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
         modifier = Modifier.weight(1f).testTag("swap_back_to_candidates_button"),
-      ) { Text(text = "Back to Candidates", style = typography.labelSm) }
+      )
 
-      Button(
-        onClick = { onEvent(SmartSwapUiEvent.ConfirmSwapClicked) },
+      ObsidianActionButton(
+        label = if (state.isApplying) "Swapping…" else "Confirm Swap",
         enabled = state.selectedScope != null && !state.isApplying,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        colors = ButtonDefaults.buttonColors(
+        onClick = { onEvent(SmartSwapUiEvent.ConfirmSwapClicked) },
+        colors = ObsidianActionButtonDefaults.primary(
           containerColor = colors.commit,
           contentColor = colors.inkInverse,
-          disabledContainerColor = colors.interactive,
-          disabledContentColor = colors.inkMuted,
         ),
+        cornerRadius = GitGoodRadii.sm,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
         modifier = Modifier.weight(1f).testTag("swap_confirm_button"),
-      ) { Text(text = if (state.isApplying) "Swapping…" else "Confirm Swap", style = typography.labelSm) }
+      )
     }
   }
 }

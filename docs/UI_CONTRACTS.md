@@ -9,8 +9,8 @@
 
 - **Obsidian Forge Tokens:** Dark-mode-first surfaces (`canvas #0B0E14`, `card #121721`, `elevated #1A2130`, `interactive #222B3E`, `completed #0E131B`); never use pure `#000000`.
 - **Tabular Numerals:** Enforce `mono*` (`fontFeatureSettings = "tnum"`) on all weights, reps, timers, levels, XP counters, and `[W][D][F]` badges.
-- **Touch Targets & Gym Ergonomics:** Achieved-value completion boxes `>= 48x44dp`; interactive filter/attribute pills `>= 40dp` hit zone; primary CTAs & floating footer `48–56dp` height.
-- **Responsive Breakpoints:** Z Fold folded `<= 360dp` (`344dp` preview, `12dp` horizontal padding, `responsiveSquareStepperSize = 38.dp`); standard phone `361–579dp` (`390dp` preview, `16dp` padding, `44.dp` steppers); Z Fold unfolded `>= 580dp` (`674dp` preview, `20dp` padding, adaptive 2-column grid).
+- **Touch Targets & Gym Ergonomics:** Achieved-value completion boxes `>= 48x44dp`; interactive filter/attribute pills `>= 40dp` hit zone; 3-tier `ObsidianActionButton` scale (`FULL 48dp / 16sp SemiBold`, `CARD 40–44dp / 14sp SemiBold`, `COMPACT <= 36dp / 12sp SemiBold`); floating footer `48–56dp` height.
+- **Responsive Breakpoints:** Canonical `GitGoodSpacing.screenHorizontal = 8.dp` near edge-to-edge padding across folded/phone canvases. Z Fold folded `<= 360dp` (`344dp` preview, `responsiveSquareStepperSize = 38.dp`); standard phone `361–579dp` (`390dp` preview, `44.dp` steppers); Z Fold unfolded `>= 580dp` (`674dp` preview, `44.dp` steppers, adaptive 2-column grid).
 - **Red-Accent Rule:** Reserve `colors.destructive` (`#EF4444`) strictly for irreversible destructive actions (`Delete Set`, `Discard Workout`, `Delete Commit`). Never use harsh red for `[F]` failure tags (`#C084FC`) or rough-day diffs (`roughDay`); the sole red UI-feedback exception is the View 5/6 `CompactEffortStrip` Effort=6 `"To Failure"` intensity band & summary readout (ADR-016, ADR-023).
 
 ---

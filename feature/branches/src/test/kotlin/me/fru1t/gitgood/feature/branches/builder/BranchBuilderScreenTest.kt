@@ -292,4 +292,42 @@ class BranchBuilderScreenTest {
     composeRule.onNodeWithTag("branch_builder_header_title").performTouchInput { click() }
     composeRule.onNodeWithTag("branch_builder_name_input").assertIsNotFocused()
   }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w344dp-h800dp-xxhdpi")
+  fun folded344dp_addWorkoutButtonsShareSingleRowWithoutOverlap() {
+    val content = BranchBuilderUiMapper.mapContent(
+      name = "",
+      orderedTemplateIds = emptyList(),
+      templatesById = emptyMap(),
+      exercisesById = emptyMap(),
+      defaultRestSeconds = 120,
+      isEditingActiveBranch = false,
+      balancePreview = null,
+      isComputingPreview = false,
+      hasUnsavedChanges = false,
+      isSubmitting = false,
+    )
+    composeRule.setContent {
+      GitGoodTheme {
+        BranchBuilderScreenContent(
+          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          onEvent = {},
+        )
+      }
+    }
+
+    val existingNode = composeRule.onNodeWithTag("branch_builder_add_existing_button")
+      .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+    val createNode = composeRule.onNodeWithTag("branch_builder_create_template_button")
+      .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+    val density = composeRule.density.density
+    val existingCenterY = (existingNode.boundsInRoot.top + existingNode.boundsInRoot.bottom) / 2f
+    val createCenterY = (createNode.boundsInRoot.top + createNode.boundsInRoot.bottom) / 2f
+
+    assertTrue(existingNode.boundsInRoot.right < createNode.boundsInRoot.left)
+    assertTrue(abs(existingCenterY - createCenterY) < 4f)
+    assertTrue(existingNode.boundsInRoot.height >= 44f * density - 1f && existingNode.boundsInRoot.height <= 52f * density)
+    assertTrue(createNode.boundsInRoot.height >= 44f * density - 1f && createNode.boundsInRoot.height <= 52f * density)
+  }
 }

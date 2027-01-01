@@ -1,17 +1,11 @@
 package me.fru1t.gitgood.feature.branches.builder
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -86,7 +81,7 @@ internal fun BranchWorkoutsCard(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        WorkoutAddButton(
+        ObsidianActionButton(
           label = "+ Add Existing",
           enabled = canAddMore,
           onClick = { onEvent(BranchBuilderUiEvent.OpenAttachTemplateDialog) },
@@ -94,7 +89,7 @@ internal fun BranchWorkoutsCard(
             .weight(1f)
             .testTag("branch_builder_add_existing_button"),
         )
-        WorkoutAddButton(
+        ObsidianActionButton(
           label = "+ Create New",
           enabled = canAddMore,
           onClick = { onEvent(BranchBuilderUiEvent.CreateNewTemplateClicked) },
@@ -119,42 +114,6 @@ internal fun BranchWorkoutsCard(
         style = typography.labelSm,
         color = hintColor,
         modifier = Modifier.testTag("branch_builder_workout_count_hint"),
-      )
-    }
-  }
-}
-
-@Composable
-private fun WorkoutAddButton(
-  label: String,
-  enabled: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
-
-  Surface(
-    onClick = onClick,
-    enabled = enabled,
-    shape = RoundedCornerShape(GitGoodRadii.md),
-    color = if (enabled) colors.interactive else colors.completed,
-    border = BorderStroke(
-      width = 1.dp,
-      color = if (enabled) colors.borderStrong else colors.border,
-    ),
-    modifier = modifier.defaultMinSize(minHeight = 44.dp),
-  ) {
-    Box(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = label,
-        style = typography.labelSm,
-        color = if (enabled) colors.inkPrimary else colors.inkMuted,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
       )
     }
   }

@@ -3,17 +3,11 @@ package me.fru1t.gitgood.feature.workout.footer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +29,8 @@ import me.fru1t.gitgood.core.ui.ModalScrimScaffold
 import me.fru1t.gitgood.core.ui.ScrimDismissBehavior
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButton
+import me.fru1t.gitgood.core.ui.components.ObsidianActionButtonDefaults
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -150,77 +146,77 @@ fun ActiveSessionFooterDrawer(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            OutlinedButton(
+            ObsidianActionButton(
+              label = "−30s",
               onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(-30)) },
               enabled = restActive,
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              border = BorderStroke(1.dp, colors.borderStrong),
-              colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colors.interactive,
-                contentColor = colors.inkPrimary,
-              ),
+              colors = ObsidianActionButtonDefaults.secondary(),
+              cornerRadius = GitGoodRadii.sm,
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+              useMonospace = true,
               modifier = Modifier.weight(1f).testTag("footer_drawer_rest_minus_30"),
-            ) { Text("−30s", style = typography.monoLabelSm) }
-            OutlinedButton(
+            )
+            ObsidianActionButton(
+              label = "+30s",
               onClick = { onEvent(FooterUiEvent.AdjustRestSeconds(30)) },
               enabled = restActive,
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              border = BorderStroke(1.dp, colors.borderStrong),
-              colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colors.interactive,
-                contentColor = colors.inkPrimary,
-              ),
+              colors = ObsidianActionButtonDefaults.secondary(),
+              cornerRadius = GitGoodRadii.sm,
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+              useMonospace = true,
               modifier = Modifier.weight(1f).testTag("footer_drawer_rest_plus_30"),
-            ) { Text("+30s", style = typography.monoLabelSm) }
-            OutlinedButton(
+            )
+            ObsidianActionButton(
+              label = "Skip",
               onClick = { onEvent(FooterUiEvent.SkipRest) },
               enabled = restActive,
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              border = BorderStroke(1.dp, colors.legendarySoftBorder),
-              colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colors.interactive,
+              colors = ObsidianActionButtonDefaults.secondary(
                 contentColor = colors.legendaryHi,
+                borderColor = colors.legendarySoftBorder,
               ),
+              cornerRadius = GitGoodRadii.sm,
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
               modifier = Modifier.weight(1f).testTag("footer_drawer_rest_skip"),
-            ) { Text("Skip", style = typography.monoLabelSm) }
+            )
           }
           if (!restActive) {
-            OutlinedButton(
+            ObsidianActionButton(
+              label = "Start Manual Rest",
               onClick = { onEvent(FooterUiEvent.StartManualRest) },
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              border = BorderStroke(1.dp, colors.resumeSoftBorder),
-              colors = ButtonDefaults.outlinedButtonColors(
+              colors = ObsidianActionButtonDefaults.softAccent(
                 containerColor = colors.resumeSoftFill,
                 contentColor = colors.resumeHi,
+                borderColor = colors.resumeSoftBorder,
               ),
+              cornerRadius = GitGoodRadii.sm,
               modifier = Modifier.fillMaxWidth().testTag("footer_drawer_rest_start"),
-            ) { Text("Start Manual Rest", style = typography.labelSm) }
+            )
           }
         } else {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Button(
+            ObsidianActionButton(
+              label = if (state.stopwatchRunning) "Pause" else "Start",
               onClick = { onEvent(FooterUiEvent.ToggleStopwatch) },
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              colors = ButtonDefaults.buttonColors(
+              colors = ObsidianActionButtonDefaults.softAccent(
                 containerColor = colors.xpSoftFill,
                 contentColor = colors.xpHi,
+                borderColor = colors.xpSoftBorder,
               ),
-              border = BorderStroke(1.dp, colors.xpSoftBorder),
+              cornerRadius = GitGoodRadii.sm,
               modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_toggle"),
-            ) { Text(if (state.stopwatchRunning) "Pause" else "Start", style = typography.monoLabelSm) }
-            OutlinedButton(
+            )
+            ObsidianActionButton(
+              label = "Reset",
               onClick = { onEvent(FooterUiEvent.ResetStopwatch) },
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              border = BorderStroke(1.dp, colors.borderStrong),
-              colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colors.interactive,
+              colors = ObsidianActionButtonDefaults.secondary(
                 contentColor = colors.inkSecondary,
               ),
+              cornerRadius = GitGoodRadii.sm,
               modifier = Modifier.weight(1f).testTag("footer_drawer_stopwatch_reset"),
-            ) { Text("Reset", style = typography.monoLabelSm) }
+            )
           }
         }
       }
@@ -230,49 +226,29 @@ fun ActiveSessionFooterDrawer(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      OutlinedButton(
+      ObsidianActionButton(
+        label = "Discard Workout",
         onClick = { onEvent(FooterUiEvent.RequestDiscardWorkout) },
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        border = BorderStroke(1.dp, colors.destructiveSoftBorder),
-        colors = ButtonDefaults.outlinedButtonColors(
-          containerColor = colors.destructiveSoftFill,
-          contentColor = colors.destructive,
-        ),
+        colors = ObsidianActionButtonDefaults.destructiveSoft(),
+        cornerRadius = GitGoodRadii.sm,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_discard"),
-      ) {
-        Text(
-          text = "Discard Workout",
-          style = typography.monoLabelSm,
-          maxLines = 1,
-          softWrap = false,
-        )
-      }
+        modifier = Modifier.weight(1f).testTag("footer_drawer_discard"),
+      )
 
-      Button(
+      ObsidianActionButton(
+        label = if (state.isCommitting) "Committing…" else "Finish Early",
         onClick = { onEvent(FooterUiEvent.FinishEarlyClicked) },
         enabled = state.canFinishEarly && !state.isCommitting,
-        shape = RoundedCornerShape(GitGoodRadii.sm),
-        colors = ButtonDefaults.buttonColors(
+        colors = ObsidianActionButtonDefaults.softAccent(
           containerColor = colors.commitSoftFill,
           contentColor = colors.commitHi,
+          borderColor = colors.commitSoftBorder,
           disabledContainerColor = colors.card,
-          disabledContentColor = colors.inkMuted,
         ),
-        border = BorderStroke(
-          1.dp,
-          if (state.canFinishEarly) colors.commitSoftBorder else colors.border,
-        ),
+        cornerRadius = GitGoodRadii.sm,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_finish_early"),
-      ) {
-        Text(
-          text = if (state.isCommitting) "Committing…" else "Finish Early",
-          style = typography.labelSm,
-          maxLines = 1,
-          softWrap = false,
-        )
-      }
+        modifier = Modifier.weight(1f).testTag("footer_drawer_finish_early"),
+      )
     }
     }
   }

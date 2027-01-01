@@ -22,6 +22,7 @@ Select-String -Path core/contracts/src/main/kotlin/me/fru1t/gitgood/core/contrac
 - **Views 1–30 table:** Keep every `NavRoute`, owning `:feature:*` module, `*Screen.kt`, `*ViewModel.kt`, and in-screen overlay path accurate.
 - **UseCases & Engines:** Update interface → implementation rows if any `*UseCase` or `:engine:*` entrypoint changed.
 - **Persistence / Tokens / Tooling:** Refresh Room DB version/DAOs, DataStore/Tink qualifiers, `core/ui-common` theme files, `:tools:sim` modes, and `app/src/debug/` extras if touched.
+- **Design tokens (`design-prototype/DESIGN_TOKENS.md`):** Synchronize `design-prototype/DESIGN_TOKENS.md` whenever colors, typography, radii, spacing, or button/stepper tokens change in `core/ui-common/.../theme/`.
 - **UI contracts (`docs/UI_CONTRACTS.md`):** Update screen-group UX rules or `⋮`/TalkBack gesture exceptions when cross-screen interaction behavior changes.
 - **Stay lean:** Target `~100–140` lines per living doc — link to live code rather than duplicating prose.
 

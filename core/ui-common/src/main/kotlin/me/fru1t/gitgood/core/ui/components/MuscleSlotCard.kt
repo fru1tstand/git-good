@@ -16,16 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -181,49 +175,31 @@ fun MuscleSlotCard(
         bottomContent()
       }
 
-      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          OutlinedButton(
-            onClick = onPickExercise,
-            shape = RoundedCornerShape(GitGoodRadii.sm),
-            border = BorderStroke(1.dp, colors.borderStrong),
-            colors = ButtonDefaults.outlinedButtonColors(
-              containerColor = colors.interactive,
-              contentColor = colors.inkPrimary,
-            ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_pick"),
-          ) {
-            Text(
-              text = "Pick Exercise",
-              style = typography.titleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-              maxLines = 1,
-              softWrap = false,
-            )
-          }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        ObsidianActionButton(
+          label = "Pick Exercise",
+          onClick = onPickExercise,
+          colors = ObsidianActionButtonDefaults.secondary(),
+          cornerRadius = GitGoodRadii.sm,
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+          modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_pick"),
+        )
 
-          if (showAutoFill) {
-            Button(
-              onClick = onAutoFill,
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              colors = ButtonDefaults.buttonColors(
-                containerColor = colors.xp,
-                contentColor = colors.inkInverse,
-              ),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_autofill"),
-            ) {
-              Text(
-                text = "✦ Auto-Fill",
-                style = typography.titleMd.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                softWrap = false,
-              )
-            }
-          }
+        if (showAutoFill) {
+          ObsidianActionButton(
+            label = "✦ Auto-Fill",
+            onClick = onAutoFill,
+            colors = ObsidianActionButtonDefaults.primary(
+              containerColor = colors.xp,
+              contentColor = colors.inkInverse,
+            ),
+            cornerRadius = GitGoodRadii.sm,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f).height(40.dp).testTag("${tagPrefix}_autofill"),
+          )
         }
       }
     }
