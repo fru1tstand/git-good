@@ -47,6 +47,8 @@ export function createLiveMirrorClient(ctx, options = {}) {
   const ctx2d = canvas.getContext('2d');
 
   let activeSerial = '';
+  let activeWsUrl = '';
+  let activeToken = '';
   let ws = null;
   let decoder = null;
   let configureSeq = 0;
@@ -81,7 +83,8 @@ export function createLiveMirrorClient(ctx, options = {}) {
   let permanentPngOnly = !VideoDecoderCtor || !EncodedVideoChunkCtor;
   let needsResyncOnVisible = false;
   let recoveryFailureTimestamps = [];
-  let lastReportedDegradedSig = '';
+  const reportedDegradedReasons = new Set();
+  let suspendedForRestart = false;
   let destroyed = false;
 
   const frameTimes = [];
@@ -104,7 +107,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function maybeReportMirrorIssue({ reason, detail } = {}) {
-    if (destroyed || getDocumentHiddenFn() || !isDeviceOnline()) return;
+    if (destroyed || suspendedForRestart || getDocumentHiddenFn() || !isDeviceOnline()) return;
     if (/another view/i.test(String(detail || ''))) return;
     ctx.reportMirrorIssue?.({
       reason,
@@ -192,8 +195,9 @@ export function createLiveMirrorClient(ctx, options = {}) {
       state.liveMeta.backend === 'device-hub' &&
       state.liveMeta.transport === 'ws';
     if (isHealthyDeviceHub) {
-      lastReportedDegradedSig = '';
+      reportedDegradedReasons.clear();
       if (paintedSinceRecovery >= healthyPaintResetCount) {
+        ctx.clearAutoMirrorIssue?.();
         ctx.resetMirrorIssueDismissal?.();
       }
     }
@@ -284,11 +288,11 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function armStallWatchdog(reason, timeoutMs = stallTimeoutMs) {
-    if (destroyed || frozen || manualResyncPending || stallTimer !== null || getDocumentHiddenFn()) return;
+    if (destroyed || suspendedForRestart || frozen || manualResyncPending || stallTimer !== null || getDocumentHiddenFn()) return;
     if (!ws || ws.readyState !== WS_OPEN || state.liveMeta.mode !== 'h264') return;
     stallTimer = setTimeout(() => {
       stallTimer = null;
-      if (destroyed || frozen || manualResyncPending || getDocumentHiddenFn()) return;
+      if (destroyed || suspendedForRestart || frozen || manualResyncPending || getDocumentHiddenFn()) return;
       if (!ws || ws.readyState !== WS_OPEN || state.liveMeta.mode !== 'h264') return;
       recoveryInFlight = false;
       triggerRecovery(reason || 'resync_timeout');
@@ -296,7 +300,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function triggerRecovery(reason = 'decode_error') {
-    if (destroyed || frozen || mcpFallbackActive || !activeSerial) return;
+    if (destroyed || suspendedForRestart || frozen || mcpFallbackActive || !activeSerial) return;
     if (state.liveMeta.mode && state.liveMeta.mode !== 'h264') return;
     if (recoveryInFlight) return;
     if (getDocumentHiddenFn()) {
@@ -644,6 +648,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
     if (!preserveEscalation) {
       consecutiveRecoveryFailures = 0;
       recoveryFailureTimestamps = [];
+      reportedDegradedReasons.clear();
       needsResyncOnVisible = false;
       permanentPngOnly = !VideoDecoderCtor || !EncodedVideoChunkCtor;
     }
@@ -684,6 +689,8 @@ export function createLiveMirrorClient(ctx, options = {}) {
     lastPps = null;
     pendingPngBlob = null;
     activeSerial = '';
+    activeWsUrl = '';
+    activeToken = '';
     if (clearCanvas && canvas.width && canvas.height) {
       ctx2d.clearRect(0, 0, canvas.width, canvas.height);
     }
@@ -707,11 +714,13 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function connect(serial, { force = false, preserveEscalation = false } = {}) {
-    if (destroyed) return Promise.resolve();
+    if (destroyed || suspendedForRestart) return Promise.resolve();
     if (!serial) {
       return disconnect({ clearCanvas: true, preserveEscalation: false });
     }
-    if (!force && serial === activeSerial && (ws?.readyState === WS_OPEN || ws?.readyState === WS_CONNECTING || mcpFallbackActive)) {
+    const mirror = state.liveMirrorInfo;
+    const endpointChanged = Boolean(mirror?.wsUrl && (mirror.wsUrl !== activeWsUrl || mirror.token !== activeToken));
+    if (!force && !endpointChanged && serial === activeSerial && (ws?.readyState === WS_OPEN || ws?.readyState === WS_CONNECTING || mcpFallbackActive)) {
       return Promise.resolve();
     }
     const prevSocketOpen = Boolean(ws && (ws.readyState === WS_OPEN || ws.readyState === WS_CONNECTING));
@@ -730,19 +739,21 @@ export function createLiveMirrorClient(ctx, options = {}) {
       orientationCorrection: 0,
     });
 
-    const mirror = state.liveMirrorInfo;
     if (!mirror?.available || !mirror.wsUrl || !mirror.token) {
       startMcpFallback(serial, seq, 'WebSocket mirror info unavailable');
       return Promise.resolve();
     }
 
     const openSocket = () => {
-      if (seq !== connectionSeq || destroyed) return;
+      if (seq !== connectionSeq || destroyed || suspendedForRestart) return;
       const wantPng = permanentPngOnly || !VideoDecoderCtor || !EncodedVideoChunkCtor;
       const url = `${mirror.wsUrl}?device=${encodeURIComponent(serial)}&token=${encodeURIComponent(mirror.token)}${wantPng ? '&mode=png' : ''}`;
       let opened = false;
+      let serverRestarting = false;
 
       try {
+        activeWsUrl = mirror.wsUrl;
+        activeToken = mirror.token;
         const sock = new WebSocketCtor(url);
         sock.binaryType = 'arraybuffer';
         ws = sock;
@@ -784,6 +795,14 @@ export function createLiveMirrorClient(ctx, options = {}) {
               updateMeta(metaPatch);
             } else if (msg.type === 'status') {
               const nextState = msg.state || 'streaming';
+              if (nextState === 'restarting') {
+                serverRestarting = true;
+                updateMeta({
+                  state: 'restarting',
+                  statusMessage: msg.message || 'Restarting plugin…',
+                });
+                return;
+              }
               const nextBackend = msg.backend || state.liveMeta.backend;
               const nextMode = msg.mode || state.liveMeta.mode;
               const isDegradedBackend = nextBackend === 'screenrecord' || nextMode === 'png' || nextBackend === 'png';
@@ -800,10 +819,16 @@ export function createLiveMirrorClient(ctx, options = {}) {
                 patch.statusMessage = msg.message || '';
               }
               updateMeta(patch);
-              if (nextBackend === 'screenrecord' && msg.message && !/another view/i.test(msg.message)) {
+              if (
+                nextBackend === 'screenrecord' &&
+                nextState !== 'reconnecting' &&
+                nextState !== 'resyncing' &&
+                msg.message &&
+                !/another view/i.test(msg.message)
+              ) {
                 const sig = `screenrecord|${msg.message}`;
-                if (lastReportedDegradedSig !== sig) {
-                  lastReportedDegradedSig = sig;
+                if (!reportedDegradedReasons.has(sig)) {
+                  reportedDegradedReasons.add(sig);
                   maybeReportMirrorIssue({ reason: 'device_hub_degraded', detail: msg.message });
                 }
               }
@@ -833,13 +858,22 @@ export function createLiveMirrorClient(ctx, options = {}) {
           clearManualResyncTimer();
           manualResyncPending = false;
           recoveryInFlight = false;
+          if (suspendedForRestart || serverRestarting) {
+            if (serverRestarting && !suspendedForRestart) {
+              updateMeta({
+                state: 'restarting',
+                statusMessage: state.liveMeta.statusMessage || 'Restarting plugin…',
+              });
+            }
+            return;
+          }
           if (!opened) {
             startMcpFallback(serial, seq, 'WebSocket mirror closed before opening');
             return;
           }
           updateMeta({ state: 'reconnecting' });
           reconnectTimer = setTimeout(() => {
-            if (!destroyed && seq === connectionSeq && activeSerial === serial && state.selectedDevice === serial) {
+            if (!destroyed && !suspendedForRestart && seq === connectionSeq && activeSerial === serial && state.selectedDevice === serial) {
               void connect(serial, { force: true, preserveEscalation: true });
             }
           }, reconnectBackoffBaseMs);
@@ -885,7 +919,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function resync({ reason = 'manual', forceDeviceHub = false } = {}) {
-    if (destroyed || frozen) return;
+    if (destroyed || suspendedForRestart || frozen) return;
     if (!activeSerial) {
       if (state.selectedDevice) {
         void connect(state.selectedDevice, { force: true });
@@ -949,7 +983,7 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
 
   function onVisibilityChange() {
-    if (destroyed) return;
+    if (destroyed || suspendedForRestart) return;
     if (getDocumentHiddenFn()) {
       clearStallWatchdog();
       if (rafId !== null) {
@@ -981,9 +1015,28 @@ export function createLiveMirrorClient(ctx, options = {}) {
   }
   visibilityTarget?.addEventListener?.('visibilitychange', onVisibilityChange);
 
+  function suspendForRestart() {
+    if (destroyed) return Promise.resolve();
+    suspendedForRestart = true;
+    const closePromise = disconnect({ clearCanvas: false, preserveEscalation: false });
+    updateMeta({ state: 'restarting', statusMessage: 'Restarting plugin…' });
+    return closePromise;
+  }
+
+  function resumeAfterRestart({ serial = state.selectedDevice, force = true } = {}) {
+    suspendedForRestart = false;
+    if (destroyed) return Promise.resolve();
+    if (serial && isDeviceOnline()) {
+      return connect(serial, { force });
+    }
+    updateMeta({ state: 'idle', statusMessage: '' });
+    return Promise.resolve();
+  }
+
   function destroy() {
     if (destroyed) return Promise.resolve();
     destroyed = true;
+    suspendedForRestart = false;
     visibilityTarget?.removeEventListener?.('visibilitychange', onVisibilityChange);
     return disconnect({ clearCanvas: false, preserveEscalation: false });
   }
@@ -1014,6 +1067,8 @@ export function createLiveMirrorClient(ctx, options = {}) {
   return {
     connect,
     disconnect,
+    suspendForRestart,
+    resumeAfterRestart,
     destroy,
     setFrozen,
     resync,

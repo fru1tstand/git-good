@@ -294,7 +294,9 @@ test('MCP tools/list & resources/read expose exact _meta entrypoints, 42 app-onl
       assert.ok(htmlText.length > 1000 && Buffer.byteLength(htmlText, 'utf8') < 10 * 1024 * 1024);
       assert.doesNotMatch(htmlText, /<script[^>]+src=/i);
       assert.doesNotMatch(htmlText, /<link[^>]+rel=["']stylesheet["']/i);
-      assert.match(htmlText, /statusBannerCopyHint/);
+      assert.match(htmlText, /statusBannerCommentHint/);
+      assert.match(htmlText, /Click to add comment/);
+      assert.doesNotMatch(htmlText, /Click to copy/);
       assert.match(htmlText, /save_draft_comment/);
       assert.match(htmlText, /projectSelect/);
       assert.match(htmlText, /modelSelect/);

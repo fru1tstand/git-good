@@ -26,13 +26,15 @@ export function initViewport(ctx) {
             ? 'PNG'
             : 'H264';
     const fpsSuffix = m.fps > 0 ? ` · ${m.fps}fps` : '';
-    el.metaLiveText.textContent = m.state === 'connecting'
-      ? 'CONNECTING'
-      : m.state === 'resyncing'
-        ? 'RESYNCING'
-        : m.state === 'reconnecting'
-          ? 'RECONNECTING'
-          : `LIVE · ${tag}${fpsSuffix}`;
+    el.metaLiveText.textContent = m.state === 'restarting'
+      ? 'RESTARTING'
+      : m.state === 'connecting'
+        ? 'CONNECTING'
+        : m.state === 'resyncing'
+          ? 'RESYNCING'
+          : m.state === 'reconnecting'
+            ? 'RECONNECTING'
+            : `LIVE · ${tag}${fpsSuffix}`;
     if (el.metaLivePill) {
       const isDegraded =
         m.transport === 'mcp' ||
@@ -45,9 +47,13 @@ export function initViewport(ctx) {
         tag,
         m.codec,
         detail,
-        isDegraded ? 'Click to retry Device Hub H.264' : 'Click to resync live stream',
+        m.state === 'restarting'
+          ? 'Plugin restarting…'
+          : isDegraded
+            ? 'Click to retry Device Hub H.264'
+            : 'Click to resync live stream',
       ].filter(Boolean).join(' · ');
-      el.metaLivePill.classList.toggle('resyncing', m.state === 'resyncing' || m.state === 'reconnecting');
+      el.metaLivePill.classList.toggle('resyncing', m.state === 'resyncing' || m.state === 'reconnecting' || m.state === 'restarting');
       el.metaLivePill.classList.toggle('degraded', isDegraded);
     }
     const dev = state.devices.find((d) => d.serial === state.selectedDevice);
@@ -58,13 +64,15 @@ export function initViewport(ctx) {
     el.liveConnectingOverlay.classList.toggle('hidden', !showConnecting);
     if (showConnecting) {
       el.liveConnectingText.textContent =
-        m.state === 'error' && m.statusMessage
-          ? `Live mirror error: ${m.statusMessage}`
-          : m.state === 'resyncing'
-            ? 'Resyncing live mirror…'
-            : m.state === 'reconnecting'
-              ? 'Reconnecting live mirror…'
-              : 'Connecting live mirror…';
+        m.state === 'restarting'
+          ? 'Restarting plugin…'
+          : m.state === 'error' && m.statusMessage
+            ? `Live mirror error: ${m.statusMessage}`
+            : m.state === 'resyncing'
+              ? 'Resyncing live mirror…'
+              : m.state === 'reconnecting'
+                ? 'Reconnecting live mirror…'
+                : 'Connecting live mirror…';
     }
     ctx.syncLiveSlotStatus?.();
   }

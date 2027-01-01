@@ -26,7 +26,9 @@ import {
   KEYCODE_TO_ANDROID_INT,
   mapCanvasPointToDevice,
   parseDeviceHubVideoPacket,
+  readLastListeningPort,
 } from './lib/device-hub-bridge.mjs';
+import { computeSidecarSnapshot, createPluginStatusService } from './lib/plugin-status.mjs';
 import { ALLOWED_KEYCODES } from './lib/route-catalog.mjs';
 import { createSessionStore } from './lib/session-store.mjs';
 import { createAdbService, parseActiveDisplayInfo } from './lib/adb-service.mjs';
@@ -2162,4 +2164,339 @@ test('UI DOM contract & legacy HTTP fallback removal check', () => {
 
   assert.equal(fs.existsSync(path.join(drDir, 'server.mjs')), false);
   assert.equal(fs.existsSync(path.join(drDir, 'public')), false);
+});
+
+test('readLastListeningPort backward chunked scan handles >16KB tails and chunk boundaries', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-hublog-test-'));
+  try {
+    const bigLog = path.join(tmpDir, 'sidecar-big.log');
+    const header = '2026-12-31T00:00:00Z Device Hub listening on http://localhost:43123\n';
+    const tail = `${'2026-12-31T01:00:00Z heartbeat frame decoded ok\n'.repeat(3000)}`;
+    fs.writeFileSync(bigLog, header + tail, 'utf8');
+    assert.ok(fs.statSync(bigLog).size > 128 * 1024);
+    assert.equal(readLastListeningPort(bigLog), 43123);
+
+    const mgr = createDeviceHubManager({
+      logPaths: [bigLog],
+      fetchFn: async (url) => {
+        assert.equal(url, 'http://127.0.0.1:43123/api/status');
+        return { ok: true, json: async () => ({ status: 'ok' }) };
+      },
+    });
+    const ep = await mgr.ensureReady();
+    assert.equal(ep.port, 43123);
+
+    // Chunk boundary straddling test with small chunkBytes=128
+    const boundaryLog = path.join(tmpDir, 'sidecar-boundary.log');
+    const prefix = 'x'.repeat(105);
+    const listening = 'Device Hub listening on http://localhost:51999\n';
+    const suffix = 'y'.repeat(130);
+    fs.writeFileSync(boundaryLog, prefix + listening + suffix, 'utf8');
+    assert.equal(readLastListeningPort(boundaryLog, { chunkBytes: 128, overlapBytes: 64 }), 51999);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('mirrorServer.stopSessions notifies restarting, releases Device Hub, and plugin-status runs onBeforeRestart before restart_mcp', async () => {
+  const adb = createFakeAdb();
+  let hubClosed = false;
+  let invalidatedReason = null;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    deviceHubManager: {
+      ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }),
+      invalidateEndpoint: (r) => { invalidatedReason = r; },
+      stop: () => {},
+    },
+    openDeviceHubSessionFn: (cbs) => {
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+      }, 15);
+      return { isOpen: () => !hubClosed, sendJson: () => true, close: () => { hubClosed = true; } };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  try {
+    const info = await mirror.start();
+    const ws = new WebSocket(`${info.wsUrl}?device=FOLD7&token=${info.token}`);
+    const statuses = [];
+    let closeCode = null;
+    ws.addEventListener('message', (evt) => {
+      if (typeof evt.data === 'string') statuses.push(JSON.parse(evt.data));
+    });
+    ws.addEventListener('close', (evt) => { closeCode = evt.code; });
+
+    await waitForCondition(() => mirror.getActiveSessionCount() === 1 && statuses.some((m) => m.type === 'meta'), 2000, 'Session active');
+    mirror.stopSessions('plugin_restarting');
+    await waitForCondition(() => closeCode === 1001, 2000, 'Client closed with 1001');
+
+    assert.equal(mirror.getActiveSessionCount(), 0);
+    assert.equal(hubClosed, true);
+    assert.equal(invalidatedReason, 'plugin_restarting');
+    assert.ok(statuses.some((m) => m.type === 'status' && m.state === 'restarting' && m.message === 'plugin_restarting'));
+  } finally {
+    await mirror.stop();
+  }
+
+  // Verify onBeforeRestart fires before restart_mcp
+  const callOrder = [];
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-ps-order-'));
+  try {
+    const distHtml = path.join(tmpRepo, 'tools', 'design-reviewer', 'dist', 'app.html');
+    fs.mkdirSync(path.dirname(distHtml), { recursive: true });
+    fs.writeFileSync(distHtml, '<html>data-ui-build="0000000000000000"</html>', 'utf8');
+    const sidecarFp = computeSidecarSnapshot(tmpRepo).hash;
+    const ps = createPluginStatusService({
+      repoRoot: tmpRepo,
+      appHtmlPath: distHtml,
+      sidecarRespawnTimeoutMs: 500,
+      execRunner: async () => ({ stdout: '', stderr: '' }),
+      dispatchStore: {
+        isSidecarAlive: () => true,
+        readSidecarStatus: () => ({ pid: process.pid + 1000, sidecarFingerprint: sidecarFp }),
+        sendSidecarRequest: async (action) => {
+          callOrder.push(`ipc:${action}`);
+          return { serverName: 'gitgood-lab_gitgood-lab', alreadyRunning: true };
+        },
+      },
+      onBeforeRestart: async ({ reason }) => {
+        callOrder.push(`before:${reason}`);
+      },
+    });
+    await ps.restartPlugin();
+    const beforeIdx = callOrder.indexOf('before:plugin_restarting');
+    const restartIdx = callOrder.indexOf('ipc:restart_mcp');
+    assert.ok(beforeIdx >= 0 && restartIdx > beforeIdx, `Expected onBeforeRestart before restart_mcp: ${JSON.stringify(callOrder)}`);
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('client+server integration: suspendForRestart preserves canvas without fallback/issues, rotates wsUrl/token, and secondary pane handles server restarting', async () => {
+  const adb = createFakeAdb();
+  const mirror1 = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    deviceHubManager: { ensureReady: async () => ({ port: 12345, wsUrl: 'ws://127.0.0.1:12345/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 10, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    displayWatchIntervalMs: 0,
+  });
+  const mirror2 = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    deviceHubManager: { ensureReady: async () => ({ port: 12346, wsUrl: 'ws://127.0.0.1:12346/mirror/ws', owned: false }), stop: () => {} },
+    openDeviceHubSessionFn: (cbs) => {
+      setTimeout(() => {
+        cbs.onConnected?.();
+        cbs.onConfig?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          codec: 'avc1.640034', timestampMs: 0, payload: SAMPLE_SPS_PPS,
+        });
+        cbs.onFrame?.({
+          displayId: 0, width: 1080, height: 2520,
+          displayOrientation: 0, displayOrientationCorrection: 0,
+          isKeyframe: true, timestampMs: 25, payload: SAMPLE_IDR,
+        });
+      }, 15);
+      return { isOpen: () => true, sendJson: () => true, close: () => {} };
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const toolCalls = [];
+  const harness1 = createClientHarness();
+  harness1.ctx.callTool = async (name) => { toolCalls.push(name); return {}; };
+  const client1 = createLiveMirrorClient(harness1.ctx, harness1.clientOptions);
+
+  const harness2 = createClientHarness();
+  const client2 = createLiveMirrorClient(harness2.ctx, harness2.clientOptions);
+
+  try {
+    const info1 = await mirror1.start();
+    const info2 = await mirror2.start();
+    harness1.state.liveMirrorInfo = { available: true, wsUrl: info1.wsUrl, token: info1.token };
+    harness2.state.liveMirrorInfo = { available: true, wsUrl: info1.wsUrl, token: info1.token };
+
+    await client1.connect('FOLD7');
+    await client2.connect('FOLD7');
+    await waitForCondition(() => harness1.drawCalls.length >= 1 && harness2.drawCalls.length >= 1, 2000, 'Both clients painted initial frame');
+
+    // Primary pane suspends for restart, secondary pane gets serverRestarting via stopSessions()
+    await client1.suspendForRestart();
+    assert.equal(harness1.state.liveMeta.state, 'restarting');
+    assert.equal(harness1.drawCalls.length, 1);
+
+    mirror1.stopSessions('plugin_restarting');
+    await mirror1.stop();
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(harness1.reportedIssues.length, 0);
+    assert.equal(toolCalls.includes('get_live_frame'), false);
+    assert.equal(harness2.state.liveMeta.state, 'restarting');
+    assert.equal(harness2.reportedIssues.length, 0);
+
+    // Resume on rotated wsUrl + token
+    harness1.state.liveMirrorInfo = { available: true, wsUrl: info2.wsUrl, token: info2.token };
+    await client1.resumeAfterRestart({ serial: 'FOLD7', force: true });
+    await waitForCondition(() => harness1.drawCalls.length >= 2, 2000, 'Resumed on new mirror server');
+    assert.equal(harness1.state.liveMeta.state, 'streaming');
+    assert.equal(harness1.reportedIssues.length, 0);
+  } finally {
+    await client1.destroy();
+    await client2.destroy();
+    await mirror1.stop().catch(() => {});
+    await mirror2.stop().catch(() => {});
+  }
+});
+
+test('client+server integration: degraded screenrecord episode (reconnecting -> resyncing -> streaming) deduplicates and clearAutoMirrorIssue respects edits', async () => {
+  const adb = createFakeAdb();
+  let spawnCount = 0;
+
+  const mirror = createLiveMirrorServer({
+    adbService: adb,
+    enableDeviceHub: true,
+    screenrecordRetryBaseMs: 20,
+    screenrecordRetryMaxMs: 30,
+    deviceHubManager: {
+      ensureReady: async () => { throw new Error('Jetski shared Device Hub sidecar unavailable'); },
+      invalidateEndpoint: () => {},
+      stop: () => {},
+    },
+    spawnFn: () => {
+      spawnCount += 1;
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => {};
+      setTimeout(() => {
+        if (spawnCount <= 2) {
+          child.emit('close', 1);
+        } else {
+          child.stdout.write(Buffer.concat([SAMPLE_SPS_PPS, SAMPLE_IDR]));
+        }
+      }, 15);
+      return child;
+    },
+    displayWatchIntervalMs: 0,
+  });
+
+  const harness = createClientHarness();
+  const client = createLiveMirrorClient(harness.ctx, harness.clientOptions);
+
+  try {
+    const info = await mirror.start();
+    harness.state.liveMirrorInfo = { available: true, wsUrl: info.wsUrl, token: info.token };
+    await client.connect('FOLD7');
+
+    await waitForCondition(
+      () => spawnCount >= 3 && harness.drawCalls.length >= 1,
+      3000,
+      'Screenrecord emitted reconnecting -> resyncing -> streaming',
+    );
+    assert.equal(harness.reportedIssues.length, 1);
+  } finally {
+    await client.destroy();
+    await mirror.stop();
+  }
+
+  // Test clearAutoMirrorIssue on initFeedbackDrawer (unedited vs edited vs hydrated)
+  const makeClassList = () => {
+    const set = new Set();
+    return { add: (c) => set.add(c), remove: (c) => set.delete(c), toggle: () => {}, contains: (c) => set.has(c) };
+  };
+  const makeNode = () => {
+    const n = {
+      className: '', innerHTML: '', textContent: '', dataset: {}, children: [],
+      classList: makeClassList(), addEventListener: () => {},
+      appendChild: (c) => { n.children.push(c); return c; },
+      querySelector: () => makeNode(),
+    };
+    return n;
+  };
+  const deletedUids = [];
+  const state = {
+    viewMode: 'live', selectedDevice: 'FOLD7', devices: [], snapshots: [], comments: [],
+    liveMeta: { state: 'streaming' }, dispatch: { prefs: {}, sidecar: {} }, dispatching: false,
+  };
+  const noopBtn = { disabled: false, textContent: '', title: '', addEventListener: () => {} };
+  const ctx = {
+    app: { getHostCapabilities: () => ({}) },
+    state,
+    el: {
+      liveDeviceSlot: { classList: makeClassList(), innerHTML: '', querySelector: () => null },
+      drawerOpenBadge: { textContent: '' },
+      compactFeedbackBadge: { textContent: '' },
+      snapCountBadge: { textContent: '', classList: makeClassList() },
+      addressCommentsBtn: { ...noopBtn },
+      copyPromptBtn: { ...noopBtn },
+      clearDraftsBtn: { ...noopBtn },
+      commentsList: makeNode(),
+    },
+    escapeHtml: (s) => String(s ?? ''),
+    formatTime: () => '',
+    showToast: () => {},
+    showBanner: () => {},
+    copyTextToClipboard: async () => true,
+    callTool: async (name, args) => { if (name === 'delete_draft_comment') deletedUids.push(args.uid); return {}; },
+    hasOnlineDevice: () => false,
+    openConfirmModal: () => {},
+    ensureSnapshotImage: async () => null,
+    renderAll: () => ctx.renderDrawer?.(),
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: () => makeNode() };
+  try {
+    initFeedbackDrawer(ctx);
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub down' });
+    assert.equal(state.comments.length, 1);
+    assert.equal(ctx.clearAutoMirrorIssue(), true);
+    assert.equal(state.comments.length, 0);
+    assert.deepEqual(deletedUids, ['plugin_auto_live_mirror_error']);
+
+    // Edited comment is preserved
+    ctx.reportMirrorIssue({ reason: 'device_hub_degraded', backend: 'screenrecord', mode: 'h264', detail: 'Hub down' });
+    state.comments[0].text += '\n\nhuman note: keep me';
+    assert.equal(ctx.clearAutoMirrorIssue(), false);
+    assert.equal(state.comments.length, 1);
+
+    // Hydrated-after-reload unedited auto-comment (autoMirrorBaseText === '') still clears via regex
+    state.comments = [{
+      uid: 'plugin_auto_live_mirror_error',
+      targetScope: 'plugin',
+      text: '[Auto-logged live mirror issue ×3] Hub down (backend=screenrecord, mode=h264). See .design-review/live-mirror.log for the full server+client timeline.',
+    }];
+    const ctx2 = { ...ctx };
+    initFeedbackDrawer(ctx2);
+    assert.equal(ctx2.clearAutoMirrorIssue(), true);
+    assert.equal(state.comments.length, 0);
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

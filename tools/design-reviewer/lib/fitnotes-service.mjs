@@ -16,9 +16,12 @@ import { createAdbService } from './adb-service.mjs';
 const execFileAsync = promisify(execFile);
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'ascii');
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DEVICE_SIM_DIR = '/sdcard/Android/data/me.fru1t.gitgood/files/sim';
+const APP_PACKAGE = 'me.fru1t.gitgood';
+const DEVICE_TMP_DIR = '/data/local/tmp';
+const DEVICE_SIM_DIR = `/sdcard/Android/data/${APP_PACKAGE}/files/sim`;
 const DEVICE_STATUS_PATH = `${DEVICE_SIM_DIR}/gg_last_action_status.json`;
-const MAIN_ACTIVITY = 'me.fru1t.gitgood/.MainActivity';
+const MAIN_ACTIVITY = `${APP_PACKAGE}/.MainActivity`;
+const SAFE_SIM_FILENAME_RE = /^[a-zA-Z0-9._-]+$/;
 const DEFAULT_SLEEP = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function assertIsoDate(value, label = 'date') {
@@ -63,6 +66,88 @@ export function createFitnotesService({
   const runAdb = adb.runAdb || ((args, opts) => runExec('adb', args, opts));
   let timeMachineInProgress = false;
 
+  async function resolveSimStorage(serial) {
+    try {
+      const res = await runAdb(['-s', serial, 'shell', 'run-as', APP_PACKAGE, 'pwd'], { timeout: 5000 });
+      const lines = String(res?.stdout || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const appDataDir = lines.find(
+        (line) => /^\/data\/[a-zA-Z0-9._/-]+$/.test(line) && line.includes(APP_PACKAGE),
+      );
+      if (appDataDir) {
+        const simDir = `${appDataDir}/files/sim`;
+        return {
+          mode: 'run-as',
+          appDataDir,
+          simDir,
+          relSimDir: 'files/sim',
+          statusPath: `${simDir}/gg_last_action_status.json`,
+          relStatusPath: 'files/sim/gg_last_action_status.json',
+        };
+      }
+    } catch {
+      // Fall back to external /sdcard/Android/data/ storage when run-as is unsupported
+    }
+    return {
+      mode: 'sdcard',
+      appDataDir: null,
+      simDir: DEVICE_SIM_DIR,
+      relSimDir: null,
+      statusPath: DEVICE_STATUS_PATH,
+      relStatusPath: null,
+    };
+  }
+
+  async function prepareSimDir(serial, storage) {
+    if (storage.mode === 'run-as') {
+      await runAdb(['-s', serial, 'shell', 'run-as', APP_PACKAGE, 'mkdir', '-p', storage.relSimDir], { timeout: 10000 });
+      return;
+    }
+    await runAdb(['-s', serial, 'shell', 'mkdir', '-p', storage.simDir], { timeout: 10000 });
+  }
+
+  async function removeSimFile(serial, storage, fileName) {
+    if (!SAFE_SIM_FILENAME_RE.test(String(fileName || ''))) {
+      throw createCodedError(`Invalid sim file name '${fileName}'`, 'INVALID_ARGUMENT');
+    }
+    if (storage.mode === 'run-as') {
+      await runAdb(['-s', serial, 'shell', 'run-as', APP_PACKAGE, 'rm', '-f', `${storage.relSimDir}/${fileName}`], { timeout: 5000 });
+      return;
+    }
+    await runAdb(['-s', serial, 'shell', 'rm', '-f', `${storage.simDir}/${fileName}`], { timeout: 5000 });
+  }
+
+  async function pushSimFile(serial, storage, localPath, fileName, { timeout = 30000 } = {}) {
+    if (!SAFE_SIM_FILENAME_RE.test(String(fileName || ''))) {
+      throw createCodedError(`Invalid sim file name '${fileName}'`, 'INVALID_ARGUMENT');
+    }
+    const destPath = `${storage.simDir}/${fileName}`;
+    if (storage.mode !== 'run-as') {
+      await runAdb(['-s', serial, 'push', localPath, destPath], { timeout });
+      return destPath;
+    }
+    const tmpPath = `${DEVICE_TMP_DIR}/gg_stage_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.tmp`;
+    try {
+      await runAdb(['-s', serial, 'push', localPath, tmpPath], { timeout });
+      await runAdb([
+        '-s', serial, 'shell',
+        `cat ${tmpPath} | run-as ${APP_PACKAGE} sh -c 'mkdir -p files/sim && cat > files/sim/${fileName} && test -s files/sim/${fileName}'`,
+      ], { timeout });
+    } finally {
+      await runAdb(['-s', serial, 'shell', 'rm', '-f', tmpPath], { timeout: 5000 }).catch(() => {});
+    }
+    return destPath;
+  }
+
+  async function readStatusReceiptRaw(serial, storage) {
+    if (storage?.mode === 'run-as') {
+      return runAdb(['-s', serial, 'shell', 'run-as', APP_PACKAGE, 'cat', storage.relStatusPath], { timeout: 5000 });
+    }
+    return runAdb(['-s', serial, 'shell', 'cat', DEVICE_STATUS_PATH], { timeout: 5000 });
+  }
+
   function normalizeDroppedItems(receipt) {
     if (!Array.isArray(receipt?.droppedItems)) return [];
     return receipt.droppedItems
@@ -93,6 +178,7 @@ export function createFitnotesService({
 
   async function waitForActionReceipt({
     serial,
+    storage = null,
     requestId,
     actionLabel,
     errorCode = 'STAGE_FAILED',
@@ -114,7 +200,7 @@ export function createFitnotesService({
     for (let attempt = 0; attempt < effectiveTotal; attempt += 1) {
       let parsed = null;
       try {
-        const res = await runAdb(['-s', serial, 'shell', 'cat', DEVICE_STATUS_PATH], { timeout: 5000 });
+        const res = await readStatusReceiptRaw(serial, storage);
         const raw = String(res?.stdout || '').trim();
         if (raw) {
           const candidate = JSON.parse(raw);
@@ -269,11 +355,10 @@ export function createFitnotesService({
         dayExerciseCount: Array.isArray(dayWorkoutData.exercises) ? dayWorkoutData.exercises.length : 0,
       };
 
-      const deviceSnapshotPath = `${DEVICE_SIM_DIR}/gg_snapshot.json`;
-      const deviceQueuePath = `${DEVICE_SIM_DIR}/gg_day_workout.json`;
-      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
-      await runAdb(['-s', serial, 'push', snapshotJsonPath, deviceSnapshotPath], { timeout: 30000 });
-      await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
+      const storage = await resolveSimStorage(serial);
+      await prepareSimDir(serial, storage);
+      const deviceSnapshotPath = await pushSimFile(serial, storage, snapshotJsonPath, 'gg_snapshot.json', { timeout: 30000 });
+      const deviceQueuePath = await pushSimFile(serial, storage, dayWorkoutJsonPath, 'gg_day_workout.json', { timeout: 15000 });
       await runAdb([
         '-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY,
         '--es', 'debug_clock_date', date,
@@ -372,16 +457,16 @@ export function createFitnotesService({
         throw createCodedError(`No workout sets found on ${date}`, 'NO_WORKOUT_ON_DATE');
       }
 
-      const deviceQueuePath = `${DEVICE_SIM_DIR}/gg_day_workout.json`;
+      const storage = await resolveSimStorage(serial);
       const workoutAction = mode === 'finish' ? 'finish_finalized' : 'stage';
       const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
-      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      await prepareSimDir(serial, storage);
       try {
-        await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+        await removeSimFile(serial, storage, 'gg_last_action_status.json');
       } catch {
         // Best-effort cleanup of prior status receipt
       }
-      await runAdb(['-s', serial, 'push', dayWorkoutJsonPath, deviceQueuePath], { timeout: 15000 });
+      const deviceQueuePath = await pushSimFile(serial, storage, dayWorkoutJsonPath, 'gg_day_workout.json', { timeout: 15000 });
       const amRes = await runAdb([
         '-s', serial, 'shell', 'am', 'start', '-W',
         '--activity-single-top', '--activity-clear-top',
@@ -389,12 +474,13 @@ export function createFitnotesService({
         '--es', 'debug_workout_queue_path', deviceQueuePath,
         '--es', 'debug_workout_action', workoutAction,
         '--es', 'debug_route', targetRoute,
-        '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+        '--es', 'debug_status_out_path', storage.statusPath,
         '--es', 'debug_status_request_id', requestId,
       ], { timeout: 20000 });
 
       const receipt = await waitForActionReceipt({
         serial,
+        storage,
         requestId,
         actionLabel: mode === 'finish' ? 'workout simulation' : 'workout staging',
         errorCode: 'STAGE_FAILED',
@@ -465,17 +551,17 @@ export function createFitnotesService({
       const overwrite = overwriteDates !== undefined ? Boolean(overwriteDates) : true;
       const serial = await adb.resolveTargetSerial(device);
 
-      const deviceImportPath = `${DEVICE_SIM_DIR}/gg_fitnotes_import.fitnotes`;
+      const storage = await resolveSimStorage(serial);
       const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
       let receipt;
       try {
-        await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+        await prepareSimDir(serial, storage);
         try {
-          await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+          await removeSimFile(serial, storage, 'gg_last_action_status.json');
         } catch {
           // Best-effort cleanup of prior status receipt
         }
-        await runAdb(['-s', serial, 'push', dbPath, deviceImportPath], { timeout: 30000 });
+        const deviceImportPath = await pushSimFile(serial, storage, dbPath, 'gg_fitnotes_import.fitnotes', { timeout: 30000 });
         const amRes = await runAdb([
           '-s', serial, 'shell', 'am', 'start', '-W',
           '--activity-single-top', '--activity-clear-top',
@@ -484,12 +570,13 @@ export function createFitnotesService({
           '--es', 'debug_fitnotes_workout_count', String(parsedCount),
           '--es', 'debug_fitnotes_overwrite_dates', overwrite ? 'true' : 'false',
           '--es', 'debug_route', targetRoute,
-          '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+          '--es', 'debug_status_out_path', storage.statusPath,
           '--es', 'debug_status_request_id', requestId,
         ], { timeout: 20000 });
 
         receipt = await waitForActionReceipt({
           serial,
+          storage,
           requestId,
           actionLabel: 'FitNotes import',
           errorCode: 'IMPORT_FAILED',
@@ -498,9 +585,9 @@ export function createFitnotesService({
         });
       } finally {
         try {
-          await runAdb(['-s', serial, 'shell', 'rm', '-f', deviceImportPath], { timeout: 5000 });
+          await removeSimFile(serial, storage, 'gg_fitnotes_import.fitnotes');
         } catch {
-          // Best-effort cleanup so raw .fitnotes never lingers on /sdcard/
+          // Best-effort cleanup so raw .fitnotes never lingers on device
         }
       }
 
@@ -557,10 +644,11 @@ export function createFitnotesService({
       const targetRoute = typeof route === 'string' && route.trim() ? route.trim() : 'TodayHub';
       assertValidRoute(targetRoute);
       const serial = await adb.resolveTargetSerial(device);
+      const storage = await resolveSimStorage(serial);
       const requestId = `req_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
-      await runAdb(['-s', serial, 'shell', 'mkdir', '-p', DEVICE_SIM_DIR], { timeout: 10000 });
+      await prepareSimDir(serial, storage);
       try {
-        await runAdb(['-s', serial, 'shell', 'rm', '-f', DEVICE_STATUS_PATH], { timeout: 5000 });
+        await removeSimFile(serial, storage, 'gg_last_action_status.json');
       } catch {
         // Best-effort cleanup of prior status receipt
       }
@@ -570,12 +658,13 @@ export function createFitnotesService({
         '-n', MAIN_ACTIVITY,
         '--es', 'debug_wipe_db', 'true',
         '--es', 'debug_route', targetRoute,
-        '--es', 'debug_status_out_path', DEVICE_STATUS_PATH,
+        '--es', 'debug_status_out_path', storage.statusPath,
         '--es', 'debug_status_request_id', requestId,
       ], { timeout: 20000 });
 
       const receipt = await waitForActionReceipt({
         serial,
+        storage,
         requestId,
         actionLabel: 'DB wipe',
         errorCode: 'WIPE_FAILED',
@@ -656,6 +745,7 @@ export function createFitnotesService({
 
   async function clearDeviceSimData({ device, resetApp = true, clearLocalExport = false } = {}) {
     const serial = await adb.resolveTargetSerial(device);
+    await runAdb(['-s', serial, 'shell', 'run-as', APP_PACKAGE, 'rm', '-rf', 'files/sim'], { timeout: 10000 }).catch(() => {});
     await runAdb(['-s', serial, 'shell', 'rm', '-rf', DEVICE_SIM_DIR], { timeout: 10000 });
     if (resetApp) await runAdb(['-s', serial, 'shell', 'am', 'start', '-S', '-W', '-n', MAIN_ACTIVITY], { timeout: 20000 });
     if (clearLocalExport) {

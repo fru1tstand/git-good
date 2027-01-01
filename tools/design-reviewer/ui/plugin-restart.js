@@ -103,6 +103,7 @@ export function initPluginRestart(ctx) {
 
     state.pluginStatus.restarting = true;
     renderRestartButton();
+    await ctx.liveMirror?.suspendForRestart?.();
 
     let restartRes = null;
     try {
@@ -110,7 +111,11 @@ export function initPluginRestart(ctx) {
     } catch (err) {
       state.pluginStatus.restarting = false;
       renderRestartButton();
-      showBanner(`Restart Plugin failed: ${err.message}`, 'error');
+      await ctx.liveMirror?.resumeAfterRestart?.({ force: true });
+      showBanner(`Restart Plugin failed: ${err.message}`, 'error', {
+        action: 'Restart Plugin',
+        triggerEl: el.restartPluginBtn,
+      });
       return;
     }
 
@@ -141,16 +146,18 @@ export function initPluginRestart(ctx) {
     if (!reconnectedSession) {
       state.pluginStatus.restarting = false;
       renderRestartButton();
+      await ctx.liveMirror?.resumeAfterRestart?.({ force: true });
       void checkPluginStatus({ force: true });
       showBanner(
         'Plugin restart timed out waiting for new server instance — check Plugins → Git Good Lab or run node tools/scripts/restart-mcp.mjs.',
         'error',
+        { action: 'Restart Plugin', triggerEl: el.restartPluginBtn },
       );
       return;
     }
 
     state.pluginStatus.restarting = false;
-    await ctx.refreshSession?.(reconnectedSession);
+    await ctx.refreshSession?.(reconnectedSession, { forceMirrorReconnect: true });
     ctx.renderAll?.();
 
     const sidecarRecycled = Boolean(restartRes?.sidecarRecycled);

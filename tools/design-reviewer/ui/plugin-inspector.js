@@ -248,6 +248,66 @@ export function initPluginInspector(ctx) {
     }
   }
 
+  function buildPluginCandidate(node, { ancestors = [] } = {}) {
+    if (!node || node.nodeType !== 1) return null;
+    const tag = node.tagName.toLowerCase();
+    const selector = buildSelector(node, el.appShell);
+    const designId = buildDesignId(node, selector);
+    const panel = classifyPanel(node);
+    const rect = typeof node.getBoundingClientRect === 'function'
+      ? node.getBoundingClientRect()
+      : { left: 0, top: 0, width: 0, height: 0 };
+    const rawText = tag === 'select'
+      ? ''
+      : (node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const computedStyles = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+      ? extractComputedStyles(node)
+      : {};
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+    return {
+      targetScope: 'plugin',
+      designId,
+      testTag: node.id ? `#${node.id}` : null,
+      ancestorTags: ancestors,
+      component: tag,
+      label: buildLabel(node),
+      textSnippet: rawText,
+      bounds: roundRect(rect),
+      routeName: panel,
+      pluginMeta: {
+        selector,
+        domId: node.id || null,
+        domTag: tag,
+        classes: node.classList ? [...node.classList].slice(0, 8) : [],
+        panel,
+        htmlSnippet: buildHtmlSnippet(node),
+        computedStyles,
+        viewport: {
+          width: winW,
+          height: winH,
+          layoutMode: winW < 960 ? 'compact' : winW < 1280 ? 'medium' : 'wide',
+          compactTab: state.compactTab,
+          viewMode: state.viewMode,
+        },
+      },
+    };
+  }
+
+  function buildPluginTargetMeta(node) {
+    const targetNode = node && node.nodeType === 1 ? node : el.statusBanner;
+    if (!targetNode || targetNode.nodeType !== 1) return null;
+    const ancestors = [];
+    let cur = targetNode.parentElement;
+    while (cur && cur.nodeType === 1 && ancestors.length < 6) {
+      ancestors.push(cur.id ? `#${cur.id}` : cur.tagName.toLowerCase());
+      if (cur === el.appShell) break;
+      cur = cur.parentElement;
+    }
+    return buildPluginCandidate(targetNode, { ancestors });
+  }
+
   function collectPluginCandidates(leafEl) {
     const chain = [];
     let cur = leafEl;
@@ -266,48 +326,14 @@ export function initPluginInspector(ctx) {
       if (i > 0 && (tag === 'span' || tag === 'svg' || tag === 'path') && !node.id && specificClasses(node).length === 0) {
         continue;
       }
-      const selector = buildSelector(node, el.appShell);
-      const designId = buildDesignId(node, selector);
-      if (seenDesignIds.has(designId)) continue;
-      seenDesignIds.add(designId);
-
-      const panel = classifyPanel(node);
-      const rect = node.getBoundingClientRect();
       const ancestors = chain
         .slice(i + 1)
         .map((anc) => (anc.id ? `#${anc.id}` : anc.tagName.toLowerCase()))
         .slice(0, 6);
-      const rawText = tag === 'select'
-        ? ''
-        : (node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-
-      candidates.push({
-        targetScope: 'plugin',
-        designId,
-        testTag: node.id ? `#${node.id}` : null,
-        ancestorTags: ancestors,
-        component: tag,
-        label: buildLabel(node),
-        textSnippet: rawText,
-        bounds: roundRect(rect),
-        routeName: panel,
-        pluginMeta: {
-          selector,
-          domId: node.id || null,
-          domTag: tag,
-          classes: [...node.classList].slice(0, 8),
-          panel,
-          htmlSnippet: buildHtmlSnippet(node),
-          computedStyles: extractComputedStyles(node),
-          viewport: {
-            width: window.innerWidth,
-            height: window.innerHeight,
-            layoutMode: window.innerWidth < 960 ? 'compact' : window.innerWidth < 1280 ? 'medium' : 'wide',
-            compactTab: state.compactTab,
-            viewMode: state.viewMode,
-          },
-        },
-      });
+      const candidate = buildPluginCandidate(node, { ancestors });
+      if (!candidate || seenDesignIds.has(candidate.designId)) continue;
+      seenDesignIds.add(candidate.designId);
+      candidates.push(candidate);
     }
 
     return candidates;
@@ -347,4 +373,5 @@ export function initPluginInspector(ctx) {
 
   ctx.highlightPluginElement = highlightPluginElement;
   ctx.clearPluginHighlight = clearPluginHighlight;
+  ctx.buildPluginTargetMeta = buildPluginTargetMeta;
 }

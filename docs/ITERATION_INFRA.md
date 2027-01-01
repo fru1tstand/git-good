@@ -95,7 +95,7 @@ A feedback bundle is either a single JSON object or an array of objects under `i
      • export-day --date T
           └── day_workout.json (fast single-day extraction without T-1 replay)
           │
-          ▼  (adb push to /sdcard/Android/data/me.fru1t.gitgood/files/sim/)
+          ▼  (staged via `run-as me.fru1t.gitgood` internal `files/sim/`, with `/sdcard/Android/data/me.fru1t.gitgood/files/sim/` fallback)
    app/src/debug/ (Time-Machine + launch extras, launched via am start -S -W or warm --activity-single-top)
      • debug_clock_date=T (persisted in debug SharedPreferences across cold relaunches)
      • debug_clock_clear=true (resets persisted mock clock back to real time)

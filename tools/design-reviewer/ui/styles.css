@@ -242,9 +242,9 @@ kbd {
   transition: background 0.12s ease;
 }
 .status-banner.error { background: rgba(239, 68, 68, 0.15); border-bottom-color: var(--gg-destructive); color: #fecaca; }
-.status-banner.copyable { cursor: pointer; }
-.status-banner.error.copyable:hover { background: rgba(239, 68, 68, 0.24); }
-.status-banner.copyable:focus-visible { outline: 2px solid var(--gg-xp); outline-offset: -2px; }
+.status-banner.commentable { cursor: pointer; }
+.status-banner.error.commentable:hover { background: rgba(239, 68, 68, 0.24); }
+.status-banner.commentable:focus-visible { outline: 2px solid var(--gg-xp); outline-offset: -2px; }
 .status-banner.ok { background: rgba(34, 197, 94, 0.12); border-bottom-color: var(--gg-commit); color: #bbf7d0; }
 .status-banner-text {
   min-width: 0;
@@ -256,7 +256,7 @@ kbd {
   overflow-y: auto;
 }
 .status-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.status-banner-copy-hint {
+.status-banner-comment-hint {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -267,7 +267,7 @@ kbd {
   color: #fecaca;
   white-space: nowrap;
 }
-.status-banner-copy-hint.copied {
+.status-banner-comment-hint.added {
   background: rgba(34, 197, 94, 0.22);
   border-color: rgba(74, 222, 128, 0.65);
   color: #bbf7d0;

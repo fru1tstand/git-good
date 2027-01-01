@@ -1,4 +1,5 @@
 const AUTO_MIRROR_COMMENT_UID = 'plugin_auto_live_mirror_error';
+const AUTO_MIRROR_DEFAULT_TEXT_RE = /^\[Auto-logged live mirror issue ×\d+\] .+ See \.design-review\/live-mirror\.log for the full server\+client timeline\.$/;
 
 export function initFeedbackDrawer(ctx) {
   const {
@@ -10,6 +11,7 @@ export function initFeedbackDrawer(ctx) {
   let lastMirrorSig = '';
   let dismissedMirrorSig = '';
   let lastMirrorPersistAt = 0;
+  let autoMirrorBaseText = '';
 
   function reportMirrorIssue({ reason, backend, mode, detail } = {}) {
     if (state.dispatching) return;
@@ -20,6 +22,7 @@ export function initFeedbackDrawer(ctx) {
     mirrorIssueCount += 1;
     lastMirrorSig = sig;
     const text = `[Auto-logged live mirror issue ×${mirrorIssueCount}] ${cleanDetail} (backend=${backend || 'unknown'}, mode=${mode || 'unknown'}). See .design-review/live-mirror.log for the full server+client timeline.`;
+    autoMirrorBaseText = text;
     const existingIdx = state.comments.findIndex((c) => c.uid === AUTO_MIRROR_COMMENT_UID);
     const nowIso = new Date().toISOString();
     const comment = {
@@ -51,6 +54,37 @@ export function initFeedbackDrawer(ctx) {
       lastMirrorPersistAt = now;
       void callTool('save_draft_comment', { comment }, { silentErrorBanner: true }).catch(() => {});
     }
+  }
+
+  function clearAutoMirrorIssue() {
+    const idx = state.comments.findIndex((c) => c.uid === AUTO_MIRROR_COMMENT_UID);
+    if (idx === -1) return false;
+    const existing = state.comments[idx];
+    const isUnedited = autoMirrorBaseText
+      ? existing.text === autoMirrorBaseText
+      : AUTO_MIRROR_DEFAULT_TEXT_RE.test(String(existing.text || ''));
+    if (!isUnedited) return false;
+
+    state.comments.splice(idx, 1);
+    mirrorIssueCount = 0;
+    lastMirrorSig = '';
+    dismissedMirrorSig = '';
+    autoMirrorBaseText = '';
+    void callTool('delete_draft_comment', { uid: AUTO_MIRROR_COMMENT_UID }, { silentErrorBanner: true }).catch(() => {});
+    renderDrawer();
+    return true;
+  }
+
+  async function addPluginComment(comment) {
+    if (!comment || typeof comment !== 'object') return null;
+    state.comments.push(comment);
+    renderDrawer();
+    try {
+      await callTool('save_draft_comment', { comment }, { silentErrorBanner: true });
+    } catch (err) {
+      showToast(`Plugin comment kept in view; failed to persist: ${err?.message || err}`, 'error');
+    }
+    return comment;
   }
 
   function deleteSnapshot(snapshotId) {
@@ -136,15 +170,24 @@ export function initFeedbackDrawer(ctx) {
 
   function getLiveSlotState() {
     const isLive = state.viewMode === 'live';
-    const isResyncing = isLive && (state.liveMeta.state === 'resyncing' || state.liveMeta.state === 'reconnecting');
-    const title = isLive
-      ? 'Click to resync live device mirror'
-      : 'Return to live device mirror (Esc)';
-    const statusHtml = isResyncing
-      ? '<span class="live-dot" aria-hidden="true"></span>RESYNCING…'
+    const isRestarting = isLive && state.liveMeta.state === 'restarting';
+    const isResyncing = isLive && (
+      state.liveMeta.state === 'resyncing' ||
+      state.liveMeta.state === 'reconnecting' ||
+      isRestarting
+    );
+    const title = isRestarting
+      ? 'Restarting Git Good Lab plugin…'
       : isLive
-        ? '<span class="live-dot" aria-hidden="true"></span>LIVE'
-        : 'Back to Live ↩';
+        ? 'Click to resync live device mirror'
+        : 'Return to live device mirror (Esc)';
+    const statusHtml = isRestarting
+      ? '<span class="live-dot" aria-hidden="true"></span>RESTARTING…'
+      : isResyncing
+        ? '<span class="live-dot" aria-hidden="true"></span>RESYNCING…'
+        : isLive
+          ? '<span class="live-dot" aria-hidden="true"></span>LIVE'
+          : 'Back to Live ↩';
     return { isLive, isResyncing, title, statusHtml };
   }
 
@@ -637,6 +680,7 @@ export function initFeedbackDrawer(ctx) {
       showBanner(
         `Selected model '${selectedModelId || '(none)'}' is unavailable. Click ↻ to refresh models or pick an available model.`,
         'error',
+        { action: 'Address comments', triggerEl: el.addressCommentsBtn },
       );
       return;
     }
@@ -644,6 +688,7 @@ export function initFeedbackDrawer(ctx) {
       showBanner(
         `Selected project '${selectedProjectId}' is missing from active projects. Pick a valid project, click ↻, or add a custom Project ID.`,
         'error',
+        { action: 'Address comments', triggerEl: el.addressCommentsBtn },
       );
       return;
     }
@@ -787,7 +832,10 @@ export function initFeedbackDrawer(ctx) {
       if (failures.length > 0) {
         const failText = failures.map((f) => `${f.label}: ${f.error}`).join('; ');
         const okNote = succeeded.length > 0 ? ` (${succeeded.map((s) => `${s.label} started`).join(', ')})` : '';
-        showBanner(`Address comments failed for ${failText}${okNote}`, 'error');
+        showBanner(`Address comments failed for ${failText}${okNote}`, 'error', {
+          action: 'Address comments',
+          triggerEl: el.addressCommentsBtn,
+        });
       } else if (succeeded.length === 1) {
         const s = succeeded[0];
         const fallbackNote = s.usedHostFallback ? ' (sidecar off — host defaults used)' : '';
@@ -803,7 +851,10 @@ export function initFeedbackDrawer(ctx) {
     } catch (err) {
       state.dispatching = false;
       renderDrawer();
-      showBanner(`Address comments failed: ${err.message}`, 'error');
+      showBanner(`Address comments failed: ${err.message}`, 'error', {
+        action: 'Address comments',
+        triggerEl: el.addressCommentsBtn,
+      });
     }
   });
 
@@ -835,10 +886,16 @@ export function initFeedbackDrawer(ctx) {
           'ok',
         );
       } else {
-        showBanner(`Could not access clipboard. Full prompt${preparedList.length > 1 ? 's' : ''} saved to ${pathsText}`, 'error');
+        showBanner(`Could not access clipboard. Full prompt${preparedList.length > 1 ? 's' : ''} saved to ${pathsText}`, 'error', {
+          action: 'Copy Swarm prompt',
+          triggerEl: el.copyPromptBtn,
+        });
       }
     } catch (err) {
-      showBanner(`Copy prompt failed: ${err.message}`, 'error');
+      showBanner(`Copy prompt failed: ${err.message}`, 'error', {
+        action: 'Copy Swarm prompt',
+        triggerEl: el.copyPromptBtn,
+      });
     } finally {
       state.dispatching = false;
       renderDrawer();
@@ -869,10 +926,13 @@ export function initFeedbackDrawer(ctx) {
   ctx.syncLiveSlotStatus = syncLiveSlotStatus;
   ctx.deleteComment = deleteComment;
   ctx.deleteSnapshot = deleteSnapshot;
+  ctx.addPluginComment = addPluginComment;
   ctx.reportMirrorIssue = reportMirrorIssue;
+  ctx.clearAutoMirrorIssue = clearAutoMirrorIssue;
   ctx.resetMirrorIssueDismissal = () => {
     dismissedMirrorSig = '';
     mirrorIssueCount = 0;
     lastMirrorPersistAt = 0;
+    autoMirrorBaseText = '';
   };
 }

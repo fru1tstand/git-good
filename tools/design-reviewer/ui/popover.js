@@ -363,7 +363,10 @@ export function initPopover(ctx) {
         );
       }
     } catch (err) {
-      showBanner(`Warning: comment kept in view but failed to persist to disk: ${err.message}`, 'error');
+      showBanner(`Warning: comment kept in view but failed to persist to disk: ${err.message}`, 'error', {
+        action: 'Save Comment',
+        triggerEl: el.popoverSaveBtn,
+      });
     }
   });
 

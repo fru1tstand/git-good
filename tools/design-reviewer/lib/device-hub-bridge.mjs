@@ -197,27 +197,43 @@ export function dispatchDeviceHubInput(session, msg, displayMeta = {}) {
   return false;
 }
 
-function readLastListeningPort(filePath) {
+export function readLastListeningPort(
+  filePath,
+  { chunkBytes = 65536, maxScanBytes = 2 * 1024 * 1024, overlapBytes = 256 } = {},
+) {
   try {
     if (!fs.existsSync(filePath)) return null;
     const size = fs.statSync(filePath).size;
     if (size <= 0) return null;
-    const readLen = Math.min(size, 16384);
-    const buf = Buffer.allocUnsafe(readLen);
+
+    const safeChunk = Math.max(1, Math.trunc(chunkBytes) || 65536);
+    const safeMaxScan = Math.max(safeChunk, Math.trunc(maxScanBytes) || 2 * 1024 * 1024);
+    const safeOverlap = Math.min(Math.max(0, Math.trunc(overlapBytes) || 0), Math.max(0, safeChunk - 1));
+    const minOffset = Math.max(0, size - safeMaxScan);
+    const buf = Buffer.allocUnsafe(safeChunk);
     const fd = fs.openSync(filePath, 'r');
     try {
-      fs.readSync(fd, buf, 0, readLen, size - readLen);
+      let end = size;
+      while (end > minOffset) {
+        const start = Math.max(minOffset, end - safeChunk);
+        const readLen = end - start;
+        const bytesRead = fs.readSync(fd, buf, 0, readLen, start);
+        if (bytesRead <= 0) break;
+        const text = buf.subarray(0, bytesRead).toString('utf8');
+        let lastPort = null;
+        LISTENING_RE.lastIndex = 0;
+        for (const m of text.matchAll(LISTENING_RE)) {
+          const p = Number(m[1]);
+          if (Number.isInteger(p) && p > 0 && p < 65536) lastPort = p;
+        }
+        if (lastPort !== null) return lastPort;
+        if (start <= minOffset) break;
+        end = start + safeOverlap;
+      }
+      return null;
     } finally {
       fs.closeSync(fd);
     }
-    const text = buf.toString('utf8');
-    let lastPort = null;
-    LISTENING_RE.lastIndex = 0;
-    for (const m of text.matchAll(LISTENING_RE)) {
-      const p = Number(m[1]);
-      if (Number.isInteger(p) && p > 0 && p < 65536) lastPort = p;
-    }
-    return lastPort;
   } catch {
     return null;
   }

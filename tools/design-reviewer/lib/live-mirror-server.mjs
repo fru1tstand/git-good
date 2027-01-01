@@ -816,8 +816,17 @@ export function createLiveMirrorServer({
       }
     }
 
-    function destroy() {
+    function destroy({ notifyRestartReason = null } = {}) {
       stopped = true;
+      if (notifyRestartReason) {
+        broadcastJson({
+          type: 'status',
+          state: 'restarting',
+          mode,
+          backend,
+          message: notifyRestartReason,
+        });
+      }
       if (pendingResyncTimer) { clearTimeout(pendingResyncTimer); pendingResyncTimer = null; }
       if (backpressureResyncTimer) { clearTimeout(backpressureResyncTimer); backpressureResyncTimer = null; }
       isResyncing = false;
@@ -895,6 +904,14 @@ export function createLiveMirrorServer({
     };
   }
 
+  function stopSessions(reason = 'server_restarting') {
+    for (const session of [...sessions.values()]) {
+      session.destroy({ notifyRestartReason: reason });
+    }
+    sessions.clear();
+    hubManager?.invalidateEndpoint?.(reason);
+  }
+
   async function stop() {
     for (const session of [...sessions.values()]) session.destroy();
     sessions.clear();
@@ -907,5 +924,5 @@ export function createLiveMirrorServer({
     }
   }
 
-  return { start, stop, getInfo, getActiveSessionCount: () => sessions.size };
+  return { start, stop, stopSessions, getInfo, getActiveSessionCount: () => sessions.size };
 }

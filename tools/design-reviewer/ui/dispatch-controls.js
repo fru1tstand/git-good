@@ -195,7 +195,10 @@ export function initDispatchControls(ctx) {
     const id = String(el.projectIdInput?.value || '').trim();
     const label = String(el.projectAliasInput?.value || '').trim();
     if (!id) {
-      showBanner('Enter a Project UUID to save or rename.', 'error');
+      showBanner('Enter a Project UUID to save or rename.', 'error', {
+        action: 'Save Project',
+        triggerEl: el.projectSaveBtn,
+      });
       return;
     }
     try {
@@ -209,7 +212,10 @@ export function initDispatchControls(ctx) {
       renderDispatchControls();
       showToast(`Saved project "${label || id}"`, 'ok');
     } catch (err) {
-      showBanner(`Save project failed: ${err.message}`, 'error');
+      showBanner(`Save project failed: ${err.message}`, 'error', {
+        action: 'Save Project',
+        triggerEl: el.projectSaveBtn,
+      });
     }
   });
 
@@ -259,10 +265,14 @@ export function initDispatchControls(ctx) {
           showBanner(
             `Projects refreshed (${projCount}), but model catalog refresh timed out waiting for helper agent — cached models kept.`,
             'error',
+            { action: 'Refresh Catalog', triggerEl: el.refreshCatalogBtn },
           );
         }
       } else if (mr?.error) {
-        showBanner(`Projects refreshed, but model refresh failed: ${mr.error}`, 'error');
+        showBanner(`Projects refreshed, but model refresh failed: ${mr.error}`, 'error', {
+          action: 'Refresh Catalog',
+          triggerEl: el.refreshCatalogBtn,
+        });
       } else {
         showToast(`Refreshed ${(state.dispatch.projects || []).length} project(s)`, 'ok');
       }
@@ -273,9 +283,13 @@ export function initDispatchControls(ctx) {
         showBanner(
           "Git Good Lab Dispatcher sidecar is offline. Enable 'Git Good Lab Dispatcher' under Plugins → Git Good Lab (customization://gitgood-lab), then click ↻.",
           'error',
+          { action: 'Refresh Catalog', triggerEl: el.refreshCatalogBtn },
         );
       } else {
-        showBanner(`Refresh catalog failed: ${err.message}`, 'error');
+        showBanner(`Refresh catalog failed: ${err.message}`, 'error', {
+          action: 'Refresh Catalog',
+          triggerEl: el.refreshCatalogBtn,
+        });
       }
     } finally {
       state.dispatch.refreshingCatalog = false;

@@ -1213,3 +1213,130 @@ test('fitnotes-service importFitnotesWorkouts and wipeDeviceDb handle receipts, 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('fitnotes-service stages via run-as internal files/sim across all 5 sibling methods and cleans up /data/local/tmp on failure', async () => {
+  const root = createTempRepo();
+  const paths = getPaths(root);
+  createSyntheticFitnotesDb(path.join(paths.trainingDataDir, 'runas.fitnotes'), { includeTrainingLog: true });
+
+  try {
+    const calls = [];
+    let lastReqId = '';
+    let failPipe = false;
+
+    const mockExec = async (cmd, args) => {
+      calls.push({ cmd, args: [...args] });
+      const joined = args.join(' ');
+      if (joined === 'devices -l') {
+        return { stdout: 'List of devices attached\nDEV1 device model:Pixel\n', stderr: '' };
+      }
+      if (joined.includes('run-as me.fru1t.gitgood pwd')) {
+        return { stdout: '/data/user/0/me.fru1t.gitgood\r\n', stderr: '' };
+      }
+      if (args.includes('export-snapshot')) {
+        fs.mkdirSync(paths.simDayTDir, { recursive: true });
+        fs.writeFileSync(path.join(paths.simDayTDir, 'snapshot.json'), JSON.stringify({ commits: [] }), 'utf8');
+        fs.writeFileSync(path.join(paths.simDayTDir, 'day_workout.json'), JSON.stringify({ exercises: [], sets: [] }), 'utf8');
+        return { stdout: '', stderr: '' };
+      }
+      if (args.includes('export-day')) {
+        fs.mkdirSync(paths.simDayTDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(paths.simDayTDir, 'day_workout.json'),
+          JSON.stringify({ exercises: [{ exerciseName: 'Bench Press' }], sets: [{ setIndex: 0 }] }),
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+      if (joined.includes('test -s files/sim/') && failPipe) {
+        throw new Error('run-as pipe failed');
+      }
+      if (joined.includes('am') && joined.includes('start')) {
+        const reqIdx = args.indexOf('debug_status_request_id');
+        lastReqId = reqIdx !== -1 ? args[reqIdx + 1] : '';
+        return { stdout: 'Status: ok', stderr: '' };
+      }
+      if (joined.includes('run-as me.fru1t.gitgood cat files/sim/gg_last_action_status.json')) {
+        return {
+          stdout: JSON.stringify({
+            requestId: lastReqId,
+            status: 'ok',
+            importedWorkoutCount: 1,
+            importedSetCount: 2,
+            stagedExerciseCount: 1,
+            stagedSetCount: 1,
+            droppedExercises: [],
+            droppedSetCount: 0,
+            message: 'ok',
+          }),
+          stderr: '',
+        };
+      }
+      return { stdout: '', stderr: '' };
+    };
+
+    const store = createSessionStore({ repoRoot: root });
+    const adb = createAdbService({ repoRoot: root, sessionStore: store, execRunner: mockExec, sleepFn: async () => {} });
+    const svc = createFitnotesService({
+      repoRoot: root,
+      sessionStore: store,
+      adbService: adb,
+      execRunner: mockExec,
+      sleepFn: async () => {},
+      statusPollAttempts: 3,
+      statusPollIntervalMs: 0,
+    });
+
+    // 1. importFitnotesWorkouts
+    const imported = await svc.importFitnotesWorkouts({
+      backupName: 'runas.fitnotes',
+      workoutCount: 1,
+      autoSnap: false,
+    });
+    assert.equal(imported.ok, true);
+    assert.ok(calls.some((c) => c.args.includes('push') && c.args.some((a) => a.startsWith('/data/local/tmp/gg_stage_'))));
+    assert.ok(calls.some((c) => c.args.some((a) => a.includes('run-as me.fru1t.gitgood sh -c') && a.includes('files/sim/gg_fitnotes_import.fitnotes') && a.includes('test -s files/sim/gg_fitnotes_import.fitnotes'))));
+    assert.ok(calls.some((c) => c.args.includes('rm') && c.args.some((a) => a.startsWith('/data/local/tmp/gg_stage_'))));
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_fitnotes_import.fitnotes')));
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_last_action_status.json')));
+    assert.ok(calls.some((c) => c.args.includes('run-as') && c.args.includes('files/sim/gg_fitnotes_import.fitnotes')));
+
+    // 2. applyFitnotesWorkout
+    calls.length = 0;
+    const staged = await svc.applyFitnotesWorkout({ backupName: 'runas.fitnotes', date: '2026-10-14', mode: 'stage', autoSnap: false });
+    assert.equal(staged.ok, true);
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_day_workout.json')));
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_last_action_status.json')));
+
+    // 3. loadFitnotesDay
+    calls.length = 0;
+    const dayLoaded = await svc.loadFitnotesDay({ backupName: 'runas.fitnotes', date: '2026-10-14', autoSnap: false });
+    assert.equal(dayLoaded.ok, true);
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_snapshot.json')));
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_day_workout.json')));
+
+    // 4. wipeDeviceDb
+    calls.length = 0;
+    const wiped = await svc.wipeDeviceDb({ autoSnap: false });
+    assert.equal(wiped.ok, true);
+    assert.ok(calls.some((c) => c.args.includes('/data/user/0/me.fru1t.gitgood/files/sim/gg_last_action_status.json')));
+
+    // 5. clearDeviceSimData cleans both internal and legacy sdcard
+    calls.length = 0;
+    await svc.clearDeviceSimData({ resetApp: false, clearLocalExport: false });
+    assert.ok(calls.some((c) => c.args.includes('run-as') && c.args.includes('rm') && c.args.includes('files/sim')));
+    assert.ok(calls.some((c) => c.args.includes('rm') && c.args.includes('/sdcard/Android/data/me.fru1t.gitgood/files/sim')));
+
+    // 6. Failed pipe still cleans up /data/local/tmp/gg_stage_* and files/sim/gg_fitnotes_import.fitnotes
+    calls.length = 0;
+    failPipe = true;
+    await assert.rejects(
+      () => svc.importFitnotesWorkouts({ backupName: 'runas.fitnotes', workoutCount: 1, autoSnap: false }),
+      /run-as pipe failed/,
+    );
+    assert.ok(calls.some((c) => c.args.includes('rm') && c.args.some((a) => a.startsWith('/data/local/tmp/gg_stage_'))));
+    assert.ok(calls.some((c) => c.args.includes('run-as') && c.args.includes('files/sim/gg_fitnotes_import.fitnotes')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

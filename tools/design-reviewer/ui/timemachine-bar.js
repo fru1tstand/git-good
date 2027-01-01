@@ -257,7 +257,7 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast(`App Clock pinned to ${clockDate}`, 'ok');
     } catch (err) {
-      showBanner(`Set clock failed: ${err.message}`, 'error');
+      showBanner(`Set clock failed: ${err.message}`, 'error', { action: 'Set clock', triggerEl: el.tmSetClockBtn });
     } finally {
       setProgress(false);
     }
@@ -280,7 +280,7 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast('App Clock reset to real time', 'ok');
     } catch (err) {
-      showBanner(`Reset clock failed: ${err.message}`, 'error');
+      showBanner(`Reset clock failed: ${err.message}`, 'error', { action: 'Reset clock', triggerEl: el.tmResetClockBtn });
     } finally {
       setProgress(false);
     }
@@ -300,7 +300,10 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast(`On-device Debug Overlay ${nextEnabled ? 'enabled' : 'hidden'}`, 'ok');
     } catch (err) {
-      showBanner(`Debug Overlay toggle failed: ${err.message}`, 'error');
+      showBanner(`Debug Overlay toggle failed: ${err.message}`, 'error', {
+        action: 'Debug Overlay toggle',
+        triggerEl: el.toggleDebugOverlayBtn,
+      });
     } finally {
       setProgress(false);
     }
@@ -351,6 +354,7 @@ export function initTimeMachineBar(ctx) {
         showToast(baseMsg, 'ok');
       }
     } catch (err) {
+      const triggerEl = mode === 'finish' ? el.tmFinishTodayBtn : el.tmStageTodayBtn;
       if (err?.details?.droppedItems?.length || err?.details?.droppedExercises?.length) {
         await ctx.queueFitnotesImportNotes?.({
           sourceAction,
@@ -363,9 +367,9 @@ export function initTimeMachineBar(ctx) {
           droppedSetCount: Number(err.details.droppedSetCount || 0),
           importedSummary: err.message,
         });
-        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error');
+        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error', { action: sourceAction, triggerEl });
       } else {
-        showBanner(`${sourceAction} failed: ${err.message}`, 'error');
+        showBanner(`${sourceAction} failed: ${err.message}`, 'error', { action: sourceAction, triggerEl });
       }
     } finally {
       setProgress(false);
@@ -432,9 +436,15 @@ export function initTimeMachineBar(ctx) {
           droppedSetCount: Number(err.details.droppedSetCount || 0),
           importedSummary: err.message,
         });
-        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error');
+        showBanner(`${err.message} — queued App Note in Feedback drawer`, 'error', {
+          action: 'Import FitNotes',
+          triggerEl: el.tmImportWorkoutsBtn,
+        });
       } else {
-        showBanner(`Import FitNotes failed: ${err.message}`, 'error');
+        showBanner(`Import FitNotes failed: ${err.message}`, 'error', {
+          action: 'Import FitNotes',
+          triggerEl: el.tmImportWorkoutsBtn,
+        });
       }
     } finally {
       setProgress(false);
@@ -458,7 +468,7 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast(`Loaded Day T ${state.selectedDate} (${route})`, 'ok');
     } catch (err) {
-      showBanner(`Time-Machine failed: ${err.message}`, 'error');
+      showBanner(`Time-Machine failed: ${err.message}`, 'error', { action: 'Load Day T', triggerEl: el.tmLoadDayBtn });
     } finally {
       setProgress(false);
     }
@@ -549,7 +559,7 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast('Wiped Git Good DB & reseeded starter plans', 'ok');
     } catch (err) {
-      showBanner(`Wipe Git Good DB failed: ${err.message}`, 'error');
+      showBanner(`Wipe Git Good DB failed: ${err.message}`, 'error', { action: 'Wipe Git Good DB', triggerEl: el.wipeDbBtn });
     } finally {
       setProgress(false);
     }
@@ -569,7 +579,7 @@ export function initTimeMachineBar(ctx) {
       ctx.enterLiveMode?.();
       showToast('Installed & launched debug build!', 'ok');
     } catch (err) {
-      showBanner(`Deploy failed: ${err.message}`, 'error');
+      showBanner(`Deploy failed: ${err.message}`, 'error', { action: 'Rebuild & Install', triggerEl: el.deployBtn });
     } finally {
       state.deploying = false;
       el.deployBtn.disabled = false;

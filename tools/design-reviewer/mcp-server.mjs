@@ -501,6 +501,7 @@ export function createGitGoodLabMcpServer({
       dispatchStore,
       appHtmlPath: resolvedAppHtmlPath,
       execRunner,
+      onBeforeRestart: () => mirrorServer?.stopSessions?.('plugin_restarting'),
     });
 
   const entries = buildToolEntries({ paths, store, draftStore, dispatchStore, adb, fitnotes, mirrorServer, batchService, pluginStatus });

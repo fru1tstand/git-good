@@ -1,4 +1,5 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
+import { initStatusBanner } from './status-banner.js';
 import { createLiveMirrorClient } from './live-mirror.js';
 import { initOverlays } from './overlays.js';
 import { initViewport } from './viewport.js';
@@ -114,56 +115,6 @@ async function copyTextToClipboard(text) {
   }
 }
 
-let bannerFullText = '';
-let bannerCopyable = false;
-let bannerCopyResetTimer = null;
-
-function showBanner(msg, kind = '') {
-  const full = String(msg ?? '');
-  bannerFullText = full;
-  bannerCopyable = kind === 'error' && Boolean(full.trim());
-  clearTimeout(bannerCopyResetTimer);
-
-  el.statusBannerText.textContent = full;
-  el.statusBanner.className = `status-banner ${kind}${bannerCopyable ? ' copyable' : ''}`.trim();
-  if (bannerCopyable) {
-    el.statusBanner.setAttribute('tabindex', '0');
-    el.statusBanner.setAttribute('title', `Click to copy full error:\n\n${full}`);
-    el.statusBannerCopyHint.textContent = 'Click to copy';
-    el.statusBannerCopyHint.className = 'status-banner-copy-hint';
-  } else {
-    el.statusBanner.removeAttribute('tabindex');
-    el.statusBanner.setAttribute('title', full);
-    el.statusBannerCopyHint.className = 'status-banner-copy-hint hidden';
-  }
-}
-
-function hideBanner() {
-  bannerFullText = '';
-  bannerCopyable = false;
-  clearTimeout(bannerCopyResetTimer);
-  el.statusBanner.classList.add('hidden');
-}
-
-async function copyBannerError() {
-  if (!bannerCopyable || !bannerFullText) return;
-  const ok = await copyTextToClipboard(bannerFullText);
-  if (ok) {
-    el.statusBannerCopyHint.textContent = 'Copied ✓';
-    el.statusBannerCopyHint.className = 'status-banner-copy-hint copied';
-    clearTimeout(bannerCopyResetTimer);
-    bannerCopyResetTimer = setTimeout(() => {
-      if (bannerCopyable) {
-        el.statusBannerCopyHint.textContent = 'Click to copy';
-        el.statusBannerCopyHint.className = 'status-banner-copy-hint';
-      }
-    }, 2000);
-    showToast('Error copied to clipboard', 'ok');
-  } else {
-    showToast('Could not access clipboard in this frame', 'error');
-  }
-}
-
 let serialChain = Promise.resolve();
 function runSerialized(fn) {
   const next = serialChain.then(fn, fn);
@@ -183,10 +134,19 @@ function extractToolPayload(result) {
 async function callTool(name, args = {}, options = {}) {
   if (state.inFlight >= MAX_IN_FLIGHT) {
     const err = new Error('Too many pending tool requests; waiting for device response.');
-    showBanner(err.message, 'error');
+    ctx.recordToolError?.({ tool: name, args, code: 'IN_FLIGHT_LIMIT', details: null, message: err.message });
+    if (!options.silentErrorBanner) {
+      ctx.showBanner?.(err.message, 'error', {
+        tool: name,
+        toolArgs: args,
+        errorCode: 'IN_FLIGHT_LIMIT',
+        fromToolError: true,
+      });
+    }
     throw err;
   }
   state.inFlight += 1;
+  let recorded = false;
   try {
     const reqOpts = options.timeout ? { timeout: options.timeout } : undefined;
     const result = await app.callServerTool({ name, arguments: args }, reqOpts);
@@ -196,10 +156,47 @@ async function callTool(name, args = {}, options = {}) {
       const err = new Error(errMsg);
       if (payload?.code) err.code = payload.code;
       if (payload?.details) err.details = payload.details;
-      if (!options.silentErrorBanner) showBanner(errMsg, 'error');
+      ctx.recordToolError?.({
+        tool: name,
+        args,
+        code: err.code || null,
+        details: err.details || null,
+        message: errMsg,
+      });
+      recorded = true;
+      if (!options.silentErrorBanner) {
+        ctx.showBanner?.(errMsg, 'error', {
+          tool: name,
+          toolArgs: args,
+          errorCode: err.code || null,
+          details: err.details || null,
+          fromToolError: true,
+        });
+      }
       throw err;
     }
     return payload;
+  } catch (err) {
+    if (!recorded) {
+      const errMsg = err?.message || String(err);
+      ctx.recordToolError?.({
+        tool: name,
+        args,
+        code: err?.code || null,
+        details: err?.details || null,
+        message: errMsg,
+      });
+      if (!options.silentErrorBanner) {
+        ctx.showBanner?.(errMsg, 'error', {
+          tool: name,
+          toolArgs: args,
+          errorCode: err?.code || null,
+          details: err?.details || null,
+          fromToolError: true,
+        });
+      }
+    }
+    throw err;
   } finally { state.inFlight = Math.max(0, state.inFlight - 1); }
 }
 
@@ -432,7 +429,7 @@ function renderToolbarStates() {
 }
 
 const ctx = {
-  app, state, el, escapeHtml, formatTime, showToast, showBanner, hideBanner, copyTextToClipboard,
+  app, state, el, escapeHtml, formatTime, showToast, copyTextToClipboard,
   runSerialized, callTool, cacheSnapshotImage, ensureSnapshotImage, ensureSnapshotAssets,
   hasOnlineDevice, activeSnapshot, discardEphemeralSnapshot, clearInMemoryFeedback, removeDispatchedFeedback,
   enterLiveMode, openSavedSnapshot, setCompactTab, openConfirmModal,
@@ -447,6 +444,7 @@ const ctx = {
   },
 };
 
+initStatusBanner(ctx);
 ctx.liveMirror = createLiveMirrorClient(ctx);
 initOverlays(ctx);
 initViewport(ctx);
@@ -457,7 +455,7 @@ initFeedbackDrawer(ctx);
 initPluginInspector(ctx);
 initPluginRestart(ctx);
 
-async function refreshSession(preloadedSession = null) {
+async function refreshSession(preloadedSession = null, { forceMirrorReconnect = false } = {}) {
   const session = preloadedSession || await callTool('get_session_state', {
     loadedUiFingerprint: ctx.getLoadedUiFingerprint?.() || '',
   });
@@ -492,7 +490,13 @@ async function refreshSession(preloadedSession = null) {
   state.scenarios = session.scenarios || state.scenarios;
 
   if (hasOnlineDevice()) {
-    ctx.liveMirror.connect(state.selectedDevice);
+    if (forceMirrorReconnect) {
+      ctx.liveMirror.resumeAfterRestart({ serial: state.selectedDevice, force: true });
+    } else {
+      ctx.liveMirror.connect(state.selectedDevice);
+    }
+  } else if (forceMirrorReconnect) {
+    ctx.liveMirror.resumeAfterRestart({ serial: '' });
   } else {
     ctx.liveMirror.disconnect({ clearCanvas: true });
   }
@@ -509,29 +513,16 @@ app.ontoolinput = ({ arguments: args }) => {
 };
 app.ontoolresult = async (result) => {
   if (result?.isError) {
-    showBanner(extractToolPayload(result)?.error || result?.content?.[0]?.text || 'Launch error', 'error');
+    ctx.showBanner?.(extractToolPayload(result)?.error || result?.content?.[0]?.text || 'Launch error', 'error');
     return;
   }
   applyToolBootstrap(extractToolPayload(result));
   if (state.connected) await refreshSession().catch(() => {});
   ctx.renderAll();
 };
-app.ontoolcancelled = ({ reason }) => showBanner(reason ? `Tool cancelled: ${reason}` : 'Tool execution cancelled', 'error');
+app.ontoolcancelled = ({ reason }) => ctx.showBanner?.(reason ? `Tool cancelled: ${reason}` : 'Tool execution cancelled', 'error');
 app.onhostcontextchanged = (hostCtx) => applyHostContext(hostCtx);
 
-el.statusBannerClose.addEventListener('click', (e) => {
-  e.stopPropagation();
-  hideBanner();
-});
-el.statusBanner.addEventListener('click', () => {
-  void copyBannerError();
-});
-el.statusBanner.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    void copyBannerError();
-  }
-});
 el.confirmModalCloseBtn.addEventListener('click', closeConfirmModal);
 el.confirmModalCancelBtn.addEventListener('click', closeConfirmModal);
 el.confirmModalConfirmBtn.addEventListener('click', async () => {
@@ -582,7 +573,7 @@ async function bootstrap() {
       await ctx.selectBackup?.(state.lastTimeMachine?.backupName || state.backups[0].fileName, state.lastTimeMachine?.pinnedClockDate);
     }
   } catch (err) {
-    showBanner(`Git Good Lab init error: ${err.message}`, 'error');
+    ctx.showBanner?.(`Git Good Lab init error: ${err.message}`, 'error');
   }
 }
 

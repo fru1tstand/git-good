@@ -173,6 +173,7 @@ export function createPluginStatusService({
   sidecarRespawnTimeoutMs = 15_000,
   sidecarRespawnPollMs = 200,
   serverName = 'gitgood-lab_gitgood-lab',
+  onBeforeRestart = null,
 } = {}) {
   const paths = getPaths(repoRoot);
   const resolvedRoot = paths.repoRoot;
@@ -352,6 +353,8 @@ export function createPluginStatusService({
       await recycleSidecar({ expectedFingerprint: status.currentFingerprints.sidecar, rebuiltUi });
       sidecarRecycled = true;
     }
+
+    await Promise.resolve(onBeforeRestart?.({ reason: 'plugin_restarting' })).catch(() => {});
 
     let ipcRes;
     try {
