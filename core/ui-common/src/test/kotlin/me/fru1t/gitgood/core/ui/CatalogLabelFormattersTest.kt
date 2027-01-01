@@ -28,9 +28,6 @@ class CatalogLabelFormattersTest {
     assertEquals("Stationary Bike", EquipmentType.STATIONARY_BIKE.displayLabel())
     assertEquals("Air Bike", EquipmentType.AIR_BIKE.displayLabel())
     assertEquals("Stair Climber", EquipmentType.STAIR_CLIMBER.displayLabel())
-    assertTrue(EquipmentType.ROWING_MACHINE.is500mErgDefault())
-    assertTrue(EquipmentType.SKI_MACHINE.is500mErgDefault())
-    assertFalse(EquipmentType.TREADMILL.is500mErgDefault())
   }
 
   @Test

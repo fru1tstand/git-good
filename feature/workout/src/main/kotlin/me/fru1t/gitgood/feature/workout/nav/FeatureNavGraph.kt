@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
   composable<NavRoute.ActiveWorkout> { backStackEntry ->
     val context = LocalContext.current
     var activeScrimDraftExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var scrollToEffortNonce by rememberSaveable { mutableIntStateOf(0) }
 
     val selectedExerciseFlow = backStackEntry.savedStateHandle
       .getStateFlow<String?>(NavResultKeys.RESULT_SELECTED_EXERCISE_ID, null)
@@ -51,6 +53,7 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
         onOpenExerciseScrim = { draftExerciseId ->
           activeScrimDraftExerciseId = draftExerciseId
         },
+        scrollToEffortNonce = scrollToEffortNonce,
         selectedExerciseIdFlow = selectedExerciseFlow,
         onConsumeSelectedExerciseId = {
           backStackEntry.savedStateHandle[NavResultKeys.RESULT_SELECTED_EXERCISE_ID] = null
@@ -66,6 +69,10 @@ fun NavGraphBuilder.workoutNavGraph(navController: NavHostController) {
         ExerciseScrimRoute(
           draftExerciseId = scrimTargetId,
           onDismiss = { activeScrimDraftExerciseId = null },
+          onGoToSessionEffort = {
+            activeScrimDraftExerciseId = null
+            scrollToEffortNonce++
+          },
           onOpenStationPresetSheet = { mode, draftExerciseId ->
             navController.navigate(NavRoute.StationPresetSheet(mode = mode, draftExerciseId = draftExerciseId))
           },

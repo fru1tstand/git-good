@@ -38,6 +38,7 @@ internal object ActiveWorkoutFormatters {
           profile = exercise.measurementProfile,
           inputUnit = set.stationSnapshot.inputUnit,
           unitSystem = unitSystem,
+          preferredSpeedUnit = exercise.preferredSpeedUnit,
         )
       }
     }
@@ -55,6 +56,7 @@ internal object ActiveWorkoutFormatters {
       profile = exercise.measurementProfile,
       inputUnit = set.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
+      preferredSpeedUnit = exercise.preferredSpeedUnit,
     )
   }
 
@@ -117,7 +119,7 @@ internal object ActiveWorkoutFormatters {
       )?.let { return it }
     }
     return when (exercise?.measurementProfile?.anchorDimension) {
-      AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(raw, unitSystem)
+      AnchorDimension.SPEED -> UnitFormatters.formatSpeedValue(raw, unitSystem, exercise.preferredSpeedUnit)
       AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(raw.roundToInt())
       else -> NumpadValidator.formatNumber(raw)
     }

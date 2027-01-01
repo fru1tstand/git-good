@@ -263,6 +263,7 @@ internal fun DebriefLootRoomOverlay(
         allItems = allItems,
         visibleCardCount = playback.visibleCardCount,
         skipped = playback.skipped,
+        roomDone = playback.roomDone,
         listState = listState,
         feedEdgeFade = feedEdgeFade,
         feedTopPx = slotTopPx,

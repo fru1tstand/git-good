@@ -39,6 +39,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveCharacterUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.components.XP_COIN_FLIGHT_MS
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.today.bodyweight.QuickBodyweightViewModel
@@ -123,6 +124,7 @@ class TodayHubBodyweightNavResultTest {
     val todayHubVm = TodayHubViewModel(
       runLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
       observeTodayHubUseCase = observeTodayHub,
+      startDraftUseCase = FakeStartDraftUseCase(),
       observeDataLabUseCase = FakeObserveDataLabUseCase(),
       observeCharacterUseCase = FakeObserveCharacterUseCase(),
       preferencesStore = FakePreferencesStore(),
@@ -210,6 +212,7 @@ class TodayHubBodyweightNavResultTest {
     val todayHubVm = TodayHubViewModel(
       runLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
       observeTodayHubUseCase = observeTodayHub,
+      startDraftUseCase = FakeStartDraftUseCase(),
       observeDataLabUseCase = FakeObserveDataLabUseCase(),
       observeCharacterUseCase = FakeObserveCharacterUseCase(),
       preferencesStore = FakePreferencesStore(),

@@ -180,12 +180,16 @@ internal fun computeCardNestleBoxTranslationX(
   horizontalInsetPx: Float,
 ): Float = nestle.translationX + horizontalInsetPx * (1f - nestle.uniformScale)
 
-/** Returns [raw] inset horizontally by [horizontalInsetPx] for card-feed FLIP measurement. */
-internal fun insetFeedRect(raw: Rect, horizontalInsetPx: Float): Rect = Rect(
+/** Returns [raw] inset horizontally by [horizontalInsetPx] and trimmed by [bottomInsetPx] for card-feed FLIP measurement. */
+internal fun insetFeedRect(
+  raw: Rect,
+  horizontalInsetPx: Float,
+  bottomInsetPx: Float = 0f,
+): Rect = Rect(
   left = raw.left + horizontalInsetPx,
   top = raw.top,
   right = raw.right - horizontalInsetPx,
-  bottom = raw.bottom,
+  bottom = (raw.bottom - bottomInsetPx).coerceAtLeast(raw.top + 1f),
 )
 
 /** Inverts a center-anchored scale transform on [rect] back to unscaled container coordinates. */

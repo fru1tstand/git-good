@@ -6,7 +6,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 
 /** Input grammar mode for numeric set entry and [NumpadValidator]. */
 enum class NumpadMode {
@@ -19,25 +19,8 @@ enum class NumpadMode {
   /** Duration entry (`mm:ss`, `h:mm:ss`, or integer seconds) validating to total seconds. */
   DURATION_MM_SS,
 
-  /** Pace entry (`m:ss` per mi / km / 500m) validating to canonical `m/s` speed. */
+  /** Pace entry (`m:ss` per mi or km) validating to canonical `m/s` speed. */
   PACE_MM_SS,
-}
-
-/** Display/input unit for [NumpadMode.PACE_MM_SS]. */
-enum class PaceUnit(
-  val label: String,
-  val shortLabel: String,
-  val metersPerUnit: Double,
-) {
-  MIN_PER_MILE(label = "min/mi", shortLabel = "/mi", metersPerUnit = SiConversions.METERS_PER_MILE),
-  MIN_PER_KM(label = "min/km", shortLabel = "/km", metersPerUnit = SiConversions.METERS_PER_KM),
-  MIN_PER_500M(label = "min/500m", shortLabel = "/500m", metersPerUnit = SiConversions.METERS_PER_500M);
-
-  fun speedMpsToPaceSeconds(speedMps: Double): Double =
-    if (speedMps > 0.0 && speedMps.isFinite()) metersPerUnit / speedMps else 0.0
-
-  fun paceSecondsToSpeedMps(paceSeconds: Double): Double =
-    if (paceSeconds > 0.0 && paceSeconds.isFinite()) metersPerUnit / paceSeconds else 0.0
 }
 
 /** Result of validating raw numpad text against [NumpadMode] rules. */
@@ -55,7 +38,7 @@ object NumpadValidator {
     rawText: String,
     mode: NumpadMode,
     allowNegativeLoad: Boolean = false,
-    paceUnit: PaceUnit = PaceUnit.MIN_PER_MILE,
+    speedUnit: SpeedDisplayUnit = SpeedDisplayUnit.MIN_PER_MILE,
   ): NumpadValidationResult {
     val trimmed = rawText.trim()
     if (trimmed.isEmpty() || trimmed == "-" || trimmed == "." || trimmed == "-.") {
@@ -65,7 +48,24 @@ object NumpadValidator {
       NumpadMode.REACTIVE_INTEGER -> validateInteger(trimmed)
       NumpadMode.ANCHOR_DECIMAL -> validateDecimal(trimmed, allowNegativeLoad)
       NumpadMode.DURATION_MM_SS -> validateDuration(trimmed)
-      NumpadMode.PACE_MM_SS -> validatePace(trimmed, paceUnit)
+      NumpadMode.PACE_MM_SS -> validatePace(trimmed, speedUnit)
+    }
+  }
+
+  /** Validates raw speed or pace input according to [speedUnit] and returns canonical `m/s`. */
+  fun validateSpeed(rawText: String, speedUnit: SpeedDisplayUnit): NumpadValidationResult {
+    val trimmed = rawText.trim()
+    if (trimmed.isEmpty() || trimmed == "-" || trimmed == "." || trimmed == "-.") {
+      return NumpadValidationResult.Invalid("Enter a value")
+    }
+    if (speedUnit.isInversePace) return validatePace(trimmed, speedUnit)
+    return when (val res = validateDecimal(trimmed, allowNegativeLoad = false)) {
+      is NumpadValidationResult.Invalid -> res
+      is NumpadValidationResult.Valid -> if (res.value <= 0.0) {
+        NumpadValidationResult.Invalid("Speed must be greater than 0")
+      } else {
+        NumpadValidationResult.Valid(speedUnit.toSpeedMps(res.value))
+      }
     }
   }
 
@@ -100,37 +100,23 @@ object NumpadValidator {
     return NumpadValidationResult.Valid(seconds.toDouble())
   }
 
-  private fun validatePace(trimmed: String, paceUnit: PaceUnit): NumpadValidationResult {
-    if (!trimmed.contains(':')) {
-      return NumpadValidationResult.Invalid("Use m:ss format (e.g. 8:15)")
-    }
+  private fun validatePace(trimmed: String, speedUnit: SpeedDisplayUnit): NumpadValidationResult {
     val parts = trimmed.split(':')
-    if (parts.size != 2) {
-      return NumpadValidationResult.Invalid("Use m:ss format (e.g. 8:15)")
-    }
-    val minutesPart = parts[0]
-    val secondsPart = parts[1]
+    if (parts.size != 2) return NumpadValidationResult.Invalid("Use m:ss format (e.g. 8:15)")
+    val (minutesPart, secondsPart) = parts
     if (minutesPart.isEmpty() || secondsPart.isEmpty()) {
       return NumpadValidationResult.Invalid("Enter minutes and seconds")
     }
     if (!minutesPart.all { it.isDigit() } || !secondsPart.all { it.isDigit() }) {
       return NumpadValidationResult.Invalid("Use digits and : only")
     }
-    if (secondsPart.length > 2) {
-      return NumpadValidationResult.Invalid("Seconds must be 00–59")
-    }
-    val minutes = minutesPart.toLongOrNull()
-      ?: return NumpadValidationResult.Invalid("Invalid minutes")
-    val seconds = secondsPart.toLongOrNull()
-      ?: return NumpadValidationResult.Invalid("Invalid seconds")
-    if (seconds !in 0L..59L) {
-      return NumpadValidationResult.Invalid("Seconds must be 00–59")
-    }
+    if (secondsPart.length > 2) return NumpadValidationResult.Invalid("Seconds must be 00–59")
+    val minutes = minutesPart.toLongOrNull() ?: return NumpadValidationResult.Invalid("Invalid minutes")
+    val seconds = secondsPart.toLongOrNull() ?: return NumpadValidationResult.Invalid("Invalid seconds")
+    if (seconds !in 0L..59L) return NumpadValidationResult.Invalid("Seconds must be 00–59")
     val totalSeconds = minutes * 60L + seconds
-    if (totalSeconds <= 0L) {
-      return NumpadValidationResult.Invalid("Pace must be greater than 0:00")
-    }
-    return NumpadValidationResult.Valid(paceUnit.paceSecondsToSpeedMps(totalSeconds.toDouble()))
+    if (totalSeconds <= 0L) return NumpadValidationResult.Invalid("Pace must be greater than 0:00")
+    return NumpadValidationResult.Valid(speedUnit.toSpeedMps(totalSeconds.toDouble()))
   }
 
   fun parseDurationSeconds(rawText: String): Long? {
@@ -275,10 +261,15 @@ object NumpadValidator {
     return String.format(Locale.US, "%d:%02d", minutes, seconds)
   }
 
-  fun paceInputFromSpeedMps(speedMps: Double, paceUnit: PaceUnit): String {
+  fun speedInputFromMps(speedMps: Double, speedUnit: SpeedDisplayUnit): String {
     if (!speedMps.isFinite() || speedMps <= 0.0) return ""
-    val seconds = paceUnit.speedMpsToPaceSeconds(speedMps).roundToInt().coerceAtLeast(1)
-    return formatPaceMmSs(seconds.toLong())
+    return if (speedUnit.isInversePace) {
+      val seconds = speedUnit.fromSpeedMps(speedMps).roundToInt().coerceAtLeast(1)
+      formatPaceMmSs(seconds.toLong())
+    } else {
+      val rounded = (speedUnit.fromSpeedMps(speedMps) * 10.0).roundToInt() / 10.0
+      formatNumber(rounded)
+    }
   }
 
   fun durationInputFromSeconds(totalSeconds: Int?): String =

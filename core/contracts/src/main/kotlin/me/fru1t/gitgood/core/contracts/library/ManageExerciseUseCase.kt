@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 
 /** Suggested soft canonical-name alignment surfaced in the Exercise Library (`View 28`). */
 @Serializable
@@ -76,6 +77,7 @@ data class ExerciseEditDraft(
   val majorSubregionRatios: MajorSubregionRatios,
   val measurementProfile: MeasurementProfile = MeasurementProfile.P01,
   val systemicCostFactor: Double = 1.0,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 )
 
 /** Persistence outcome of [ManageExerciseUseCase.saveExercise] (`View 29`). */

@@ -25,6 +25,7 @@ import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /**
@@ -265,6 +266,12 @@ class MutateDraftUseCaseImpl @Inject constructor(
 
   override suspend fun fillMuscleSlot(slotId: String, exerciseId: String?): AppResult<String> =
     withContext(dispatcherProvider.io) { planningActions.fillMuscleSlot(slotId, exerciseId) }
+
+  override suspend fun setExercisePreferredSpeedUnit(
+    exerciseId: String,
+    unit: SpeedDisplayUnit?,
+  ): AppResult<Unit> =
+    withContext(dispatcherProvider.io) { structureActions.setExercisePreferredSpeedUnit(exerciseId, unit) }
 
   override suspend fun discardDraft(): AppResult<Unit> =
     withContext(dispatcherProvider.io) {

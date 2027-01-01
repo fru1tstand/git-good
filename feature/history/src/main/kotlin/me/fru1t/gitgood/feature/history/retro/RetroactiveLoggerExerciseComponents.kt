@@ -23,7 +23,6 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.core.ui.is500mErgDefault
 
 /** Exercise & set builder card with mandatory `⋮` [RowOverflowFallbackMenu] parity (`View 23`). */
 @Composable
@@ -100,7 +99,7 @@ internal fun RetroExerciseCard(
           dimension = exercise.anchorDimension,
           inputUnit = set.stationSnapshot.inputUnit,
           unitSystem = unitSystem,
-          is500mErg = exercise.equipmentType?.is500mErgDefault() == true,
+          preferredSpeedUnit = exercise.preferredSpeedUnit,
         )
         val reactiveLabel = UnitFormatters.reactiveUnitLabel(
           dimension = exercise.reactiveDimension,

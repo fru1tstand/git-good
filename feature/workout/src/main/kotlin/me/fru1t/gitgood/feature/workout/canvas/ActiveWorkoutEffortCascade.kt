@@ -1,7 +1,6 @@
 package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,20 +28,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
+import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -51,8 +45,14 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 internal data class SetPopTriggerState(
   val anchorPopTriggers: Map<String, Int> = emptyMap(),
   val reactivePopTriggers: Map<String, Int> = emptyMap(),
+  val completePopTriggers: Map<String, Int> = emptyMap(),
+  val pendingWaveRevealSetIds: Set<String> = emptySet(),
+  val preLockDisplaySets: Map<String, ActiveDraftSetItem> = emptyMap(),
+  val isAwaitingCascadeStart: Boolean = false,
   val cascadeFinishedToken: Int = 0,
 )
+
+private class UnlockedSetsSnapshotHolder(var sets: Map<String, ActiveDraftSetItem>)
 
 @Composable
 internal fun rememberEffortCascadeController(
@@ -66,56 +66,82 @@ internal fun rememberEffortCascadeController(
   var lastHandledPropagationToken by remember(content.draftId) {
     mutableIntStateOf(content.propagationPopEvent?.token ?: 0)
   }
-  var lastUnlockedMetrics by remember(content.draftId) {
-    mutableStateOf<Map<String, Pair<Double?, Int?>>>(
-      content.sections.flatMap { it.plannedSets }.associate { it.setId to (it.plannedAnchor to it.plannedReactive) },
+  val unlockedSnapshot = remember(content.draftId) {
+    UnlockedSetsSnapshotHolder(
+      content.sections.flatMap { it.plannedSets }.associateBy { it.setId },
     )
   }
 
-  LaunchedEffect(content.draftId, content.isEffortLocked, content.sections) {
+  SideEffect {
     if (!content.isEffortLocked) {
-      lastUnlockedMetrics = content.sections
+      unlockedSnapshot.sets = content.sections
         .flatMap { it.plannedSets }
-        .associate { it.setId to (it.plannedAnchor to it.plannedReactive) }
+        .associateBy { it.setId }
     }
   }
 
-  LaunchedEffect(content.draftId, content.effortCascadeToken, content.isEffortLocked, content.sections) {
+  LaunchedEffect(content.draftId, content.isEffortLocked) {
+    if (!content.isEffortLocked) {
+      popState = popState.copy(
+        pendingWaveRevealSetIds = emptySet(),
+        preLockDisplaySets = emptyMap(),
+        isAwaitingCascadeStart = false,
+      )
+    }
+  }
+
+  LaunchedEffect(content.draftId, content.effortCascadeToken, content.isEffortLocked) {
     if (content.effortCascadeToken <= lastHandledToken || !content.isEffortLocked) return@LaunchedEffect
     lastHandledToken = content.effortCascadeToken
-    withFrameNanos { }
-
     val snapshot = currentContent
     val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
-    val visibleWorking = snapshot.sections
+    val visiblePlanned = snapshot.sections
       .flatMap { it.plannedSets }
-      .filter { !it.attributes.warmup && "set_${it.setId}" in visibleKeys }
+      .filter { "set_${it.setId}" in visibleKeys }
 
-    val targets = visibleWorking.mapNotNull { set ->
-      val prev = lastUnlockedMetrics[set.setId]
-      val popAnchor = !set.isAnchorPinned && (prev == null || set.plannedAnchor != prev.first)
-      val popReactive = !set.isReactivePinned
-      if (popAnchor || popReactive) Triple(set.setId, popAnchor, popReactive) else null
+    if (visiblePlanned.isEmpty()) {
+      popState = popState.copy(
+        pendingWaveRevealSetIds = emptySet(),
+        preLockDisplaySets = emptyMap(),
+        cascadeFinishedToken = popState.cascadeFinishedToken + 1,
+      )
+      return@LaunchedEffect
     }
 
-    for ((setId, popAnchor, popReactive) in targets) {
-      val nextAnchors = if (popAnchor) {
-        popState.anchorPopTriggers + (setId to ((popState.anchorPopTriggers[setId] ?: 0) + 1))
-      } else {
-        popState.anchorPopTriggers
-      }
-      val nextReactives = if (popReactive) {
-        popState.reactivePopTriggers + (setId to ((popState.reactivePopTriggers[setId] ?: 0) + 1))
-      } else {
-        popState.reactivePopTriggers
-      }
+    popState = popState.copy(
+      pendingWaveRevealSetIds = visiblePlanned.mapTo(HashSet()) { it.setId },
+      preLockDisplaySets = unlockedSnapshot.sets,
+    )
+    withFrameNanos { }
+
+    for (set in visiblePlanned) {
+      val prev = unlockedSnapshot.sets[set.setId]
+      val isWorking = !set.attributes.warmup
+      val popAnchor = isWorking && !set.isAnchorPinned && (prev == null || set.plannedAnchor != prev.plannedAnchor)
+      val popReactive = isWorking && !set.isReactivePinned
+      val setId = set.setId
       popState = popState.copy(
-        anchorPopTriggers = nextAnchors,
-        reactivePopTriggers = nextReactives,
+        anchorPopTriggers = if (popAnchor) {
+          popState.anchorPopTriggers + (setId to ((popState.anchorPopTriggers[setId] ?: 0) + 1))
+        } else {
+          popState.anchorPopTriggers
+        },
+        reactivePopTriggers = if (popReactive) {
+          popState.reactivePopTriggers + (setId to ((popState.reactivePopTriggers[setId] ?: 0) + 1))
+        } else {
+          popState.reactivePopTriggers
+        },
+        completePopTriggers = popState.completePopTriggers +
+          (setId to ((popState.completePopTriggers[setId] ?: 0) + 1)),
+        pendingWaveRevealSetIds = popState.pendingWaveRevealSetIds - setId,
       )
       delay(105L)
     }
-    popState = popState.copy(cascadeFinishedToken = popState.cascadeFinishedToken + 1)
+    popState = popState.copy(
+      pendingWaveRevealSetIds = emptySet(),
+      preLockDisplaySets = emptyMap(),
+      cascadeFinishedToken = popState.cascadeFinishedToken + 1,
+    )
   }
 
   LaunchedEffect(content.draftId, content.propagationPopEvent?.token) {
@@ -148,7 +174,15 @@ internal fun rememberEffortCascadeController(
     }
   }
 
-  return popState
+  val isAwaitingCascadeStart = content.isEffortLocked && content.effortCascadeToken > lastHandledToken
+  return if (isAwaitingCascadeStart) {
+    popState.copy(
+      isAwaitingCascadeStart = true,
+      preLockDisplaySets = unlockedSnapshot.sets,
+    )
+  } else {
+    popState
+  }
 }
 
 /**
@@ -195,29 +229,6 @@ internal fun rememberNextSetAutoScroll(
   }
 }
 
-private class AboveStartTooltipPositionProvider(
-  private val marginPx: Int,
-  private val gapPx: Int,
-) : PopupPositionProvider {
-  override fun calculatePosition(
-    anchorBounds: IntRect,
-    windowSize: IntSize,
-    layoutDirection: LayoutDirection,
-    popupContentSize: IntSize,
-  ): IntOffset {
-    val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
-    val x = anchorBounds.left.coerceIn(marginPx, maxX)
-    val aboveY = anchorBounds.top - popupContentSize.height - gapPx
-    val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
-    val y = if (aboveY >= marginPx) {
-      aboveY
-    } else {
-      (anchorBounds.bottom + gapPx).coerceAtMost(maxY)
-    }
-    return IntOffset(x, y)
-  }
-}
-
 /** Floating dismissible Tier-0 baseline hint anchored above Set 1's load cell post-cascade. */
 @Composable
 internal fun Tier0BaselineTooltipPopup(
@@ -228,7 +239,7 @@ internal fun Tier0BaselineTooltipPopup(
   val typography = GitGoodTheme.typography
   val density = LocalDensity.current
   val positionProvider = remember(density) {
-    with(density) { AboveStartTooltipPositionProvider(12.dp.roundToPx(), 4.dp.roundToPx()) }
+    with(density) { AboveAnchorTooltipPositionProvider(12.dp.roundToPx(), 4.dp.roundToPx()) }
   }
   Popup(
     popupPositionProvider = positionProvider,
@@ -272,27 +283,7 @@ internal fun Tier0BaselineTooltipPopup(
           }
         }
       }
-      val bubbleFill = colors.elevated
-      val caretBorder = colors.xpSoftBorder
-      Canvas(
-        modifier = Modifier
-          .padding(start = 18.dp)
-          .size(width = 12.dp, height = 6.dp),
-      ) {
-        val fillPath = Path().apply {
-          moveTo(0f, 0f)
-          lineTo(size.width, 0f)
-          lineTo(size.width / 2f, size.height)
-          close()
-        }
-        drawPath(fillPath, color = bubbleFill)
-        val borderPath = Path().apply {
-          moveTo(0f, 0f)
-          lineTo(size.width / 2f, size.height)
-          lineTo(size.width, 0f)
-        }
-        drawPath(borderPath, color = caretBorder, style = Stroke(width = 1.dp.toPx()))
-      }
+      TooltipDownCaret(modifier = Modifier.padding(start = 18.dp))
     }
   }
 }

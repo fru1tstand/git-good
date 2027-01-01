@@ -37,6 +37,7 @@ import me.fru1t.gitgood.core.model.RewindHighlights
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.TemplateItemType
@@ -81,6 +82,9 @@ class RoomConverters {
 
   @TypeConverter fun fromInputUnit(v: InputUnit?): String? = v?.name
   @TypeConverter fun toInputUnit(r: String?): InputUnit? = r?.let(InputUnit::valueOf)
+
+  @TypeConverter fun fromSpeedDisplayUnit(v: SpeedDisplayUnit?): String? = v?.name
+  @TypeConverter fun toSpeedDisplayUnit(r: String?): SpeedDisplayUnit? = r?.let(SpeedDisplayUnit::valueOf)
 
   @TypeConverter fun fromTemplateItemType(v: TemplateItemType?): String? = v?.name
   @TypeConverter fun toTemplateItemType(r: String?): TemplateItemType? = r?.let(TemplateItemType::valueOf)

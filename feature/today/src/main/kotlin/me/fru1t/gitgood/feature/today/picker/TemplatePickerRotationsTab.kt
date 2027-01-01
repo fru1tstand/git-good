@@ -197,7 +197,7 @@ private fun ActiveRotationCard(
             item = item,
             enabled = !content.isLaunching,
             tagPrefix = cardTag,
-            isHighlighted = isToday,
+            isHighlighted = false,
             onEditClick = { onEvent(TemplatePickerUiEvent.EditTemplateClicked(item.templateId)) },
             rightPill = {
               when {

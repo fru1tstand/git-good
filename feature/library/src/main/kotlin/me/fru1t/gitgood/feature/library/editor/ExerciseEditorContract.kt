@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleCreditTier
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
@@ -106,6 +107,7 @@ data class ExerciseEditorContent(
   val anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
   val anchorUnitClass: AnchorUnitClass = AnchorUnitClass.MASS_KG,
   val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
   val pinnedTrackedDimensions: Set<MetricDimension> = emptySet(),
   val isCustomProfileExpanded: Boolean = false,
   val systemicCostInput: String = "1.0",
@@ -195,6 +197,7 @@ sealed interface ExerciseEditorUiEvent {
   data class AnchorDimensionSelected(val anchor: AnchorDimension) : ExerciseEditorUiEvent
   data class AnchorUnitClassSelected(val unitClass: AnchorUnitClass) : ExerciseEditorUiEvent
   data class ReactiveDimensionSelected(val reactive: ReactiveDimension) : ExerciseEditorUiEvent
+  data class PreferredSpeedUnitSelected(val unit: SpeedDisplayUnit?) : ExerciseEditorUiEvent
   data class PinnedDimensionToggled(val dimension: MetricDimension) : ExerciseEditorUiEvent
 
   data object ToggleVersionHistory : ExerciseEditorUiEvent

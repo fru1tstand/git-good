@@ -12,6 +12,7 @@ import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.PinnedTupleKey
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -49,6 +50,7 @@ internal object ExerciseScrimUiMapper {
       isBodyweightRelative = context.isBodyweightRelative,
       profile = profile,
       unitSystem = unitSystem,
+      preferredSpeedUnit = context.preferredSpeedUnit,
     )
 
     val notesDirty = sameExercise && (priorContent.isSavingNotes || priorContent.setupNotesDirty)
@@ -57,13 +59,19 @@ internal object ExerciseScrimUiMapper {
     val restInput = if (restDirty) priorContent.restInput else context.draftRestSeconds.toString()
     val (est1RmTrend, volumeTrend) = ExerciseScrimContextMapper.mapTrends(context, unitSystem)
 
+    val speedUnit = UnitFormatters.defaultSpeedUnit(unitSystem, context.preferredSpeedUnit)
     val anchorUnitLabel = UnitFormatters.anchorUnitLabel(
       dimension = profile.anchorDimension,
       inputUnit = context.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
+      preferredSpeedUnit = context.preferredSpeedUnit,
     )
     val anchorInputLabel = when (profile.anchorDimension) {
-      AnchorDimension.SPEED -> "Pace ($anchorUnitLabel, m:ss)"
+      AnchorDimension.SPEED -> if (speedUnit.isInversePace) {
+        "Pace ($anchorUnitLabel, m:ss)"
+      } else {
+        "Speed ($anchorUnitLabel)"
+      }
       AnchorDimension.DURATION -> "Duration (mm:ss)"
       else -> "${profile.anchorDimension.name.lowercase().replaceFirstChar { it.uppercase() }} ($anchorUnitLabel)"
     }
@@ -108,6 +116,7 @@ internal object ExerciseScrimUiMapper {
           inputUnit = context.stationSnapshot.inputUnit,
           unitSystem = unitSystem,
           bodyweightFraction = context.bodyweightFraction,
+          preferredSpeedUnit = context.preferredSpeedUnit,
         )
       },
       showTier0Notice = context.calibrationCard.predictionTier == 0 && context.multiDayHistory.isEmpty(),
@@ -125,19 +134,35 @@ internal object ExerciseScrimUiMapper {
         unitSystem = unitSystem,
         defaultFatigue = context.intraSessionFatigue,
         defaultTier = context.calibrationCard.predictionTier,
+        preferredSpeedUnit = context.preferredSpeedUnit,
       ),
       availablePinnedTuples = context.availablePinnedTuples.map { key ->
         ScrimPinnedTupleOption(key = key, label = if (key.isEmpty()) "Default (No Pinned)" else key)
       },
       selectedPinnedTupleKey = context.selectedPinnedTupleKey,
       projectionCurve = ExerciseScrimContextMapper.mapProjection(context, context.stationSnapshot.inputUnit, unitSystem),
-      todayScatterPoints = ScrimInputAndPreviewMapper.mapScatterPoints(context.todaySets, profile, unitSystem),
+      todayScatterPoints = ScrimInputAndPreviewMapper.mapScatterPoints(
+        sets = context.todaySets,
+        profile = profile,
+        unitSystem = unitSystem,
+        preferredSpeedUnit = context.preferredSpeedUnit,
+      ),
       showAllProjectionPoints = sameExercise && priorContent.showAllProjectionPoints,
-      multiDayHistory = ExerciseScrimContextMapper.mapHistoryDays(context.multiDayHistory, profile, unitSystem),
+      multiDayHistory = ExerciseScrimContextMapper.mapHistoryDays(
+        history = context.multiDayHistory,
+        profile = profile,
+        unitSystem = unitSystem,
+        preferredSpeedUnit = context.preferredSpeedUnit,
+      ),
       prTable = ExerciseScrimContextMapper.mapPrTable(context, unitSystem),
       est1RmTrend = est1RmTrend,
       volumeTrend = volumeTrend,
-      calibrationCard = ExerciseScrimContextMapper.mapCalibrationCard(context.calibrationCard, unitClass, unitSystem),
+      calibrationCard = ExerciseScrimContextMapper.mapCalibrationCard(
+        card = context.calibrationCard,
+        unitClass = unitClass,
+        unitSystem = unitSystem,
+        preferredSpeedUnit = context.preferredSpeedUnit,
+      ),
       versionHistory = ExerciseScrimContextMapper.mapVersions(context),
       versionHistoryExpanded = sameExercise && priorContent.versionHistoryExpanded,
       activeSetOverlay = ScrimSetOverlayMapper.resolveOverlay(context, activeOverlayTarget, unitSystem),
@@ -159,8 +184,9 @@ internal object ExerciseScrimUiMapper {
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
     defaultFatigue: Double,
     defaultTier: Int,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ScrimGhostPreviewUi = ScrimInputAndPreviewMapper.mapGhostPreview(
-    preview, profile, inputUnit, unitSystem, defaultFatigue, defaultTier,
+    preview, profile, inputUnit, unitSystem, defaultFatigue, defaultTier, preferredSpeedUnit,
   )
 
   fun validateManualInput(
@@ -169,8 +195,9 @@ internal object ExerciseScrimUiMapper {
     isBodyweightRelative: Boolean,
     profile: MeasurementProfile = MeasurementProfile.P01,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ManualInputValidation = ScrimInputAndPreviewMapper.validateManualInput(
-    anchorText, reactiveText, isBodyweightRelative, profile, unitSystem,
+    anchorText, reactiveText, isBodyweightRelative, profile, unitSystem, preferredSpeedUnit,
   )
 
   fun buildCommitSetForCopy(

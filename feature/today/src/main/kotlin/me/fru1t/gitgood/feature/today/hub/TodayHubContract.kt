@@ -12,6 +12,7 @@ import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
 typealias MuscleNodeUi = me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 
@@ -83,6 +84,11 @@ data class BranchTemplateChipUi(
   val templateId: String,
   val name: String,
   val status: CycleTemplateStatus,
+  val exerciseCount: Int = 0,
+  val estimatedDurationMinutes: Int = 0,
+  val hasMuscleSlots: Boolean = false,
+  val muscleSetCounts: List<MuscleSetCount> = emptyList(),
+  val isTodayExpected: Boolean = false,
 )
 
 @Immutable
@@ -123,6 +129,7 @@ data class CharacterSummaryCardUi(
   val cardioStaminaLabel: String,
   val cardioHpPercent: Int = 0,
   val balancePercent: Int = 0,
+  val isBalanceEarlyData: Boolean = false,
   val playerVisualMode: PlayerVisualMode = PlayerVisualMode.MALE,
   val muscles: List<MuscleNodeUi>,
   val lifetimeXp: Int = 0,

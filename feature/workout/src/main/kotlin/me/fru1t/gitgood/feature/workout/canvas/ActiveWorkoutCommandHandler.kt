@@ -207,6 +207,14 @@ internal class ActiveWorkoutCommandHandler(
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
     if (event.isCustomAchievedCompletion && latestDraft()?.isEffortLocked == false) return
     scope.launch(dispatchers.main) {
+      if (event.selectedSpeedUnit != null) {
+        val exerciseId = latestDraft()?.let {
+          ActiveWorkoutUiMapper.findSetAndExercise(it, event.setId)?.second?.exerciseId
+        }
+        if (exerciseId != null) {
+          mutateDraftUseCase.setExercisePreferredSpeedUnit(exerciseId, event.selectedSpeedUnit)
+        }
+      }
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
         if (event.targetZone != null || event.clearTargetZone) {
           mutateDraftUseCase.editSetMetrics(

@@ -20,12 +20,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 import me.fru1t.gitgood.feature.debrief.contract.TrackXpProgressUi
 
 /**
  * Compact Season & Lifetime XP progress bars rendered beneath the scrollable loot receipt.
  * Season uses bold colored emphasis (`8.dp` glowing delta bar); Lifetime stays visually subordinate
- * (`6.dp` muted bar), with zero repeated `+XP` readout on either track.
+ * (`6.dp` bar), with zero repeated `+XP` readout on either track.
  */
 @Composable
 internal fun LootXpProgressBars(
@@ -103,9 +104,9 @@ internal fun LootXpProgressBars(
         addedColors = if (seasonLeveledUp) {
           listOf(colors.legendaryHi, colors.commitHi, colors.xpHi)
         } else {
-          listOf(colors.xp, colors.xpHi, colors.commitHi)
+          listOf(colors.commitHi, colors.legendaryHi)
         },
-        glowColor = if (seasonLeveledUp) colors.legendaryHi else colors.xpHi,
+        glowColor = if (seasonLeveledUp) colors.legendaryHi else colors.commitHi,
         trackColor = colors.elevated,
         trackBorderColor = colors.border.copy(alpha = 0.55f),
         heightDp = 8,
@@ -158,12 +159,10 @@ internal fun LootXpProgressBars(
         beforeFraction = lifetimeBefore,
         afterFraction = lifetimeFill,
         leveledUp = lifetimeLeveledUp,
-        baseColor = colors.inkMuted,
-        addedColors = listOf(
-          colors.legendary.copy(alpha = 0.78f),
-          colors.legendaryHi.copy(alpha = 0.88f),
-        ),
-        glowColor = colors.legendary.copy(alpha = 0.65f),
+        baseColor = ReadinessStyle.RecoveringColor,
+        baseColors = listOf(ReadinessStyle.RecoveringColor, colors.xp),
+        addedColors = listOf(colors.legendary, colors.legendaryHi),
+        glowColor = colors.legendaryHi,
         trackColor = colors.elevated,
         heightDp = 6,
       )

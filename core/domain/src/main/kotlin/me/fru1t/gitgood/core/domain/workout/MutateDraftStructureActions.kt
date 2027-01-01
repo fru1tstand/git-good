@@ -17,6 +17,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.model.DraftExercise
 import me.fru1t.gitgood.core.model.DraftMuscleSlot
 import me.fru1t.gitgood.core.model.DraftSection
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 
 /** Structural section, set-addition, ordering, and superset merge/extract mutations on [DraftAggregate]. */
 class MutateDraftStructureActions @Inject constructor(
@@ -231,6 +232,24 @@ class MutateDraftStructureActions @Inject constructor(
       newSectionId = "sec_${UUID.randomUUID()}",
     )
     persistDraft(updated)
+    return AppResult.Ok(Unit)
+  }
+
+  /** Persists [Exercise.preferredSpeedUnit] non-structurally without bumping version or resetting calibration. */
+  suspend fun setExercisePreferredSpeedUnit(
+    exerciseId: String,
+    unit: SpeedDisplayUnit?,
+  ): AppResult<Unit> {
+    val detail = exerciseStore.getExerciseWithVersions(exerciseId)
+      ?: return AppResult.Err(AppError.NotFound("Exercise", exerciseId))
+    if (detail.exercise.preferredSpeedUnit == unit) return AppResult.Ok(Unit)
+    val updated = detail.exercise.copy(
+      preferredSpeedUnit = unit,
+      isUserEdited = true,
+    )
+    transactionRunner.inTransaction {
+      exerciseStore.upsertExerciseAndVersion(updated, detail.activeVersion)
+    }
     return AppResult.Ok(Unit)
   }
 

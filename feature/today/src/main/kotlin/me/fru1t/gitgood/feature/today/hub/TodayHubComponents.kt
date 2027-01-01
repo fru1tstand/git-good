@@ -216,6 +216,7 @@ internal fun TodayHubBody(
           streakLabel = content.characterSummary.streakLabel,
           branch = content.activeBranch,
           pinnedCharts = content.pinnedCharts,
+          canDirectLaunch = content.primaryAction.derivedState == DerivedDraftState.IDLE,
           onEvent = onEvent,
         )
       }

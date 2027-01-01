@@ -27,8 +27,8 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
-import me.fru1t.gitgood.core.ui.PaceUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -272,12 +272,12 @@ class SetEntryModalsScreenTest {
 
     composeRule.setContent { SetMetricEditorModal(state = state, onEvent = { events += it }) }
 
-    composeRule.onNodeWithTag("entry_pace_unit_MIN_PER_MILE").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("entry_speed_unit_MIN_PER_MILE").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_cardio_zone_card").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("entry_zone_chip_ZONE_3_4").performClick()
     assertEquals(SetEntryUiEvent.UpdateTargetZone("set_cardio", CardioZone.ZONE_3_4), events.last())
 
-    // Step duration +1m (12:00 -> 13:00) and switch pace unit to min/km
+    // Step duration +1m (12:00 -> 13:00) and enter 8:00 min/mi
     composeRule.onNodeWithTag("entry_reps_large_plus").performScrollTo().performClick()
     composeRule.onNodeWithTag("entry_field_reactive").assertTextContains("13:00")
 
@@ -286,7 +286,7 @@ class SetEntryModalsScreenTest {
     val saved = events.last() as SetEntryUiEvent.SaveMetrics
     assertEquals(780, saved.reactiveValue)
     assertEquals(CardioZone.ZONE_3_4, saved.targetZone)
-    assertEquals(PaceUnit.MIN_PER_MILE.paceSecondsToSpeedMps(480.0), saved.anchorValue!!, 0.01)
+    assertEquals(SpeedDisplayUnit.MIN_PER_MILE.toSpeedMps(480.0), saved.anchorValue!!, 0.01)
   }
 
   @Test

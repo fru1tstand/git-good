@@ -5,10 +5,10 @@ import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
 
 /** Pure input parsing and validation for View 7 Metric Editor saves and implicit pinning. */
 internal object SetEntryValidator {
@@ -23,8 +23,11 @@ internal object SetEntryValidator {
     data class Invalid(val error: String) : ParsedPlannedTarget
   }
 
-  fun anchorNumpadMode(dimension: AnchorDimension): NumpadMode = when (dimension) {
-    AnchorDimension.SPEED -> NumpadMode.PACE_MM_SS
+  fun anchorNumpadMode(
+    dimension: AnchorDimension,
+    speedUnit: SpeedDisplayUnit = SpeedDisplayUnit.MIN_PER_MILE,
+  ): NumpadMode = when (dimension) {
+    AnchorDimension.SPEED -> if (speedUnit.isInversePace) NumpadMode.PACE_MM_SS else NumpadMode.ANCHOR_DECIMAL
     AnchorDimension.DURATION -> NumpadMode.DURATION_MM_SS
     else -> NumpadMode.ANCHOR_DECIMAL
   }
@@ -41,22 +44,24 @@ internal object SetEntryValidator {
     leftText: String,
     rightText: String,
     pinnedTexts: Map<MetricDimension, String>,
-    paceUnit: PaceUnit = state.defaultPaceUnit,
+    speedUnit: SpeedDisplayUnit = state.defaultSpeedUnit,
     targetZone: CardioZone? = state.targetZone,
     forceCustomCompletion: Boolean = state.isCustomAchievedCompletion,
   ): ParsedMetricSave {
     val parsedAnchor: Double? = if (anchorText.isBlank()) {
       null
     } else {
-      val anchorMode = anchorNumpadMode(state.anchorDimension)
-      when (
-        val res = NumpadValidator.validate(
+      val res = if (state.anchorDimension == AnchorDimension.SPEED) {
+        NumpadValidator.validateSpeed(anchorText, speedUnit)
+      } else {
+        NumpadValidator.validate(
           rawText = anchorText,
-          mode = anchorMode,
+          mode = anchorNumpadMode(state.anchorDimension, speedUnit),
           allowNegativeLoad = state.allowNegativeAnchor,
-          paceUnit = paceUnit,
+          speedUnit = speedUnit,
         )
-      ) {
+      }
+      when (res) {
         is NumpadValidationResult.Valid -> res.value
         is NumpadValidationResult.Invalid -> return ParsedMetricSave.Invalid(res.reason)
       }
@@ -103,6 +108,11 @@ internal object SetEntryValidator {
     }
 
     val clearZone = state.showTargetZoneSelector && targetZone == null && state.targetZone != null
+    val selectedSpeed = if (state.anchorDimension == AnchorDimension.SPEED && speedUnit != state.defaultSpeedUnit) {
+      speedUnit
+    } else {
+      null
+    }
     return ParsedMetricSave.Valid(
       SetEntryUiEvent.SaveMetrics(
         setId = state.setId,
@@ -114,6 +124,7 @@ internal object SetEntryValidator {
         pinnedValues = parsedPinned,
         targetZone = if (state.showTargetZoneSelector) targetZone else null,
         clearTargetZone = clearZone,
+        selectedSpeedUnit = selectedSpeed,
       ),
     )
   }
@@ -129,13 +140,18 @@ internal object SetEntryValidator {
     pinReactive: Boolean,
     unpinAnchor: Boolean = false,
     unpinReactive: Boolean = false,
-    paceUnit: PaceUnit = state.defaultPaceUnit,
+    speedUnit: SpeedDisplayUnit = state.defaultSpeedUnit,
     isReactiveManual: Boolean = true,
     reactiveMinText: String = "",
     reactiveMaxText: String = "",
   ): ParsedPlannedTarget {
+    val selectedSpeed = if (state.anchorDimension == AnchorDimension.SPEED && speedUnit != state.defaultSpeedUnit) {
+      speedUnit
+    } else {
+      null
+    }
     if (!state.isCompleted && !state.isWarmup && !state.isEffortLocked && !isReactiveManual) {
-      val parsedAnchor = parseOptionalAnchor(state, anchorText, paceUnit)
+      val parsedAnchor = parseOptionalAnchor(state, anchorText, speedUnit)
         ?: return ParsedPlannedTarget.Invalid("Invalid ${state.anchorDimension.name.lowercase()}")
       val parsedMin = parseReactiveValue(reactiveMinText, state.reactiveDimension)?.takeIf { it >= 1 }
         ?: return ParsedPlannedTarget.Invalid("Enter valid min ${state.reactiveUnitLabel}")
@@ -160,6 +176,7 @@ internal object SetEntryValidator {
           pinnedValues = parsedPinned.value,
           targetReactiveMin = parsedMin,
           targetReactiveMax = parsedMax,
+          selectedSpeedUnit = selectedSpeed,
         ),
       )
     }
@@ -171,7 +188,7 @@ internal object SetEntryValidator {
         leftText = leftText,
         rightText = rightText,
         pinnedTexts = pinnedTexts,
-        paceUnit = paceUnit,
+        speedUnit = speedUnit,
         forceCustomCompletion = false,
       )
     ) {
@@ -190,6 +207,7 @@ internal object SetEntryValidator {
             unpinAnchor = unpinAnchor,
             unpinReactive = unpinReactive,
             pinnedValues = m.pinnedValues,
+            selectedSpeedUnit = selectedSpeed,
           ),
         )
       }
@@ -202,18 +220,20 @@ internal object SetEntryValidator {
   private fun parseOptionalAnchor(
     state: SetEntryOverlayState.MetricEditor,
     anchorText: String,
-    paceUnit: PaceUnit,
+    speedUnit: SpeedDisplayUnit,
   ): OptionalAnchorHolder? {
     if (anchorText.isBlank()) return OptionalAnchorHolder(null)
-    val anchorMode = anchorNumpadMode(state.anchorDimension)
-    return when (
-      val res = NumpadValidator.validate(
+    val res = if (state.anchorDimension == AnchorDimension.SPEED) {
+      NumpadValidator.validateSpeed(anchorText, speedUnit)
+    } else {
+      NumpadValidator.validate(
         rawText = anchorText,
-        mode = anchorMode,
+        mode = anchorNumpadMode(state.anchorDimension, speedUnit),
         allowNegativeLoad = state.allowNegativeAnchor,
-        paceUnit = paceUnit,
+        speedUnit = speedUnit,
       )
-    ) {
+    }
+    return when (res) {
       is NumpadValidationResult.Valid -> OptionalAnchorHolder(res.value)
       is NumpadValidationResult.Invalid -> null
     }

@@ -95,7 +95,8 @@ internal fun rememberLootRoomPlaybackState(
       launch {
         withFrameNanos {}
         val layoutInfo = listState.layoutInfo
-        val viewportEnd = layoutInfo.viewportEndOffset
+        val viewportEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+          .coerceAtLeast(layoutInfo.viewportStartOffset + 1)
         val targetItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
         val overflowPx = if (targetItem != null) {
           (targetItem.offset + targetItem.size - viewportEnd).toFloat()

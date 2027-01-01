@@ -45,6 +45,7 @@ internal fun buildCommitAmendDraft(
               anchorDimension = profile?.anchorDimension ?: AnchorDimension.WEIGHT,
               reactiveDimension = profile?.reactiveDimension ?: ReactiveDimension.REPS,
               equipmentType = exDetail?.exercise?.equipmentType,
+              preferredSpeedUnit = exDetail?.exercise?.preferredSpeedUnit,
               sets = exAgg.sets.map { set ->
                 AmendSetEditUi(
                   localKey = set.id,

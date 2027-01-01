@@ -56,12 +56,25 @@ class FooterDrawerScreenTest {
       ActiveSessionFooterDrawer(state = footerState, onEvent = { events += it })
     }
 
-    composeRule.onNodeWithTag("footer_drawer_finish_early")
-      .performScrollTo()
-      .assertIsNotEnabled()
-    composeRule.onNodeWithTag("footer_drawer_finish_hint")
+    composeRule.onNodeWithTag("footer_drawer_pause_hub").assertDoesNotExist()
+    composeRule.onNodeWithTag("footer_drawer_finish_hint").assertDoesNotExist()
+
+    val discardBounds = composeRule.onNodeWithTag("footer_drawer_discard")
       .performScrollTo()
       .assertIsDisplayed()
+      .assertIsEnabled()
+      .fetchSemanticsNode().boundsInRoot
+    val finishBounds = composeRule.onNodeWithTag("footer_drawer_finish_early")
+      .performScrollTo()
+      .assertIsNotEnabled()
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue("Discard must be left of Finish Early", discardBounds.right <= finishBounds.left + 1f)
+    val discardCenterY = (discardBounds.top + discardBounds.bottom) / 2f
+    val finishCenterY = (finishBounds.top + finishBounds.bottom) / 2f
+    assertTrue("Discard and Finish Early should share one row", abs(discardCenterY - finishCenterY) < 6f)
+
+    composeRule.onNodeWithTag("footer_drawer_discard").performClick()
+    assertTrue(events.contains(FooterUiEvent.RequestDiscardWorkout))
 
     footerState = footerState.copy(completedSets = 1, canFinishEarly = true)
     composeRule.onNodeWithTag("footer_drawer_finish_early")

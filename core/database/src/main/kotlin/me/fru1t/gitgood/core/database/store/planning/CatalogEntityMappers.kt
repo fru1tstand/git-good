@@ -63,6 +63,7 @@ internal fun ExerciseEntity.toDomain(): Exercise = Exercise(
   defaultRestSeconds = defaultRestSeconds,
   defaultStationPresetId = defaultStationPresetId,
   createdAtUtc = createdAtUtc,
+  preferredSpeedUnit = preferredSpeedUnit,
 )
 
 internal fun Exercise.toEntity(): ExerciseEntity = ExerciseEntity(
@@ -82,6 +83,7 @@ internal fun Exercise.toEntity(): ExerciseEntity = ExerciseEntity(
   defaultRestSeconds = defaultRestSeconds,
   defaultStationPresetId = defaultStationPresetId,
   createdAtUtc = createdAtUtc,
+  preferredSpeedUnit = preferredSpeedUnit,
 )
 
 internal fun ExerciseVersionEntity.toDomain(): ExerciseVersion = ExerciseVersion(

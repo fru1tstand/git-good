@@ -9,9 +9,9 @@ import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
-import me.fru1t.gitgood.core.ui.PaceUnit
 
 /** Metric field focus hint passed when opening View 7 Metric Editor. */
 enum class MetricTargetField {
@@ -48,6 +48,7 @@ sealed interface SetEntryOverlayState {
 
   data class MetricEditor(
     val setId: String,
+    val exerciseId: String = "",
     val exerciseName: String,
     val setNumber: Int = 1,
     val isCustomAchievedCompletion: Boolean,
@@ -67,7 +68,7 @@ sealed interface SetEntryOverlayState {
     val anchorUnitLabel: String,
     val incrementStep: Double,
     val largeIncrementStep: Double? = null,
-    val defaultPaceUnit: PaceUnit = PaceUnit.MIN_PER_MILE,
+    val defaultSpeedUnit: SpeedDisplayUnit = SpeedDisplayUnit.MIN_PER_MILE,
     val reactiveDimension: ReactiveDimension,
     val reactiveUnitLabel: String,
     val isSteadyStateCardio: Boolean = false,
@@ -122,6 +123,7 @@ sealed interface SetEntryUiEvent {
     val pinnedValues: Map<MetricDimension, Double>?,
     val targetZone: CardioZone? = null,
     val clearTargetZone: Boolean = false,
+    val selectedSpeedUnit: SpeedDisplayUnit? = null,
   ) : SetEntryUiEvent
 
   data class SavePlannedTarget(
@@ -137,6 +139,7 @@ sealed interface SetEntryUiEvent {
     val pinnedValues: Map<MetricDimension, Double>? = null,
     val targetReactiveMin: Int? = null,
     val targetReactiveMax: Int? = null,
+    val selectedSpeedUnit: SpeedDisplayUnit? = null,
   ) : SetEntryUiEvent
 
   data class RequestEffortPreview(

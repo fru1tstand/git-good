@@ -77,6 +77,7 @@ internal object DebriefPredictionCurveBuilder {
       measurementProfile = profile,
       bodyweightFraction = bwFrac,
       predictionCurve = buildForExercise(exAgg, exercise, version, priorCommits, calibDelta, currentCalib, bwEffKg),
+      preferredSpeedUnit = exercise?.preferredSpeedUnit,
     )
   }
 
@@ -204,6 +205,7 @@ internal object DebriefPredictionCurveBuilder {
       priorHistoryPoints = priorHistoryPoints,
       xMin = xMin,
       xMax = xMax,
+      preferredSpeedUnit = exercise?.preferredSpeedUnit,
     )
   }
 

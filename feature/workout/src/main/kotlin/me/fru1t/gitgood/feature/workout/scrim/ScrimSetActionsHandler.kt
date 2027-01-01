@@ -142,6 +142,11 @@ internal class ScrimSetActionsHandler(
   private fun saveMetrics(event: SetEntryUiEvent.SaveMetrics) {
     if (event.isCustomAchievedCompletion && latestContext()?.isEffortLocked == false) return
     scope.launch(dispatchers.io) {
+      if (event.selectedSpeedUnit != null) {
+        latestContext()?.exerciseId?.let { exId ->
+          mutateDraftUseCase.setExercisePreferredSpeedUnit(exId, event.selectedSpeedUnit)
+        }
+      }
       val result: AppResult<*> = if (event.isCustomAchievedCompletion) {
         if (event.targetZone != null || event.clearTargetZone) {
           mutateDraftUseCase.editSetMetrics(
@@ -204,6 +209,11 @@ internal class ScrimSetActionsHandler(
 
   private fun savePlannedTarget(event: SetEntryUiEvent.SavePlannedTarget) {
     scope.launch(dispatchers.io) {
+      if (event.selectedSpeedUnit != null) {
+        latestContext()?.exerciseId?.let { exId ->
+          mutateDraftUseCase.setExercisePreferredSpeedUnit(exId, event.selectedSpeedUnit)
+        }
+      }
       val result = mutateDraftUseCase.savePlannedSetTarget(
         setId = event.setId,
         anchor = event.anchorValue,

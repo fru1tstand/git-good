@@ -167,6 +167,8 @@ internal class ScrimBuilderActionsHandler(
       reactiveText = nextReactive,
       isBodyweightRelative = content.isBodyweightRelative,
       profile = profile,
+      unitSystem = content.unitSystem,
+      preferredSpeedUnit = ctx.preferredSpeedUnit,
     )
     updateContent {
       it.copy(
@@ -184,12 +186,15 @@ internal class ScrimBuilderActionsHandler(
 
   fun addManualSet() {
     val content = currentContent() ?: return
-    val profile = latestContext()?.activeVersion?.measurementProfile ?: return
+    val ctx = latestContext() ?: return
+    val profile = ctx.activeVersion.measurementProfile
     val validation = ExerciseScrimUiMapper.validateManualInput(
       anchorText = content.manualAnchorInput,
       reactiveText = content.manualReactiveInput,
       isBodyweightRelative = content.isBodyweightRelative,
       profile = profile,
+      unitSystem = content.unitSystem,
+      preferredSpeedUnit = ctx.preferredSpeedUnit,
     )
     if (!validation.isAddEnabled) return
     val warmup = content.manualWarmupChecked
@@ -231,8 +236,16 @@ internal class ScrimBuilderActionsHandler(
   private fun scheduleDebouncedGhostPreview(anchorText: String, reactiveText: String) {
     ghostJob?.cancel()
     val ctx = latestContext() ?: return
+    val unitSystem = currentContent()?.unitSystem ?: me.fru1t.gitgood.core.model.UnitSystem.IMPERIAL
     val profile = ctx.activeVersion.measurementProfile
-    val validation = ExerciseScrimUiMapper.validateManualInput(anchorText, reactiveText, ctx.isBodyweightRelative, profile)
+    val validation = ExerciseScrimUiMapper.validateManualInput(
+      anchorText = anchorText,
+      reactiveText = reactiveText,
+      isBodyweightRelative = ctx.isBodyweightRelative,
+      profile = profile,
+      unitSystem = unitSystem,
+      preferredSpeedUnit = ctx.preferredSpeedUnit,
+    )
     if (validation.error != null || (validation.anchor == null && validation.reactive == null)) {
       onGhostPreviewUpdated(null)
       updateContent {
@@ -241,8 +254,10 @@ internal class ScrimBuilderActionsHandler(
             preview = null,
             profile = profile,
             inputUnit = ctx.stationSnapshot.inputUnit,
+            unitSystem = unitSystem,
             defaultFatigue = ctx.intraSessionFatigue,
             defaultTier = ctx.calibrationCard.predictionTier,
+            preferredSpeedUnit = ctx.preferredSpeedUnit,
           ),
         )
       }
@@ -267,8 +282,10 @@ internal class ScrimBuilderActionsHandler(
             preview = preview,
             profile = profile,
             inputUnit = ctx.stationSnapshot.inputUnit,
+            unitSystem = unitSystem,
             defaultFatigue = ctx.intraSessionFatigue,
             defaultTier = ctx.calibrationCard.predictionTier,
+            preferredSpeedUnit = ctx.preferredSpeedUnit,
           ),
         )
       }

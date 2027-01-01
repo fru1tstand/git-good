@@ -154,6 +154,7 @@ fun SetRowLiveAdjustmentChip(
     profile = exercise.measurementProfile,
     inputUnit = set.stationSnapshot.inputUnit,
     unitSystem = unitSystem,
+    preferredSpeedUnit = exercise.preferredSpeedUnit,
   )
   val reactiveLabel = when {
     ReactiveScaling.isReactiveInfinity(chip.suggestedReactive, exercise.measurementProfile) -> "∞"

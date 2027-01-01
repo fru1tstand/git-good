@@ -6,16 +6,14 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.EffortLevelSpec
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.core.ui.is500mErgDefault
 
 /** Pure mapping and validation helpers for View 7 (Metric Editor and Attributes Popover). */
 object SetEntryUiMapper {
@@ -26,14 +24,13 @@ object SetEntryUiMapper {
     isCustomAchievedCompletion: Boolean,
     initialField: MetricTargetField,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-    equipmentType: EquipmentType? = null,
     bwEffKg: Double? = null,
     isEffortLocked: Boolean = false,
     effortSlider: Int = EffortLevelSpec.DEFAULT,
     effortPreview: MetricEffortPreviewUi? = null,
   ): SetEntryOverlayState.MetricEditor {
     val profile = exercise.measurementProfile
-    val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem, equipmentType)
+    val speedUnit = UnitFormatters.defaultSpeedUnit(unitSystem, exercise.preferredSpeedUnit)
     val anchorSource = if (set.isCompleted) {
       set.actualAnchor ?: set.plannedAnchor
     } else {
@@ -90,6 +87,7 @@ object SetEntryUiMapper {
 
     return SetEntryOverlayState.MetricEditor(
       setId = set.setId,
+      exerciseId = exercise.exerciseId,
       exerciseName = exercise.customSectionTitle ?: exercise.canonicalName,
       setNumber = setNumber,
       isCustomAchievedCompletion = isCustomAchievedCompletion,
@@ -110,11 +108,11 @@ object SetEntryUiMapper {
         dimension = profile.anchorDimension,
         inputUnit = set.stationSnapshot.inputUnit,
         unitSystem = unitSystem,
-        is500mErg = equipmentType?.is500mErgDefault() == true,
+        preferredSpeedUnit = exercise.preferredSpeedUnit,
       ),
       incrementStep = set.stationSnapshot.incrementStep.takeIf { it > 0.0 } ?: 1.0,
       largeIncrementStep = largeStep,
-      defaultPaceUnit = paceUnit,
+      defaultSpeedUnit = speedUnit,
       reactiveDimension = profile.reactiveDimension,
       reactiveUnitLabel = reactiveUnitLabel(profile.reactiveDimension),
       isSteadyStateCardio = profile.isSteadyStateCardio,
@@ -126,7 +124,7 @@ object SetEntryUiMapper {
       plannedReactiveLeft = set.plannedReactiveLeft ?: set.plannedReactive,
       plannedReactiveRight = set.plannedReactiveRight ?: set.plannedReactive,
       initialField = resolvedInitialField,
-      initialAnchorText = formatAnchorInputText(anchorSource, profile.anchorDimension, paceUnit),
+      initialAnchorText = formatAnchorInputText(anchorSource, profile.anchorDimension, speedUnit),
       initialReactiveText = formatReactiveInputText(reactiveSource, profile.reactiveDimension),
       initialReactiveLeftText = formatReactiveInputText(leftSource, profile.reactiveDimension),
       initialReactiveRightText = formatReactiveInputText(rightSource, profile.reactiveDimension),
@@ -148,7 +146,7 @@ object SetEntryUiMapper {
   private fun formatAnchorInputText(
     anchorSource: Double?,
     dimension: AnchorDimension,
-    paceUnit: PaceUnit,
+    speedUnit: SpeedDisplayUnit,
   ): String {
     if (anchorSource == null) {
       return when (dimension) {
@@ -159,7 +157,7 @@ object SetEntryUiMapper {
       }
     }
     return when (dimension) {
-      AnchorDimension.SPEED -> NumpadValidator.paceInputFromSpeedMps(anchorSource, paceUnit)
+      AnchorDimension.SPEED -> NumpadValidator.speedInputFromMps(anchorSource, speedUnit)
       AnchorDimension.DURATION -> NumpadValidator.durationInputFromSeconds(anchorSource.roundToInt())
       else -> NumpadValidator.formatNumber(anchorSource)
     }
@@ -230,12 +228,12 @@ object SetEntryUiMapper {
     dimension: AnchorDimension,
     inputUnit: InputUnit,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-    is500mErg: Boolean = false,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String = UnitFormatters.anchorUnitLabel(
     dimension = dimension,
     inputUnit = inputUnit,
     unitSystem = unitSystem,
-    is500mErg = is500mErg,
+    preferredSpeedUnit = preferredSpeedUnit,
   )
 
   fun reactiveUnitLabel(dimension: ReactiveDimension): String = when (dimension) {

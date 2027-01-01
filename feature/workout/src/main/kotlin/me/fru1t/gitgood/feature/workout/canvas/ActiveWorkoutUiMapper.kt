@@ -183,6 +183,7 @@ object ActiveWorkoutUiMapper {
       dimension = exercise.measurementProfile.anchorDimension,
       inputUnit = set.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
+      preferredSpeedUnit = exercise.preferredSpeedUnit,
     )
   }
 

@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** View-ready set row displayed on the Active Workout Canvas (`View 5`) and Exercise Scrim (`View 8`). */
@@ -81,6 +82,7 @@ data class ActiveDraftExerciseItem(
   val hasActiveInjury: Boolean = false,
   val preFatigueWarnings: List<SynergistPreFatigueWarning> = emptyList(),
   val sets: List<ActiveDraftSetItem>,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

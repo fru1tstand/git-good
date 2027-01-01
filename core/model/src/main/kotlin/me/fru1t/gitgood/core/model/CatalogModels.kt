@@ -201,6 +201,7 @@ data class Exercise(
   val defaultRestSeconds: Int? = 90,
   val defaultStationPresetId: String? = null,
   val createdAtUtc: Long,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

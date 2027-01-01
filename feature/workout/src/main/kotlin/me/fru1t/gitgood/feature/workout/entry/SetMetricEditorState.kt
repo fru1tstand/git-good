@@ -10,13 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.CardioZone
 import me.fru1t.gitgood.core.model.MetricDimension
-import me.fru1t.gitgood.core.ui.NumpadMode
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
 
 @Stable
 internal class SetMetricEditorFormState(
@@ -30,7 +30,7 @@ internal class SetMetricEditorFormState(
   var rightText by mutableStateOf(state.initialReactiveRightText)
   var reactiveMinText by mutableStateOf(state.initialReactiveMinText)
   var reactiveMaxText by mutableStateOf(state.initialReactiveMaxText)
-  var paceUnit by mutableStateOf(state.defaultPaceUnit)
+  var speedUnit by mutableStateOf(state.defaultSpeedUnit)
   var selectedZone by mutableStateOf<CardioZone?>(state.targetZone)
   var isAnchorManual by mutableStateOf(state.isAnchorPinned)
   var isReactiveManual by mutableStateOf(state.isReactivePinned)
@@ -54,7 +54,7 @@ internal class SetMetricEditorFormState(
   val effortPreviewLine: String?
     get() = if (!currentState.isCompleted && !currentState.isWarmup && !currentState.isEffortLocked && !isReactiveManual) {
       formatPreLockEffortPreviewLine(
-        currentState, isAnchorManual, anchorText, previewAnchorValue, effectivePlannedReactive, paceUnit,
+        currentState, isAnchorManual, anchorText, previewAnchorValue, effectivePlannedReactive, speedUnit,
       )
     } else {
       null
@@ -64,7 +64,7 @@ internal class SetMetricEditorFormState(
     if (preview.requestId != previewRequestId) return
     if (!isAnchorManual && preview.anchor != null) {
       previewAnchorValue = preview.anchor
-      anchorText = formatAnchorValueForInput(preview.anchor, currentState.anchorDimension, paceUnit)
+      anchorText = formatAnchorValueForInput(preview.anchor, currentState.anchorDimension, speedUnit)
     }
     if (!isReactiveManual) {
       preview.reactive?.let { r ->
@@ -94,7 +94,7 @@ internal class SetMetricEditorFormState(
   ) {
     val req = buildEffortPreviewRequestEvent(
       currentState, previewRequestId + 1, nextAnchorText, nextReactiveText, nextLeftText, nextRightText,
-      paceUnit, anchorManual, reactiveManual, nextMinText, nextMaxText,
+      speedUnit, anchorManual, reactiveManual, nextMinText, nextMaxText,
     ) ?: return
     previewRequestId = req.requestId
     onEvent(req)
@@ -105,9 +105,16 @@ internal class SetMetricEditorFormState(
     if (!isReactiveManual) dispatchEffortPreview(nextAnchorText = nextText, anchorManual = true, reactiveManual = false)
   }
 
-  fun stepAnchor(delta: Double) = onAnchorEdited(
-    NumpadValidator.step(anchorText, delta, SetEntryValidator.anchorNumpadMode(currentState.anchorDimension), currentState.allowNegativeAnchor),
-  )
+  fun stepAnchor(delta: Double) {
+    val mode = SetEntryValidator.anchorNumpadMode(currentState.anchorDimension, speedUnit)
+    var next = NumpadValidator.step(anchorText, delta, mode, currentState.allowNegativeAnchor)
+    if (currentState.anchorDimension == AnchorDimension.SPEED && !speedUnit.isInversePace) {
+      val parsed = next.toDoubleOrNull() ?: 0.0
+      val rounded = (parsed.coerceAtLeast(0.1) * 10.0).roundToInt() / 10.0
+      next = NumpadValidator.formatNumber(rounded)
+    }
+    onAnchorEdited(next)
+  }
 
   fun stepReactiveText(current: String, delta: Int): String =
     NumpadValidator.step(current, delta.toDouble(), SetEntryValidator.reactiveNumpadMode(currentState.reactiveDimension), false)
@@ -127,13 +134,13 @@ internal class SetMetricEditorFormState(
     }
   }
 
-  fun onPaceUnitChanged(newUnit: PaceUnit) {
-    if (newUnit == paceUnit) return
-    val valid = NumpadValidator.validate(anchorText, NumpadMode.PACE_MM_SS, paceUnit = paceUnit)
+  fun onSpeedUnitChanged(newUnit: SpeedDisplayUnit) {
+    if (newUnit == speedUnit) return
+    val valid = NumpadValidator.validateSpeed(anchorText, speedUnit)
     if (valid is NumpadValidationResult.Valid && valid.value > 0.0) {
-      anchorText = NumpadValidator.paceInputFromSpeedMps(valid.value, newUnit)
+      anchorText = NumpadValidator.speedInputFromMps(valid.value, newUnit)
     }
-    paceUnit = newUnit
+    speedUnit = newUnit
   }
 
   fun onSelectAnchorEffort() {
@@ -192,7 +199,7 @@ internal class SetMetricEditorFormState(
     when (
       val parsed = SetEntryValidator.validateAndBuildMetricSave(
         currentState, anchorText, reactiveText, leftText, rightText, pinnedTexts,
-        paceUnit = paceUnit, targetZone = selectedZone, forceCustomCompletion = forceCompletion,
+        speedUnit = speedUnit, targetZone = selectedZone, forceCustomCompletion = forceCompletion,
       )
     ) {
       is SetEntryValidator.ParsedMetricSave.Valid -> { localError = null; onEvent(parsed.event) }
@@ -206,7 +213,7 @@ internal class SetMetricEditorFormState(
         currentState, anchorText, reactiveText, leftText, rightText, pinnedTexts,
         pinAnchor = editedAnchor, pinReactive = editedReactive,
         unpinAnchor = unpinAnchor && !isAnchorManual, unpinReactive = unpinReactive && !isReactiveManual,
-        paceUnit = paceUnit, isReactiveManual = isReactiveManual,
+        speedUnit = speedUnit, isReactiveManual = isReactiveManual,
         reactiveMinText = reactiveMinText, reactiveMaxText = reactiveMaxText,
       )
     ) {
@@ -224,6 +231,7 @@ internal fun rememberSetMetricEditorFormState(
   val currentOnEvent by rememberUpdatedState(onEvent)
   val form = remember(
     state.setId,
+    state.defaultSpeedUnit,
     state.initialAnchorText,
     state.initialReactiveText,
     state.initialReactiveLeftText,
@@ -252,7 +260,7 @@ internal fun computeLiveEffectiveLoadLabel(
   val raw = if (anchorText.isBlank()) {
     0.0
   } else {
-    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, state.defaultPaceUnit)
+    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, state.defaultSpeedUnit)
   } ?: return null
   val effKg = me.fru1t.gitgood.core.model.EffectiveLoad.computeTotal(
     rawInputSi = me.fru1t.gitgood.core.model.SiConversions.inputToSi(raw, state.stationSnapshot.inputUnit),

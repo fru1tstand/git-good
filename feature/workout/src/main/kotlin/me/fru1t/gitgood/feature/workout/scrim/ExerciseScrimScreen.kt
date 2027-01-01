@@ -56,6 +56,7 @@ fun ExerciseScrimRoute(
   onOpenSmartSwap: (draftSetId: String, defaultSameFamilyOnly: Boolean) -> Unit,
   onShowToast: (String) -> Unit,
   modifier: Modifier = Modifier,
+  onGoToSessionEffort: () -> Unit = {},
   viewModel: ExerciseScrimViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,6 +84,7 @@ fun ExerciseScrimRoute(
   ExerciseScrimScreenContent(
     state = state,
     onEvent = viewModel::onEvent,
+    onGoToSessionEffort = onGoToSessionEffort,
     modifier = modifier,
   )
 }
@@ -92,6 +94,7 @@ fun ExerciseScrimScreenContent(
   state: ExerciseScrimUiState,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  onGoToSessionEffort: () -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -198,7 +201,11 @@ fun ExerciseScrimScreenContent(
 
           ScrimHeaderControlsSection(content = content, onEvent = onEvent)
           HorizontalDivider(color = colors.border)
-          ScrimSetBuilderSection(content = content, onEvent = onEvent)
+          ScrimSetBuilderSection(
+            content = content,
+            onEvent = onEvent,
+            onGoToSessionEffort = onGoToSessionEffort,
+          )
           HorizontalDivider(color = colors.border)
           ScrimLowerContextSection(content = content, onEvent = onEvent)
         }
@@ -210,6 +217,7 @@ fun ExerciseScrimScreenContent(
       is SetEntryOverlayState.MetricEditor -> SetMetricEditorModal(
         state = overlay,
         onEvent = { onEvent(ExerciseScrimUiEvent.SetEntry(it)) },
+        onGoToSessionEffort = onGoToSessionEffort,
       )
       is SetEntryOverlayState.AttributesPopover -> SetAttributesPopover(
         state = overlay,

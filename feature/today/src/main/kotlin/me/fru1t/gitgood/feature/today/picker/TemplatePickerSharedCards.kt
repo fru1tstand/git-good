@@ -5,6 +5,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,6 +77,7 @@ internal fun UnifiedWorkoutLaunchCard(
   onEditClick: (() -> Unit)? = null,
   rightPill: (@Composable () -> Unit)? = null,
   isHighlighted: Boolean = false,
+  footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -95,9 +97,12 @@ internal fun UnifiedWorkoutLaunchCard(
     borderColor = border,
     borderWidth = if (isHighlighted || item.isPreselected) 1.5.dp else 1.dp,
     cornerRadius = GitGoodRadii.md,
-    contentPadding = PaddingValues(12.dp),
+    contentPadding = if (footerContent == null) PaddingValues(12.dp) else PaddingValues(0.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+      modifier = if (footerContent == null) Modifier else Modifier.padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -167,6 +172,7 @@ internal fun UnifiedWorkoutLaunchCard(
         )
       }
     }
+    footerContent?.invoke(this)
   }
 }
 

@@ -60,6 +60,7 @@ internal object RetroactiveLoggerUiMapper {
       anchorDimension = profile.anchorDimension,
       reactiveDimension = profile.reactiveDimension,
       equipmentType = ex.exercise.equipmentType,
+      preferredSpeedUnit = ex.exercise.preferredSpeedUnit,
       restSecondsUsed = ex.exercise.defaultRestSeconds ?: defaultRestSeconds,
       sets = listOf(
         RetroSetUi(
@@ -119,6 +120,7 @@ internal object RetroactiveLoggerUiMapper {
         anchorDimension = profile.anchorDimension,
         reactiveDimension = profile.reactiveDimension,
         equipmentType = catalog.exercise.equipmentType,
+        preferredSpeedUnit = catalog.exercise.preferredSpeedUnit,
         restSecondsUsed = item.restSecondsOverride ?: catalog.exercise.defaultRestSeconds ?: defaultRestSeconds,
         sets = sets,
       )

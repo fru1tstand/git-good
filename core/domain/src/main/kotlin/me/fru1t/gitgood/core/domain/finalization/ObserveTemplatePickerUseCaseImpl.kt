@@ -221,31 +221,8 @@ class ObserveTemplatePickerUseCaseImpl @Inject constructor(
       tpl.items, exercisesById, defaultRestSeconds, familiesById,
     ),
     cycleStatus = cycleStatus,
-    muscleSetCounts = deriveMuscleSetCounts(tpl, exercisesById, familiesById),
+    muscleSetCounts = BranchBalanceCalculator.deriveMuscleSetCounts(tpl.items, exercisesById, familiesById),
   )
-
-  private fun deriveMuscleSetCounts(
-    tpl: WorkoutTemplateWithItems,
-    exercisesById: Map<String, ExerciseWithActiveVersion>,
-    familiesById: Map<String, ExerciseFamily>,
-  ): Map<MajorMuscleGroup, Int> {
-    val counts = LinkedHashMap<MajorMuscleGroup, Int>()
-    for (item in tpl.items) {
-      val sets = item.targetSetCount.coerceAtLeast(1)
-      val muscles = when (item.itemType) {
-        TemplateItemType.EXACT_EXERCISE ->
-          item.exerciseId?.let { exercisesById[it]?.activeVersion?.majorSubregionRatios?.primaryMuscles() }.orEmpty()
-        TemplateItemType.MUSCLE_SLOT -> listOfNotNull(item.slotMajorMuscleId)
-        TemplateItemType.FAMILY_SLOT -> listOfNotNull(
-          item.slotFamilyId?.let { familiesById[it]?.primaryMuscle } ?: item.slotMajorMuscleId,
-        )
-      }
-      for (muscle in muscles) {
-        counts[muscle] = (counts[muscle] ?: 0) + sets
-      }
-    }
-    return counts
-  }
 
   private fun pickBestFitTemplate(
     candidates: List<TemplatePickerItem>,

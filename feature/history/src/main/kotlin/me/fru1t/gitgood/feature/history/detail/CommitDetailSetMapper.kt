@@ -13,7 +13,6 @@ import me.fru1t.gitgood.core.model.SiConversions
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
-import me.fru1t.gitgood.core.ui.is500mErgDefault
 
 /** Pure set-level display formatting for `View 22` (`CommitDetailScreen`). */
 internal object CommitDetailSetMapper {
@@ -25,8 +24,7 @@ internal object CommitDetailSetMapper {
     exDetail: ExerciseWithActiveVersion?,
   ): CommitSetDisplayUi {
     val profile = exDetail?.activeVersion?.measurementProfile
-    val equipmentType = exDetail?.exercise?.equipmentType
-    val is500mErg = equipmentType?.is500mErgDefault() == true
+    val preferredSpeedUnit = exDetail?.exercise?.preferredSpeedUnit
     val anchorDim = profile?.anchorDimension ?: AnchorDimension.WEIGHT
     val reactiveDim = profile?.reactiveDimension ?: ReactiveDimension.REPS
     val bwFraction = if (anchorDim == AnchorDimension.WEIGHT) {
@@ -43,7 +41,7 @@ internal object CommitDetailSetMapper {
     }
     val anchorValueLabel = when {
       bwValueLabel != null -> bwValueLabel
-      anchorDim == AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(set.rawAnchor, unitSystem, is500mErg = is500mErg)
+      anchorDim == AnchorDimension.SPEED -> UnitFormatters.formatSpeedValue(set.rawAnchor, unitSystem, preferredSpeedUnit)
       anchorDim == AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(set.rawAnchor.roundToInt())
       else -> NumpadValidator.formatNumber(set.rawAnchor)
     }
@@ -51,7 +49,7 @@ internal object CommitDetailSetMapper {
       dimension = anchorDim,
       inputUnit = set.stationSnapshot.inputUnit,
       unitSystem = unitSystem,
-      is500mErg = is500mErg,
+      preferredSpeedUnit = preferredSpeedUnit,
     )
     val anchorUnitLabel = if (bwValueLabel != null && abs(set.rawAnchor) < 0.005) {
       ""
@@ -93,7 +91,7 @@ internal object CommitDetailSetMapper {
         profile = profile,
         inputUnit = set.stationSnapshot.inputUnit,
         unitSystem = unitSystem,
-        equipmentType = equipmentType,
+        preferredSpeedUnit = preferredSpeedUnit,
       )
       else -> UnitFormatters.formatInputValue(set.rawAnchor, set.stationSnapshot.inputUnit)
     }

@@ -4,13 +4,14 @@ import me.fru1t.gitgood.core.model.AchievementCatalog
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UnitFormattersTest {
@@ -45,18 +46,37 @@ class UnitFormattersTest {
   }
 
   @Test
-  fun formatPace_formatsMileKmAnd500mPaces() {
+  fun formatSpeed_formatsAllFourSpeedDisplayUnitsAndRejectsInvalidInputs() {
     val eightFifteenMileMps = SiConversions.paceSecPerMileToSpeedMps(495.0)
-    assertEquals("8:15 /mi", UnitFormatters.formatPace(eightFifteenMileMps, UnitSystem.IMPERIAL))
-    assertEquals("5:08 /km", UnitFormatters.formatPace(eightFifteenMileMps, UnitSystem.METRIC))
+    assertEquals("8:15 /mi", UnitFormatters.formatSpeed(eightFifteenMileMps, UnitSystem.IMPERIAL))
+    assertEquals("5:08 /km", UnitFormatters.formatSpeed(eightFifteenMileMps, UnitSystem.METRIC))
 
-    val twoOhFiveErgMps = SiConversions.paceSecPer500mToSpeedMps(125.0)
-    assertEquals(
-      "2:05 /500m",
-      UnitFormatters.formatPace(twoOhFiveErgMps, UnitSystem.IMPERIAL, is500mErg = true),
-    )
-    assertEquals("—", UnitFormatters.formatPace(0.0, UnitSystem.IMPERIAL))
-    assertEquals("—", UnitFormatters.formatPace(Double.NaN, UnitSystem.METRIC))
+    val sixPointFiveMphMps = SpeedDisplayUnit.MPH.toSpeedMps(6.5)
+    assertEquals("6.5 mph", UnitFormatters.formatSpeed(sixPointFiveMphMps, SpeedDisplayUnit.MPH))
+    assertEquals("6.5", UnitFormatters.formatSpeedValue(sixPointFiveMphMps, SpeedDisplayUnit.MPH))
+    assertEquals("9:14 /mi", UnitFormatters.formatSpeed(sixPointFiveMphMps, UnitSystem.IMPERIAL))
+
+    val tenPointFiveKmhMps = SpeedDisplayUnit.KMH.toSpeedMps(10.5)
+    assertEquals("10.5 km/h", UnitFormatters.formatSpeed(tenPointFiveKmhMps, SpeedDisplayUnit.KMH))
+    assertEquals("5:43 /km", UnitFormatters.formatSpeed(tenPointFiveKmhMps, UnitSystem.METRIC))
+
+    assertEquals("—", UnitFormatters.formatSpeed(0.0, UnitSystem.IMPERIAL))
+    assertEquals("—", UnitFormatters.formatSpeed(Double.NaN, UnitSystem.METRIC))
+
+    // NumpadValidator speed round-trips & validation
+    val mphValid = NumpadValidator.validateSpeed("6.5", SpeedDisplayUnit.MPH) as NumpadValidationResult.Valid
+    assertEquals(sixPointFiveMphMps, mphValid.value, 1e-6)
+    assertEquals("6.5", NumpadValidator.speedInputFromMps(mphValid.value, SpeedDisplayUnit.MPH))
+    assertEquals("9:14", NumpadValidator.speedInputFromMps(mphValid.value, SpeedDisplayUnit.MIN_PER_MILE))
+
+    val kmhValid = NumpadValidator.validateSpeed("10.5", SpeedDisplayUnit.KMH) as NumpadValidationResult.Valid
+    assertEquals(tenPointFiveKmhMps, kmhValid.value, 1e-6)
+    assertEquals("10.5", NumpadValidator.speedInputFromMps(kmhValid.value, SpeedDisplayUnit.KMH))
+    assertEquals("5:43", NumpadValidator.speedInputFromMps(kmhValid.value, SpeedDisplayUnit.MIN_PER_KM))
+
+    assertTrue(NumpadValidator.validateSpeed("0", SpeedDisplayUnit.MPH) is NumpadValidationResult.Invalid)
+    assertTrue(NumpadValidator.validateSpeed("-2", SpeedDisplayUnit.KMH) is NumpadValidationResult.Invalid)
+    assertTrue(NumpadValidator.validateSpeed("0:00", SpeedDisplayUnit.MIN_PER_MILE) is NumpadValidationResult.Invalid)
   }
 
   @Test
@@ -89,17 +109,16 @@ class UnitFormattersTest {
         MeasurementProfile.P06,
         InputUnit.LB,
         UnitSystem.IMPERIAL,
-        EquipmentType.TREADMILL,
       ),
     )
     assertEquals(
-      "2:05 /500m",
+      "6.5 mph",
       UnitFormatters.formatAnchorValue(
-        SiConversions.paceSecPer500mToSpeedMps(125.0),
+        SpeedDisplayUnit.MPH.toSpeedMps(6.5),
         MeasurementProfile.P08,
         InputUnit.LB,
         UnitSystem.IMPERIAL,
-        EquipmentType.ROWING_MACHINE,
+        preferredSpeedUnit = SpeedDisplayUnit.MPH,
       ),
     )
     assertEquals(
@@ -119,12 +138,12 @@ class UnitFormattersTest {
       UnitFormatters.formatAnchorByUnitClass(7.0, AnchorUnitClass.INTENSITY_DIAL, UnitSystem.IMPERIAL),
     )
     assertEquals(
-      "2:05 /500m",
+      "10.5 km/h",
       UnitFormatters.formatAnchorByUnitClass(
-        SiConversions.paceSecPer500mToSpeedMps(125.0),
+        SpeedDisplayUnit.KMH.toSpeedMps(10.5),
         AnchorUnitClass.SPEED_MPS,
-        UnitSystem.METRIC,
-        EquipmentType.SKI_MACHINE,
+        UnitSystem.IMPERIAL,
+        preferredSpeedUnit = SpeedDisplayUnit.KMH,
       ),
     )
     assertEquals("8 reps", UnitFormatters.formatReactiveValue(8, ReactiveDimension.REPS))
@@ -176,8 +195,12 @@ class UnitFormattersTest {
     assertEquals("/mi", UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.LB, UnitSystem.IMPERIAL))
     assertEquals("/km", UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.KG, UnitSystem.METRIC))
     assertEquals(
-      "/500m",
-      UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.LB, UnitSystem.IMPERIAL, is500mErg = true),
+      "mph",
+      UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.LB, UnitSystem.IMPERIAL, preferredSpeedUnit = SpeedDisplayUnit.MPH),
+    )
+    assertEquals(
+      "km/h",
+      UnitFormatters.anchorUnitLabel(AnchorDimension.SPEED, InputUnit.KG, UnitSystem.IMPERIAL, preferredSpeedUnit = SpeedDisplayUnit.KMH),
     )
     assertEquals("reps", UnitFormatters.reactiveUnitLabel(ReactiveDimension.REPS))
     assertEquals("s", UnitFormatters.reactiveUnitLabel(ReactiveDimension.DURATION))

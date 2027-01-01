@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.ReactiveScaling
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadValidator
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -118,6 +119,7 @@ internal object ScrimSetOverlayMapper {
       targetZone = context.targetZone,
       isCutShort = context.isCutShort,
       sets = context.todaySets,
+      preferredSpeedUnit = context.preferredSpeedUnit,
     )
 
   fun mapTodaySet(
@@ -129,7 +131,9 @@ internal object ScrimSetOverlayMapper {
     val profile = context.activeVersion.measurementProfile
     val activeAnchor = if (item.isCompleted) item.actualAnchor ?: item.plannedAnchor else item.plannedAnchor
     val activeReactive = if (item.isCompleted) item.actualReactive ?: item.plannedReactive else item.plannedReactive
-    val anchorValStr = formatAnchorValueText(activeAnchor, context.bodyweightFraction, profile, unitSystem)
+    val anchorValStr = formatAnchorValueText(
+      activeAnchor, context.bodyweightFraction, profile, unitSystem, context.preferredSpeedUnit,
+    )
     val anchorUnitStr = if (context.bodyweightFraction > 0.0 &&
       profile.anchorDimension == AnchorDimension.WEIGHT &&
       (activeAnchor == null || abs(activeAnchor) < 0.005)
@@ -137,9 +141,7 @@ internal object ScrimSetOverlayMapper {
       ""
     } else {
       UnitFormatters.anchorUnitLabel(
-        dimension = profile.anchorDimension,
-        inputUnit = item.stationSnapshot.inputUnit,
-        unitSystem = unitSystem,
+        profile.anchorDimension, item.stationSnapshot.inputUnit, unitSystem, context.preferredSpeedUnit,
       )
     }
     val isInfinity = !item.isCompleted &&
@@ -160,7 +162,9 @@ internal object ScrimSetOverlayMapper {
         UnitFormatters.formatBodyweightAnchorFull(it, context.bodyweightFraction, item.stationSnapshot.inputUnit)
       } else {
         null
-      } ?: UnitFormatters.formatAnchorValue(it, profile, item.stationSnapshot.inputUnit, unitSystem)
+      } ?: UnitFormatters.formatAnchorValue(
+        it, profile, item.stationSnapshot.inputUnit, unitSystem, context.preferredSpeedUnit,
+      )
     } ?: "—"
     val reactiveLabel = if (reactiveValStr == "—") "—" else "$reactiveValStr $reactiveUnitStr"
     val effectiveLoadLabel = formatDualEffectiveLoad(item, unitSystem)
@@ -191,10 +195,7 @@ internal object ScrimSetOverlayMapper {
       attributes = item.attributes,
       liveAdjustmentLabel = item.liveAdjustmentChip?.let { chip ->
         val adjAnchor = UnitFormatters.formatAnchorValue(
-          chip.suggestedAnchor,
-          profile,
-          item.stationSnapshot.inputUnit,
-          unitSystem,
+          chip.suggestedAnchor, profile, item.stationSnapshot.inputUnit, unitSystem, context.preferredSpeedUnit,
         )
         val adjReactive = when {
           ReactiveScaling.isReactiveInfinity(chip.suggestedReactive, profile) -> "∞"
@@ -227,6 +228,7 @@ internal object ScrimSetOverlayMapper {
     bodyweightFraction: Double,
     profile: MeasurementProfile,
     unitSystem: UnitSystem,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String {
     if (anchor == null) {
       if (bodyweightFraction > 0.0 && profile.anchorDimension == AnchorDimension.WEIGHT) {
@@ -238,7 +240,7 @@ internal object ScrimSetOverlayMapper {
       UnitFormatters.formatBodyweightAnchorValue(anchor, bodyweightFraction)?.let { return it }
     }
     return when (profile.anchorDimension) {
-      AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(anchor, unitSystem)
+      AnchorDimension.SPEED -> UnitFormatters.formatSpeedValue(anchor, unitSystem, preferredSpeedUnit)
       AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(anchor.roundToInt())
       else -> NumpadValidator.formatNumber(anchor)
     }

@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.contracts.workout.UnilateralSplitPatch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 
@@ -258,6 +259,14 @@ class FakeMutateDraftUseCase : MutateDraftUseCase {
   ): AppResult<String> {
     recordedCalls.add("fillMuscleSlot($slotId, $exerciseId)")
     return nextFillMuscleSlotResult
+  }
+
+  override suspend fun setExercisePreferredSpeedUnit(
+    exerciseId: String,
+    unit: SpeedDisplayUnit?,
+  ): AppResult<Unit> {
+    recordedCalls.add("setExercisePreferredSpeedUnit($exerciseId, $unit)")
+    return nextUnitResult
   }
 
   override suspend fun discardDraft(): AppResult<Unit> {

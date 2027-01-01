@@ -32,6 +32,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
 import me.fru1t.gitgood.feature.library.list.displayLabel
@@ -204,6 +205,29 @@ internal fun MeasurementProfileSection(
           label = { Text(text = "${profile.id} · ${profile.name}") },
           modifier = Modifier.testTag("editor_profile_chip_${profile.id}"),
         )
+      }
+    }
+
+    if (content.anchorDimension == AnchorDimension.SPEED) {
+      Text(text = "Speed Unit")
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        FilterChip(
+          selected = content.preferredSpeedUnit == null,
+          onClick = { onEvent(ExerciseEditorUiEvent.PreferredSpeedUnitSelected(null)) },
+          label = { Text(text = "Auto (Default)") },
+          modifier = Modifier.testTag("editor_speed_unit_AUTO"),
+        )
+        SpeedDisplayUnit.entries.forEach { unit ->
+          FilterChip(
+            selected = content.preferredSpeedUnit == unit,
+            onClick = { onEvent(ExerciseEditorUiEvent.PreferredSpeedUnitSelected(unit)) },
+            label = { Text(text = unit.label) },
+            modifier = Modifier.testTag("editor_speed_unit_${unit.name}"),
+          )
+        }
       }
     }
 

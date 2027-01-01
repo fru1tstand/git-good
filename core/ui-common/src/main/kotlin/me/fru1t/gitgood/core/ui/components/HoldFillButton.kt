@@ -67,6 +67,7 @@ fun HoldFillButton(
   onHoldComplete: () -> Unit,
   modifier: Modifier = Modifier,
   onShortTap: (() -> Unit)? = null,
+  onDisabledTap: (() -> Unit)? = null,
   holdDurationMs: Long = 450L,
   enabled: Boolean = true,
   resetFillOnComplete: Boolean = false,
@@ -93,6 +94,7 @@ fun HoldFillButton(
 
   val currentOnHoldComplete by rememberUpdatedState(onHoldComplete)
   val currentOnShortTap by rememberUpdatedState(onShortTap)
+  val currentOnDisabledTap by rememberUpdatedState(onDisabledTap)
   val currentEnabled by rememberUpdatedState(enabled)
   val currentResetFillOnComplete by rememberUpdatedState(resetFillOnComplete)
   val currentOnHoldingChanged by rememberUpdatedState(onHoldingChanged)
@@ -126,54 +128,30 @@ fun HoldFillButton(
       .drawBehind {
         if (!drawInternalFill) return@drawBehind
         val p = progress.value.coerceIn(0f, 1f)
-        if (p > 0.002f) {
-          when (fillDirection) {
-            HoldFillDirection.HORIZONTAL_LTR -> {
-              val fillW = size.width * p
-              drawRect(
-                color = fillColor.copy(alpha = 0.86f),
-                topLeft = Offset.Zero,
-                size = Size(fillW, size.height),
-              )
-              drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = Offset(fillW, 0f),
-                end = Offset(fillW, size.height),
-                strokeWidth = 1.5.dp.toPx(),
-              )
-            }
-            HoldFillDirection.HORIZONTAL_RTL -> {
-              val fillW = size.width * p
-              val leftX = size.width - fillW
-              drawRect(
-                color = fillColor.copy(alpha = 0.86f),
-                topLeft = Offset(leftX, 0f),
-                size = Size(fillW, size.height),
-              )
-              drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = Offset(leftX, 0f),
-                end = Offset(leftX, size.height),
-                strokeWidth = 1.5.dp.toPx(),
-              )
-            }
-            HoldFillDirection.VERTICAL_BTT -> {
-              val fillH = size.height * p
-              val topY = size.height - fillH
-              drawRect(
-                color = fillColor.copy(alpha = 0.86f),
-                topLeft = Offset(0f, topY),
-                size = Size(size.width, fillH),
-              )
-              drawLine(
-                color = Color.White.copy(alpha = 0.55f),
-                start = Offset(0f, topY),
-                end = Offset(size.width, topY),
-                strokeWidth = 1.5.dp.toPx(),
-              )
-            }
+        if (p <= 0.002f) return@drawBehind
+        val (rectSpec, lineSpec) = when (fillDirection) {
+          HoldFillDirection.HORIZONTAL_LTR -> {
+            val w = size.width * p
+            (Offset.Zero to Size(w, size.height)) to (Offset(w, 0f) to Offset(w, size.height))
+          }
+          HoldFillDirection.HORIZONTAL_RTL -> {
+            val w = size.width * p
+            val x = size.width - w
+            (Offset(x, 0f) to Size(w, size.height)) to (Offset(x, 0f) to Offset(x, size.height))
+          }
+          HoldFillDirection.VERTICAL_BTT -> {
+            val h = size.height * p
+            val y = size.height - h
+            (Offset(0f, y) to Size(size.width, h)) to (Offset(0f, y) to Offset(size.width, y))
           }
         }
+        drawRect(color = fillColor.copy(alpha = 0.86f), topLeft = rectSpec.first, size = rectSpec.second)
+        drawLine(
+          color = Color.White.copy(alpha = 0.55f),
+          start = lineSpec.first,
+          end = lineSpec.second,
+          strokeWidth = 1.5.dp.toPx(),
+        )
       }
       .border(width = 1.dp, color = resolvedBorder, shape = shape)
       .semantics(mergeDescendants = true) {
@@ -187,13 +165,16 @@ fun HoldFillButton(
             false
           }
         }
-        if (onShortTap != null) {
+        if (onShortTap != null || (!enabled && onDisabledTap != null)) {
           onClick(label = shortTapActionLabel) {
             if (currentEnabled) {
-              currentOnShortTap?.invoke()
+              val tap = currentOnShortTap ?: return@onClick false
+              tap()
               true
             } else {
-              false
+              val disabledTap = currentOnDisabledTap ?: return@onClick false
+              disabledTap()
+              true
             }
           }
         }
@@ -201,7 +182,37 @@ fun HoldFillButton(
       .pointerInput(holdDurationMs, progress) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          if (!currentEnabled) return@awaitEachGesture
+          if (!currentEnabled) {
+            val disabledTap = currentOnDisabledTap ?: return@awaitEachGesture
+            down.consume()
+            val maxSlopPx = (viewConfiguration.touchSlop * 2.2f).coerceAtLeast(24f)
+            var releasedCleanly = false
+            var cancelledByDrift = false
+            while (true) {
+              val event = awaitPointerEvent()
+              val change = event.changes.firstOrNull { it.id == down.id }
+              if (change == null) {
+                cancelledByDrift = true
+                break
+              }
+              if (!change.pressed) {
+                change.consume()
+                releasedCleanly = true
+                break
+              }
+              if ((change.position - down.position).getDistance() > maxSlopPx) {
+                cancelledByDrift = true
+                break
+              }
+              if (change.position != change.previousPosition) {
+                change.consume()
+              }
+            }
+            if (releasedCleanly && !cancelledByDrift) {
+              disabledTap()
+            }
+            return@awaitEachGesture
+          }
           down.consume()
           isPressed = true
           currentOnHoldingChanged?.invoke(true)

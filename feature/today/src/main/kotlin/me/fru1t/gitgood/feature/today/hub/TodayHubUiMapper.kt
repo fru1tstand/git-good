@@ -15,8 +15,10 @@ import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindow
+import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
 internal object TodayHubUiMapper {
 
@@ -50,6 +52,11 @@ internal object TodayHubUiMapper {
     timerSnapshot: TimerSnapshot,
     todayDate: LocalDate = snapshot.contributionDays.lastOrNull()?.localDate ?: LocalDate.of(2026, 1, 15),
   ): TodayHubContent {
+    val injuredMuscles = snapshot.activeRecoveryWindows
+      .asSequence()
+      .filter { it.type == RecoveryWindowType.INJURY }
+      .flatMap { it.targetMuscleIds.asSequence() }
+      .toSet()
     val seasonCode = formatSeasonCode(todayDate)
     return TodayHubContent(
       headerDateLabel = "${HEADER_DATE_FORMATTER.format(todayDate)} · $seasonCode",
@@ -74,7 +81,11 @@ internal object TodayHubUiMapper {
           summary = "14-day Injury Check-in due ($targets)",
         )
       },
-      characterSummary = TodayHubMuscleMapper.mapCharacterSummary(snapshot.characterSummary, seasonCode),
+      characterSummary = TodayHubMuscleMapper.mapCharacterSummary(
+        summary = snapshot.characterSummary,
+        seasonCode = seasonCode,
+        injuredMuscles = injuredMuscles,
+      ),
       bodyweightCard = mapBodyweightCard(snapshot.bodyweightSummary, unitSystem),
       pinnedCharts = snapshot.pinnedCharts.map(::mapPinnedChart),
       contributionDays = snapshot.contributionDays.map { day ->
@@ -157,6 +168,14 @@ internal object TodayHubUiMapper {
         templateId = item.templateId,
         name = item.name,
         status = item.status,
+        exerciseCount = item.exerciseCount,
+        estimatedDurationMinutes = item.estimatedDurationMinutes,
+        hasMuscleSlots = item.hasMuscleSlots,
+        muscleSetCounts = item.muscleSetCounts.entries
+          .filter { it.value > 0 }
+          .sortedByDescending { it.value }
+          .map { (muscle, count) -> MuscleSetCount(muscle = muscle, setCount = count) },
+        isTodayExpected = item.templateId == branch.nextExpected?.templateId,
       )
     },
     nextExpectedTemplateId = branch.nextExpected?.templateId,

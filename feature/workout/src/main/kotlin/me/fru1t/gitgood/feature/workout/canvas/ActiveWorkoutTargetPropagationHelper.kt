@@ -110,6 +110,7 @@ internal object ActiveWorkoutTargetPropagationHelper {
           rawAnchor = it,
           profile = exercise.measurementProfile,
           inputUnit = source.stationSnapshot.inputUnit,
+          preferredSpeedUnit = exercise.preferredSpeedUnit,
         )
       }
     } else {

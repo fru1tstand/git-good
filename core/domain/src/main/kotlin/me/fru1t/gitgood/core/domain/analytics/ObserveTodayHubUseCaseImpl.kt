@@ -5,6 +5,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -34,6 +35,7 @@ import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
+import me.fru1t.gitgood.core.domain.finalization.BranchBalanceCalculator
 import me.fru1t.gitgood.core.model.BodyweightRecord
 import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
@@ -44,6 +46,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UserPreferences
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.model.deriveDraftState
@@ -128,6 +131,10 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
       }
     }
 
+    val allExercises = exerciseStore.getAllExercises()
+    val exercisesById = allExercises.associateBy { it.exercise.uuid }
+    val familiesById = exerciseStore.observeFamilies().first().associateBy { it.id }
+
     val activeBranchSummary = prefs.activeBranchId?.let { activeId ->
       core.branches.firstOrNull { it.branch.id == activeId }?.let { bwt ->
         val stateMap = core.openCycle?.templateStates?.associateBy { it.templateId }.orEmpty()
@@ -136,6 +143,16 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
             templateId = tpl.template.id,
             name = tpl.template.name,
             status = stateMap[tpl.template.id]?.status ?: CycleTemplateStatus.PENDING,
+            exerciseCount = tpl.items.size,
+            estimatedDurationMinutes = BranchBalanceCalculator.estimateTemplateDurationMinutes(
+              tpl.items, exercisesById, config.fallbackRestSeconds, familiesById,
+            ),
+            hasMuscleSlots = tpl.items.any {
+              it.itemType == TemplateItemType.MUSCLE_SLOT || it.itemType == TemplateItemType.FAMILY_SLOT
+            },
+            muscleSetCounts = BranchBalanceCalculator.deriveMuscleSetCounts(
+              tpl.items, exercisesById, familiesById,
+            ),
           )
         }
         ActiveBranchSummary(
@@ -167,8 +184,6 @@ class ObserveTodayHubUseCaseImpl @Inject constructor(
     val finalizedCommits = allCommits.filter { agg ->
       agg.segments.any { it.segment.finalizationStatus == FinalizationStatus.FINALIZED }
     }
-    val allExercises = exerciseStore.getAllExercises()
-    val exercisesById = allExercises.associateBy { it.exercise.uuid }
     val versionsById = AnalyticsSharedHelpers.resolveVersionsById(exerciseStore, allExercises, finalizedCommits)
     val coldStartByMuscle = AnalyticsSharedHelpers.buildColdStartSessionsByMuscle(finalizedCommits, versionsById, exercisesById, today)
     val capacities = MajorMuscleGroup.entries.associateWith { snapByMuscle[it]?.capacity42d ?: 0.0 }

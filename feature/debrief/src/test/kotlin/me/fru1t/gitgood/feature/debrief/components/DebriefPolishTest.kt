@@ -233,6 +233,10 @@ class DebriefPolishTest {
     assertFalse(computeCardNestleTransform(1f, feed, null, 844f).validTarget)
     assertFalse(computeCardNestleTransform(1f, feed, Rect(30f, -10f, 360f, 180f), 844f).validTarget)
     assertFalse(computeCardNestleTransform(1f, feed, Rect(30f, 700f, 360f, 860f), 844f).validTarget)
+
+    val insetWithHeadroom = insetFeedRect(Rect(0f, 100f, 390f, 456f), 30f, 56f)
+    assertEquals(Rect(30f, 100f, 360f, 400f), insetWithHeadroom)
+    assertEquals(Rect(30f, 100f, 360f, 456f), insetFeedRect(Rect(0f, 100f, 390f, 456f), 30f, 0f))
   }
 
   @Test
@@ -255,7 +259,7 @@ class DebriefPolishTest {
           )
           GlowingDeltaXpBar(0.3f, 0.7f, false, Color.Cyan, listOf(Color.Cyan, Color.Green), Color.Cyan, Color.DarkGray, 8)
           GlowingDeltaXpBar(0.9f, 0.0f, true, Color.Cyan, listOf(Color.Yellow, Color.White), Color.Yellow, Color.DarkGray, 8)
-          GlowingDeltaXpBar(0.5f, 0.5f, false, Color.Gray, listOf(Color.Gray, Color.White), Color.Gray, Color.DarkGray, 6)
+          GlowingDeltaXpBar(0.5f, 0.5f, false, Color.Gray, listOf(Color.Gray, Color.White), Color.Gray, Color.DarkGray, 6, baseColors = listOf(Color.Blue, Color.Cyan))
           Box(modifier = Modifier.size(200.dp, 260.dp)) { DebriefLootRoomBackdrop() }
         }
       }

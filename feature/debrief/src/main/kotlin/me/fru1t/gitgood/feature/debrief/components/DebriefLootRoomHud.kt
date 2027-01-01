@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.core.ui.theme.ReadinessStyle
 
 /** Animation stage for the Loot Room's bottom Season XP bar level-up sequence. */
 internal enum class RoomLevelUpStage {
@@ -190,13 +191,13 @@ internal fun RoomBottomXpHud(
         }
         val barAddedColors = when {
           isBurstStage -> listOf(Color.White, Color(0xFFFDE047), colors.legendary)
-          lvUpStage == RoomLevelUpStage.REPLACED -> listOf(colors.legendary, colors.commitHi, colors.xp)
-          else -> listOf(colors.xp, colors.commitHi, colors.legendaryHi)
+          lvUpStage == RoomLevelUpStage.REPLACED -> listOf(colors.legendaryHi, colors.commitHi, colors.xpHi)
+          else -> listOf(colors.commitHi, colors.legendaryHi)
         }
         val barGlowColor = when {
           isBurstStage -> Color(0xFFFEF08A)
           lvUpStage == RoomLevelUpStage.REPLACED -> colors.legendaryHi
-          else -> colors.xpHi
+          else -> colors.commitHi
         }
         val barTrackColor = when {
           isBurstStage || hudFlashing -> Color.White.copy(alpha = 0.24f)
@@ -278,7 +279,8 @@ internal fun RoomBottomXpHud(
         beforeFraction = lifetimeBeforeFraction,
         afterFraction = animLife,
         leveledUp = false,
-        baseColor = colors.legendary,
+        baseColor = ReadinessStyle.RecoveringColor,
+        baseColors = listOf(ReadinessStyle.RecoveringColor, colors.xp),
         addedColors = listOf(colors.legendary, colors.legendaryHi),
         glowColor = colors.legendaryHi,
         trackColor = Color.White.copy(alpha = 0.10f),

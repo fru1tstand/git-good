@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.contracts.datalab.CapacityEngine
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.library.CatalogFilter
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
@@ -51,7 +52,8 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
     combine(
       draftStore.observeActiveDraft(),
       liveAdjustmentCache.chipsFlow,
-    ) { draftAgg, chips ->
+      exerciseStore.observeCatalog(CatalogFilter(showHidden = true)),
+    ) { draftAgg, chips, _ ->
       if (draftAgg == null) return@combine null
       buildContext(draftAgg, draftExerciseId, pinnedTupleKey, chips)
     }.flowOn(dispatcherProvider.default)
@@ -226,6 +228,7 @@ class ObserveExerciseScrimUseCaseImpl @Inject constructor(
       hasSetupNotesOverride = draftEx.setupNotesOverride != null,
       effortSlider = draftAgg.draft.effortSlider,
       isEffortLocked = draftAgg.draft.isEffortLocked,
+      preferredSpeedUnit = detail.exercise.preferredSpeedUnit,
     )
   }
 }

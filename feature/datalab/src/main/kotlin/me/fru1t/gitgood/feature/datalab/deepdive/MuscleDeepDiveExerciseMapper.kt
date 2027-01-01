@@ -5,10 +5,10 @@ import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.datalab.ChartDataPoint
 import me.fru1t.gitgood.core.contracts.datalab.PerExerciseAnalytics
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.displayLabel
@@ -24,17 +24,18 @@ internal object MuscleDeepDiveExerciseMapper {
     val profile = detail.activeVersion.measurementProfile
     val unitClass = profile.anchorUnitClass
     val equipmentType = detail.exercise.equipmentType
+    val preferredSpeedUnit = detail.exercise.preferredSpeedUnit
     return PerExerciseDetailUi(
       exerciseId = detail.exercise.uuid,
       canonicalName = detail.exercise.canonicalName,
       metadataLabel = "${detail.exercise.movementVerb.name} • ${equipmentType.displayLabel()}",
-      latestA1eLabel = detail.latestA1e?.let { formatAnchor(it, unitClass, unitSystem, equipmentType) },
+      latestA1eLabel = detail.latestA1e?.let { formatAnchor(it, unitClass, unitSystem, preferredSpeedUnit) },
       availablePinnedTuples = detail.availablePinnedTuples.ifEmpty { listOf("") },
       selectedPinnedTupleKey = detail.selectedPinnedTupleKey,
       prTable = detail.prTable.map { pr ->
         PerExercisePrRowUi(
           repLabel = formatReactivePrLabel(pr.reactiveCount, profile, unitSystem),
-          bestAnchorLabel = formatAnchor(pr.bestAnchor, unitClass, unitSystem, equipmentType),
+          bestAnchorLabel = formatAnchor(pr.bestAnchor, unitClass, unitSystem, preferredSpeedUnit),
           effectiveLoadLabel = if (unitClass == AnchorUnitClass.MASS_KG) {
             UnitFormatters.formatWeight(pr.effectiveLoadSi, unitSystem)
           } else {
@@ -43,7 +44,7 @@ internal object MuscleDeepDiveExerciseMapper {
           dateLabel = pr.achievedLocalDate.toString(),
         )
       },
-      est1RmTrend = mapSeries(detail.est1RmTrend) { formatAnchor(it, unitClass, unitSystem, equipmentType) },
+      est1RmTrend = mapSeries(detail.est1RmTrend) { formatAnchor(it, unitClass, unitSystem, preferredSpeedUnit) },
       volumeTrend = mapSeries(detail.volumeTrend) { UnitFormatters.formatCompactMass(it, unitSystem) },
       commitHistory = detail.commitHistory.map { day ->
         val summary = day.sets.joinToString(", ") { s ->
@@ -55,7 +56,7 @@ internal object MuscleDeepDiveExerciseMapper {
               profile = profile,
               inputUnit = s.stationSnapshot.inputUnit,
               unitSystem = unitSystem,
-              equipmentType = equipmentType,
+              preferredSpeedUnit = preferredSpeedUnit,
             )
           }
           val reactivePart = if (profile.reactiveDimension == ReactiveDimension.REPS) {
@@ -133,12 +134,12 @@ internal object MuscleDeepDiveExerciseMapper {
     value: Double,
     unitClass: AnchorUnitClass,
     unitSystem: UnitSystem,
-    equipmentType: EquipmentType? = null,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String = UnitFormatters.formatAnchorByUnitClass(
     valueSi = value,
     unitClass = unitClass,
     unitSystem = unitSystem,
-    equipmentType = equipmentType,
+    preferredSpeedUnit = preferredSpeedUnit,
   )
 
   fun formatDensity(

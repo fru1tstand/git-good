@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -252,5 +253,42 @@ class ManageExerciseUseCaseTest {
     val assistOnline = h.manageExerciseUseCase.assistExerciseWithGemini(seedDraft, "dumbbell press") as AppResult.Ok
     assertNotNull(assistOnline.value.suggestedDraft)
     assertTrue(h.exerciseStore.observeCatalog(CatalogFilter(showHidden = true)).first().isNotEmpty())
+  }
+
+  @Test
+  fun saveExercise_preferredSpeedUnitPersistsWithoutVersionBumpOrCalibrationReset() = runTest {
+    val h = ManagementTestHarness()
+    h.seedDefaultCatalog()
+
+    h.logRetroWorkoutUseCase.save(
+      RetroDraft(
+        localDate = h.clock.currentLocalDate(),
+        exercises = listOf(
+          RetroExerciseDraft(
+            exerciseId = "ex_press_1",
+            sets = listOf(RetroSetDraft(rawAnchor = 185.0, rawReactive = 5, stationSnapshot = SyntheticFixtures.stationSnapshot())),
+          ),
+        ),
+      ),
+    )
+    val before = h.exerciseStore.getExerciseWithVersions("ex_press_1")!!
+    val receipt = (h.manageExerciseUseCase.saveExercise(
+      ExerciseEditDraft(
+        exerciseId = "ex_press_1",
+        canonicalName = before.exercise.canonicalName,
+        movementVerb = before.exercise.movementVerb,
+        equipmentType = before.exercise.equipmentType,
+        familyId = before.activeVersion.familyId,
+        majorSubregionRatios = before.activeVersion.majorSubregionRatios,
+        measurementProfile = before.activeVersion.measurementProfile,
+        systemicCostFactor = before.activeVersion.systemicCostFactor,
+        preferredSpeedUnit = SpeedDisplayUnit.MPH,
+      ),
+    ) as AppResult.Ok).value
+
+    assertFalse(receipt.createdNewVersion)
+    assertTrue(receipt.calibrationCarriedOver)
+    assertEquals(1, receipt.versionNum)
+    assertEquals(SpeedDisplayUnit.MPH, h.exerciseStore.getExerciseWithVersions("ex_press_1")!!.exercise.preferredSpeedUnit)
   }
 }

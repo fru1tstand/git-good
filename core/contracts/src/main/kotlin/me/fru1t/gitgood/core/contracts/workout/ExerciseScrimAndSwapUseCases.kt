@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.PrFlags
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Point on the `A(R) = A_{1,e} * R^{-k_e}` projection curve (`R in 1..30`). */
@@ -116,6 +117,7 @@ data class ExerciseScrimContext(
   val hasSetupNotesOverride: Boolean = false,
   val effortSlider: Int = EffortLevelSpec.DEFAULT,
   val isEffortLocked: Boolean = false,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

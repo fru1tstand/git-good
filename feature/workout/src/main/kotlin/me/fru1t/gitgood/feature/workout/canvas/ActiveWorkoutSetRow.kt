@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,7 +38,6 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.UnitSystem
-import me.fru1t.gitgood.core.ui.components.HoldFillButton
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -73,6 +71,13 @@ fun ActiveWorkoutSetRow(
   enableDragReorder: Boolean = true,
   anchorPopTrigger: Int = 0,
   reactivePopTrigger: Int = 0,
+  completePopTrigger: Int = 0,
+  onDisabledCompleteTap: (() -> Unit)? = null,
+  showPreLockTooltip: Boolean = false,
+  showPreLockGoToEffort: Boolean = false,
+  onGoToSessionEffort: () -> Unit = {},
+  onDismissPreLockTooltip: () -> Unit = {},
+  preLockTagPrefix: String = "workout_prelock_effort",
   tagPrefix: String = "workout_set",
 ) {
   val colors = GitGoodTheme.colors
@@ -222,33 +227,23 @@ fun ActiveWorkoutSetRow(
                   onClick = { callbacks.onOpenAttributes(set.setId) },
                   tagPrefix = tagPrefix,
                 )
-                HoldFillButton(
-                  onHoldComplete = { callbacks.onCompleteAsPlanned(set.setId) },
-                  onShortTap = { callbacks.onOpenCustomAchieved(set.setId) },
-                  enabled = isEffortLocked,
-                  holdDurationMs = 450L,
-                  resetFillOnComplete = false,
-                  drawInternalFill = false,
-                  externalProgress = rowHoldProgress,
-                  containerColor = when {
-                    isPrAnticipation -> colors.legendarySoftFill
-                    isCurrentSet -> colors.xpSoftFill
-                    else -> colors.interactive
-                  },
-                  fillColor = if (isPrAnticipation) colors.legendary else colors.commit,
-                  borderColor = if (isPrAnticipation) colors.legendary else if (isCurrentSet) colors.xp else colors.borderStrong,
-                  contentColor = if (isPrAnticipation) colors.legendaryHi else colors.inkPrimary,
-                  cornerRadius = GitGoodRadii.sm,
-                  holdActionLabel = "Complete set as planned",
-                  shortTapActionLabel = "Custom achieved entry",
-                  modifier = Modifier.widthIn(min = 48.dp).height(42.dp).testTag("${tagPrefix}_${set.setId}_complete_box"),
-                ) {
-                  Text(
-                    text = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise, isEffortLocked),
-                    style = typography.monoTitleMd.copy(fontWeight = FontWeight.ExtraBold),
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                  )
-                }
+                PlannedSetCompleteBox(
+                  label = ActiveWorkoutUiMapper.formatAchievedBoxLabel(set, exercise, isEffortLocked),
+                  isEffortLocked = isEffortLocked,
+                  isPrAnticipation = isPrAnticipation,
+                  isCurrentSet = isCurrentSet,
+                  rowHoldProgress = rowHoldProgress,
+                  completePopTrigger = completePopTrigger,
+                  showPreLockTooltip = showPreLockTooltip,
+                  showPreLockGoToEffort = showPreLockGoToEffort,
+                  preLockTagPrefix = preLockTagPrefix,
+                  completeBoxTag = "${tagPrefix}_${set.setId}_complete_box",
+                  onCompleteAsPlanned = { callbacks.onCompleteAsPlanned(set.setId) },
+                  onOpenCustomAchieved = { callbacks.onOpenCustomAchieved(set.setId) },
+                  onDisabledCompleteTap = onDisabledCompleteTap,
+                  onGoToSessionEffort = onGoToSessionEffort,
+                  onDismissPreLockTooltip = onDismissPreLockTooltip,
+                )
               }
               if (showTier0Hint && !set.isCompleted) {
                 Text("No baseline yet — log Set 1 to calibrate", style = typography.labelSm, color = colors.inkSecondary, modifier = Modifier.testTag("${tagPrefix}_${set.setId}_tier0_hint"))

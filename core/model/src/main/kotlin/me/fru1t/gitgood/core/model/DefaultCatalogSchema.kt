@@ -73,6 +73,7 @@ data class CatalogExerciseDto(
   val systemicCostFactor: Double = 1.0,
   val enabledByDefault: Boolean = true,
   val aliases: List<String> = emptyList(),
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 ) {
   fun toExerciseAndVersion(
     family: ExerciseFamily,
@@ -97,6 +98,7 @@ data class CatalogExerciseDto(
       defaultRestSeconds = defaultRestSeconds,
       defaultStationPresetId = defaultStationPresetId,
       createdAtUtc = createdAtUtc,
+      preferredSpeedUnit = preferredSpeedUnit,
     )
     val subShares = mapOf(
       family.primaryMuscle to (subRegionOverrides ?: family.defaultSubRegionShares),

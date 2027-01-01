@@ -2,6 +2,7 @@ package me.fru1t.gitgood.core.contracts.debrief
 
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Single `(reactive, anchorValue)` point plotted on a Debrief prediction curve. */
@@ -35,4 +36,5 @@ data class ExercisePredictionCurveData(
   val priorHistoryPoints: List<DebriefCurvePoint> = emptyList(),
   val xMin: Double = 1.0,
   val xMax: Double = 30.0,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 )

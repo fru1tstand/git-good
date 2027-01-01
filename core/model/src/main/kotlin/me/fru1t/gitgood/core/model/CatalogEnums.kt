@@ -193,3 +193,30 @@ enum class InputUnit {
   PSI,
   INTENSITY,
 }
+
+/** Display and input unit for `AnchorDimension.SPEED` (canonical storage stays SI `m/s`). */
+@Serializable
+enum class SpeedDisplayUnit(
+  val label: String,
+  val shortLabel: String,
+  val isInversePace: Boolean,
+) {
+  MIN_PER_MILE(label = "min/mi", shortLabel = "/mi", isInversePace = true),
+  MIN_PER_KM(label = "min/km", shortLabel = "/km", isInversePace = true),
+  MPH(label = "mph", shortLabel = "mph", isInversePace = false),
+  KMH(label = "km/h", shortLabel = "km/h", isInversePace = false);
+
+  fun fromSpeedMps(speedMps: Double): Double = when (this) {
+    MIN_PER_MILE -> SiConversions.speedMpsToPaceSecPerMile(speedMps)
+    MIN_PER_KM -> SiConversions.speedMpsToPaceSecPerKm(speedMps)
+    MPH -> SiConversions.speedMpsToMph(speedMps)
+    KMH -> SiConversions.speedMpsToKmh(speedMps)
+  }
+
+  fun toSpeedMps(displayValue: Double): Double = when (this) {
+    MIN_PER_MILE -> SiConversions.paceSecPerMileToSpeedMps(displayValue)
+    MIN_PER_KM -> SiConversions.paceSecPerKmToSpeedMps(displayValue)
+    MPH -> SiConversions.mphToSpeedMps(displayValue)
+    KMH -> SiConversions.kmhToSpeedMps(displayValue)
+  }
+}

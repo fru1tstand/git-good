@@ -32,6 +32,7 @@ import me.fru1t.gitgood.core.model.PrFlags
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.XpBucket
@@ -69,6 +70,7 @@ internal object GitGoodDatabaseTestHelper {
     name: String = "Synthetic Bench",
     defaultPresetId: String? = null,
     createdAtUtc: Long = 1_768_478_400_000L,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ExerciseEntity = ExerciseEntity(
     uuid = uuid,
     canonicalName = name,
@@ -86,6 +88,7 @@ internal object GitGoodDatabaseTestHelper {
     defaultRestSeconds = 120,
     defaultStationPresetId = defaultPresetId,
     createdAtUtc = createdAtUtc,
+    preferredSpeedUnit = preferredSpeedUnit,
   )
 
   fun version(

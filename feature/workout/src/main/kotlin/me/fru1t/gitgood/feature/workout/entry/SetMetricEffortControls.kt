@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -188,23 +188,28 @@ internal fun parseAnchorInputValue(
   raw: String,
   dimension: AnchorDimension,
   allowNegativeAnchor: Boolean,
-  paceUnit: PaceUnit,
+  speedUnit: SpeedDisplayUnit,
 ): Double? {
   if (raw.isBlank()) return null
-  return (NumpadValidator.validate(
-    rawText = raw,
-    mode = SetEntryValidator.anchorNumpadMode(dimension),
-    allowNegativeLoad = allowNegativeAnchor,
-    paceUnit = paceUnit,
-  ) as? NumpadValidationResult.Valid)?.value
+  val res = if (dimension == AnchorDimension.SPEED) {
+    NumpadValidator.validateSpeed(raw, speedUnit)
+  } else {
+    NumpadValidator.validate(
+      rawText = raw,
+      mode = SetEntryValidator.anchorNumpadMode(dimension, speedUnit),
+      allowNegativeLoad = allowNegativeAnchor,
+      speedUnit = speedUnit,
+    )
+  }
+  return (res as? NumpadValidationResult.Valid)?.value
 }
 
 internal fun formatAnchorValueForInput(
   value: Double,
   dimension: AnchorDimension,
-  paceUnit: PaceUnit,
+  speedUnit: SpeedDisplayUnit,
 ): String = when (dimension) {
-  AnchorDimension.SPEED -> NumpadValidator.paceInputFromSpeedMps(value, paceUnit)
+  AnchorDimension.SPEED -> NumpadValidator.speedInputFromMps(value, speedUnit)
   AnchorDimension.DURATION -> NumpadValidator.durationInputFromSeconds(value.roundToInt())
   else -> NumpadValidator.formatNumber(value)
 }
@@ -241,7 +246,7 @@ internal fun buildEffortPreviewRequestEvent(
   reactiveText: String,
   leftText: String,
   rightText: String,
-  paceUnit: PaceUnit,
+  speedUnit: SpeedDisplayUnit,
   anchorManual: Boolean,
   reactiveManual: Boolean,
   reactiveMinText: String = "",
@@ -250,7 +255,7 @@ internal fun buildEffortPreviewRequestEvent(
   val isTier0Uncalibrated = state.predictionTier == 0 && state.plannedAnchor == null
   if (state.isCompleted || state.isWarmup || isTier0Uncalibrated) return null
   val anchorVal = if (anchorManual) {
-    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, paceUnit) ?: return null
+    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, speedUnit) ?: return null
   } else null
   val rDim = state.reactiveDimension
   val reactiveVal = if (reactiveManual && !state.isUnilateralSplit) SetEntryValidator.parseReactiveValue(reactiveText, rDim) else null

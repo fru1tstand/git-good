@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.MetricDimension
 import me.fru1t.gitgood.core.model.MuscleId
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Individual toggleable flags inside [SetAttributes]. */
@@ -217,6 +218,11 @@ interface MutateDraftUseCase {
     slotId: String,
     exerciseId: String? = null,
   ): AppResult<String>
+
+  suspend fun setExercisePreferredSpeedUnit(
+    exerciseId: String,
+    unit: SpeedDisplayUnit?,
+  ): AppResult<Unit>
 
   suspend fun discardDraft(): AppResult<Unit>
 }

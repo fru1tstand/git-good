@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
 import me.fru1t.gitgood.core.contracts.workout.BodyweightSummary
 import me.fru1t.gitgood.core.contracts.workout.BranchCycleTemplateItem
 import me.fru1t.gitgood.core.contracts.workout.ContributionDaySummary
+import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.contracts.workout.PinnedChartData
 import me.fru1t.gitgood.core.contracts.workout.PinnedChartPoint
@@ -23,6 +24,7 @@ import me.fru1t.gitgood.core.model.ChartScopeType
 import me.fru1t.gitgood.core.model.ChartSeriesSpec
 import me.fru1t.gitgood.core.model.CustomChartConfig
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.RecoveryWindowType
@@ -39,6 +41,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveCharacterUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -101,9 +104,11 @@ class TodayHubChartsAndRoutingTest {
       hasArchivedRewinds = true,
     )
     val character = FakeObserveCharacterUseCase()
+    val startDraft = FakeStartDraftUseCase()
     val vm = TodayHubViewModel(
       runLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
       observeTodayHubUseCase = FakeObserveTodayHubUseCase(snapshot),
+      startDraftUseCase = startDraft,
       observeDataLabUseCase = FakeObserveDataLabUseCase(),
       observeCharacterUseCase = character,
       preferencesStore = FakePreferencesStore(UserPreferences(unitSystem = UnitSystem.METRIC)),
@@ -143,8 +148,12 @@ class TodayHubChartsAndRoutingTest {
 
       vm.onEvent(TodayHubUiEvent.NextExpectedQuickLaunchClicked("tpl_1"))
       assertEquals(
-        TodayHubUiEffect.Navigate(NavRoute.TemplatePicker(preselectedTemplateId = "tpl_1")),
+        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout),
         awaitItem(),
+      )
+      assertEquals(
+        listOf(LaunchSource.FromTemplate(templateId = "tpl_1", branchId = "b_1") to EffortLevelSpec.DEFAULT),
+        startDraft.recordedStarts,
       )
 
       vm.onEvent(TodayHubUiEvent.BodyweightCardClicked)
@@ -210,6 +219,7 @@ class TodayHubChartsAndRoutingTest {
     val vm = TodayHubViewModel(
       runLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
       observeTodayHubUseCase = FakeObserveTodayHubUseCase(snapshot),
+      startDraftUseCase = FakeStartDraftUseCase(),
       observeDataLabUseCase = dataLab,
       observeCharacterUseCase = FakeObserveCharacterUseCase(),
       preferencesStore = FakePreferencesStore(),

@@ -6,9 +6,9 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.contracts.workout.DraftAggregate
 import me.fru1t.gitgood.core.contracts.workout.SwapCandidate
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.displayName
@@ -95,7 +95,7 @@ internal object SmartSwapUiMapper {
       isTier0NoBaseline = isTier0NoBaseline,
       unitClass = unitClass,
       unitSystem = unitSystem,
-      equipmentType = cand.equipmentType,
+      preferredSpeedUnit = entry?.exercise?.preferredSpeedUnit,
     )
     SwapCandidateRowUi(
       exerciseId = cand.exerciseId,
@@ -165,7 +165,7 @@ internal object SmartSwapUiMapper {
     isTier0NoBaseline: Boolean,
     unitClass: AnchorUnitClass,
     unitSystem: UnitSystem,
-    equipmentType: EquipmentType,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String {
     if (isTier0NoBaseline) {
       return "Tier 0 · No baseline yet"
@@ -180,7 +180,7 @@ internal object SmartSwapUiMapper {
         valueSi = anchor,
         unitClass = unitClass,
         unitSystem = unitSystem,
-        equipmentType = equipmentType,
+        preferredSpeedUnit = preferredSpeedUnit,
       )
     }
     return if (anchorText != null) {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -180,11 +181,11 @@ class TodayHubFeedbackRegressionTest {
       "today_cardio_hp", "today_bodyweight_card", "today_muscle_balance_card",
       "today_muscle_CHEST", "today_pinned_charts_open_datalab", "today_past_rewinds_link",
     ).forEach { composeRule.onNodeWithTag(it).assertHeightIsAtLeast(44.dp) }
-    composeRule.onNodeWithText("Set up →").assertHeightIsAtLeast(44.dp)
+    composeRule.onNodeWithText("Set up →").assertHeightIsEqualTo(36.dp)
   }
 
   @Test
-  fun activeBranchLaunchCta_meetsGymProofMinimumTouchTargetHeight() {
+  fun activeBranchLaunchCta_usesCompact36dpFooter() {
     val activeBranch = ActiveBranchCardUi(
       "br_1", "Alpha Split", "cy_1", true, 1, 3,
       listOf(BranchTemplateChipUi("t1", "Upper A", CycleTemplateStatus.COMPLETE), BranchTemplateChipUi("t2", "Lower A", CycleTemplateStatus.PENDING)),
@@ -193,7 +194,7 @@ class TodayHubFeedbackRegressionTest {
     composeRule.setContent {
       GitGoodTheme { TodaySplitCard("4d streak", activeBranch, emptyList(), {}) }
     }
-    composeRule.onNodeWithTag("today_branch_next_expected_button").assertHeightIsAtLeast(44.dp)
+    composeRule.onNodeWithTag("today_branch_next_expected_button").assertHeightIsEqualTo(36.dp)
   }
 
   @Test

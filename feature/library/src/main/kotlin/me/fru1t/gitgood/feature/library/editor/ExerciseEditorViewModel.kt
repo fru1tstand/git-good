@@ -206,6 +206,9 @@ class ExerciseEditorViewModel @Inject constructor(
       is ExerciseEditorUiEvent.ReactiveDimensionSelected -> actions.updateContent {
         ExerciseEditorStateTransitions.selectReactiveDimension(it, event.reactive)
       }
+      is ExerciseEditorUiEvent.PreferredSpeedUnitSelected -> actions.updateContent {
+        it.copy(preferredSpeedUnit = event.unit)
+      }
       is ExerciseEditorUiEvent.PinnedDimensionToggled -> actions.updateContent {
         ExerciseEditorStateTransitions.togglePinnedDimension(it, event.dimension)
       }

@@ -12,11 +12,11 @@ import me.fru1t.gitgood.core.model.AchievementMetricUnit
 import me.fru1t.gitgood.core.model.AchievementProgress
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 
 /** Pure SI-to-display unit formatting helpers for `IMPERIAL` (`lb`, `mi`, `ft`) and `METRIC` (`kg`, `km`, `m`). */
@@ -37,29 +37,18 @@ object UnitFormatters {
     UnitSystem.METRIC -> "m"
   }
 
-  fun speedUnitLabel(unitSystem: UnitSystem): String = when (unitSystem) {
-    UnitSystem.IMPERIAL -> "mph"
-    UnitSystem.METRIC -> "km/h"
-  }
+  fun speedUnitLabel(unitSystem: UnitSystem, preferred: SpeedDisplayUnit? = null): String =
+    defaultSpeedUnit(unitSystem, preferred).shortLabel
 
-  fun paceUnitLabel(unitSystem: UnitSystem, is500mErg: Boolean = false): String = when {
-    is500mErg -> "/500m"
-    unitSystem == UnitSystem.IMPERIAL -> "/mi"
-    else -> "/km"
-  }
-
-  fun defaultPaceUnit(unitSystem: UnitSystem, equipmentType: EquipmentType? = null): PaceUnit = when {
-    equipmentType?.is500mErgDefault() == true -> PaceUnit.MIN_PER_500M
-    unitSystem == UnitSystem.IMPERIAL -> PaceUnit.MIN_PER_MILE
-    else -> PaceUnit.MIN_PER_KM
-  }
+  fun defaultSpeedUnit(unitSystem: UnitSystem, preferred: SpeedDisplayUnit? = null): SpeedDisplayUnit =
+    preferred ?: if (unitSystem == UnitSystem.IMPERIAL) SpeedDisplayUnit.MIN_PER_MILE else SpeedDisplayUnit.MIN_PER_KM
 
   /** Display unit label for an exercise's [AnchorDimension], localized via [inputUnit] / [unitSystem]. */
   fun anchorUnitLabel(
     dimension: AnchorDimension,
     inputUnit: InputUnit,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-    is500mErg: Boolean = false,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String = when (dimension) {
     AnchorDimension.WEIGHT -> when (inputUnit) {
       InputUnit.LB -> "lb"
@@ -71,7 +60,7 @@ object UnitFormatters {
     AnchorDimension.INTENSITY -> "Intensity"
     AnchorDimension.DURATION -> "s"
     AnchorDimension.DISTANCE -> distanceUnitLabel(unitSystem)
-    AnchorDimension.SPEED -> paceUnitLabel(unitSystem, is500mErg = is500mErg)
+    AnchorDimension.SPEED -> defaultSpeedUnit(unitSystem, preferredSpeedUnit).shortLabel
     AnchorDimension.INCLINE -> "%"
     AnchorDimension.TEMPO -> "s"
     AnchorDimension.REPS -> "reps"
@@ -131,25 +120,27 @@ object UnitFormatters {
     }
   }
 
-  /** Formats speed (`m/s`) as pace digits (`"8:15"`, `"5:08"`, `"2:05"`) without unit suffix. */
-  fun formatPaceValue(speedMps: Double, unitSystem: UnitSystem, is500mErg: Boolean = false): String {
+  /** Formats speed (`m/s`) without unit suffix (e.g., `"8:15"`, `"6.5"`, `"10.5"`). */
+  fun formatSpeedValue(speedMps: Double, speedUnit: SpeedDisplayUnit): String {
     if (!speedMps.isFinite() || speedMps <= 0.0) return "—"
-    val paceUnit = defaultPaceUnit(unitSystem, if (is500mErg) EquipmentType.ROWING_MACHINE else null)
-    val totalSeconds = paceUnit.speedMpsToPaceSeconds(speedMps).roundToInt().coerceAtLeast(1)
-    return NumpadValidator.formatPaceMmSs(totalSeconds.toLong())
+    return if (speedUnit.isInversePace) {
+      NumpadValidator.formatPaceMmSs(speedUnit.fromSpeedMps(speedMps).roundToInt().coerceAtLeast(1).toLong())
+    } else {
+      formatDecimal(speedUnit.fromSpeedMps(speedMps), 1)
+    }
   }
 
-  /** Formats speed (`m/s`) as localized pace (`"8:15 /mi"`, `"5:08 /km"`, `"2:05 /500m"`). */
-  fun formatPace(speedMps: Double, unitSystem: UnitSystem, is500mErg: Boolean = false): String {
-    val digits = formatPaceValue(speedMps, unitSystem, is500mErg)
-    return if (digits == "—") "—" else "$digits ${paceUnitLabel(unitSystem, is500mErg)}"
-  }
+  /** Formats speed (`m/s`) without unit suffix using [preferred] or [unitSystem] default. */
+  fun formatSpeedValue(speedMps: Double, unitSystem: UnitSystem, preferred: SpeedDisplayUnit? = null): String =
+    formatSpeedValue(speedMps, defaultSpeedUnit(unitSystem, preferred))
 
-  fun formatPace(speedMps: Double, paceUnit: PaceUnit): String {
-    if (!speedMps.isFinite() || speedMps <= 0.0) return "—"
-    val totalSeconds = paceUnit.speedMpsToPaceSeconds(speedMps).roundToInt().coerceAtLeast(1)
-    return "${NumpadValidator.formatPaceMmSs(totalSeconds.toLong())} ${paceUnit.shortLabel}"
-  }
+  /** Formats speed (`m/s`) with unit suffix (e.g., `"8:15 /mi"`, `"6.5 mph"`, `"10.5 km/h"`). */
+  fun formatSpeed(speedMps: Double, speedUnit: SpeedDisplayUnit): String =
+    formatSpeedValue(speedMps, speedUnit).let { if (it == "—") "—" else "$it ${speedUnit.shortLabel}" }
+
+  /** Formats speed (`m/s`) with unit suffix using [preferred] or [unitSystem] default. */
+  fun formatSpeed(speedMps: Double, unitSystem: UnitSystem, preferred: SpeedDisplayUnit? = null): String =
+    formatSpeed(speedMps, defaultSpeedUnit(unitSystem, preferred))
 
   /** Formats seconds as `mm:ss` (`< 1h`) or `h:mm:ss` (`>= 1h`). */
   fun formatDuration(totalSeconds: Int): String = formatDuration(totalSeconds.toLong())
@@ -179,13 +170,12 @@ object UnitFormatters {
     profile: MeasurementProfile,
     inputUnit: InputUnit,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-    equipmentType: EquipmentType? = null,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String = when (profile.anchorDimension) {
     AnchorDimension.WEIGHT -> formatInputValue(rawAnchor, inputUnit)
     AnchorDimension.PRESSURE -> formatInputValue(rawAnchor, InputUnit.PSI)
     AnchorDimension.INTENSITY -> formatInputValue(rawAnchor, InputUnit.INTENSITY)
-    AnchorDimension.SPEED ->
-      formatPace(rawAnchor, unitSystem, is500mErg = equipmentType?.is500mErgDefault() == true)
+    AnchorDimension.SPEED -> formatSpeed(rawAnchor, unitSystem, preferredSpeedUnit)
     AnchorDimension.DURATION -> formatDurationMmSs(rawAnchor.roundToInt())
     AnchorDimension.DISTANCE -> formatDistance(rawAnchor, unitSystem)
     AnchorDimension.INCLINE -> "${formatDecimal(rawAnchor, 1)}%"
@@ -198,15 +188,14 @@ object UnitFormatters {
     valueSi: Double,
     unitClass: AnchorUnitClass,
     unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-    equipmentType: EquipmentType? = null,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): String = when (unitClass) {
     AnchorUnitClass.MASS_KG -> formatWeight(valueSi, unitSystem)
     AnchorUnitClass.PRESSURE_PSI -> "${formatDecimal(valueSi, 1)} psi"
     AnchorUnitClass.INTENSITY_DIAL -> "Int ${formatDecimal(valueSi, 1)}"
     AnchorUnitClass.DURATION_S -> formatDurationMmSs(valueSi.roundToInt())
     AnchorUnitClass.DISTANCE_M -> formatDistance(valueSi, unitSystem)
-    AnchorUnitClass.SPEED_MPS ->
-      formatPace(valueSi, unitSystem, is500mErg = equipmentType?.is500mErgDefault() == true)
+    AnchorUnitClass.SPEED_MPS -> formatSpeed(valueSi, unitSystem, preferredSpeedUnit)
     AnchorUnitClass.INCLINE_PCT -> "${formatDecimal(valueSi, 1)}%"
     AnchorUnitClass.REPS_COUNT -> "${valueSi.roundToInt()} reps"
   }

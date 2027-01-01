@@ -8,9 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -174,5 +176,37 @@ class HoldFillButtonTest {
     composeRule.mainClock.advanceTimeBy(60L)
     assertEquals(1, holdCompletions)
     assertFalse(holdingTransitions.last())
+  }
+
+  @Test
+  fun disabledButton_tapInvokesOnDisabledTapWithoutTriggeringShortTapOrHold() {
+    var disabledTaps = 0
+    var shortTaps = 0
+    var holdCompletions = 0
+
+    composeRule.setContent {
+      GitGoodTheme {
+        HoldFillButton(
+          onHoldComplete = { holdCompletions++ },
+          onShortTap = { shortTaps++ },
+          onDisabledTap = { disabledTaps++ },
+          enabled = false,
+          modifier = Modifier.testTag("hold_btn_disabled"),
+        ) {
+          Text(text = "—")
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("hold_btn_disabled").performClick()
+    assertEquals(1, disabledTaps)
+    assertEquals(0, shortTaps)
+    assertEquals(0, holdCompletions)
+
+    composeRule.onNodeWithTag("hold_btn_disabled")
+      .performSemanticsAction(SemanticsActions.OnClick)
+    assertEquals(2, disabledTaps)
+    assertEquals(0, shortTaps)
+    assertEquals(0, holdCompletions)
   }
 }

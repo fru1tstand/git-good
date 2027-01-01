@@ -61,6 +61,7 @@ internal fun MuscleBalanceExpandableStrip(
   dimmedForSkill: Boolean,
   onToggle: () -> Unit,
   onAxisClick: (MajorMuscleGroup) -> Unit,
+  isBalanceEarlyData: Boolean = false,
   scrollOffsetPx: () -> Float = { 0f },
 ) {
   val colors = GitGoodTheme.colors
@@ -206,7 +207,12 @@ internal fun MuscleBalanceExpandableStrip(
             style = typography.monoTitleLg,
             color = colors.xp,
           )
-          Text(text = "BALANCE", style = typography.monoLabelSm, color = colors.inkMuted)
+          Text(
+            text = if (isBalanceEarlyData && balancePercent > 0) "EARLY DATA" else "BALANCE",
+            style = typography.monoLabelSm,
+            color = colors.inkMuted,
+            modifier = Modifier.testTag("today_muscle_balance_caption"),
+          )
         }
       }
 

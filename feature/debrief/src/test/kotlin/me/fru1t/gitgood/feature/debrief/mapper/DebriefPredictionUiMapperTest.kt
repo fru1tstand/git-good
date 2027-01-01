@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleScaleDelta
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
@@ -158,8 +159,16 @@ class DebriefPredictionUiMapperTest {
     val paceUi = DebriefPredictionUiMapper.mapPredictionCurve(paceCardio, UnitSystem.IMPERIAL)
     assertEquals("/mi", paceUi.chartData.yUnitLabel)
     assertEquals(
-      UnitFormatters.formatPaceValue(3.2, UnitSystem.IMPERIAL),
+      UnitFormatters.formatSpeedValue(3.2, UnitSystem.IMPERIAL),
       paceUi.chartData.yValueFormatter(3.2f),
+    )
+
+    val mphCardio = paceCardio.copy(preferredSpeedUnit = SpeedDisplayUnit.MPH)
+    val mphUi = DebriefPredictionUiMapper.mapPredictionCurve(mphCardio, UnitSystem.IMPERIAL)
+    assertEquals("mph", mphUi.chartData.yUnitLabel)
+    assertEquals(
+      UnitFormatters.formatSpeedValue(3.2, SpeedDisplayUnit.MPH),
+      mphUi.chartData.yValueFormatter(3.2f),
     )
   }
 

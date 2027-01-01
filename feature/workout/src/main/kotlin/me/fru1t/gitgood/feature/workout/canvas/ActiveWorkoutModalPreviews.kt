@@ -5,7 +5,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftState
+import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -83,6 +85,22 @@ private fun SetMetricEditorBwFoldedPreview() {
     isCustomAchievedCompletion = false,
     initialField = MetricTargetField.ANCHOR,
     bwEffKg = 80.0,
+    isEffortLocked = true,
+  )
+  GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }
+}
+
+@Preview(name = "Set Metric Editor Speed Phone (390dp)", widthDp = 390, heightDp = 760, showBackground = true, backgroundColor = MODAL_PREVIEW_BG)
+@Composable
+private fun SetMetricEditorSpeedPhonePreview() {
+  val runEx = sampleExercise("dx_run", "ex_run", "Treadmill Run", restSec = 60)
+    .copy(measurementProfile = MeasurementProfile.P06, preferredSpeedUnit = SpeedDisplayUnit.MPH)
+  val runSet = sampleSet("s_run", runEx, 0, false, 2.90576, 1200)
+  val modalState = SetEntryUiMapper.buildMetricEditor(
+    set = runSet,
+    exercise = runEx.copy(sets = listOf(runSet)),
+    isCustomAchievedCompletion = false,
+    initialField = MetricTargetField.ANCHOR,
     isEffortLocked = true,
   )
   GitGoodTheme { SetMetricEditorModal(state = modalState, onEvent = {}) }

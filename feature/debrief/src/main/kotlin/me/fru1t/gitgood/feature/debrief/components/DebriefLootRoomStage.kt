@@ -199,6 +199,8 @@ internal fun LootRoomChromeStage(
   }
 }
 
+internal val LOOT_FEED_BOTTOM_HEADROOM_DP = 56.dp
+
 /**
  * Layer 2 independent card feed matching `DebriefLootChestCard`'s `30.dp` horizontal inset
  * and `6.dp` spacing so close-time FLIP nestling aligns 1:1 with the resting receipt.
@@ -208,6 +210,7 @@ internal fun LootRoomCardFeedLayer(
   allItems: List<LootLineItem>,
   visibleCardCount: Int,
   skipped: Boolean,
+  roomDone: Boolean = true,
   listState: LazyListState,
   feedEdgeFade: Pair<Float, Float>,
   feedTopPx: Float,
@@ -221,10 +224,12 @@ internal fun LootRoomCardFeedLayer(
   val density = LocalDensity.current
   val validNestle = nestle?.takeIf { it.validTarget }
   val horizontalInsetPx = with(density) { 30.dp.toPx() }
+  val bottomHeadroomDp = if (validNestle == null) LOOT_FEED_BOTTOM_HEADROOM_DP else 0.dp
+  val bottomHeadroomPx = with(density) { bottomHeadroomDp.toPx() }
   val activeHeightPx = if (validNestle != null) {
     (validNestle.clipHeightPx / validNestle.uniformScale).coerceAtLeast(1f)
   } else {
-    feedHeightPx.coerceAtLeast(1f)
+    (feedHeightPx + bottomHeadroomPx).coerceAtLeast(1f)
   }
 
   Box(
@@ -250,14 +255,16 @@ internal fun LootRoomCardFeedLayer(
       modifier = Modifier
         .fillMaxSize()
         .testTag("debrief_loot_room_feed_list")
-        .onGloballyPositioned { coords -> onFeedMeasured(insetFeedRect(coords.boundsInRoot(), horizontalInsetPx)) }
+        .onGloballyPositioned { coords ->
+          onFeedMeasured(insetFeedRect(coords.boundsInRoot(), horizontalInsetPx, bottomHeadroomPx))
+        }
         .verticalEdgeFadeMask(
           topFade = if (applyEdgeFade) feedEdgeFade.first else 0f,
-          bottomFade = if (applyEdgeFade) feedEdgeFade.second else 0f,
+          bottomFade = if (applyEdgeFade && roomDone) feedEdgeFade.second else 0f,
           maxBandFraction = 0.14f,
           maxBandHeight = 28.dp,
         ),
-      contentPadding = PaddingValues(horizontal = 30.dp),
+      contentPadding = PaddingValues(start = 30.dp, end = 30.dp, bottom = bottomHeadroomDp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       itemsIndexed(items = allItems.take(visibleCardCount), key = { idx, it -> "${it.label}_$idx" }) { idx, item ->

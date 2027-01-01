@@ -71,6 +71,7 @@ internal object ExerciseEditorStateBuilder {
         anchorDimension = ver.measurementProfile.anchorDimension,
         anchorUnitClass = ver.measurementProfile.anchorUnitClass,
         reactiveDimension = ver.measurementProfile.reactiveDimension,
+        preferredSpeedUnit = ex.preferredSpeedUnit,
         pinnedTrackedDimensions = ver.measurementProfile.pinnedTrackedDimensions.toSet(),
         isCustomProfileExpanded = matchedStd == null,
         systemicCostInput = ver.systemicCostFactor.toString(),

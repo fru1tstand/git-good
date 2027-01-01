@@ -21,6 +21,7 @@ fun SetMetricEditorModal(
   state: SetEntryOverlayState.MetricEditor,
   onEvent: (SetEntryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
+  onGoToSessionEffort: () -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -43,14 +44,15 @@ fun SetMetricEditorModal(
         onHoldToLog = { form.submitMetrics(forceCompletion = true) },
         onSaveCompleted = { form.submitMetrics(forceCompletion = false) },
         onDismiss = { onEvent(SetEntryUiEvent.Dismiss) },
+        onGoToSessionEffort = onGoToSessionEffort,
       )
     },
   ) {
     MetricLoadStepperCard(
       state = state,
       anchorText = form.anchorText,
-      paceUnit = form.paceUnit,
-      onPaceUnitChanged = form::onPaceUnitChanged,
+      speedUnit = form.speedUnit,
+      onSpeedUnitChanged = form::onSpeedUnitChanged,
       onStep = form::stepAnchor,
       onAnchorTextChange = form::onAnchorEdited,
       onToggleAnchorSign = {

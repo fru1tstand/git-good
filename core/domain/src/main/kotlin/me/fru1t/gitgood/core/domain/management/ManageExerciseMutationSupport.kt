@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.workout.DraftStore
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseVersion
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
 
 /** Extracted transactional execution helpers for [ManageExerciseUseCaseImpl]. */
 internal object ManageExerciseMutationSupport {
@@ -117,6 +118,7 @@ internal object ManageExerciseMutationSupport {
         defaultRestSeconds = draft.defaultRestSeconds,
         defaultStationPresetId = draft.defaultStationPresetId,
         createdAtUtc = nowUtc,
+        preferredSpeedUnit = draft.preferredSpeedUnit,
       )
       val version = ExerciseVersion(
         id = verId,
@@ -151,7 +153,7 @@ internal object ManageExerciseMutationSupport {
         }
       }
 
-    val ratiosChanged = active.majorSubregionRatios != draft.majorSubregionRatios
+    val ratiosChanged = !ratiosEquivalent(active.majorSubregionRatios, draft.majorSubregionRatios)
     val profileChanged = active.measurementProfile != draft.measurementProfile
     val familyChanged = active.familyId != draft.familyId
     val systemicChanged = abs(active.systemicCostFactor - draft.systemicCostFactor) > 1e-6
@@ -188,6 +190,7 @@ internal object ManageExerciseMutationSupport {
         setupNotes = draft.setupNotes,
         defaultRestSeconds = draft.defaultRestSeconds,
         defaultStationPresetId = draft.defaultStationPresetId,
+        preferredSpeedUnit = draft.preferredSpeedUnit,
       )
       exerciseStore.upsertExerciseAndVersion(updatedExercise, updatedVersion)
       return AppResult.Ok(
@@ -228,6 +231,7 @@ internal object ManageExerciseMutationSupport {
       setupNotes = draft.setupNotes,
       defaultRestSeconds = draft.defaultRestSeconds,
       defaultStationPresetId = draft.defaultStationPresetId,
+      preferredSpeedUnit = draft.preferredSpeedUnit,
     )
     exerciseStore.upsertExerciseAndVersion(updatedExercise, newVersion)
 
@@ -256,5 +260,22 @@ internal object ManageExerciseMutationSupport {
         appliedMidWorkoutFutureOnly = isMidWorkout,
       ),
     )
+  }
+
+  private fun ratiosEquivalent(
+    a: MajorSubregionRatios,
+    b: MajorSubregionRatios,
+  ): Boolean {
+    if (a.majorWeights.keys != b.majorWeights.keys) return false
+    for (muscle in a.majorWeights.keys) {
+      if (abs((a.majorWeights[muscle] ?: 0.0) - (b.majorWeights[muscle] ?: 0.0)) > 1e-6) return false
+      val aSub = a.effectiveSubRegionShares(muscle)
+      val bSub = b.effectiveSubRegionShares(muscle)
+      if (aSub.keys != bSub.keys) return false
+      for (sub in aSub.keys) {
+        if (abs((aSub[sub] ?: 0.0) - (bSub[sub] ?: 0.0)) > 1e-6) return false
+      }
+    }
+    return true
   }
 }

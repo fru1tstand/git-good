@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -157,6 +158,27 @@ fun SectionBlockLabel(
     HorizontalDivider(
       modifier = Modifier.weight(1f),
       color = GitGoodTheme.colors.border,
+    )
+  }
+}
+
+/** Reorder hint banner displayed at the top of the workout list while dragging a section or slot. */
+@Composable
+internal fun SectionDragHintBanner(modifier: Modifier = Modifier) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  Surface(
+    shape = RoundedCornerShape(GitGoodRadii.md),
+    color = colors.xpSoftFill,
+    border = BorderStroke(1.dp, colors.xpSoftBorder),
+    modifier = modifier.fillMaxWidth().testTag("workout_section_drag_hint"),
+  ) {
+    Text(
+      text = "Drag card up or down · Release to drop into slot",
+      style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
+      color = colors.xpHi,
+      textAlign = TextAlign.Center,
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
     )
   }
 }

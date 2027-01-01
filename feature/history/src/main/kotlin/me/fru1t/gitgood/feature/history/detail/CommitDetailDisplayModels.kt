@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -146,6 +147,7 @@ data class AmendExerciseEditUi(
   val anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
   val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
   val equipmentType: EquipmentType? = null,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
   val sets: List<AmendSetEditUi>,
 )
 

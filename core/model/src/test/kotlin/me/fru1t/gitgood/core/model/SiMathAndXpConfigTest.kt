@@ -290,4 +290,33 @@ class SiMathAndXpConfigTest {
     rawValue = rawValue,
     unit = unit,
   )
+
+  @Test
+  fun speedDisplayUnitRoundTripsAllFourUnitsWithout500m() {
+    assertEquals(
+      listOf(
+        SpeedDisplayUnit.MIN_PER_MILE,
+        SpeedDisplayUnit.MIN_PER_KM,
+        SpeedDisplayUnit.MPH,
+        SpeedDisplayUnit.KMH,
+      ),
+      SpeedDisplayUnit.entries,
+    )
+    assertTrue(SpeedDisplayUnit.MIN_PER_MILE.isInversePace)
+    assertTrue(SpeedDisplayUnit.MIN_PER_KM.isInversePace)
+    assertFalse(SpeedDisplayUnit.MPH.isInversePace)
+    assertFalse(SpeedDisplayUnit.KMH.isInversePace)
+
+    val mpsFromMph = SpeedDisplayUnit.MPH.toSpeedMps(6.5)
+    assertEquals(6.5, SpeedDisplayUnit.MPH.fromSpeedMps(mpsFromMph), 1e-6)
+
+    val mpsFromKmh = SpeedDisplayUnit.KMH.toSpeedMps(10.5)
+    assertEquals(10.5, SpeedDisplayUnit.KMH.fromSpeedMps(mpsFromKmh), 1e-6)
+
+    val mpsFromPaceMi = SpeedDisplayUnit.MIN_PER_MILE.toSpeedMps(495.0)
+    assertEquals(495.0, SpeedDisplayUnit.MIN_PER_MILE.fromSpeedMps(mpsFromPaceMi), 1e-6)
+
+    val mpsFromPaceKm = SpeedDisplayUnit.MIN_PER_KM.toSpeedMps(300.0)
+    assertEquals(300.0, SpeedDisplayUnit.MIN_PER_KM.fromSpeedMps(mpsFromPaceKm), 1e-6)
+  }
 }

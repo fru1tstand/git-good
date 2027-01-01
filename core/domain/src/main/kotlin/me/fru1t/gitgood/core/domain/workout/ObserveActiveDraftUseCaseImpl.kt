@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.contracts.datalab.CalibrationStore
 import me.fru1t.gitgood.core.contracts.datalab.DerivedCacheStore
 import me.fru1t.gitgood.core.contracts.datalab.RecoveryStore
 import me.fru1t.gitgood.core.contracts.history.CommitStore
+import me.fru1t.gitgood.core.contracts.library.CatalogFilter
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
@@ -52,7 +53,8 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
     combine(
       draftStore.observeActiveDraft(),
       liveAdjustmentCache.chipsFlow,
-    ) { draftAgg, chips ->
+      exerciseStore.observeCatalog(CatalogFilter(showHidden = true)),
+    ) { draftAgg, chips, _ ->
       if (draftAgg == null) return@combine null
       buildState(draftAgg, chips)
     }.flowOn(dispatcherProvider.default)
@@ -238,6 +240,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           hasActiveInjury = hasInjury,
           preFatigueWarnings = warningsByExercise[exAgg.exercise.id].orEmpty(),
           sets = mappedSets,
+          preferredSpeedUnit = canonicalEx?.preferredSpeedUnit,
         )
       }
 

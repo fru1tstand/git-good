@@ -200,6 +200,7 @@ internal class ExerciseEditorActionsHandler(
         subRegionShares = subShares,
       ),
       measurementProfile = ExerciseEditorValidation.resolveProfile(c),
+      preferredSpeedUnit = c.preferredSpeedUnit,
       systemicCostFactor = c.systemicCostInput.toDoubleOrNull()?.takeIf { it in 0.5..2.0 } ?: 1.0,
     )
   }
@@ -237,6 +238,7 @@ internal class ExerciseEditorActionsHandler(
       anchorDimension = draft.measurementProfile.anchorDimension,
       anchorUnitClass = draft.measurementProfile.anchorUnitClass,
       reactiveDimension = draft.measurementProfile.reactiveDimension,
+      preferredSpeedUnit = draft.preferredSpeedUnit,
       pinnedTrackedDimensions = draft.measurementProfile.pinnedTrackedDimensions.toSet(),
       isCustomProfileExpanded = matchedStd == null,
       systemicCostInput = draft.systemicCostFactor.toString(),

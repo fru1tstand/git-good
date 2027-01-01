@@ -47,9 +47,9 @@ internal object DebriefPredictionUiMapper {
 
     val anchorLabel = if (bwFrac > 0.0 && profile.anchorUnitClass == AnchorUnitClass.MASS_KG) {
       UnitFormatters.formatBodyweightAnchorFull(rawAnchor, bwFrac, station.inputUnit)
-        ?: UnitFormatters.formatAnchorValue(rawAnchor, profile, station.inputUnit, unitSystem)
+        ?: UnitFormatters.formatAnchorValue(rawAnchor, profile, station.inputUnit, unitSystem, ex.preferredSpeedUnit)
     } else {
-      UnitFormatters.formatAnchorValue(rawAnchor, profile, station.inputUnit, unitSystem)
+      UnitFormatters.formatAnchorValue(rawAnchor, profile, station.inputUnit, unitSystem, ex.preferredSpeedUnit)
     }
 
     val reactiveLabel = when (profile.reactiveDimension) {
@@ -73,10 +73,15 @@ internal object DebriefPredictionUiMapper {
     val yUnitLabel = if (data.isEffectiveLoadBasis) {
       "eff ${UnitFormatters.weightUnitLabel(unitSystem)}"
     } else {
-      UnitFormatters.anchorUnitLabel(data.measurementProfile.anchorDimension, data.stationSnapshot.inputUnit, unitSystem)
+      UnitFormatters.anchorUnitLabel(
+        dimension = data.measurementProfile.anchorDimension,
+        inputUnit = data.stationSnapshot.inputUnit,
+        unitSystem = unitSystem,
+        preferredSpeedUnit = data.preferredSpeedUnit,
+      )
     }
     val yValueFormatter: (Float) -> String = when (data.measurementProfile.anchorDimension) {
-      AnchorDimension.SPEED -> { v -> UnitFormatters.formatPaceValue(v.toDouble(), unitSystem) }
+      AnchorDimension.SPEED -> { v -> UnitFormatters.formatSpeedValue(v.toDouble(), unitSystem, data.preferredSpeedUnit) }
       AnchorDimension.DURATION -> { v -> UnitFormatters.formatDurationMmSs(v.roundToInt()) }
       else -> ::formatDefaultCurveTick
     }
@@ -159,6 +164,7 @@ internal object DebriefPredictionUiMapper {
     exDiff: ExerciseDiffItem?,
     unitSystem: UnitSystem,
   ): Pair<Double?, String?> {
+    val speedPref = curve?.preferredSpeedUnit ?: exDiff?.preferredSpeedUnit
     if (curve != null && plotAnchor != null && plotAnchor > 0.0) {
       return when {
         curve.isEffectiveLoadBasis -> {
@@ -166,11 +172,11 @@ internal object DebriefPredictionUiMapper {
           scalar to "${formatDefaultCurveTick(scalar.toFloat())} eff ${UnitFormatters.weightUnitLabel(unitSystem)}"
         }
         curve.measurementProfile.anchorUnitClass == AnchorUnitClass.MASS_KG ->
-          plotAnchor to UnitFormatters.formatAnchorValue(plotAnchor, curve.measurementProfile, curve.stationSnapshot.inputUnit, unitSystem)
+          plotAnchor to UnitFormatters.formatAnchorValue(plotAnchor, curve.measurementProfile, curve.stationSnapshot.inputUnit, unitSystem, speedPref)
         a1eSi != null && a1eSi > 0.0 ->
-          a1eSi to UnitFormatters.formatAnchorByUnitClass(a1eSi, curve.measurementProfile.anchorUnitClass, unitSystem)
+          a1eSi to UnitFormatters.formatAnchorByUnitClass(a1eSi, curve.measurementProfile.anchorUnitClass, unitSystem, speedPref)
         else ->
-          plotAnchor to UnitFormatters.formatAnchorValue(plotAnchor, curve.measurementProfile, curve.stationSnapshot.inputUnit, unitSystem)
+          plotAnchor to UnitFormatters.formatAnchorValue(plotAnchor, curve.measurementProfile, curve.stationSnapshot.inputUnit, unitSystem, speedPref)
       }
     }
     if (a1eSi != null && a1eSi > 0.0) {
@@ -185,7 +191,7 @@ internal object DebriefPredictionUiMapper {
         val scalar = SiConversions.siToInput(a1eSi, inputUnit)
         return scalar to UnitFormatters.formatInputValue(scalar, inputUnit)
       }
-      return a1eSi to UnitFormatters.formatAnchorByUnitClass(a1eSi, unitClass, unitSystem)
+      return a1eSi to UnitFormatters.formatAnchorByUnitClass(a1eSi, unitClass, unitSystem, speedPref)
     }
     return null to null
   }

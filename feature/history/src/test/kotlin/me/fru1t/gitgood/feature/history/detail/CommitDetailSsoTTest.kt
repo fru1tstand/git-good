@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -111,10 +112,23 @@ class CommitDetailSsoTTest {
 
     val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
     val readSet = initial.segments.first().sections.first().exercises.first().sets.first()
-    assertEquals("2:05", readSet.anchorValueLabel)
-    assertEquals("/500m", readSet.anchorUnitLabel)
+    assertEquals("6:42", readSet.anchorValueLabel)
+    assertEquals("/mi", readSet.anchorUnitLabel)
     assertEquals("12:00", readSet.reactiveValueLabel)
     assertFalse(readSet.showEffectiveLoadHint)
+
+    val mphMapped = CommitDetailSetMapper.mapSet(
+      set = ergSet,
+      setNumber = 1,
+      unitSystem = UnitSystem.IMPERIAL,
+      exDetail = ExerciseWithActiveVersion(
+        exercise = ergEx.copy(preferredSpeedUnit = SpeedDisplayUnit.MPH),
+        activeVersion = ergVer,
+        family = SyntheticFixtures.exerciseFamily(),
+      ),
+    )
+    assertEquals("8.9", mphMapped.anchorValueLabel)
+    assertEquals("mph", mphMapped.anchorUnitLabel)
 
     val segId = initial.amendDraft!!.segments.first().segmentId
     vm.onEvent(CommitDetailUiEvent.AmendRequestAddExercise(segId))

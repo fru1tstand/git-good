@@ -9,6 +9,7 @@ import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
@@ -133,5 +134,32 @@ class MutateDraftAndSupersetTest {
     harness.mutateDraftUseCase.discardDraft()
     assertNull(harness.draftStore.getActiveDraft())
     assertTrue("stopAll()" in harness.timerController.recordedCommands)
+  }
+
+  @Test
+  fun setExercisePreferredSpeedUnitPersistsWithoutVersionBumpAndReemitsDraftAndScrim() = runTest {
+    val harness = WorkoutUseCaseTestHarness(testScheduler)
+    harness.startBlankAndAddExercises("ex_press_1")
+    val dexId = harness.draftStore.getActiveDraft()!!.sections.single().exercises.single().exercise.id
+    val versionBefore = harness.exerciseStore.getExerciseWithVersions("ex_press_1")!!.activeVersion.id
+
+    assertNull(harness.observeActiveDraftUseCase.observe().first()!!.sections.single().exercises.single().preferredSpeedUnit)
+    assertNull(harness.observeExerciseScrimUseCase.observe(dexId).first()!!.preferredSpeedUnit)
+
+    val result = harness.mutateDraftUseCase.setExercisePreferredSpeedUnit("ex_press_1", SpeedDisplayUnit.KMH)
+    assertTrue(result is AppResult.Ok)
+
+    val detailAfter = harness.exerciseStore.getExerciseWithVersions("ex_press_1")!!
+    assertEquals(versionBefore, detailAfter.activeVersion.id)
+    assertEquals(1, detailAfter.versions.size)
+    assertEquals(SpeedDisplayUnit.KMH, detailAfter.exercise.preferredSpeedUnit)
+    assertEquals(
+      SpeedDisplayUnit.KMH,
+      harness.observeActiveDraftUseCase.observe().first()!!.sections.single().exercises.single().preferredSpeedUnit,
+    )
+    assertEquals(
+      SpeedDisplayUnit.KMH,
+      harness.observeExerciseScrimUseCase.observe(dexId).first()!!.preferredSpeedUnit,
+    )
   }
 }

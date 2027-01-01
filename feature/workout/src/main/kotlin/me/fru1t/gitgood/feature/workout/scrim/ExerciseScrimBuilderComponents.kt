@@ -33,6 +33,7 @@ import me.fru1t.gitgood.feature.workout.canvas.CompletedWorkoutSetRow
 internal fun ScrimSetBuilderSection(
   content: ExerciseScrimContent,
   onEvent: (ExerciseScrimUiEvent) -> Unit,
+  onGoToSessionEffort: () -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
@@ -41,6 +42,9 @@ internal fun ScrimSetBuilderSection(
   val incompleteSets = content.todayDraftSets.filter { !it.isCompleted }
   val firstIncompleteId = incompleteSets.firstOrNull()?.setId
   var revealedDeleteSetId by remember(content.draftExerciseId) { mutableStateOf<String?>(null) }
+  var preLockTooltipSetId by remember(content.draftExerciseId, content.isEffortLocked) {
+    mutableStateOf<String?>(null)
+  }
   var anchorPopTriggers by remember(content.draftExerciseId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
   var reactivePopTriggers by remember(content.draftExerciseId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
   var lastHandledPropToken by remember(content.draftExerciseId) {
@@ -182,6 +186,15 @@ internal fun ScrimSetBuilderSection(
           showTier0Hint = false,
           anchorPopTrigger = anchorPopTriggers[set.setId] ?: 0,
           reactivePopTrigger = reactivePopTriggers[set.setId] ?: 0,
+          onDisabledCompleteTap = { preLockTooltipSetId = set.setId },
+          showPreLockTooltip = preLockTooltipSetId == set.setId && !content.isEffortLocked,
+          showPreLockGoToEffort = true,
+          onGoToSessionEffort = {
+            preLockTooltipSetId = null
+            onGoToSessionEffort()
+          },
+          onDismissPreLockTooltip = { preLockTooltipSetId = null },
+          preLockTagPrefix = "scrim_prelock_effort",
           isSwipeDeleteEnabled = true,
           isDeleteRevealed = revealedDeleteSetId == set.setId,
           onDeleteRevealChanged = { open ->

@@ -156,6 +156,7 @@ internal object CommitDetailAmendMutator {
       anchorDimension = detail.activeVersion.measurementProfile.anchorDimension,
       reactiveDimension = detail.activeVersion.measurementProfile.reactiveDimension,
       equipmentType = detail.exercise.equipmentType,
+      preferredSpeedUnit = detail.exercise.preferredSpeedUnit,
       sets = listOf(
         AmendSetEditUi(
           localKey = setKey,

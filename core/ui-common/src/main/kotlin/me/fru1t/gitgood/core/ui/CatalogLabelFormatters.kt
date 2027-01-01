@@ -35,10 +35,6 @@ fun EquipmentType.displayLabel(): String = when (this) {
   EquipmentType.OTHER -> "Other"
 }
 
-/** True for ergometers whose canonical pace display defaults to `min/500m`. */
-fun EquipmentType.is500mErgDefault(): Boolean =
-  this == EquipmentType.ROWING_MACHINE || this == EquipmentType.SKI_MACHINE
-
 /** Human-friendly label for each [FixtureTag]. */
 fun FixtureTag.displayLabel(): String = when (this) {
   FixtureTag.FLAT_BENCH -> "Flat Bench"

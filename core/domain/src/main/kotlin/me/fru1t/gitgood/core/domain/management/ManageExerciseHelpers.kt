@@ -187,6 +187,7 @@ internal object ManageExerciseHelpers {
       majorSubregionRatios = dto.majorSubregionRatios,
       measurementProfile = dto.measurementProfile,
       systemicCostFactor = dto.systemicCostFactor,
+      preferredSpeedUnit = seedFields.preferredSpeedUnit,
     )
   }
 

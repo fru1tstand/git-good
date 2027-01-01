@@ -2,7 +2,6 @@ package me.fru1t.gitgood.feature.workout.canvas
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,31 +15,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
-import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
-import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private val ListItemPlacementEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val ListItemPlacementSpec = tween<IntOffset>(durationMillis = 220, easing = ListItemPlacementEasing)
@@ -65,12 +60,18 @@ fun ActiveWorkoutSetList(
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val colors = GitGoodTheme.colors
-  val typography = GitGoodTheme.typography
+  val scope = rememberCoroutineScope()
   val dragController = rememberActiveWorkoutDragController()
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
   val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
   val popState = rememberEffortCascadeController(content, listState)
+  var preLockTooltipSetId by remember(content.draftId) { mutableStateOf<String?>(null) }
+  val isEffortStripVisible by remember(listState) {
+    derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "draft_effort_strip" } }
+  }
+  LaunchedEffect(content.isEffortLocked, listState.isScrollInProgress) {
+    if (content.isEffortLocked || listState.isScrollInProgress) preLockTooltipSetId = null
+  }
 
   rememberNextSetAutoScroll(content = content, state = state, listState = listState)
 
@@ -162,20 +163,7 @@ fun ActiveWorkoutSetList(
 
       if (isAnyCanvasItemDragging) {
         item(key = "section_drag_hint") {
-          Surface(
-            shape = RoundedCornerShape(GitGoodRadii.md),
-            color = colors.xpSoftFill,
-            border = BorderStroke(1.dp, colors.xpSoftBorder),
-            modifier = Modifier.fillMaxWidth().testTag("workout_section_drag_hint"),
-          ) {
-            Text(
-              text = "Drag card up or down · Release to drop into slot",
-              style = typography.monoLabelSm.copy(fontWeight = FontWeight.Bold),
-              color = colors.xpHi,
-              textAlign = TextAlign.Center,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-          }
+          SectionDragHintBanner()
         }
       }
 
@@ -214,18 +202,31 @@ fun ActiveWorkoutSetList(
                 key = { _, set -> "set_${set.setId}" },
               ) { idx, set ->
                 val showTier0Tooltip = set.setId == tier0TooltipSetId
+                val holdPreLock = (popState.isAwaitingCascadeStart && set.setId in popState.preLockDisplaySets) ||
+                  set.setId in popState.pendingWaveRevealSetIds
+                val displaySet = if (holdPreLock) popState.preLockDisplaySets[set.setId] ?: set else set
+                val displayIsEffortLocked = if (holdPreLock) false else content.isEffortLocked
                 PlannedSetDragRowItem(
                   section = section,
-                  set = set,
+                  set = displaySet,
                   rowIndex = idx,
                   supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
                   isCurrentSet = set.setId == content.nextUncompletedSetId,
-                  isEffortLocked = content.isEffortLocked,
+                  isEffortLocked = displayIsEffortLocked,
                   unitSystem = state.unitSystem,
                   showTier0Tooltip = showTier0Tooltip,
                   onDismissTier0Tooltip = dismissTier0Tooltip,
                   anchorPopTrigger = popState.anchorPopTriggers[set.setId] ?: 0,
                   reactivePopTrigger = popState.reactivePopTriggers[set.setId] ?: 0,
+                  completePopTrigger = popState.completePopTriggers[set.setId] ?: 0,
+                  onDisabledCompleteTap = { preLockTooltipSetId = set.setId },
+                  showPreLockTooltip = preLockTooltipSetId == set.setId && !displayIsEffortLocked,
+                  showPreLockGoToEffort = !isEffortStripVisible,
+                  onGoToSessionEffort = {
+                    preLockTooltipSetId = null
+                    scope.launch { listState.animateScrollToItem(1) }
+                  },
+                  onDismissPreLockTooltip = { preLockTooltipSetId = null },
                   isSwipeDeleteEnabled = isUserScrollEnabled,
                   isDeleteRevealed = revealedDeleteSetId == set.setId,
                   onDeleteRevealChanged = { open ->

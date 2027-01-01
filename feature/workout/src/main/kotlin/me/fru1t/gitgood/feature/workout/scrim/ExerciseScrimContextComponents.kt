@@ -192,6 +192,7 @@ private fun ScrimProjectionSection(
             dimension = it.anchorDimension,
             inputUnit = content.stationSnapshot.inputUnit,
             unitSystem = content.unitSystem,
+            preferredSpeedUnit = content.exerciseItem?.preferredSpeedUnit,
           )
         } ?: UnitFormatters.weightUnitLabel(content.unitSystem)
         ScrimProjectionCurveCanvas(

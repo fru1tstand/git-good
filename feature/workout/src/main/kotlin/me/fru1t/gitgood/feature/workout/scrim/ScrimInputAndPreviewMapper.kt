@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.NumpadMode
 import me.fru1t.gitgood.core.ui.NumpadValidationResult
@@ -28,6 +29,7 @@ internal object ScrimInputAndPreviewMapper {
     unitSystem: UnitSystem,
     defaultFatigue: Double,
     defaultTier: Int,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ScrimGhostPreviewUi {
     if (preview == null) {
       return ScrimGhostPreviewUi(
@@ -36,7 +38,7 @@ internal object ScrimInputAndPreviewMapper {
       )
     }
     val anchorStr = preview.ghostAnchor?.let {
-      UnitFormatters.formatAnchorValue(it, profile, inputUnit, unitSystem)
+      UnitFormatters.formatAnchorValue(it, profile, inputUnit, unitSystem, preferredSpeedUnit)
     } ?: "—"
     val reactiveDim = profile.reactiveDimension
     val reactiveStr = when {
@@ -68,6 +70,7 @@ internal object ScrimInputAndPreviewMapper {
     isBodyweightRelative: Boolean,
     profile: MeasurementProfile,
     unitSystem: UnitSystem,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ExerciseScrimUiMapper.ManualInputValidation {
     val trimmedAnchor = anchorText.trim()
     val trimmedReactive = reactiveText.trim()
@@ -77,16 +80,19 @@ internal object ScrimInputAndPreviewMapper {
 
     var parsedAnchor: Double? = null
     if (trimmedAnchor.isNotEmpty()) {
-      val anchorMode = SetEntryValidator.anchorNumpadMode(profile.anchorDimension)
-      val paceUnit = UnitFormatters.defaultPaceUnit(unitSystem)
-      when (
-        val res = NumpadValidator.validate(
+      val speedUnit = UnitFormatters.defaultSpeedUnit(unitSystem, preferredSpeedUnit)
+      val anchorMode = SetEntryValidator.anchorNumpadMode(profile.anchorDimension, speedUnit)
+      val res = if (profile.anchorDimension == AnchorDimension.SPEED) {
+        NumpadValidator.validateSpeed(trimmedAnchor, speedUnit)
+      } else {
+        NumpadValidator.validate(
           rawText = trimmedAnchor,
           mode = anchorMode,
           allowNegativeLoad = isBodyweightRelative && profile.anchorDimension == AnchorDimension.WEIGHT,
-          paceUnit = paceUnit,
+          speedUnit = speedUnit,
         )
-      ) {
+      }
+      when (res) {
         is NumpadValidationResult.Valid -> parsedAnchor = res.value
         is NumpadValidationResult.Invalid -> {
           val msg = if (anchorMode == NumpadMode.ANCHOR_DECIMAL && !isBodyweightRelative && trimmedAnchor.startsWith("-")) {
@@ -122,6 +128,7 @@ internal object ScrimInputAndPreviewMapper {
     inputUnit: InputUnit,
     unitSystem: UnitSystem,
     bodyweightFraction: Double = 0.0,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ScrimQuickAddPillUi {
     val visible = when (pill.type) {
       QuickAddPillType.LAST_SET, QuickAddPillType.WARMUP_RAMP -> pill.enabled
@@ -139,14 +146,14 @@ internal object ScrimInputAndPreviewMapper {
     val anchorValue = when {
       rawAnchor == null -> "—"
       isBwWeight -> UnitFormatters.formatBodyweightAnchorValue(rawAnchor, bodyweightFraction) ?: "BW"
-      profile.anchorDimension == AnchorDimension.SPEED -> UnitFormatters.formatPaceValue(rawAnchor, unitSystem)
+      profile.anchorDimension == AnchorDimension.SPEED -> UnitFormatters.formatSpeedValue(rawAnchor, unitSystem, preferredSpeedUnit)
       profile.anchorDimension == AnchorDimension.DURATION -> UnitFormatters.formatDurationMmSs(rawAnchor.roundToInt())
       else -> NumpadValidator.formatNumber(rawAnchor)
     }
     val anchorUnit = when {
       rawAnchor == null -> ""
       isBwWeight && abs(rawAnchor) < 0.005 -> ""
-      else -> UnitFormatters.anchorUnitLabel(profile.anchorDimension, inputUnit, unitSystem)
+      else -> UnitFormatters.anchorUnitLabel(profile.anchorDimension, inputUnit, unitSystem, preferredSpeedUnit)
     }
     val reactiveDim = profile.reactiveDimension
     val reactiveValue = when {
@@ -172,7 +179,7 @@ internal object ScrimInputAndPreviewMapper {
           UnitFormatters.formatBodyweightAnchorFull(anchor, bodyweightFraction, inputUnit)
         } else {
           null
-        } ?: UnitFormatters.formatAnchorValue(anchor, profile, inputUnit, unitSystem)
+        } ?: UnitFormatters.formatAnchorValue(anchor, profile, inputUnit, unitSystem, preferredSpeedUnit)
       }
       val unitShort = if (reactiveDim == ReactiveDimension.REPS) {
         "r"
@@ -208,6 +215,7 @@ internal object ScrimInputAndPreviewMapper {
     sets: List<ActiveDraftSetItem>,
     profile: MeasurementProfile,
     unitSystem: UnitSystem,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): List<ScrimScatterPointUi> =
     sets.mapIndexedNotNull { idx, item ->
       val r = if (item.isCompleted) item.actualReactive else item.plannedReactive
@@ -218,7 +226,13 @@ internal object ScrimInputAndPreviewMapper {
         ScrimScatterPointUi(
           setNumber = idx + 1,
           reactive = r,
-          anchorLabel = UnitFormatters.formatAnchorValue(a, profile, item.stationSnapshot.inputUnit, unitSystem),
+          anchorLabel = UnitFormatters.formatAnchorValue(
+            a,
+            profile,
+            item.stationSnapshot.inputUnit,
+            unitSystem,
+            preferredSpeedUnit,
+          ),
           isCompleted = item.isCompleted,
           rawAnchorValue = a,
         )

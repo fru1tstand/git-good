@@ -28,9 +28,12 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
+import me.fru1t.gitgood.core.contracts.workout.LaunchSource
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
+import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TimerServiceController
 import me.fru1t.gitgood.core.model.DerivedDraftState
+import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
 
@@ -38,6 +41,7 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 class TodayHubViewModel @Inject constructor(
   private val runLazyCatchUpUseCase: RunLazyCatchUpUseCase,
   private val observeTodayHubUseCase: ObserveTodayHubUseCase,
+  private val startDraftUseCase: StartDraftUseCase,
   private val observeDataLabUseCase: ObserveDataLabUseCase,
   private val observeCharacterUseCase: ObserveCharacterUseCase,
   private val preferencesStore: PreferencesStore,
@@ -55,6 +59,7 @@ class TodayHubViewModel @Inject constructor(
 
   private var observeJob: Job? = null
   private var nextBodyweightAwardId: Int = 0
+  private var isLaunchingDirect: Boolean = false
 
   init {
     triggerLazyCatchUp()
@@ -66,39 +71,22 @@ class TodayHubViewModel @Inject constructor(
       TodayHubUiEvent.OnForeground,
       TodayHubUiEvent.RetryCatchUp,
       -> triggerLazyCatchUp()
-
       TodayHubUiEvent.RetryObserve -> startObservingHub()
-
-      TodayHubUiEvent.DismissActionError -> {
-        _uiState.update { it.copy(actionErrorMessage = null) }
-      }
-
+      TodayHubUiEvent.DismissActionError -> _uiState.update { it.copy(actionErrorMessage = null) }
       TodayHubUiEvent.PrimaryWorkoutActionClicked -> handlePrimaryWorkoutAction()
-
       TodayHubUiEvent.PendingLootboxClicked -> {
         val banner = currentContent()?.pendingLootbox ?: return
         emitNavigate(
-          NavRoute.Debrief(
-            commitId = banner.commitId,
-            segmentId = banner.segmentId,
-            mode = DebriefLaunchMode.PENDING_LOOTBOX,
-          ),
+          NavRoute.Debrief(banner.commitId, banner.segmentId, DebriefLaunchMode.PENDING_LOOTBOX),
         )
       }
-
       TodayHubUiEvent.QuarterlyRolloverClicked -> {
         val seasonId = currentContent()?.quarterlyRolloverSeasonId ?: return
         emitNavigate(NavRoute.QuarterlyRewind(seasonId = seasonId.value))
       }
-
       is TodayHubUiEvent.DismissQuarterlyRollover -> dismissQuarterlyRollover(event.seasonId)
-
       TodayHubUiEvent.ActiveBranchCardClicked -> emitNavigate(NavRoute.BranchesHub)
-
-      is TodayHubUiEvent.NextExpectedQuickLaunchClicked -> {
-        emitNavigate(NavRoute.TemplatePicker(preselectedTemplateId = event.templateId))
-      }
-
+      is TodayHubUiEvent.NextExpectedQuickLaunchClicked -> launchTemplateDirectly(event.templateId)
       TodayHubUiEvent.ManageRecoveryClicked -> emitNavigate(NavRoute.RecoveryWindowManager())
       is TodayHubUiEvent.InjuryCheckinClicked -> emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
       TodayHubUiEvent.CharacterHeaderClicked -> emitNavigate(NavRoute.CharacterSheet)
@@ -109,7 +97,6 @@ class TodayHubViewModel @Inject constructor(
         }
         emitNavigate(NavRoute.QuickBodyweightModal(null, BodyweightCallerContext.TODAY_HUB))
       }
-
       is TodayHubUiEvent.BodyweightCheckinXpReturned -> _uiState.update { current ->
         TodayHubUiMapper.applyBodyweightXpReturn(
           current = current,
@@ -118,26 +105,17 @@ class TodayHubViewModel @Inject constructor(
           awardId = ++nextBodyweightAwardId,
         )
       }
-
       is TodayHubUiEvent.BodyweightXpAbsorbed -> _uiState.update { current ->
         if (current.pendingBodyweightXpAward?.awardId == event.awardId) {
           current.copy(pendingBodyweightXpAward = null, heldBodyweightXpBaseline = null)
         } else current
       }
       is TodayHubUiEvent.PinnedChartClicked -> emitNavigate(NavRoute.CustomChartBuilder(chartId = event.chartId))
-
       is TodayHubUiEvent.PinnedChartUnpinClicked -> unpinChart(event.chartId)
-
       is TodayHubUiEvent.PinnedChartMoveUpClicked -> reorderChart(event.chartId, delta = -1)
-
       is TodayHubUiEvent.PinnedChartMoveDownClicked -> reorderChart(event.chartId, delta = 1)
-
       is TodayHubUiEvent.ContributionDayClicked -> handleContributionDayClick(event.day)
-
-      TodayHubUiEvent.PastQuarterlyRewindsClicked -> {
-        emitNavigate(NavRoute.QuarterlyRewind())
-      }
-
+      TodayHubUiEvent.PastQuarterlyRewindsClicked -> emitNavigate(NavRoute.QuarterlyRewind())
       is TodayHubUiEvent.SpokeClicked -> emitNavigate(event.route)
     }
   }
@@ -226,6 +204,32 @@ class TodayHubViewModel @Inject constructor(
       DerivedDraftState.STALE -> {
         val draftId = action.draftId ?: return
         emitNavigate(NavRoute.StaleDraftModal(draftId = draftId))
+      }
+    }
+  }
+
+  private fun launchTemplateDirectly(templateId: String) {
+    val content = currentContent() ?: return
+    if (content.primaryAction.derivedState != DerivedDraftState.IDLE || isLaunchingDirect) return
+    val branchId = content.activeBranch?.branchId
+    isLaunchingDirect = true
+    viewModelScope.launch(dispatchers.io) {
+      when (
+        val result = startDraftUseCase.start(
+          source = LaunchSource.FromTemplate(templateId = templateId, branchId = branchId),
+          effortSlider = EffortLevelSpec.DEFAULT,
+        )
+      ) {
+        is AppResult.Ok -> {
+          isLaunchingDirect = false
+          emitNavigate(NavRoute.ActiveWorkout)
+        }
+        is AppResult.Err -> {
+          isLaunchingDirect = false
+          _uiState.update {
+            it.copy(actionErrorMessage = TodayHubUiMapper.formatAppError(result.error))
+          }
+        }
       }
     }
   }

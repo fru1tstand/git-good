@@ -97,12 +97,14 @@ internal fun WorkoutStatusBanner(
 internal fun ActiveWorkoutOverlayHost(
   state: ActiveWorkoutUiState,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
+  onGoToSessionEffort: () -> Unit = {},
 ) {
   when (val overlay = state.entryOverlay) {
     SetEntryOverlayState.None -> Unit
     is SetEntryOverlayState.MetricEditor -> SetMetricEditorModal(
       state = overlay,
       onEvent = { onEvent(ActiveWorkoutUiEvent.Entry(it)) },
+      onGoToSessionEffort = onGoToSessionEffort,
     )
     is SetEntryOverlayState.AttributesPopover -> SetAttributesPopover(
       state = overlay,

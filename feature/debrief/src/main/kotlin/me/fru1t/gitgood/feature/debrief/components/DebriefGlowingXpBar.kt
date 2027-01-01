@@ -31,6 +31,7 @@ internal fun GlowingDeltaXpBar(
   trackColor: Color,
   heightDp: Int,
   trackBorderColor: Color = Color.Transparent,
+  baseColors: List<Color>? = null,
   modifier: Modifier = Modifier,
 ) {
   val before = beforeFraction.coerceIn(0f, 1f)
@@ -41,6 +42,7 @@ internal fun GlowingDeltaXpBar(
     val fallback = addedColors.firstOrNull() ?: glowColor
     listOf(fallback, glowColor)
   }
+  val safeBaseColors = baseColors?.takeIf { it.size >= 2 }?.map { it.copy(alpha = 0.90f) }
 
   Canvas(
     modifier = modifier
@@ -95,12 +97,21 @@ internal fun GlowingDeltaXpBar(
       if (after > 0f) {
         val fillX = (w * after).coerceIn(1f, w)
         clipPath(trackClip) {
-          drawRoundRect(
-            color = baseColor.copy(alpha = 0.58f),
-            topLeft = Offset.Zero,
-            size = Size(fillX, h),
-            cornerRadius = radius,
-          )
+          if (safeBaseColors != null) {
+            drawRoundRect(
+              brush = Brush.horizontalGradient(colors = safeBaseColors, startX = 0f, endX = fillX),
+              topLeft = Offset.Zero,
+              size = Size(fillX, h),
+              cornerRadius = radius,
+            )
+          } else {
+            drawRoundRect(
+              color = baseColor.copy(alpha = 0.90f),
+              topLeft = Offset.Zero,
+              size = Size(fillX, h),
+              cornerRadius = radius,
+            )
+          }
         }
       }
       return@Canvas
@@ -124,11 +135,19 @@ internal fun GlowingDeltaXpBar(
     val fillClip = Path().apply { addRoundRect(RoundRect(0f, 0f, afterX, h, radius)) }
     clipPath(fillClip) {
       if (beforeX > 0f) {
-        drawRect(
-          color = baseColor.copy(alpha = 0.55f),
-          topLeft = Offset.Zero,
-          size = Size(beforeX, h),
-        )
+        if (safeBaseColors != null) {
+          drawRect(
+            brush = Brush.horizontalGradient(colors = safeBaseColors, startX = 0f, endX = beforeX),
+            topLeft = Offset.Zero,
+            size = Size(beforeX, h),
+          )
+        } else {
+          drawRect(
+            color = baseColor.copy(alpha = 0.90f),
+            topLeft = Offset.Zero,
+            size = Size(beforeX, h),
+          )
+        }
       }
       drawRect(
         brush = Brush.horizontalGradient(
@@ -139,6 +158,14 @@ internal fun GlowingDeltaXpBar(
         topLeft = Offset(beforeX, 0f),
         size = Size(deltaW, h),
       )
+      if (beforeX > 0f) {
+        val seamW = 1.5.dp.toPx()
+        drawRect(
+          color = glowColor.copy(alpha = 0.85f),
+          topLeft = Offset((beforeX - seamW * 0.5f).coerceAtLeast(0f), 0f),
+          size = Size(seamW, h),
+        )
+      }
     }
     drawCircle(
       color = Color.White.copy(alpha = 0.92f),

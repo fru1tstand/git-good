@@ -44,6 +44,10 @@ data class BranchCycleTemplateItem(
   val templateId: String,
   val name: String,
   val status: CycleTemplateStatus,
+  val exerciseCount: Int = 0,
+  val estimatedDurationMinutes: Int = 0,
+  val hasMuscleSlots: Boolean = false,
+  val muscleSetCounts: Map<MajorMuscleGroup, Int> = emptyMap(),
 )
 
 /** Active branch and open cycle progress card on Today Hub (`View 1`). */

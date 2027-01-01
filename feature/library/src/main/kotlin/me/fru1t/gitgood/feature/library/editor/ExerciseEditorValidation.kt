@@ -185,6 +185,7 @@ internal object ExerciseEditorValidation {
         subRegionShares = subShares,
       ),
       measurementProfile = profile,
+      preferredSpeedUnit = if (profile.anchorDimension == AnchorDimension.SPEED) content.preferredSpeedUnit else null,
       systemicCostFactor = systemic!!,
     )
     return draft to errors
@@ -206,7 +207,7 @@ internal object ExerciseEditorValidation {
     val currentSystemic = content.systemicCostInput.trim().toDoubleOrNull()
     val origEx = content.originalExercise
 
-    val ratiosChanged = orig.majorSubregionRatios != currentRatios
+    val ratiosChanged = !ratiosEquivalent(orig.majorSubregionRatios, currentRatios)
     val profileChanged = orig.measurementProfile != currentProfile
     val familyChanged = content.familyId != null && orig.familyId != content.familyId
     val systemicChanged = currentSystemic != null && abs(orig.systemicCostFactor - currentSystemic) > 1e-6
@@ -237,5 +238,22 @@ internal object ExerciseEditorValidation {
       isMidWorkout = content.isMidWorkout,
       summaryText = "Creates Exercise Version v$nextNum$midNote. $calibNote",
     )
+  }
+
+  private fun ratiosEquivalent(
+    a: MajorSubregionRatios,
+    b: MajorSubregionRatios,
+  ): Boolean {
+    if (a.majorWeights.keys != b.majorWeights.keys) return false
+    for (muscle in a.majorWeights.keys) {
+      if (abs((a.majorWeights[muscle] ?: 0.0) - (b.majorWeights[muscle] ?: 0.0)) > 1e-6) return false
+      val aSub = a.effectiveSubRegionShares(muscle)
+      val bSub = b.effectiveSubRegionShares(muscle)
+      if (aSub.keys != bSub.keys) return false
+      for (sub in aSub.keys) {
+        if (abs((aSub[sub] ?: 0.0) - (bSub[sub] ?: 0.0)) > 1e-6) return false
+      }
+    }
+    return true
   }
 }

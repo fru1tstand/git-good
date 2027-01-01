@@ -15,6 +15,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 
 @Entity(tableName = "station_presets")
@@ -107,6 +108,8 @@ data class ExerciseEntity(
   val defaultStationPresetId: String?,
   @ColumnInfo(name = "created_at_utc")
   val createdAtUtc: Long,
+  @ColumnInfo(name = "preferred_speed_unit")
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 )
 
 @Entity(
@@ -149,6 +152,8 @@ data class ExerciseVersionEntity(
   val systemicCostFactor: Double,
   @ColumnInfo(name = "created_at_utc")
   val createdAtUtc: Long,
+  @ColumnInfo(name = "preferred_speed_unit")
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
 )
 
 @Entity(

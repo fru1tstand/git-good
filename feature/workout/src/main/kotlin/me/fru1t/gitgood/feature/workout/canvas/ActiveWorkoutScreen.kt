@@ -56,6 +56,7 @@ fun ActiveWorkoutScreen(
   onNavigate: (NavRoute) -> Unit,
   modifier: Modifier = Modifier,
   onOpenExerciseScrim: (String) -> Unit = {},
+  scrollToEffortNonce: Int = 0,
   selectedExerciseIdFlow: Flow<String?> = emptyFlow(),
   onConsumeSelectedExerciseId: () -> Unit = {},
   bodyweightSavedFlow: Flow<Boolean?> = emptyFlow(),
@@ -67,6 +68,12 @@ fun ActiveWorkoutScreen(
   val listState = rememberLazyListState()
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
+
+  LaunchedEffect(scrollToEffortNonce) {
+    if (scrollToEffortNonce > 0) {
+      listState.animateScrollToItem(1)
+    }
+  }
 
   val notificationLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
@@ -151,6 +158,7 @@ fun ActiveWorkoutContent(
 
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val scope = rememberCoroutineScope()
   val success = (state.loadState as? UiLoadState.Success)?.data
   val isCurrentSetVisible by remember(success?.nextUncompletedSetId, listState) {
     derivedStateOf {
@@ -242,6 +250,10 @@ fun ActiveWorkoutContent(
       }
     }
 
-    ActiveWorkoutOverlayHost(state = state, onEvent = onEvent)
+    ActiveWorkoutOverlayHost(
+      state = state,
+      onEvent = onEvent,
+      onGoToSessionEffort = { scope.launch { listState.animateScrollToItem(1) } },
+    )
   }
 }

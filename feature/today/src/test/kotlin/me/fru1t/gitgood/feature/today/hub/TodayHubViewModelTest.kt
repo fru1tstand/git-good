@@ -28,6 +28,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveCharacterUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveDataLabUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
+import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,11 +40,13 @@ class TodayHubViewModelTest {
   private fun createViewModel(
     catchUp: FakeRunLazyCatchUpUseCase = FakeRunLazyCatchUpUseCase(),
     observeTodayHub: ObserveTodayHubUseCase = FakeObserveTodayHubUseCase(),
+    startDraft: FakeStartDraftUseCase = FakeStartDraftUseCase(),
     timer: FakeTimerServiceController = FakeTimerServiceController(),
     dispatcherProvider: FakeDispatcherProvider = FakeDispatcherProvider(StandardTestDispatcher()),
   ): TodayHubViewModel = TodayHubViewModel(
     runLazyCatchUpUseCase = catchUp,
     observeTodayHubUseCase = observeTodayHub,
+    startDraftUseCase = startDraft,
     observeDataLabUseCase = FakeObserveDataLabUseCase(),
     observeCharacterUseCase = FakeObserveCharacterUseCase(),
     preferencesStore = FakePreferencesStore(),

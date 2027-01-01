@@ -26,6 +26,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.NeglectState
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.SubRegionWindow
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.UserPreferences
@@ -116,6 +117,13 @@ class MuscleDeepDiveSsoTTest {
       loadState = UiLoadState.Success(overviewContent.copy(activeTab = DeepDiveTab.PER_EXERCISE)),
     )
     composeRule.onNodeWithText("CONDITIONING • Rowing Machine").performScrollTo().assertIsDisplayed()
-    composeRule.onNodeWithText("12:00: 2:05 /500m • 2026-01-15").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("12:00: 6:42 /mi • 2026-01-15").performScrollTo().assertIsDisplayed()
+
+    val kmhMapped = MuscleDeepDiveExerciseMapper.mapPerExercise(
+      detail = pacePerEx.copy(exercise = ergEx.copy(preferredSpeedUnit = SpeedDisplayUnit.KMH)),
+      unitSystem = UnitSystem.IMPERIAL,
+      calibrationRow = null,
+    )
+    org.junit.Assert.assertEquals("14.4 km/h", kmhMapped.prTable.single().bestAnchorLabel)
   }
 }

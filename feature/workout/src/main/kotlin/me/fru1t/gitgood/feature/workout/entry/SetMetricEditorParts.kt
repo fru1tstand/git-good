@@ -32,26 +32,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.EffectiveLoad
-import me.fru1t.gitgood.core.model.SiConversions
-import me.fru1t.gitgood.core.ui.NumpadMode
-import me.fru1t.gitgood.core.ui.NumpadValidationResult
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
-import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Flanked Load / Pace / Duration / Intensity stepper card for View 7 Metric Editor. */
+/** Flanked Load / Pace / Speed / Duration / Intensity stepper card for View 7 Metric Editor. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MetricLoadStepperCard(
   state: SetEntryOverlayState.MetricEditor,
   anchorText: String,
-  paceUnit: PaceUnit,
-  onPaceUnitChanged: (PaceUnit) -> Unit,
+  speedUnit: SpeedDisplayUnit,
+  onSpeedUnitChanged: (SpeedDisplayUnit) -> Unit,
   onStep: (Double) -> Unit,
   onAnchorTextChange: (String) -> Unit,
   onToggleAnchorSign: () -> Unit = {},
@@ -64,26 +59,25 @@ internal fun MetricLoadStepperCard(
   val typography = GitGoodTheme.typography
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
-  val isTimeAnchor = state.anchorDimension == AnchorDimension.DURATION ||
-    state.anchorDimension == AnchorDimension.SPEED
-  val fineStep = if (isTimeAnchor && state.incrementStep <= 2.5) {
-    if (state.anchorDimension == AnchorDimension.SPEED) 5.0 else 15.0
-  } else {
-    state.incrementStep
+  val isSpeedInversePace = state.anchorDimension == AnchorDimension.SPEED && speedUnit.isInversePace
+  val isSpeedScalar = state.anchorDimension == AnchorDimension.SPEED && !speedUnit.isInversePace
+  val isTimeAnchor = state.anchorDimension == AnchorDimension.DURATION || isSpeedInversePace
+  val fineStep = when {
+    isSpeedInversePace && state.incrementStep <= 2.5 -> 5.0
+    state.anchorDimension == AnchorDimension.DURATION && state.incrementStep <= 2.5 -> 15.0
+    isSpeedScalar -> 0.1
+    else -> state.incrementStep
   }
-  val largeStep = if (isTimeAnchor) {
-    if (state.anchorDimension == AnchorDimension.SPEED) 30.0 else 60.0
-  } else {
-    state.largeIncrementStep
+  val largeStep = when {
+    isSpeedInversePace -> 30.0
+    state.anchorDimension == AnchorDimension.DURATION -> 60.0
+    isSpeedScalar -> 1.0
+    else -> state.largeIncrementStep
   }
   val stepSuffix = if (isTimeAnchor) "s" else ""
   val stepLabel = "${NumpadValidator.formatNumber(fineStep)}$stepSuffix"
   val anchorFocusRequester = remember { FocusRequester() }
-  val unitDisplay = if (state.anchorDimension == AnchorDimension.SPEED) {
-    paceUnit.shortLabel
-  } else {
-    state.anchorUnitLabel
-  }
+  val unitDisplay = if (state.anchorDimension == AnchorDimension.SPEED) speedUnit.shortLabel else state.anchorUnitLabel
   val liveEffLabel = computeLiveEffectiveLoadLabel(state, anchorText)
   val bwPrefix = if (state.bodyweightFraction >= 0.999) {
     "BW"
@@ -148,19 +142,19 @@ internal fun MetricLoadStepperCard(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          PaceUnit.entries.forEach { unit ->
-            val selected = unit == paceUnit
+          SpeedDisplayUnit.entries.forEach { unit ->
+            val selected = unit == speedUnit
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
               Surface(
                 onClick = {
                   focusManager.clearFocus()
                   keyboardController?.hide()
-                  onPaceUnitChanged(unit)
+                  onSpeedUnitChanged(unit)
                 },
                 shape = RoundedCornerShape(GitGoodRadii.full),
                 color = if (selected) colors.xpSoftFill else colors.interactive,
                 border = BorderStroke(1.dp, if (selected) colors.xp else colors.border),
-                modifier = Modifier.testTag("entry_pace_unit_${unit.name}"),
+                modifier = Modifier.testTag("entry_speed_unit_${unit.name}"),
               ) {
                 Text(
                   text = unit.label,

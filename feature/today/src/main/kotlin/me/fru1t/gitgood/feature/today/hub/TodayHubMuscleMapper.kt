@@ -1,5 +1,6 @@
 package me.fru1t.gitgood.feature.today.hub
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.contracts.workout.CharacterHubSummary
 import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
@@ -16,16 +17,27 @@ internal object TodayHubMuscleMapper {
   fun mapCharacterSummary(
     summary: CharacterHubSummary,
     seasonCode: String,
+    injuredMuscles: Set<MajorMuscleGroup> = emptySet(),
   ): CharacterSummaryCardUi {
-    val activeMuscles = summary.muscleSummaries.filter { !it.isColdStart && it.nonagonNormalizedScore > 0.0 }
-    val balancePct = if (activeMuscles.isEmpty()) {
-      0
+    val eligible = summary.muscleSummaries.filter { it.muscleId !in injuredMuscles }
+    val totalEligibleCap42d = eligible.sumOf { it.capacity42d.coerceAtLeast(0.0) }
+    val (balancePct, isEarlyData) = if (totalEligibleCap42d <= 0.0 || eligible.isEmpty()) {
+      0 to false
     } else {
-      val avgCloseness = activeMuscles.map { m ->
-        val s = m.nonagonNormalizedScore.coerceIn(0.0, 2.0)
-        if (s <= 1.0) s else (1.0 / s)
-      }.average()
-      (avgCloseness * 100.0).roundToInt().coerceIn(0, 100)
+      val totalTargetShare = eligible.sumOf { it.targetCapacityShare.coerceAtLeast(0.0) }
+      val fallbackTarget = 1.0 / eligible.size
+      val l1 = eligible.sumOf { m ->
+        val actual = m.capacity42d.coerceAtLeast(0.0) / totalEligibleCap42d
+        val target = if (totalTargetShare > 0.0) {
+          m.targetCapacityShare.coerceAtLeast(0.0) / totalTargetShare
+        } else {
+          fallbackTarget
+        }
+        abs(actual - target)
+      }
+      val pct = ((1.0 - 0.5 * l1).coerceIn(0.0, 1.0) * 100.0).roundToInt().coerceIn(0, 100)
+      val early = summary.muscleSummaries.count { !it.isColdStart } < 3
+      pct to early
     }
 
     val cardioPct = (summary.cardioStaminaRatio * 100).roundToInt().coerceIn(0, 100)
@@ -44,6 +56,7 @@ internal object TodayHubMuscleMapper {
       cardioStaminaLabel = "$cardioPct% cardio",
       cardioHpPercent = cardioPct,
       balancePercent = balancePct,
+      isBalanceEarlyData = isEarlyData,
       playerVisualMode = summary.playerVisualMode,
       muscles = summary.muscleSummaries.map(SharedMuscleNodeMapper::mapSummary),
     )

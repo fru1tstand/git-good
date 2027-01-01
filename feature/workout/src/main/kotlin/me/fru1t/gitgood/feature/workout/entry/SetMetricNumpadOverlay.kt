@@ -19,6 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,6 +41,7 @@ import me.fru1t.gitgood.core.ui.components.rememberResponsiveSquareStepperSize
 import me.fru1t.gitgood.core.ui.shortLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.workout.canvas.PreLockEffortTooltipPopup
 
 @Composable
 internal fun CardioTargetZoneRow(
@@ -178,9 +183,11 @@ internal fun SetMetricEditorFooter(
   onHoldToLog: () -> Unit,
   onSaveCompleted: () -> Unit,
   onDismiss: () -> Unit,
+  onGoToSessionEffort: () -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  var showPreLockTooltip by remember(isEffortLocked) { mutableStateOf(false) }
   if (!isCompleted) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       OutlinedButton(
@@ -194,20 +201,36 @@ internal fun SetMetricEditorFooter(
         Text("Save Target", style = typography.bodyMd.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
       }
       val holdLabel = if (isShortfall) "Hold to Log · [F]" else "Hold to Log"
-      HoldFillButton(
-        onHoldComplete = onHoldToLog,
-        enabled = isEffortLocked,
-        holdDurationMs = 400L,
-        resetFillOnComplete = false,
-        resetTrigger = validationErrorCount,
-        containerColor = colors.commitSoftFill,
-        fillColor = colors.commit,
-        borderColor = colors.commit.copy(alpha = 0.65f),
-        contentColor = colors.commitHi,
-        cornerRadius = GitGoodRadii.md,
-        holdActionLabel = holdLabel,
-        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("entry_metric_hold_to_log"),
-      ) { Text(holdLabel, style = typography.titleMd.copy(fontWeight = FontWeight.Bold)) }
+      Box(modifier = Modifier.weight(1f)) {
+        HoldFillButton(
+          onHoldComplete = onHoldToLog,
+          onDisabledTap = { showPreLockTooltip = true },
+          enabled = isEffortLocked,
+          holdDurationMs = 400L,
+          resetFillOnComplete = false,
+          resetTrigger = validationErrorCount,
+          containerColor = colors.commitSoftFill,
+          fillColor = colors.commit,
+          borderColor = colors.commit.copy(alpha = 0.65f),
+          contentColor = colors.commitHi,
+          cornerRadius = GitGoodRadii.md,
+          holdActionLabel = holdLabel,
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("entry_metric_hold_to_log"),
+        ) { Text(holdLabel, style = typography.titleMd.copy(fontWeight = FontWeight.Bold)) }
+        if (showPreLockTooltip && !isEffortLocked) {
+          PreLockEffortTooltipPopup(
+            showGoToEffort = true,
+            onGoToEffort = {
+              showPreLockTooltip = false
+              onDismiss()
+              onGoToSessionEffort()
+            },
+            onDismiss = { showPreLockTooltip = false },
+            tagPrefix = "entry_prelock_effort",
+            caretAlignEnd = false,
+          )
+        }
+      }
     }
   } else {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

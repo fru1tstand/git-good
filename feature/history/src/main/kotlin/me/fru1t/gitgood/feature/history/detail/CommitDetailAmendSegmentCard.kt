@@ -33,7 +33,6 @@ import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
-import me.fru1t.gitgood.core.ui.is500mErgDefault
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -201,7 +200,7 @@ private fun AmendExerciseEditorCard(
         dimension = exercise.anchorDimension,
         inputUnit = set.stationSnapshot.inputUnit,
         unitSystem = unitSystem,
-        is500mErg = exercise.equipmentType?.is500mErgDefault() == true,
+        preferredSpeedUnit = exercise.preferredSpeedUnit,
       )
       val reactiveUnitLabel = UnitFormatters.reactiveUnitLabel(
         dimension = exercise.reactiveDimension,

@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.ReactiveScaling
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
 
@@ -21,6 +22,7 @@ internal object ExerciseScrimContextMapper {
     history: List<ScrimHistoryDay>,
     profile: MeasurementProfile,
     unitSystem: UnitSystem,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): List<ScrimHistoryDayUi> = history.map { day ->
     val reactiveDim = profile.reactiveDimension
     ScrimHistoryDayUi(
@@ -32,6 +34,7 @@ internal object ExerciseScrimContextMapper {
           profile = profile,
           inputUnit = s.stationSnapshot.inputUnit,
           unitSystem = unitSystem,
+          preferredSpeedUnit = preferredSpeedUnit,
         )
         val reactiveStr = if (reactiveDim == ReactiveDimension.DURATION) {
           UnitFormatters.formatDurationMmSs(s.rawReactive)
@@ -69,6 +72,7 @@ internal object ExerciseScrimContextMapper {
           profile = profile,
           inputUnit = context.stationSnapshot.inputUnit,
           unitSystem = unitSystem,
+          preferredSpeedUnit = context.preferredSpeedUnit,
         ),
         effectiveLoadLabel = UnitFormatters.formatWeight(pr.effectiveLoadSi, unitSystem),
         achievedDateLabel = pr.achievedLocalDate.toString(),
@@ -85,7 +89,12 @@ internal object ExerciseScrimContextMapper {
     val est1Rm = context.est1RmTrend.map { pt ->
       ScrimTrendRowUi(
         dateLabel = pt.localDate.toString(),
-        valueLabel = UnitFormatters.formatAnchorByUnitClass(pt.value, unitClass, unitSystem),
+        valueLabel = UnitFormatters.formatAnchorByUnitClass(
+          pt.value,
+          unitClass,
+          unitSystem,
+          preferredSpeedUnit = context.preferredSpeedUnit,
+        ),
       )
     }
     val volume = context.volumeTrend.map { pt ->
@@ -105,6 +114,7 @@ internal object ExerciseScrimContextMapper {
     card: ScrimCalibrationCard,
     unitClass: AnchorUnitClass,
     unitSystem: UnitSystem,
+    preferredSpeedUnit: SpeedDisplayUnit? = null,
   ): ScrimCalibrationUi {
     val semStr = card.primaryScaleSem?.let { String.format(Locale.US, "%.3f", it) } ?: "Cold"
     val scalesStr = if (card.muscleScales.isEmpty()) {
@@ -119,7 +129,7 @@ internal object ExerciseScrimContextMapper {
       "—"
     } else {
       card.msiByMuscle.entries.joinToString(", ") { (m, v) ->
-        "${m.name}: ${UnitFormatters.formatAnchorByUnitClass(v, unitClass, unitSystem)}"
+        "${m.name}: ${UnitFormatters.formatAnchorByUnitClass(v, unitClass, unitSystem, preferredSpeedUnit)}"
       }
     }
     val clampPctInt = (card.clampPct * 100.0).roundToInt()
@@ -162,6 +172,7 @@ internal object ExerciseScrimContextMapper {
           profile = profile,
           inputUnit = inputUnit,
           unitSystem = unitSystem,
+          preferredSpeedUnit = context.preferredSpeedUnit,
         ),
         projectedAnchorValue = pt.projectedAnchor,
       )

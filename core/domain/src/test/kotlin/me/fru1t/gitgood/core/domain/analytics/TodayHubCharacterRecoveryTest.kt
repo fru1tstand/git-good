@@ -14,6 +14,8 @@ import me.fru1t.gitgood.core.model.LevelTrack
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.TemplateItem
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
@@ -273,5 +275,31 @@ class TodayHubCharacterRecoveryTest {
     assertEquals(50f, byMuscle.getValue(MajorMuscleGroup.BACK).readinessPct!!, 0.01f)
     assertEquals(30f, byMuscle.getValue(MajorMuscleGroup.LEGS).readinessPct!!, 0.01f)
     assertEquals(100f, byMuscle.getValue(MajorMuscleGroup.CORE).readinessPct!!, 0.01f)
+  }
+
+  @Test
+  fun todayHubPopulatesBranchCycleTemplateMetadata() = runTest {
+    val h = AnalyticsTestHarness(testScheduler)
+    h.seedCatalog()
+
+    val tpl = SyntheticFixtures.workoutTemplate(
+      id = "tpl_upper",
+      name = "Upper A",
+      items = listOf(
+        TemplateItem("ti_1", "tpl_upper", 0, TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_press_1", targetSetCount = 3, reactiveGoalMin = 8, reactiveGoalMax = 12),
+        TemplateItem("ti_2", "tpl_upper", 1, TemplateItemType.MUSCLE_SLOT, slotMajorMuscleId = MajorMuscleGroup.BACK, targetSetCount = 2, reactiveGoalMin = 8, reactiveGoalMax = 12),
+      ),
+    )
+    h.branchTemplateStore.upsertTemplate(tpl)
+    val bwt = SyntheticFixtures.branchWithTemplates(branchId = "br_1", name = "PPL", templates = listOf(tpl))
+    h.branchTemplateStore.upsertBranch(bwt.branch, listOf(tpl.template.id))
+    h.preferencesStore.updatePreferences { it.copy(activeBranchId = "br_1") }
+
+    val branchSummary = h.observeTodayHubUseCase.observe().first().activeBranchSummary!!
+    val item = branchSummary.templates.single()
+    assertEquals(2, item.exerciseCount)
+    assertTrue(item.estimatedDurationMinutes > 0)
+    assertTrue(item.hasMuscleSlots)
+    assertEquals(mapOf(MajorMuscleGroup.CHEST to 3, MajorMuscleGroup.BACK to 2), item.muscleSetCounts)
   }
 }

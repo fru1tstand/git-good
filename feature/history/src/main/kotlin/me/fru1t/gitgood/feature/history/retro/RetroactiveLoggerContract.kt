@@ -11,6 +11,7 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
@@ -40,6 +41,7 @@ data class RetroExerciseUi(
   val anchorDimension: AnchorDimension = AnchorDimension.WEIGHT,
   val reactiveDimension: ReactiveDimension = ReactiveDimension.REPS,
   val equipmentType: EquipmentType? = null,
+  val preferredSpeedUnit: SpeedDisplayUnit? = null,
   val restSecondsUsed: Int = 120,
   val rirFeedback: RirFeedback? = null,
   val sets: List<RetroSetUi>,

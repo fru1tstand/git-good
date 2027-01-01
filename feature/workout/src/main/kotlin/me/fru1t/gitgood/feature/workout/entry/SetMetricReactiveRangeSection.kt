@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.ui.NumpadValidator
-import me.fru1t.gitgood.core.ui.PaceUnit
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.FlankedNumericStepper
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -264,12 +264,12 @@ internal fun formatPreLockEffortPreviewLine(
   anchorText: String,
   previewAnchorValue: Double?,
   previewReactiveValue: Int?,
-  paceUnit: PaceUnit,
+  speedUnit: SpeedDisplayUnit,
 ): String? {
   val isTier0 = state.predictionTier == 0 && state.plannedAnchor == null
   if (isTier0 || state.isCompleted || state.isWarmup) return null
   val anchorVal = if (isAnchorManual) {
-    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, paceUnit)
+    parseAnchorInputValue(anchorText, state.anchorDimension, state.allowNegativeAnchor, speedUnit)
   } else {
     previewAnchorValue ?: state.plannedAnchor
   } ?: return null
@@ -278,7 +278,7 @@ internal fun formatPreLockEffortPreviewLine(
     state.isBodyweightRelative && state.anchorDimension == AnchorDimension.WEIGHT ->
       UnitFormatters.formatBodyweightAnchorFull(anchorVal, state.bodyweightFraction, state.stationSnapshot.inputUnit)
         ?: "BW"
-    state.anchorDimension == AnchorDimension.SPEED -> UnitFormatters.formatPace(anchorVal, paceUnit)
+    state.anchorDimension == AnchorDimension.SPEED -> UnitFormatters.formatSpeed(anchorVal, speedUnit)
     state.anchorDimension == AnchorDimension.DURATION -> ActiveWorkoutFormatters.formatCompactDuration(anchorVal.roundToInt())
     else -> "${NumpadValidator.formatNumber(anchorVal)} ${state.anchorUnitLabel}".trim()
   }

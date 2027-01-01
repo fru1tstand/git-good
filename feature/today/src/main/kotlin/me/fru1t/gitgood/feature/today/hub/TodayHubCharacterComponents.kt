@@ -147,6 +147,7 @@ internal fun UnifiedCharacterCard(
 
           MuscleBalanceExpandableStrip(
             balancePercent = summary.balancePercent,
+            isBalanceEarlyData = summary.isBalanceEarlyData,
             shares = sharesMap,
             targetShares = targetSharesMap,
             readinessByMuscle = readinessMap,

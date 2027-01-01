@@ -44,8 +44,8 @@ private const val DRAWER_SLIDE_UP_MS = 240
 
 /**
  * View 6 — Active Session Footer Drawer exposing [CompactEffortStrip] (`Session Effort 0–6`,
- * `Sets: 3 / Auto`, conditional `↺ Auto`), Rest/Stopwatch controls, `Pause & Hub`,
- * `Finish Early`, and 2-step destructive `Discard Workout`.
+ * `Sets: 3 / Auto`, conditional `↺ Auto`), Rest/Stopwatch controls, and side-by-side
+ * `Discard Workout` + `Finish Early`.
  */
 @Composable
 fun ActiveSessionFooterDrawer(
@@ -226,49 +226,10 @@ fun ActiveSessionFooterDrawer(
       }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedButton(
-          onClick = { onEvent(FooterUiEvent.PauseAndReturnToHub) },
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          border = BorderStroke(1.dp, colors.borderStrong),
-          colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = colors.interactive,
-            contentColor = colors.inkPrimary,
-          ),
-          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_pause_hub"),
-        ) { Text("Pause & Hub", style = typography.labelSm) }
-
-        Button(
-          onClick = { onEvent(FooterUiEvent.FinishEarlyClicked) },
-          enabled = state.canFinishEarly && !state.isCommitting,
-          shape = RoundedCornerShape(GitGoodRadii.sm),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = colors.commitSoftFill,
-            contentColor = colors.commitHi,
-            disabledContainerColor = colors.card,
-            disabledContentColor = colors.inkMuted,
-          ),
-          border = BorderStroke(
-            1.dp,
-            if (state.canFinishEarly) colors.commitSoftBorder else colors.border,
-          ),
-          modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_finish_early"),
-        ) { Text(if (state.isCommitting) "Committing…" else "Finish Early", style = typography.labelSm) }
-      }
-
-      if (!state.canFinishEarly) {
-        Text(
-          text = "Complete at least 1 set to finish early (or Pause / Discard instead).",
-          style = typography.labelSm,
-          color = colors.inkMuted,
-          modifier = Modifier.testTag("footer_drawer_finish_hint"),
-        )
-      }
-
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       OutlinedButton(
         onClick = { onEvent(FooterUiEvent.RequestDiscardWorkout) },
         shape = RoundedCornerShape(GitGoodRadii.sm),
@@ -277,8 +238,41 @@ fun ActiveSessionFooterDrawer(
           containerColor = colors.destructiveSoftFill,
           contentColor = colors.destructive,
         ),
-        modifier = Modifier.fillMaxWidth().testTag("footer_drawer_discard"),
-      ) { Text("Discard Workout", style = typography.monoLabelSm) }
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_discard"),
+      ) {
+        Text(
+          text = "Discard Workout",
+          style = typography.monoLabelSm,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
+
+      Button(
+        onClick = { onEvent(FooterUiEvent.FinishEarlyClicked) },
+        enabled = state.canFinishEarly && !state.isCommitting,
+        shape = RoundedCornerShape(GitGoodRadii.sm),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = colors.commitSoftFill,
+          contentColor = colors.commitHi,
+          disabledContainerColor = colors.card,
+          disabledContentColor = colors.inkMuted,
+        ),
+        border = BorderStroke(
+          1.dp,
+          if (state.canFinishEarly) colors.commitSoftBorder else colors.border,
+        ),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("footer_drawer_finish_early"),
+      ) {
+        Text(
+          text = if (state.isCommitting) "Committing…" else "Finish Early",
+          style = typography.labelSm,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
     }
     }
   }
