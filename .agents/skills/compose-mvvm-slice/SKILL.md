@@ -36,7 +36,7 @@ Keep each `.kt` file under `~250–300` lines by splitting by responsibility ins
 ## 3. UI & Accessibility Checklist
 - [ ] All four states handled cleanly (`Loading`, `Empty`, `Error`, `Success`) via `:core:ui-common` primitives (`StateHost`, etc.).
 - [ ] Stable `Modifier.testTag("<feature>_<element>")` attached to interactive controls, state containers, and error banners.
-- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except on View 5 (`ActiveWorkout`, ADR-016), View 8 (`ExerciseScrim` today-set cards, ADR-017), and View 14 (`ManualTemplateBuilder` drag-only reordering, ADR-020 — keeps compact superset-only `⋮`), which use TalkBack `semantics { customActions }` instead of Move/row `⋮` menus.
+- [ ] Every swipe or press-and-hold row action is also reachable via a visible `⋮` overflow menu (`RowOverflowFallbackMenu`), except documented gesture-first exceptions in `docs/UI_CONTRACTS.md` §2 (which use TalkBack `semantics { customActions }`).
 - [ ] Cross-feature navigation emits typed `@Serializable NavRoute`s from `:core:contracts` through hoisted callbacks or `AppNavigator`—zero imports from sibling `:feature:*` modules.
 - [ ] Shared modals accept all documented caller modes/arguments and return results via declared `SavedStateHandle` keys in `:core:contracts`; clear consumed `getStateFlow` NavResult keys via `savedStateHandle[key] = null` (never `savedStateHandle.remove(key)`, which detaches the live flow after its first emission).
 - [ ] Debounced inputs (search, preview, ghost calculations) run on injected `DispatcherProvider` so tests control virtual time cleanly.

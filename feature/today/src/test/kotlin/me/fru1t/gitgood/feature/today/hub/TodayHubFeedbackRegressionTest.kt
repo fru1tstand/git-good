@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
-import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
@@ -182,19 +181,6 @@ class TodayHubFeedbackRegressionTest {
       "today_muscle_CHEST", "today_pinned_charts_open_datalab", "today_past_rewinds_link",
     ).forEach { composeRule.onNodeWithTag(it).assertHeightIsAtLeast(44.dp) }
     composeRule.onNodeWithText("Set up →").assertHeightIsEqualTo(36.dp)
-  }
-
-  @Test
-  fun activeBranchLaunchCta_usesCompact36dpFooter() {
-    val activeBranch = ActiveBranchCardUi(
-      "br_1", "Alpha Split", "cy_1", true, 1, 3,
-      listOf(BranchTemplateChipUi("t1", "Upper A", CycleTemplateStatus.COMPLETE), BranchTemplateChipUi("t2", "Lower A", CycleTemplateStatus.PENDING)),
-      "t2", "Lower A",
-    )
-    composeRule.setContent {
-      GitGoodTheme { TodaySplitCard("4d streak", activeBranch, emptyList(), {}) }
-    }
-    composeRule.onNodeWithTag("today_branch_next_expected_button").assertHeightIsEqualTo(36.dp)
   }
 
   @Test

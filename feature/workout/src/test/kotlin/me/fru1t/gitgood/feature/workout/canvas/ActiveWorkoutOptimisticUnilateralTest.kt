@@ -2,17 +2,14 @@ package me.fru1t.gitgood.feature.workout.canvas
 
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
-import me.fru1t.gitgood.core.contracts.workout.ExerciseScrimContext
-import me.fru1t.gitgood.core.contracts.workout.ScrimCalibrationCard
-import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
+import me.fru1t.gitgood.feature.workout.sampleExerciseScrimContext
 import me.fru1t.gitgood.feature.workout.scrim.ScrimSetOverlayMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -108,25 +105,12 @@ class ActiveWorkoutOptimisticUnilateralTest {
     assertEquals("L 10 : R 9 reps", ActiveWorkoutFormatters.formatReactiveText(staleCompleted, ex))
 
     val (_, version) = SyntheticFixtures.exerciseWithVersion()
-    val scrimCtx = ExerciseScrimContext(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
+    val scrimCtx = sampleExerciseScrimContext(
       canonicalName = "Single-Arm Row",
-      draftRestSeconds = 90,
       activeVersion = version,
       stationSnapshot = station,
       isEffortLocked = true,
       todaySets = listOf(staleCompleted),
-      quickAddPills = emptyList(),
-      availablePinnedTuples = listOf(""),
-      selectedPinnedTupleKey = "",
-      projectionCurvePoints = emptyList(),
-      multiDayHistory = emptyList(),
-      prTable = emptyList(),
-      est1RmTrend = emptyList(),
-      volumeTrend = emptyList(),
-      calibrationCard = ScrimCalibrationCard(predictionTier = 2, sessionCount = 3),
-      versionHistory = emptyList(),
     )
     val mapped = ScrimSetOverlayMapper.mapTodaySet(staleCompleted, 1, scrimCtx, UnitSystem.IMPERIAL)
     assertEquals("10:9", mapped.reactiveValueText)
@@ -135,14 +119,10 @@ class ActiveWorkoutOptimisticUnilateralTest {
   }
 
   private fun buildExercise(sets: List<ActiveDraftSetItem>): ActiveDraftExerciseItem =
-    ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
+    sampleActiveDraftExercise(
       canonicalName = "Single-Arm Row",
       restSecondsEffective = 90,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
       sets = sets,
     )
 
@@ -150,20 +130,11 @@ class ActiveWorkoutOptimisticUnilateralTest {
     ex: ActiveDraftExerciseItem,
     set: ActiveDraftSetItem,
   ): ActiveDraftSetItem {
-    val draft = ActiveDraftState(
-      draftId = "draft_1",
-      state = DraftState.ACTIVE,
-      originType = OriginType.TEMPLATE,
+    val draft = sampleActiveDraftState(
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
       isEffortLocked = true,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 1,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
-      sections = listOf(
-        ActiveDraftSectionItem("sec_1", 0, false, listOf(ex), emptyList(), listOf(set)),
-      ),
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(ex))),
     )
     val flags = ActiveWorkoutOptimisticHelper.markOptimisticComplete(
       flags = CanvasInteractionFlags(),

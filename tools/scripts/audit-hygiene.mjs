@@ -26,7 +26,7 @@ const UI_STRING_LITERAL_RE = /"(?:[^"\\]|\\.)*"/g;
 const UI_PICTORIAL_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2705}\u{2728}\u{274C}\u{274E}\u{2753}-\u{2755}\u{2757}\u{2764}\u{2795}-\u{2797}\u{27B0}\u{27BF}]/u;
 const ROBOLECTRIC_RUNWITH_RE = /@RunWith\s*\(\s*RobolectricTestRunner\s*::\s*class\s*\)/;
 const ROBOLECTRIC_VM_OR_MAPPER_RE = /(?:ViewModel|UiMapper)Test\.kt$/;
-const ANDROID_TEST_API_RE = /\b(?:createComposeRule|createAndroidComposeRule|Robolectric|ApplicationProvider|RuntimeEnvironment|Context|Intent|Bundle|Activity|Service|Notification|LocalContext|ComposeContentTestRule)\b/;
+const ANDROID_TEST_API_RE = /\b(?:composeRule|composeTestRule|setContent|onNode\w*|onAllNodes\w*|createComposeRule|createAndroidComposeRule|Robolectric|ApplicationProvider|RuntimeEnvironment|Context|Intent|Bundle|Activity|Service|Notification|LocalContext|LocalView|ComposeContentTestRule|Shadow\w*|WindowManager|WindowCompat|Dialog|NavHostController)\b/;
 
 function stripKotlinCommentsPreserveLines(source) {
   let out = '';
@@ -240,6 +240,254 @@ export function auditJsTestSizes(rootDir, { maxLines = 800 } = {}) {
   return { scanned: jsTests.length, oversized };
 }
 
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function skipKotlinStringOrChar(src, idx) {
+  if (src[idx] === '"' && src[idx + 1] === '"' && src[idx + 2] === '"') {
+    const close = src.indexOf('"""', idx + 3);
+    return close === -1 ? src.length : close + 3;
+  }
+  const quote = src[idx];
+  let p = idx + 1;
+  while (p < src.length) {
+    if (src[p] === '\\') {
+      p += 2;
+    } else if (src[p] === quote) {
+      return p + 1;
+    } else {
+      p += 1;
+    }
+  }
+  return src.length;
+}
+
+function skipKotlinBalanced(src, idx, openCh, closeCh) {
+  let depth = 0;
+  let p = idx;
+  while (p < src.length) {
+    const ch = src[p];
+    if (ch === '"' || ch === "'") {
+      p = skipKotlinStringOrChar(src, p);
+      continue;
+    }
+    if (ch === openCh) depth += 1;
+    else if (ch === closeCh) {
+      depth -= 1;
+      if (depth === 0) return p + 1;
+    }
+    p += 1;
+  }
+  return src.length;
+}
+
+function readKotlinIdentOrBacktick(src, idx) {
+  if (src[idx] === '`') {
+    const end = src.indexOf('`', idx + 1);
+    if (end === -1) return null;
+    return { name: src.slice(idx + 1, end), next: end + 1 };
+  }
+  const m = src.slice(idx).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+  if (!m) return null;
+  return { name: m[0], next: idx + m[0].length };
+}
+
+function skipWs(src, idx) {
+  let p = idx;
+  while (p < src.length && /\s/.test(src[p])) p += 1;
+  return p;
+}
+
+function parseKotlinFunDeclaration(src, funIdx) {
+  let p = skipWs(src, funIdx + 3);
+  if (src[p] === '<') p = skipWs(src, skipKotlinBalanced(src, p, '<', '>'));
+  const first = readKotlinIdentOrBacktick(src, p);
+  if (!first) return null;
+  let name = first.name;
+  p = skipWs(src, first.next);
+  if (src[p] === '<') p = skipWs(src, skipKotlinBalanced(src, p, '<', '>'));
+  if (src[p] === '.') {
+    p = skipWs(src, p + 1);
+    const second = readKotlinIdentOrBacktick(src, p);
+    if (!second) return null;
+    name = second.name;
+    p = skipWs(src, second.next);
+  }
+  if (src[p] !== '(') return null;
+  p = skipKotlinBalanced(src, p, '(', ')');
+
+  let parenDepth = 0;
+  let angleDepth = 0;
+  while (p < src.length) {
+    const ch = src[p];
+    if (ch === '"' || ch === "'") {
+      p = skipKotlinStringOrChar(src, p);
+      continue;
+    }
+    if (ch === '(') parenDepth += 1;
+    else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+    else if (ch === '<') angleDepth += 1;
+    else if (ch === '>' && angleDepth > 0) angleDepth -= 1;
+    else if (parenDepth === 0 && angleDepth === 0) {
+      if (ch === '{') {
+        const endPos = skipKotlinBalanced(src, p, '{', '}');
+        return { name, body: src.slice(p, endPos), endPos };
+      }
+      if (ch === '=') {
+        let ep = p + 1;
+        let braceDepth = 0;
+        let eParen = 0;
+        let bracketDepth = 0;
+        let sawBraceBlock = false;
+        while (ep < src.length) {
+          const ech = src[ep];
+          if (ech === '"' || ech === "'") {
+            ep = skipKotlinStringOrChar(src, ep);
+            continue;
+          }
+          if (ech === '{') {
+            braceDepth += 1;
+            sawBraceBlock = true;
+          } else if (ech === '}') {
+            if (braceDepth === 0 && eParen === 0 && bracketDepth === 0) break;
+            braceDepth = Math.max(0, braceDepth - 1);
+            if (braceDepth === 0 && eParen === 0 && bracketDepth === 0 && sawBraceBlock) {
+              const after = skipWs(src, ep + 1);
+              if (src[after] !== '.' && !(src[after] === '?' && src[after + 1] === '.')) {
+                ep += 1;
+                break;
+              }
+            }
+          } else if (ech === '(') {
+            eParen += 1;
+          } else if (ech === ')') {
+            eParen = Math.max(0, eParen - 1);
+          } else if (ech === '[') {
+            bracketDepth += 1;
+          } else if (ech === ']') {
+            bracketDepth = Math.max(0, bracketDepth - 1);
+          } else if (braceDepth === 0 && eParen === 0 && bracketDepth === 0) {
+            if (ech === ';') break;
+            if (ech === '\n') {
+              const lineBefore = src.slice(p + 1, ep).trimEnd();
+              const lastChar = lineBefore[lineBefore.length - 1] || '';
+              const after = skipWs(src, ep + 1);
+              const nextChar = src[after] || '';
+              const continues = /[=+\-*/.,&|:?]/.test(lastChar)
+                || nextChar === '.'
+                || (nextChar === '?' && src[after + 1] === '.')
+                || nextChar === '{';
+              if (!continues) break;
+            }
+          }
+          ep += 1;
+        }
+        return { name, body: src.slice(p, ep), endPos: ep };
+      }
+      if (ch === ';' || ch === '}') return null;
+      if (src.startsWith('fun', p) && (p === 0 || !/[A-Za-z0-9_]/.test(src[p - 1])) && !/[A-Za-z0-9_]/.test(src[p + 3] || '')) {
+        return null;
+      }
+    }
+    p += 1;
+  }
+  return null;
+}
+
+const KOTLIN_FUN_MODIFIERS = new Set([
+  'private', 'internal', 'public', 'protected', 'suspend', 'override',
+  'open', 'final', 'inline', 'tailrec', 'operator', 'infix', 'external',
+  'expect', 'actual',
+]);
+
+function extractKotlinFunctions(strippedSource) {
+  const fns = [];
+  let pendingTest = false;
+  let i = 0;
+  let line = 1;
+  const advanceTo = (target) => {
+    while (i < target) {
+      if (strippedSource[i] === '\n') line += 1;
+      i += 1;
+    }
+  };
+
+  while (i < strippedSource.length) {
+    const ch = strippedSource[i];
+    if (ch === '"' || ch === "'") {
+      advanceTo(skipKotlinStringOrChar(strippedSource, i));
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      advanceTo(i + 1);
+      continue;
+    }
+    if (ch === '@') {
+      const m = strippedSource.slice(i + 1).match(/^(?:[A-Za-z_][A-Za-z0-9_]*:)?([A-Za-z_][A-Za-z0-9_]*)/);
+      if (m) {
+        if (m[1] === 'Test') pendingTest = true;
+        let next = i + 1 + m[0].length;
+        const afterWs = skipWs(strippedSource, next);
+        if (strippedSource[afterWs] === '(') next = skipKotlinBalanced(strippedSource, afterWs, '(', ')');
+        advanceTo(next);
+        continue;
+      }
+      pendingTest = false;
+      advanceTo(i + 1);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const m = strippedSource.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+      const word = m[0];
+      if (word === 'fun') {
+        const startLine = line;
+        const decl = parseKotlinFunDeclaration(strippedSource, i);
+        if (decl) {
+          fns.push({ name: decl.name, startLine, body: decl.body, isTest: pendingTest });
+          pendingTest = false;
+          advanceTo(decl.endPos);
+          continue;
+        }
+        pendingTest = false;
+      } else if (!KOTLIN_FUN_MODIFIERS.has(word)) {
+        pendingTest = false;
+      }
+      advanceTo(i + word.length);
+      continue;
+    }
+    pendingTest = false;
+    advanceTo(i + 1);
+  }
+  return fns;
+}
+
+export function extractKotlinTestMethods(strippedSource) {
+  return extractKotlinFunctions(strippedSource)
+    .filter((f) => f.isTest)
+    .map(({ name, startLine, body }) => ({ name, startLine, body }));
+}
+
+function findAndroidHelperNames(fns) {
+  const helpers = fns.filter((f) => !f.isTest);
+  const androidHelpers = new Set();
+  for (const h of helpers) {
+    if (ANDROID_TEST_API_RE.test(h.body)) androidHelpers.add(h.name);
+  }
+  for (let pass = 0; pass < 2 && androidHelpers.size > 0; pass += 1) {
+    const helperRe = new RegExp(`\\b(?:${[...androidHelpers].map(escapeRegExp).join('|')})\\b`);
+    let added = false;
+    for (const h of helpers) {
+      if (!androidHelpers.has(h.name) && helperRe.test(h.body)) {
+        androidHelpers.add(h.name);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  return androidHelpers;
+}
+
 export function auditRobolectricPureJvmTests(rootDir) {
   const roots = [
     path.join(rootDir, 'feature'),
@@ -260,6 +508,18 @@ export function auditRobolectricPureJvmTests(rootDir) {
       warnings.push(`${rel}: @RunWith(RobolectricTestRunner::class) on ViewModel/UiMapper test (should be pure-JVM, never Robolectric).`);
     } else if (!ANDROID_TEST_API_RE.test(stripped)) {
       warnings.push(`${rel}: @RunWith(RobolectricTestRunner::class) has no Compose/Android API usage detected; migrate to pure-JVM.`);
+    } else {
+      const fns = extractKotlinFunctions(stripped);
+      const androidHelpers = findAndroidHelperNames(fns);
+      const helperRe = androidHelpers.size > 0
+        ? new RegExp(`\\b(?:${[...androidHelpers].map(escapeRegExp).join('|')})\\b`)
+        : null;
+      for (const m of fns) {
+        if (!m.isTest) continue;
+        if (ANDROID_TEST_API_RE.test(m.body)) continue;
+        if (helperRe && helperRe.test(m.body)) continue;
+        warnings.push(`${rel}:${m.startLine}: @Test '${m.name}' inside Robolectric class uses no Compose/Android APIs; extract to pure-JVM test.`);
+      }
     }
   }
   return { scanned: files.length, warnings };

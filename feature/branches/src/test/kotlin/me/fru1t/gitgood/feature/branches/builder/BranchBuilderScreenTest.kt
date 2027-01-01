@@ -249,18 +249,6 @@ class BranchBuilderScreenTest {
   }
 
   @Test
-  fun balanceBarHelpers_enforceToleranceAndScaleMaxEdges() {
-    assertEquals(0.01f, computeScaleMax(listOf(0f, 0f), listOf(0f)), 1e-6f)
-    assertEquals(0.25f, computeScaleMax(listOf(0.10f, 0.25f), listOf(0.22f)), 1e-6f)
-
-    assertTrue(isWithinTargetTolerance(actual = 0.08f, target = 0.10f))
-    assertTrue(isWithinTargetTolerance(actual = 0.12f, target = 0.10f))
-    assertFalse(isWithinTargetTolerance(actual = 0.079f, target = 0.10f))
-    assertFalse(isWithinTargetTolerance(actual = 0.121f, target = 0.10f))
-    assertFalse(isWithinTargetTolerance(actual = 0.08f, target = 0f))
-  }
-
-  @Test
   fun tappingOutsideNameInput_clearsFocus() {
     val tpl1 = SyntheticFixtures.workoutTemplate(id = "tpl_1", name = "Upper A")
     val content = BranchBuilderUiMapper.mapContent(

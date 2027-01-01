@@ -14,6 +14,7 @@
   - **Gemini is API-key-only** (Tink AEAD backed by Android Keystore — NO `EncryptedSharedPreferences`, NO Google Sign-In/OAuth). Dev keys live in gitignored `secrets.properties` (never embedded in release builds).
   - **No `:backtest` module** and no in-repo pacing/MAE gates. FitNotes importer stays (Android SQLite + CSV in `:infra:fitnotes`, no `SqliteReadOnlyReader`). Real `training_data/*.fitnotes` files are gitignored PII: checked-in tests MUST use **synthetic fixtures only**.
   - **Instrumented device tests** are a manual QA gate; automated tests run on JVM + Robolectric.
+  - **Pre-launch Room v1 zero-migration default (ADR-018 §8, ADR-024 §5):** While in pre-launch solo-dev mode, edit `GitGoodDatabase` `version = 1` (`1.json`) in place with zero `MIGRATION_*` classes (remind the user to clear debug app data on schema edits) unless Kodlee approves a migration in Step 1 `Q#`.
 - **Core Domain Invariants:**
   - Finish workout → persists raw `PENDING_DEBRIEF` (`0 XP`); Debrief inputs save immediately; **single atomic finalization** runs once on Debrief close (or `Mutex`-guarded Lazy Catch-Up after crash, or before starting a new workout) via `TransactionRunner`. Set Stimulus uses **pre-finalization calibration**. `lootboxOpened` tracks animation viewing only.
   - Same-day same-timezone appends `CommitSegment` (cross-timezone = new `Commit`); Per-Day XP Aggregation awards delta-XP; Crit caps are per `local_date`.

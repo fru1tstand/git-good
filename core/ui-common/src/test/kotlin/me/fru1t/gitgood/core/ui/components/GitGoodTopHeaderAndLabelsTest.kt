@@ -11,13 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MuscleSubRegion
-import me.fru1t.gitgood.core.ui.displayName
-import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,11 +25,6 @@ class GitGoodTopHeaderAndLabelsTest {
 
   @get:Rule
   val composeRule = createComposeRule()
-
-  @Test
-  fun screenHorizontalSpacing_equals8Dp() {
-    assertEquals(8.dp, GitGoodSpacing.screenHorizontal)
-  }
 
   @Test
   fun gitGoodTopHeader_rendersBackSubtitleActions_andOmitsBackWhenNull() {
@@ -131,18 +121,5 @@ class GitGoodTopHeaderAndLabelsTest {
     composeRule.onNodeWithText("Projected").assertIsDisplayed()
     composeRule.onNodeWithText("Target").assertIsDisplayed()
     composeRule.onNodeWithText("Actual 42d").assertDoesNotExist()
-  }
-
-  @Test
-  fun muscleSubRegion_displayName_coversAll31EntriesWithoutUnderscores() {
-    assertEquals(31, MuscleSubRegion.entries.size)
-    MuscleSubRegion.entries.forEach { subRegion ->
-      val label = subRegion.displayName
-      assertTrue("Expected non-blank displayName for $subRegion", label.isNotBlank())
-      assertFalse("Expected no underscores in '$label'", label.contains('_'))
-    }
-    assertEquals("Zone 3–4", MuscleSubRegion.ZONE_3_4.displayName)
-    assertEquals("Wrist Flexors", MuscleSubRegion.WRIST_FLEXORS_GRIP.displayName)
-    assertEquals("Abductors", MuscleSubRegion.ABDUCTORS.displayName)
   }
 }

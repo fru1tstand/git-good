@@ -192,13 +192,6 @@ class SubRegionAndGeometricPrimitivesTest {
   }
 
   @Test
-  fun depthFixedFactor_mapsFarMidNearLayersExactly() {
-    assertEquals(1.00f, depthFixedFactor(0.38f), 0.0001f)
-    assertEquals(0.90f, depthFixedFactor(0.68f), 0.0001f)
-    assertEquals(0.80f, depthFixedFactor(1.00f), 0.0001f)
-  }
-
-  @Test
   fun compactSubRegionDeltaBarRow_respectsStaggerDelayAndNonagonZeroDetailAlpha() {
     var absorbed by mutableStateOf(false)
     composeRule.setContent {

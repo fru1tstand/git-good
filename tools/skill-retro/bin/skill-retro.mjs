@@ -108,7 +108,7 @@ function main() {
         normalEligibleOnly: Boolean(flags['normal-eligible']),
         deepEligibleOnly: Boolean(flags['deep-eligible']),
         includeExcluded: !flags['exclude-excluded'],
-        limit: flags.limit ? Number(flags.limit) : 20,
+        limit: flags.limit ? Number(flags.limit) : (flags['deep-eligible'] || flags['only-since-last-deep'] ? 200 : 20),
         tag: typeof flags.tag === 'string' ? flags.tag : null,
         skillVersion: typeof flags['skill-version'] === 'string' ? flags['skill-version'] : null,
         sortBy: typeof flags.sort === 'string' ? flags.sort : 'startedAt',

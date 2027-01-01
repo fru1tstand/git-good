@@ -22,7 +22,7 @@ Use this skill to open **Git Good Lab**, inspect or resolve device UI feedback, 
 
 ## 2. Inspect & Resolve Open Feedback
 
-- **Self-contained batches dispatched from Git Good Lab (`Address comments`):** All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths (`.design-review/batches/<batchId>/`) are inline in the prompt (`swarm-harder` stores the living plan out-of-repo in `scratch/plan.md`). Emit the requested 1-line immediate ack alongside reading `swarm-harder/SKILL.md`, do **NOT** read `.design-review/feedback.json`, and do **NOT** call `mark_comment_resolved`.
+- **Self-contained batches dispatched from Git Good Lab (`Address comments`):** All feedback items, pre-resolved source/doc/prototype pointers, and annotated screenshot paths (`.design-review/batches/<batchId>/`) are inline in the prompt (`swarm-harder` stores the living plan out-of-repo in `scratch/plan.md`). Emit the requested 1-line immediate ack alongside reading `swarm-harder/SKILL.md`, do **NOT** read `.design-review/feedback.json`, and do **NOT** call `mark_comment_resolved`. Surface actionable plugin, tool, sync, or import errors as editable/deletable right-bar Feedback Drawer `PLUGIN`/`APP` comments rather than silent failures or hidden logs.
 - **Legacy shared `.design-review/feedback.json` fallback (non-batch sessions only):** Call `list_open_comments` / `get_snapshot_info`, resolve via `docs/CODEBASE_MAP.md` + `iterate-feedback/SKILL.md`, verify with `gradle.mjs` + `audit-hygiene.mjs`, and mark resolved via `mark_comment_resolved`.
 - **Model catalog refresh (`refresh-models` skill):** When refreshing models for Git Good Lab, call `swarm(action="models", all=true)` and pass the `display_names` map to `update_model_catalog({ models })`.
 

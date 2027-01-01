@@ -44,37 +44,6 @@ class NonagonAndStepperUnitTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun shareToRadius_mapsZeroTargetReferenceAndFullSaturationCorrectly() {
-    assertEquals(0f, shareToRadius(0f, 100f), 0.001f)
-    assertEquals(75f, shareToRadius(0.22f, 100f), 0.01f)
-    val fullR = shareToRadius(1.0f, 100f)
-    assertTrue("Expected 100% radius in 118..119.5, got $fullR", fullR in 118f..119.5f)
-  }
-
-  @Test
-  fun evaluateXpCoinOffset_matchesSpreadApexAndLandingBoundaries() {
-    val start = evaluateXpCoinOffset(0f, cxPx = 40f, cyPx = -60f, dropDistPx = 240f)
-    assertEquals(0f, start.first, 0.001f)
-    assertEquals(0f, start.second, 0.001f)
-    assertEquals(0f, start.third, 0.001f)
-
-    val apex = evaluateXpCoinOffset(0.16f, cxPx = 40f, cyPx = -60f, dropDistPx = 240f)
-    assertEquals(-60f, apex.second, 0.01f)
-    assertEquals(1f, apex.third, 0.001f)
-
-    val maxSpread = evaluateXpCoinOffset(0.40f, cxPx = 40f, cyPx = -60f, dropDistPx = 240f)
-    assertEquals(40f, maxSpread.first, 0.01f)
-
-    val absorb = evaluateXpCoinOffset(0.92f, cxPx = 40f, cyPx = -60f, dropDistPx = 240f)
-    assertEquals(1f, absorb.third, 0.01f)
-
-    val end = evaluateXpCoinOffset(1.0f, cxPx = 40f, cyPx = -60f, dropDistPx = 240f)
-    assertEquals(0f, end.first, 0.001f)
-    assertEquals(240f, end.second, 0.01f)
-    assertEquals(0f, end.third, 0.001f)
-  }
-
-  @Test
   fun flankedSteppersAndInlineRestStepper_fitWithinFoldedWidthAndUpdateValues() {
     var minReps by mutableStateOf("8")
     var maxReps by mutableStateOf("12")

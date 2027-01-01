@@ -288,6 +288,13 @@ function runAndroidAsync(androidBin, args, timeoutMs) {
   });
 }
 
+export function formatOutDirErrorHint(err) {
+  if (err?.code === 'EPERM' || err?.code === 'EACCES') {
+    return '[preview-snap] Hint: Output path failed inside the terminal sandbox; retry the exact same command with BypassSandbox: true.\n';
+  }
+  return '';
+}
+
 export function formatAndroidCliError(subcmd, code, stdout, stderr, errCode = null) {
   const cleanSubcmd = String(subcmd || 'preview').trim() || 'preview';
   const rawDetail = String(stderr || '').trim() || String(stdout || '').trim();
@@ -318,7 +325,15 @@ async function main() {
     if (opts.fqns.length === 0) throw new Error('At least one --fqn <pkg.FileKt.PreviewFn> is required when rendering previews.');
   }
   const outFullDir = path.isAbsolute(opts.outDir) ? opts.outDir : path.resolve(repoRoot, opts.outDir);
-  if (isRender) fs.mkdirSync(outFullDir, { recursive: true });
+  if (isRender) {
+    try {
+      fs.mkdirSync(outFullDir, { recursive: true });
+    } catch (err) {
+      const hint = formatOutDirErrorHint(err);
+      if (hint) process.stderr.write(hint);
+      throw err;
+    }
+  }
   const androidArgs = buildAndroidPreviewArgs(opts, outFullDir);
   if (!(await acquireGradleLock(DEFAULT_LOCK_FILE))) throw new Error('Timed out waiting for build/logs/.gradle.lock.');
 

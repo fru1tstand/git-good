@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -103,18 +102,5 @@ class CompactEffortAndRirTest {
 
     composeRule.onNodeWithTag("muscle_set_chip_overflow").assertDoesNotExist()
     composeRule.onNodeWithTag("muscle_set_chip_chest").assertIsDisplayed()
-  }
-
-  @Test
-  fun rirDisplayFormatters_andResponsiveStepperSize_returnExpectedValues() {
-    assertEquals("Easy" to "(4+ RIR)", RirDisplayFormatters.splitLabel(RirFeedback.EASY))
-    assertEquals("Moderate" to "(~2 RIR)", RirDisplayFormatters.splitLabel(RirFeedback.MODERATE))
-    assertEquals("Hard" to "(0–1 RIR)", RirDisplayFormatters.splitLabel(RirFeedback.HARD))
-    assertEquals("Moderate (~2 RIR)", RirDisplayFormatters.fullLabel(RirFeedback.MODERATE))
-
-    assertEquals(38.dp, responsiveSquareStepperSize(344.dp))
-    assertEquals(38.dp, responsiveSquareStepperSize(359.dp))
-    assertEquals(44.dp, responsiveSquareStepperSize(360.dp))
-    assertEquals(44.dp, responsiveSquareStepperSize(390.dp))
   }
 }

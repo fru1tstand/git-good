@@ -11,20 +11,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import java.time.LocalDate
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
 import me.fru1t.gitgood.core.model.DraftSetCountMode
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,99 +53,37 @@ class ActiveWorkoutTier1UxScreenTest {
     bodyweightFraction: Double = 0.0,
     missingBodyweightForRelativeExercise: Boolean = false,
   ): ActiveWorkoutUiState {
-    val station = StationSnapshot()
     val completedSets = (1..completedCount).map { idx ->
-      ActiveDraftSetItem(
-        setId = "set_c$idx",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
-        sequenceIndex = idx - 1,
-        isCompleted = true,
-        completedAtUtc = idx * 1_000L,
-        plannedAnchor = 135.0,
-        plannedReactive = 8,
-        actualAnchor = 135.0,
-        actualReactive = 8,
-        stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_c$idx", sequenceIndex = idx - 1, isCompleted = true, completedAtUtc = idx * 1_000L,
+        plannedAnchor = 135.0, plannedReactive = 8,
       )
     }
     val warmupSet = if (includeWarmupSet) {
-      ActiveDraftSetItem(
-        setId = "set_w1",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
-        sequenceIndex = completedCount,
-        isCompleted = false,
-        plannedAnchor = if (tier0NoBaseline) null else 95.0,
-        plannedReactive = 8,
-        predictionTier = if (tier0NoBaseline) 0 else 1,
-        attributes = SetAttributes(warmup = true),
-        stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_w1", sequenceIndex = completedCount,
+        plannedAnchor = if (tier0NoBaseline) null else 95.0, plannedReactive = 8,
+        predictionTier = if (tier0NoBaseline) 0 else 1, attributes = SetAttributes(warmup = true),
       )
-    } else {
-      null
-    }
+    } else null
     val workingSet = if (includeWorkingSet) {
-      ActiveDraftSetItem(
-        setId = "set_p1",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
-        sequenceIndex = completedCount + if (includeWarmupSet) 1 else 0,
-        isCompleted = false,
-        plannedAnchor = if (tier0NoBaseline) null else 145.0,
-        plannedReactive = 6,
+      sampleActiveDraftSet(
+        setId = "set_p1", sequenceIndex = completedCount + if (includeWarmupSet) 1 else 0,
+        plannedAnchor = if (tier0NoBaseline) null else 145.0, plannedReactive = 6,
         predictionTier = if (tier0NoBaseline) 0 else 1,
-        isAnchorPinned = hasManualPins,
-        isReactivePinned = hasManualPins,
-        stationSnapshot = station,
+        isAnchorPinned = hasManualPins, isReactivePinned = hasManualPins,
       )
-    } else {
-      null
-    }
+    } else null
     val plannedSets = listOfNotNull(warmupSet, workingSet)
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
-      canonicalName = "Bench Press",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      bodyweightFraction = bodyweightFraction,
-      sets = completedSets + plannedSets,
-    )
-    val sections = if (withSections) {
-      listOf(
-        ActiveDraftSectionItem(
-          sectionId = "sec_1",
-          sortOrder = 0,
-          isSupersetGroup = false,
-          exercises = listOf(ex),
-          completedSets = completedSets,
-          plannedSets = plannedSets,
-        ),
-      )
-    } else {
-      emptyList()
-    }
-    val draft = ActiveDraftState(
+    val ex = sampleActiveDraftExercise(bodyweightFraction = bodyweightFraction, sets = completedSets + plannedSets)
+    val sections = if (withSections) listOf(sampleActiveDraftSection(exercises = listOf(ex))) else emptyList()
+    val draft = sampleActiveDraftState(
       draftId = "draft_t1",
       state = if (completedCount > 0) DraftState.ACTIVE else DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 1),
       copiedFromTemplateName = "Upper Push A",
       effortSlider = 3,
       isEffortLocked = isEffortLocked,
-      completedSetRowsCount = completedCount,
-      totalSetRowsCount = if (withSections) completedCount + plannedSets.size else 0,
-      totalCompletedExercises = 0,
-      totalCompletedReps = completedCount * 8,
       sections = sections,
       missingBodyweightForRelativeExercise = missingBodyweightForRelativeExercise,
       setCountMode = setCountMode,
@@ -280,14 +216,13 @@ class ActiveWorkoutTier1UxScreenTest {
 
   @Test
   fun tier0TooltipTarget_skipsWarmupsAndCompletedWorkingSets() {
-    val st = StationSnapshot()
-    val w = ActiveDraftSetItem("set_w1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = null, plannedReactive = 8, predictionTier = 0, attributes = SetAttributes(warmup = true), stationSnapshot = st)
-    val p1 = ActiveDraftSetItem("set_p1", "dex_1", "ex_1", "Bench", "v1", 1, false, plannedAnchor = null, plannedReactive = 6, predictionTier = 0, stationSnapshot = st)
+    val w = sampleActiveDraftSet("set_w1", exerciseCanonicalName = "Bench", exerciseVersionId = "v1", plannedAnchor = null, plannedReactive = 8, predictionTier = 0, attributes = SetAttributes(warmup = true))
+    val p1 = sampleActiveDraftSet("set_p1", exerciseCanonicalName = "Bench", exerciseVersionId = "v1", sequenceIndex = 1, plannedAnchor = null, plannedReactive = 6, predictionTier = 0)
     val c1 = p1.copy(setId = "set_c1", isCompleted = true, actualAnchor = 95.0, actualReactive = 6, completedAtUtc = 1_000L)
-    val ex = ActiveDraftExerciseItem("dex_1", "ex_1", "v1", "Bench", restSecondsEffective = 90, stationSnapshot = st, measurementProfile = MeasurementProfile.P01, sets = listOf(w, p1))
-    assertEquals("set_p1", resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(ActiveDraftSectionItem("s1", 0, false, listOf(ex), emptyList(), listOf(w, p1))))))
-    assertNull(resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(ActiveDraftSectionItem("s1", 0, false, listOf(ex), emptyList(), listOf(w))))))
-    assertNull(resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(ActiveDraftSectionItem("s1", 0, false, listOf(ex), listOf(c1), listOf(p1.copy(setId = "set_p2")))))))
+    val ex = sampleActiveDraftExercise(canonicalName = "Bench", exerciseVersionId = "v1", restSecondsEffective = 90, sets = listOf(w, p1))
+    assertEquals("set_p1", resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(sampleActiveDraftSection("s1", exercises = listOf(ex), completedSets = emptyList(), plannedSets = listOf(w, p1))))))
+    assertNull(resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(sampleActiveDraftSection("s1", exercises = listOf(ex), completedSets = emptyList(), plannedSets = listOf(w))))))
+    assertNull(resolveFirstTier0WorkingSetId(listOf(CanvasListItem.SectionItem(sampleActiveDraftSection("s1", exercises = listOf(ex), completedSets = listOf(c1), plannedSets = listOf(p1.copy(setId = "set_p2")))))))
 
     var uiState by mutableStateOf(buildDraftState(0, isEffortLocked = false, effortCascadeToken = 0, tier0NoBaseline = true, includeWarmupSet = true, includeWorkingSet = false))
     composeRule.setContent { ActiveWorkoutContent(state = uiState, onEvent = {}) }
@@ -301,13 +236,12 @@ class ActiveWorkoutTier1UxScreenTest {
 
   @Test
   fun completingLastSetOfBwSection_removesSectionHeaderAndMissingBwBannerCleanly() {
-    val st = StationSnapshot()
-    val bwSet = ActiveDraftSetItem("set_bw_1", "dex_1", "ex_bw", "Pullup", "v1", 0, false, plannedAnchor = 0.0, plannedReactive = 8, stationSnapshot = st)
-    val ex2Set = ActiveDraftSetItem("set_2_1", "dex_2", "ex_2", "Bench", "v2", 0, false, plannedAnchor = 135.0, plannedReactive = 8, stationSnapshot = st)
-    val sec1 = ActiveDraftSectionItem("sec_1", 0, false, listOf(ActiveDraftExerciseItem("dex_1", "ex_bw", "v1", "Pullup", restSecondsEffective = 90, stationSnapshot = st, measurementProfile = MeasurementProfile.P01, bodyweightFraction = 1.0, sets = listOf(bwSet))), emptyList(), listOf(bwSet))
-    val sec2 = ActiveDraftSectionItem("sec_2", 1, false, listOf(ActiveDraftExerciseItem("dex_2", "ex_2", "v2", "Bench", restSecondsEffective = 90, stationSnapshot = st, measurementProfile = MeasurementProfile.P01, sets = listOf(ex2Set))), emptyList(), listOf(ex2Set))
+    val bwSet = sampleActiveDraftSet("set_bw_1", exerciseId = "ex_bw", exerciseCanonicalName = "Pullup", exerciseVersionId = "v1", plannedAnchor = 0.0)
+    val ex2Set = sampleActiveDraftSet("set_2_1", draftExerciseId = "dex_2", exerciseId = "ex_2", exerciseCanonicalName = "Bench", exerciseVersionId = "v2", plannedAnchor = 135.0)
+    val sec1 = sampleActiveDraftSection("sec_1", sortOrder = 0, exercises = listOf(sampleActiveDraftExercise(exerciseId = "ex_bw", exerciseVersionId = "v1", canonicalName = "Pullup", restSecondsEffective = 90, bodyweightFraction = 1.0, sets = listOf(bwSet))))
+    val sec2 = sampleActiveDraftSection("sec_2", sortOrder = 1, exercises = listOf(sampleActiveDraftExercise("dex_2", "ex_2", "v2", "Bench", restSecondsEffective = 90, sets = listOf(ex2Set))))
     fun stateWith(s1: ActiveDraftSectionItem, completedCount: Int) = ActiveWorkoutUiMapper.map(
-      ActiveDraftState("draft_bw", DraftState.ACTIVE, OriginType.TEMPLATE, LocalDate.of(2026, 2, 1), effortSlider = 3, isEffortLocked = true, completedSetRowsCount = completedCount, totalSetRowsCount = 2, totalCompletedExercises = completedCount, totalCompletedReps = completedCount * 8, sections = listOf(s1, sec2), missingBodyweightForRelativeExercise = true),
+      sampleActiveDraftState("draft_bw", originLocalDate = LocalDate.of(2026, 2, 1), effortSlider = 3, isEffortLocked = true, completedSetRowsCount = completedCount, totalSetRowsCount = 2, totalCompletedExercises = completedCount, totalCompletedReps = completedCount * 8, sections = listOf(s1, sec2), missingBodyweightForRelativeExercise = true),
       TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags(),
     )
     var uiState by mutableStateOf(stateWith(sec1, 0))

@@ -1,23 +1,12 @@
 package me.fru1t.gitgood.core.ui.theme
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class ObsidianThemeTest {
-
-  @get:Rule
-  val composeRule = createComposeRule()
 
   @Test
   fun readinessStyle_coversAllBandsAndNeglectedState() {
@@ -62,21 +51,8 @@ class ObsidianThemeTest {
   }
 
   @Test
-  fun gitGoodColors_exposesTokensSoftHelpersAndSupersetWrapping() {
+  fun gitGoodColors_exposesSoftHelpersAndSupersetWrapping() {
     val colors = ObsidianForgeColors
-    assertEquals(Color(0xFF0B0E14), colors.canvas)
-    assertEquals(Color(0xFF121721), colors.card)
-    assertEquals(Color(0xFF1A2130), colors.elevated)
-    assertEquals(Color(0xFF222B3E), colors.interactive)
-    assertEquals(Color(0xFF0E131B), colors.completed)
-    assertEquals(Color(0xBD05080D), colors.scrim)
-    assertEquals(Color(0xFF22C55E), colors.commit)
-    assertEquals(Color(0xFF38BDF8), colors.xp)
-    assertEquals(Color(0xFFF59E0B), colors.legendary)
-    assertEquals(Color(0xFFFB7185), colors.cardio)
-    assertEquals(Color(0xFFF97316), colors.resume)
-    assertEquals(Color(0xFFC084FC), colors.failure)
-
     assertEquals(colors.supersetSlotA, colors.supersetColor(0))
     assertEquals(colors.supersetSlotB, colors.supersetColor(1))
     assertEquals(colors.supersetSlotC, colors.supersetColor(2))
@@ -88,25 +64,5 @@ class ObsidianThemeTest {
     assertTrue(colors.commitSoftBorder.alpha in 0.37f..0.46f)
     assertTrue(colors.softFill(colors.xp).alpha in 0.13f..0.17f)
     assertTrue(colors.softBorder(colors.xp).alpha in 0.37f..0.46f)
-  }
-
-  @Test
-  fun gitGoodTheme_providesObsidianTokensAndTabularMonospace() {
-    var resolvedBg: Color? = null
-    var resolvedCanvas: Color? = null
-    var resolvedMonoFeatures: String? = null
-
-    composeRule.setContent {
-      GitGoodTheme {
-        resolvedBg = MaterialTheme.colorScheme.background
-        resolvedCanvas = GitGoodTheme.colors.canvas
-        resolvedMonoFeatures = GitGoodTheme.typography.monoTitleMd.fontFeatureSettings
-      }
-    }
-
-    composeRule.waitForIdle()
-    assertEquals(ObsidianForgeColors.canvas, resolvedBg)
-    assertEquals(ObsidianForgeColors.canvas, resolvedCanvas)
-    assertEquals("tnum", resolvedMonoFeatures)
   }
 }

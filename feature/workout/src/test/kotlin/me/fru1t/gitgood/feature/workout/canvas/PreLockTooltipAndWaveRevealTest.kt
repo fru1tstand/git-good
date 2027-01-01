@@ -12,22 +12,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import java.time.LocalDate
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
 import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.MetricTargetField
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiMapper
 import me.fru1t.gitgood.feature.workout.entry.SetMetricEditorModal
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import me.fru1t.gitgood.feature.workout.scrim.ExerciseScrimContent
 import me.fru1t.gitgood.feature.workout.scrim.ExerciseScrimScreenContent
 import me.fru1t.gitgood.feature.workout.scrim.ExerciseScrimUiState
@@ -51,53 +49,41 @@ class PreLockTooltipAndWaveRevealTest {
     anchor: Double = 100.0,
     reactive: Int = 6,
   ): ActiveDraftState {
-    val station = StationSnapshot()
     val sets1 = listOf(
-      ActiveDraftSetItem(
-        setId = "set_w", draftExerciseId = "dex_1", exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press", exerciseVersionId = "v1",
-        sequenceIndex = 0, isCompleted = false, plannedAnchor = 50.0, plannedReactive = 8,
-        attributes = SetAttributes(warmup = true), stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_w", plannedAnchor = 50.0, plannedReactive = 8,
+        attributes = SetAttributes(warmup = true),
       ),
-      ActiveDraftSetItem(
-        setId = "set_1", draftExerciseId = "dex_1", exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press", exerciseVersionId = "v1",
-        sequenceIndex = 1, isCompleted = false, plannedAnchor = anchor, plannedReactive = reactive,
-        targetReactiveMin = 4, targetReactiveMax = 8, stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_1", sequenceIndex = 1, plannedAnchor = anchor, plannedReactive = reactive,
+        targetReactiveMin = 4, targetReactiveMax = 8,
       ),
-      ActiveDraftSetItem(
-        setId = "set_2", draftExerciseId = "dex_1", exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press", exerciseVersionId = "v1",
-        sequenceIndex = 2, isCompleted = false, plannedAnchor = anchor, plannedReactive = reactive,
-        targetReactiveMin = 4, targetReactiveMax = 8, stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_2", sequenceIndex = 2, plannedAnchor = anchor, plannedReactive = reactive,
+        targetReactiveMin = 4, targetReactiveMax = 8,
       ),
     )
     val extraSets = (1..18).map { idx ->
-      ActiveDraftSetItem(
+      sampleActiveDraftSet(
         setId = "set_extra_$idx", draftExerciseId = "dex_2", exerciseId = "ex_2",
-        exerciseCanonicalName = "Cable Row", exerciseVersionId = "v2",
-        sequenceIndex = idx - 1, isCompleted = false, plannedAnchor = 90.0, plannedReactive = 10,
-        targetReactiveMin = 8, targetReactiveMax = 12, stationSnapshot = station,
+        exerciseCanonicalName = "Cable Row", exerciseVersionId = "v2", sequenceIndex = idx - 1,
+        plannedAnchor = 90.0, plannedReactive = 10, targetReactiveMin = 8, targetReactiveMax = 12,
       )
     }
-    val ex1 = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "v1",
-      canonicalName = "Bench Press", restSecondsEffective = 120,
-      stationSnapshot = station, measurementProfile = MeasurementProfile.P01, sets = sets1,
-    )
-    val ex2 = ActiveDraftExerciseItem(
+    val ex1 = sampleActiveDraftExercise(sets = sets1)
+    val ex2 = sampleActiveDraftExercise(
       draftExerciseId = "dex_2", exerciseId = "ex_2", exerciseVersionId = "v2",
-      canonicalName = "Cable Row", restSecondsEffective = 90,
-      stationSnapshot = station, measurementProfile = MeasurementProfile.P01, sets = extraSets,
+      canonicalName = "Cable Row", restSecondsEffective = 90, sets = extraSets,
     )
-    return ActiveDraftState(
-      draftId = "draft_wave", state = DraftState.DRAFT, originType = OriginType.TEMPLATE,
-      originLocalDate = LocalDate.of(2026, 3, 1), effortSlider = 3,
-      isEffortLocked = isEffortLocked, completedSetRowsCount = 0, totalSetRowsCount = sets1.size + extraSets.size,
-      totalCompletedExercises = 0, totalCompletedReps = 0,
+    return sampleActiveDraftState(
+      draftId = "draft_wave",
+      state = DraftState.DRAFT,
+      originLocalDate = LocalDate.of(2026, 3, 1),
+      effortSlider = 3,
+      isEffortLocked = isEffortLocked,
       sections = listOf(
-        ActiveDraftSectionItem("sec_1", 0, false, listOf(ex1), emptyList(), sets1),
-        ActiveDraftSectionItem("sec_2", 1, false, listOf(ex2), emptyList(), extraSets),
+        sampleActiveDraftSection("sec_1", sortOrder = 0, exercises = listOf(ex1)),
+        sampleActiveDraftSection("sec_2", sortOrder = 1, exercises = listOf(ex2)),
       ),
     )
   }

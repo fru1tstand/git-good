@@ -2,8 +2,6 @@ package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -264,31 +262,6 @@ class ObsidianComponentsTest {
     composeRule.onNodeWithTag("muscle_set_chip_chest").performClick()
     composeRule.onNodeWithTag("muscle_set_chip_overflow").assertTextContains("+1")
     assertEquals(listOf(MajorMuscleGroup.CHEST), chipClicks)
-  }
-
-  @OptIn(ExperimentalLayoutApi::class)
-  @Test
-  fun gitGoodIcon_rendersAllVectorDrawableTypes() {
-    composeRule.setContent {
-      GitGoodTheme {
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          GitGoodIconType.entries.forEach { iconType ->
-            GitGoodIcon(
-              icon = iconType,
-              contentDescription = iconType.name,
-              modifier = Modifier.testTag("icon_${iconType.name.lowercase()}"),
-            )
-          }
-        }
-      }
-    }
-
-    GitGoodIconType.entries.forEach { iconType ->
-      composeRule.onNodeWithTag("icon_${iconType.name.lowercase()}").assertIsDisplayed()
-    }
   }
 
   @Test

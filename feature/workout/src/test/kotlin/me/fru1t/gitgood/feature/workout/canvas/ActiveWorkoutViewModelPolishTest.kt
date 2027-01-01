@@ -4,27 +4,20 @@ import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
+import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
 import me.fru1t.gitgood.core.contracts.workout.SetMetricEffortPreview
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.EffortLevelSpec
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SetAttributes
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -33,8 +26,13 @@ import me.fru1t.gitgood.core.testing.usecase.FakeFinishWorkoutUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,74 +43,47 @@ import org.junit.Test
 class ActiveWorkoutViewModelPolishTest {
 
   private fun draftWithTwoWorkingAndOneWarmup(): ActiveDraftState {
-    val station = StationSnapshot()
     val sets = listOf(
-      ActiveDraftSetItem("set_1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station),
-      ActiveDraftSetItem("set_2", "dex_1", "ex_1", "Bench", "v1", 1, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station),
-      ActiveDraftSetItem("set_w", "dex_1", "ex_1", "Bench", "v1", 2, false, plannedAnchor = 60.0, plannedReactive = 10, stationSnapshot = station, attributes = SetAttributes(warmup = true)),
+      sampleActiveDraftSet("set_1", exerciseCanonicalName = "Bench", sequenceIndex = 0),
+      sampleActiveDraftSet("set_2", exerciseCanonicalName = "Bench", sequenceIndex = 1),
+      sampleActiveDraftSet("set_w", exerciseCanonicalName = "Bench", sequenceIndex = 2, plannedAnchor = 60.0, plannedReactive = 10, attributes = SetAttributes(warmup = true)),
     )
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "v1",
-      canonicalName = "Bench",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      sets = sets,
-    )
-    return ActiveDraftState(
-      draftId = "draft_polish",
-      state = DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
-      originLocalDate = LocalDate.of(2026, 2, 12),
-      effortSlider = 5,
-      isEffortLocked = true,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 3,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
-      sections = listOf(
-        ActiveDraftSectionItem("sec_1", 0, false, listOf(ex), emptyList(), sets),
-      ),
+    return sampleActiveDraftState(
+      draftId = "draft_polish", state = DraftState.DRAFT, originLocalDate = LocalDate.of(2026, 2, 12),
+      effortSlider = 5, isEffortLocked = true,
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(sampleActiveDraftExercise(canonicalName = "Bench", sets = sets)))),
     )
   }
 
   private fun twoSetDraft(firstCompleted: Boolean = false): ActiveDraftState {
-    val station = StationSnapshot()
     val sets = listOf(
-      ActiveDraftSetItem(
-        "set_1", "dex_1", "ex_1", "Bench", "v1", 0, firstCompleted,
+      sampleActiveDraftSet(
+        "set_1", exerciseCanonicalName = "Bench", sequenceIndex = 0, isCompleted = firstCompleted,
         completedAtUtc = if (firstCompleted) 1_000L else null,
-        plannedAnchor = 100.0, plannedReactive = 8,
-        actualAnchor = if (firstCompleted) 100.0 else null,
-        actualReactive = if (firstCompleted) 8 else null,
-        stationSnapshot = station,
       ),
-      ActiveDraftSetItem("set_2", "dex_1", "ex_1", "Bench", "v1", 1, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station),
+      sampleActiveDraftSet("set_2", exerciseCanonicalName = "Bench", sequenceIndex = 1),
     )
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "v1", canonicalName = "Bench",
-      restSecondsEffective = 120, stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      sets = sets,
-    )
-    val completed = sets.filter { it.isCompleted }
-    val planned = sets.filterNot { it.isCompleted }
-    return ActiveDraftState(
-      draftId = "draft_opt",
-      state = if (firstCompleted) DraftState.ACTIVE else DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
-      originLocalDate = LocalDate.of(2026, 2, 12),
-      effortSlider = 5,
-      isEffortLocked = true,
-      completedSetRowsCount = completed.size,
-      totalSetRowsCount = 2,
-      totalCompletedExercises = 0,
-      totalCompletedReps = completed.size * 8,
-      sections = listOf(ActiveDraftSectionItem("sec_1", 0, false, listOf(ex), completed, planned)),
+    return sampleActiveDraftState(
+      draftId = "draft_opt", state = if (firstCompleted) DraftState.ACTIVE else DraftState.DRAFT,
+      originLocalDate = LocalDate.of(2026, 2, 12), effortSlider = 5, isEffortLocked = true,
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(sampleActiveDraftExercise(canonicalName = "Bench", sets = sets)))),
     )
   }
+
+  private fun createVm(
+    observe: ObserveActiveDraftUseCase,
+    complete: CompleteSetUseCase = FakeCompleteSetUseCase(),
+    mutate: FakeMutateDraftUseCase = FakeMutateDraftUseCase(),
+    dispatcher: TestDispatcher,
+  ) = ActiveWorkoutViewModel(
+    observeActiveDraftUseCase = observe,
+    completeSetUseCase = complete,
+    mutateDraftUseCase = mutate,
+    finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
+    timerServiceController = FakeTimerServiceController(),
+    preferencesStore = FakePreferencesStore(),
+    dispatchers = FakeDispatcherProvider(dispatcher),
+  )
 
   private fun successOf(vm: ActiveWorkoutViewModel): ActiveWorkoutSuccessContent =
     (vm.uiState.value.loadState as UiLoadState.Success).data
@@ -129,15 +100,7 @@ class ActiveWorkoutViewModelPolishTest {
       ): AppResult<SetCompletionReceipt> = AppResult.Ok(SetCompletionReceipt(setId))
       override suspend fun uncomplete(setId: String): AppResult<Unit> = AppResult.Ok(Unit)
     }
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = observe,
-      completeSetUseCase = controlledComplete,
-      mutateDraftUseCase = FakeMutateDraftUseCase(),
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(observe, complete = controlledComplete, dispatcher = dispatcher)
     advanceUntilIdle()
     assertEquals(0, successOf(vm).unifiedCompletedSets.size)
 
@@ -172,15 +135,7 @@ class ActiveWorkoutViewModelPolishTest {
   fun savePlannedTargetOpensPropagationPromptAndApplyCallsUseCase() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val mutate = FakeMutateDraftUseCase()
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(draftWithTwoWorkingAndOneWarmup()),
-      completeSetUseCase = FakeCompleteSetUseCase(),
-      mutateDraftUseCase = mutate,
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(FakeObserveActiveDraftUseCase(draftWithTwoWorkingAndOneWarmup()), mutate = mutate, dispatcher = dispatcher)
     advanceUntilIdle()
 
     vm.onEvent(
@@ -239,15 +194,7 @@ class ActiveWorkoutViewModelPolishTest {
   @Test
   fun savePlannedTargetOnLastSetOrHoldToLogDoesNotOpenPropagationPrompt() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)),
-      completeSetUseCase = FakeCompleteSetUseCase(),
-      mutateDraftUseCase = FakeMutateDraftUseCase(),
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)), dispatcher = dispatcher)
     advanceUntilIdle()
 
     // Editing final set (0 remaining) -> no prompt
@@ -300,15 +247,7 @@ class ActiveWorkoutViewModelPolishTest {
       ): AppResult<SetCompletionReceipt> = AppResult.Ok(SetCompletionReceipt(setId))
       override suspend fun uncomplete(setId: String): AppResult<Unit> = uncompleteGate.await()
     }
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = observe,
-      completeSetUseCase = controlledComplete,
-      mutateDraftUseCase = FakeMutateDraftUseCase(),
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(observe, complete = controlledComplete, dispatcher = dispatcher)
     advanceUntilIdle()
     assertEquals("set_2", successOf(vm).nextUncompletedSetId)
     assertEquals(listOf("set_2"), successOf(vm).sections.first().plannedSets.map { it.setId })
@@ -331,15 +270,7 @@ class ActiveWorkoutViewModelPolishTest {
   fun effortLockDismissAndUnlockDispatchUseCaseMethods() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val mutate = FakeMutateDraftUseCase()
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)),
-      completeSetUseCase = FakeCompleteSetUseCase(),
-      mutateDraftUseCase = mutate,
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)), mutate = mutate, dispatcher = dispatcher)
     advanceUntilIdle()
 
     vm.onEvent(ActiveWorkoutUiEvent.LockAndApplyEffortGoal(8))
@@ -358,15 +289,7 @@ class ActiveWorkoutViewModelPolishTest {
     val mutate = FakeMutateDraftUseCase().apply {
       nextMetricPreviewResult = AppResult.Ok(SetMetricEffortPreview(anchor = 100.0, reactive = 7))
     }
-    val vm = ActiveWorkoutViewModel(
-      observeActiveDraftUseCase = FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)),
-      completeSetUseCase = FakeCompleteSetUseCase(),
-      mutateDraftUseCase = mutate,
-      finishWorkoutUseCase = FakeFinishWorkoutUseCase(),
-      timerServiceController = FakeTimerServiceController(),
-      preferencesStore = FakePreferencesStore(),
-      dispatchers = FakeDispatcherProvider(dispatcher),
-    )
+    val vm = createVm(FakeObserveActiveDraftUseCase(twoSetDraft(firstCompleted = false)), mutate = mutate, dispatcher = dispatcher)
     advanceUntilIdle()
 
     vm.onEvent(ActiveWorkoutUiEvent.OpenInlineMetricEditor("set_1", focusAnchor = true))
@@ -380,7 +303,7 @@ class ActiveWorkoutViewModelPolishTest {
     )
     advanceUntilIdle()
 
-    val editor = vm.uiState.value.entryOverlay as me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState.MetricEditor
+    val editor = vm.uiState.value.entryOverlay as SetEntryOverlayState.MetricEditor
     assertEquals(1, editor.effortPreview?.requestId)
     assertEquals(7, editor.effortPreview?.reactive)
 

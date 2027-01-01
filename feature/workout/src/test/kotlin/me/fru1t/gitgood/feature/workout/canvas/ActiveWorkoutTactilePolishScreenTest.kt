@@ -12,24 +12,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.PrType
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import me.fru1t.gitgood.feature.workout.footer.ActiveSessionFooterDrawer
 import me.fru1t.gitgood.feature.workout.footer.FooterUiState
 import me.fru1t.gitgood.feature.workout.footer.PinnedWorkoutFooterBar
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,16 +38,7 @@ class ActiveWorkoutTactilePolishScreenTest {
   @get:Rule
   val composeRule = createComposeRule()
 
-  private val sampleExercise = ActiveDraftExerciseItem(
-    draftExerciseId = "dex_1",
-    exerciseId = "ex_1",
-    exerciseVersionId = "ex_1_v1",
-    canonicalName = "Bench Press",
-    restSecondsEffective = 120,
-    stationSnapshot = StationSnapshot(),
-    measurementProfile = MeasurementProfile.P01,
-    sets = emptyList(),
-  )
+  private val sampleExercise = sampleActiveDraftExercise()
 
   private fun buildSet(
     id: String,
@@ -60,49 +46,26 @@ class ActiveWorkoutTactilePolishScreenTest {
     completed: Boolean,
     isPr: Boolean,
     prTypes: Set<PrType> = if (isPr) setOf(PrType.ANCHOR_AT_REACTIVE) else emptySet(),
-  ): ActiveDraftSetItem = ActiveDraftSetItem(
+  ): ActiveDraftSetItem = sampleActiveDraftSet(
     setId = id,
-    draftExerciseId = "dex_1",
-    exerciseId = "ex_1",
-    exerciseCanonicalName = "Bench Press",
-    exerciseVersionId = "ex_1_v1",
     sequenceIndex = index,
     isCompleted = completed,
     completedAtUtc = if (completed) (index + 1) * 1_000L else null,
     plannedAnchor = 135.0,
     plannedReactive = 6,
-    actualAnchor = if (completed) 135.0 else null,
-    actualReactive = if (completed) 6 else null,
-    stationSnapshot = StationSnapshot(),
     prTypes = prTypes,
     isPrFlagged = prTypes.isNotEmpty() || isPr,
   )
 
   private fun buildUiState(sets: List<ActiveDraftSetItem>): ActiveWorkoutUiState {
     val completed = sets.filter { it.isCompleted }
-    val planned = sets.filterNot { it.isCompleted }
-    val ex = sampleExercise.copy(sets = sets)
-    val draft = ActiveDraftState(
+    val draft = sampleActiveDraftState(
       draftId = "draft_polish",
       state = if (completed.isNotEmpty()) DraftState.ACTIVE else DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 10),
       copiedFromTemplateName = "Push Day",
       effortSlider = 6,
-      completedSetRowsCount = completed.size,
-      totalSetRowsCount = sets.size,
-      totalCompletedExercises = 0,
-      totalCompletedReps = completed.size * 6,
-      sections = listOf(
-        ActiveDraftSectionItem(
-          sectionId = "sec_1",
-          sortOrder = 0,
-          isSupersetGroup = false,
-          exercises = listOf(ex),
-          completedSets = completed,
-          plannedSets = planned,
-        ),
-      ),
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(sampleExercise.copy(sets = sets)))),
     )
     return ActiveWorkoutUiMapper.map(
       draft = draft,

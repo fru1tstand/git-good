@@ -1,7 +1,7 @@
 package me.fru1t.gitgood.feature.workout.scrim
 
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,10 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.QuickAddPillType
-import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
@@ -33,6 +30,8 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.entry.AttributeOption
 import me.fru1t.gitgood.feature.workout.entry.SetEntryOverlayState
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,29 +57,18 @@ class ExerciseScrimScreenTest {
     activeOverlay: SetEntryOverlayState = SetEntryOverlayState.None,
   ): ExerciseScrimContent {
     val station = StationSnapshot()
-    val draftSet = ActiveDraftSetItem(
-      setId = "set_1",
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
+    val draftSet = sampleActiveDraftSet(
       exerciseCanonicalName = "Synthetic Pull-Up",
-      exerciseVersionId = "ex_1_v1",
-      sequenceIndex = 0,
       isCompleted = allCompleted,
       plannedAnchor = 135.0,
       plannedReactive = 8,
-      actualAnchor = if (allCompleted) 135.0 else null,
-      actualReactive = if (allCompleted) 8 else null,
       stationSnapshot = station,
       effectiveLoadPreviewSi = 61.2,
     )
-    val exerciseItem = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
+    val exerciseItem = sampleActiveDraftExercise(
       canonicalName = "Synthetic Pull-Up",
       restSecondsEffective = 90,
       stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
       bodyweightFraction = if (missingBw) 1.0 else 0.0,
       sets = listOf(draftSet),
     )
@@ -103,39 +91,21 @@ class ExerciseScrimScreenTest {
       todayDraftSets = listOf(draftSet),
       todaySets = listOf(
         ScrimTodaySetUi(
-          setId = "set_1",
-          displayNumber = 1,
-          isCompleted = allCompleted,
-          anchorLabel = "135 lb",
-          reactiveLabel = "8 reps",
-          anchorValueText = "135",
-          anchorUnitText = "lb",
-          reactiveValueText = "8",
-          reactiveUnitText = "reps",
+          setId = "set_1", displayNumber = 1, isCompleted = allCompleted,
+          anchorLabel = "135 lb", reactiveLabel = "8 reps",
+          anchorValueText = "135", anchorUnitText = "lb",
+          reactiveValueText = "8", reactiveUnitText = "reps",
           achievedBoxLabel = if (allCompleted) "✓ 8" else "8",
-          effectiveLoadLabel = "135 lb",
-          rawAnchorValue = 135.0,
-          rawReactiveValue = 8,
-          isUnilateralSplit = false,
-          leftReactive = null,
-          rightReactive = null,
-          tagsLabel = "",
-          liveAdjustmentLabel = null,
-          liveAdjustmentReason = null,
+          effectiveLoadLabel = "135 lb", rawAnchorValue = 135.0, rawReactiveValue = 8,
+          isUnilateralSplit = false, leftReactive = null, rightReactive = null,
+          tagsLabel = "", liveAdjustmentLabel = null, liveAdjustmentReason = null,
         ),
       ),
       quickAddPills = listOf(
         ScrimQuickAddPillUi(
-          type = QuickAddPillType.WARMUP_SINGLE,
-          label = "Warmup",
-          previewSummary = "95 lb × 8r",
-          enabled = true,
-          visible = true,
-          anchorValue = "95",
-          anchorUnit = "lb",
-          reactiveValue = "8",
-          reactiveUnit = "reps",
-          isWarmup = true,
+          type = QuickAddPillType.WARMUP_SINGLE, label = "Warmup", previewSummary = "95 lb × 8r",
+          enabled = true, visible = true, anchorValue = "95", anchorUnit = "lb",
+          reactiveValue = "8", reactiveUnit = "reps", isWarmup = true,
         ),
         ScrimQuickAddPillUi(QuickAddPillType.LAST_SET, "Last Set", "—", enabled = false, visible = false),
       ),
@@ -151,11 +121,7 @@ class ExerciseScrimScreenTest {
       projectionCurve = listOf(ScrimProjectionRowUi(1, "180 lb"), ScrimProjectionRowUi(8, "135 lb")),
       todayScatterPoints = emptyList(),
       multiDayHistory = listOf(
-        ScrimHistoryDayUi(
-          commitId = "c_1",
-          dateLabel = "2026-01-10",
-          sets = listOf(ScrimHistorySetUi(0, "135 lb × 8 reps", "135 lb", "")),
-        ),
+        ScrimHistoryDayUi("c_1", "2026-01-10", listOf(ScrimHistorySetUi(0, "135 lb × 8 reps", "135 lb", ""))),
       ),
       prTable = listOf(ScrimPrRowUi("35reps (Exact)", "45 lb", "45 lb", "2026-01-05")),
       est1RmTrend = emptyList(),
@@ -252,18 +218,12 @@ class ExerciseScrimScreenTest {
     val events = mutableListOf<ExerciseScrimUiEvent>()
     var overlay by mutableStateOf<SetEntryOverlayState>(
       SetEntryOverlayState.AttributesPopover(
-        setId = "set_1",
-        draftExerciseId = "dex_1",
-        exerciseName = "Synthetic Pull-Up",
-        attributes = SetAttributes(),
-        isCutShort = false,
+        setId = "set_1", draftExerciseId = "dex_1", exerciseName = "Synthetic Pull-Up",
+        attributes = SetAttributes(), isCutShort = false,
         options = listOf(
           AttributeOption(
             attribute = me.fru1t.gitgood.core.contracts.workout.SetAttribute.WARMUP,
-            code = "[W]",
-            title = "Warmup",
-            effectSummary = "Excluded from PR",
-            checked = false,
+            code = "[W]", title = "Warmup", effectSummary = "Excluded from PR", checked = false,
           ),
         ),
       ),
@@ -325,9 +285,7 @@ class ExerciseScrimScreenTest {
     }
 
     val restNode = composeRule.onNodeWithTag("scrim_rest_pill").performScrollTo()
-    val restWidthDp = with(composeRule.density) {
-      restNode.fetchSemanticsNode().boundsInRoot.width.toDp()
-    }
+    val restWidthDp = with(composeRule.density) { restNode.fetchSemanticsNode().boundsInRoot.width.toDp() }
     assertTrue(restWidthDp >= 51.5.dp && restWidthDp <= 76.5.dp)
 
     restNode.performSemanticsAction(SemanticsActions.RequestFocus)

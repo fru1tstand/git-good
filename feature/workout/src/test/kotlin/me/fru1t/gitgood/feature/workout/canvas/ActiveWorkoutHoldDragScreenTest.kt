@@ -11,22 +11,16 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,26 +37,18 @@ class ActiveWorkoutHoldDragScreenTest {
   val composeRule = createComposeRule()
 
   private fun twoSectionState(): ActiveWorkoutUiState {
-    val station = StationSnapshot()
-    val p1 = ActiveDraftSetItem("set_p1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
-    val p2 = ActiveDraftSetItem("set_p2", "dex_1", "ex_1", "Bench", "v1", 1, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
-    val p3 = ActiveDraftSetItem("set_s2_1", "dex_2", "ex_2", "Row", "v2", 0, false, plannedAnchor = 80.0, plannedReactive = 10, stationSnapshot = station)
-    val profile = MeasurementProfile.P01
-    val ex1 = ActiveDraftExerciseItem("dex_1", "ex_1", "v1", "Bench", restSecondsEffective = 120, stationSnapshot = station, measurementProfile = profile, sets = listOf(p1, p2))
-    val ex2 = ActiveDraftExerciseItem("dex_2", "ex_2", "v2", "Row", restSecondsEffective = 90, stationSnapshot = station, measurementProfile = profile, sets = listOf(p3))
-    val draft = ActiveDraftState(
+    val p1 = sampleActiveDraftSet("set_p1", exerciseCanonicalName = "Bench", exerciseVersionId = "v1", sequenceIndex = 0)
+    val p2 = sampleActiveDraftSet("set_p2", exerciseCanonicalName = "Bench", exerciseVersionId = "v1", sequenceIndex = 1)
+    val p3 = sampleActiveDraftSet("set_s2_1", draftExerciseId = "dex_2", exerciseId = "ex_2", exerciseCanonicalName = "Row", exerciseVersionId = "v2", plannedAnchor = 80.0, plannedReactive = 10)
+    val ex1 = sampleActiveDraftExercise(canonicalName = "Bench", exerciseVersionId = "v1", sets = listOf(p1, p2))
+    val ex2 = sampleActiveDraftExercise("dex_2", "ex_2", "v2", "Row", restSecondsEffective = 90, sets = listOf(p3))
+    val draft = sampleActiveDraftState(
       draftId = "draft_drag",
-      state = DraftState.ACTIVE,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 1),
       effortSlider = 5,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 3,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
       sections = listOf(
-        ActiveDraftSectionItem("sec_1", 0, false, listOf(ex1), emptyList(), listOf(p1, p2)),
-        ActiveDraftSectionItem("sec_2", 1, false, listOf(ex2), emptyList(), listOf(p3)),
+        sampleActiveDraftSection("sec_1", sortOrder = 0, exercises = listOf(ex1)),
+        sampleActiveDraftSection("sec_2", sortOrder = 1, exercises = listOf(ex2)),
       ),
       isEffortLocked = true,
     )
@@ -70,23 +56,14 @@ class ActiveWorkoutHoldDragScreenTest {
   }
 
   private fun intermixedSectionAndSlotState(): ActiveWorkoutUiState {
-    val station = StationSnapshot()
-    val p1 = ActiveDraftSetItem("set_p1", "dex_1", "ex_1", "Bench", "v1", 0, false, plannedAnchor = 100.0, plannedReactive = 8, stationSnapshot = station)
-    val profile = MeasurementProfile.P01
-    val ex1 = ActiveDraftExerciseItem("dex_1", "ex_1", "v1", "Bench", restSecondsEffective = 120, stationSnapshot = station, measurementProfile = profile, sets = listOf(p1))
-    val draft = ActiveDraftState(
+    val p1 = sampleActiveDraftSet("set_p1", exerciseCanonicalName = "Bench", exerciseVersionId = "v1")
+    val ex1 = sampleActiveDraftExercise(canonicalName = "Bench", exerciseVersionId = "v1", sets = listOf(p1))
+    val draft = sampleActiveDraftState(
       draftId = "draft_mixed",
       state = DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 1),
       effortSlider = 5,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 1,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
-      sections = listOf(
-        ActiveDraftSectionItem("sec_1", 0, false, listOf(ex1), emptyList(), listOf(p1)),
-      ),
+      sections = listOf(sampleActiveDraftSection("sec_1", sortOrder = 0, exercises = listOf(ex1))),
       muscleSlots = listOf(
         ActiveDraftMuscleSlotItem("slot_back", MajorMuscleGroup.BACK, 3, sortOrder = 1),
       ),

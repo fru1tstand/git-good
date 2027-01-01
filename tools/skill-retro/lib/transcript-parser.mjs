@@ -173,6 +173,7 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
         pendingToolQueue.push({
           name,
           bypassSandbox: name === 'run_command' && (args.BypassSandbox === true || args.BypassSandbox === 'true'),
+          commandLine: name === 'run_command' && typeof args.CommandLine === 'string' ? args.CommandLine : '',
         });
         if (name === 'read_file' && typeof args.Path === 'string') {
           workspacePaths.add(args.Path);
@@ -218,13 +219,20 @@ export function parseTranscriptLines(lines, { conversationId = '', repoRoot = ''
       const genericErr = exitCode == null && step.status !== 'CANCELLED'
         ? classifyGenericStepError(step, pendingTool, content, sanitizeOpts)
         : null;
+      const cleaned = exitCode != null && exitCode !== 0 ? stripCommandBoilerplate(content) : '';
+      const cmdLine = pendingEntry?.commandLine || '';
+      const isBenignZeroMatchGrep = pendingTool === 'run_command'
+        && exitCode === 1
+        && !cleaned.trim()
+        && /\bgit\s+grep\b/i.test(cmdLine)
+        && !/;\s*\S/.test(cmdLine)
+        && !/[\r\n]\s*\S/.test(cmdLine);
       if (pendingTool === 'run_command') {
-        const succeeded = (exitCode == null || exitCode === 0) && !genericErr && !['ERROR', 'INVALID', 'CANCELLED'].includes(step.status);
+        const succeeded = (isBenignZeroMatchGrep || exitCode == null || exitCode === 0) && !genericErr && !['ERROR', 'INVALID', 'CANCELLED'].includes(step.status);
         runCmdEvents.push({ stepIndex, bypassSandbox: Boolean(pendingEntry?.bypassSandbox), succeeded, rawText: content });
       }
-      if (exitCode != null && exitCode !== 0) {
+      if (exitCode != null && exitCode !== 0 && !isBenignZeroMatchGrep) {
         s.failedCommandCount += 1;
-        const cleaned = stripCommandBoilerplate(content);
         const category = categorizeExitError(cleaned);
         if (category === 'sandbox_denied') s.sandboxDenialCount += 1;
         const sig = sanitizeSignature(extractPrimaryErrorLine(cleaned) || `exit ${exitCode}`, sanitizeOpts);

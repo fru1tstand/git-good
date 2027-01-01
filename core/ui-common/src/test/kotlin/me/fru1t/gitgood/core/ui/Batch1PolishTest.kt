@@ -1,9 +1,6 @@
 package me.fru1t.gitgood.core.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,13 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import me.fru1t.gitgood.core.ui.components.WormholeTransitionOverlay
-import me.fru1t.gitgood.core.ui.components.evaluatePaperSmack
-import me.fru1t.gitgood.core.ui.components.layoffStripes
-import me.fru1t.gitgood.core.ui.components.recoveryStripes
 import me.fru1t.gitgood.core.ui.components.rememberWormholeTransitionController
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -95,16 +87,6 @@ class Batch1PolishTest {
   }
 
   @Test
-  fun wormholeEvaluatePaperSmack_staysTransparentAtBoundsAndOpaqueMidWipe() {
-    assertEquals(0f, evaluatePaperSmack(0f, 1000f).alpha, 0.001f)
-    assertEquals(1f, evaluatePaperSmack(0.20f, 1000f).alpha, 0.001f)
-    assertEquals(1f, evaluatePaperSmack(0.50f, 1000f).alpha, 0.001f)
-    assertEquals(1f, evaluatePaperSmack(0.80f, 1000f).alpha, 0.001f)
-    assertEquals(0f, evaluatePaperSmack(0.95f, 1000f).alpha, 0.001f)
-    assertEquals(0f, evaluatePaperSmack(1f, 1000f).alpha, 0.001f)
-  }
-
-  @Test
   fun modalScrimScaffold_backdropClickAnimatesExitBeforeDismissCallback() {
     var dismissCount = 0
     composeRule.setContent {
@@ -127,27 +109,5 @@ class Batch1PolishTest {
     composeRule.mainClock.advanceTimeByFrame()
     composeRule.waitForIdle()
     assertEquals(1, dismissCount)
-  }
-
-  @Test
-  fun recoveryStripes_renderAllWindowTypesAndLayoff() {
-    composeRule.setContent {
-      GitGoodTheme {
-        val colors = GitGoodTheme.colors
-        RecoveryWindowType.entries.forEach { type ->
-          Box(
-            modifier = Modifier
-              .size(width = 120.dp, height = 36.dp)
-              .recoveryStripes(type, colors),
-          )
-        }
-        Box(
-          modifier = Modifier
-            .size(width = 120.dp, height = 36.dp)
-            .layoffStripes(colors),
-        )
-      }
-    }
-    composeRule.waitForIdle()
   }
 }

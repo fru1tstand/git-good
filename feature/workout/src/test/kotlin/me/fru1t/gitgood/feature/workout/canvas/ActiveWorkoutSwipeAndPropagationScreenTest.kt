@@ -10,20 +10,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.TimerSnapshot
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
-import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,51 +35,19 @@ class ActiveWorkoutSwipeAndPropagationScreenTest {
   private fun buildCanvasState(
     prompt: TargetPropagationPromptUi? = null,
   ): ActiveWorkoutUiState {
-    val station = StationSnapshot()
     val sets = (1..2).map { idx ->
-      ActiveDraftSetItem(
+      sampleActiveDraftSet(
         setId = "set_p$idx",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
         sequenceIndex = idx - 1,
-        isCompleted = false,
         plannedAnchor = 115.0,
-        plannedReactive = 8,
-        stationSnapshot = station,
       )
     }
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
-      canonicalName = "Bench Press",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      sets = sets,
-    )
-    val draft = ActiveDraftState(
+    val ex = sampleActiveDraftExercise(sets = sets)
+    val draft = sampleActiveDraftState(
       draftId = "draft_swipe",
-      state = DraftState.ACTIVE,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 12),
       effortSlider = 5,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 2,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
-      sections = listOf(
-        ActiveDraftSectionItem(
-          sectionId = "sec_1",
-          sortOrder = 0,
-          isSupersetGroup = false,
-          exercises = listOf(ex),
-          completedSets = emptyList(),
-          plannedSets = sets,
-        ),
-      ),
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(ex))),
     )
     val base = ActiveWorkoutUiMapper.map(draft, TimerSnapshot(), UnitSystem.IMPERIAL, CanvasInteractionFlags())
     val success = (base.loadState as me.fru1t.gitgood.core.ui.UiLoadState.Success).data

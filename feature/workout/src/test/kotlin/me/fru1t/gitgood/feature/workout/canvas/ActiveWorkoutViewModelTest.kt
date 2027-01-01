@@ -13,19 +13,10 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftState
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -35,6 +26,10 @@ import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,67 +44,26 @@ class ActiveWorkoutViewModelTest {
     plannedSetCount: Int = 2,
     draftState: DraftState = DraftState.DRAFT,
   ): ActiveDraftState {
-    val station = StationSnapshot()
     val sets = (1..(completedSetCount + plannedSetCount)).map { idx ->
-      val done = idx <= completedSetCount
-      ActiveDraftSetItem(
+      sampleActiveDraftSet(
         setId = "set_$idx",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
         sequenceIndex = idx - 1,
-        isCompleted = done,
-        plannedAnchor = 100.0,
-        plannedReactive = 8,
-        actualAnchor = if (done) 100.0 else null,
-        actualReactive = if (done) 8 else null,
-        stationSnapshot = station,
+        isCompleted = idx <= completedSetCount,
         effectiveLoadPreviewSi = 45.36,
         predictionTier = 2,
       )
     }
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
-      canonicalName = "Bench Press",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      sets = sets,
-    )
     val total = sets.size
-    return ActiveDraftState(
-      draftId = "draft_1",
+    return sampleActiveDraftState(
       state = draftState,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
       isEffortLocked = true,
-      completedSetRowsCount = completedSetCount,
-      totalSetRowsCount = total,
       totalCompletedExercises = if (total > 0 && completedSetCount == total) 1 else 0,
-      totalCompletedReps = completedCountReps(completedSetCount),
-      sections = if (total == 0) {
-        emptyList()
-      } else {
-        listOf(
-          ActiveDraftSectionItem(
-            sectionId = "sec_1",
-            sortOrder = 0,
-            isSupersetGroup = false,
-            exercises = listOf(ex),
-            completedSets = sets.filter { it.isCompleted },
-            plannedSets = sets.filter { !it.isCompleted },
-          ),
-        )
-      },
+      sections = if (total == 0) emptyList() else listOf(sampleActiveDraftSection(exercises = listOf(sampleActiveDraftExercise(sets = sets)))),
       showDoneButton = total >= 1 && completedSetCount == total,
     )
   }
-
-  private fun completedCountReps(count: Int): Int = count * 8
 
   private fun createVm(
     observeUseCase: ObserveActiveDraftUseCase = FakeObserveActiveDraftUseCase(sampleDraft()),

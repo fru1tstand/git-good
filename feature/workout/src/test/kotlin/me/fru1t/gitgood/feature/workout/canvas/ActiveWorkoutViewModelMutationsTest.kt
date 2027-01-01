@@ -10,23 +10,13 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
 import me.fru1t.gitgood.core.contracts.workout.SetAttribute
-import me.fru1t.gitgood.core.model.AnchorDimension
-import me.fru1t.gitgood.core.model.AnchorUnitClass
 import me.fru1t.gitgood.core.model.DraftSetCountMode
-import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MeasurementProfile
-import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RirFeedback
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -36,6 +26,10 @@ import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveActiveDraftUseCase
 import me.fru1t.gitgood.feature.workout.entry.SetEntryUiEvent
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,54 +38,19 @@ import org.junit.Test
 class ActiveWorkoutViewModelMutationsTest {
 
   private fun sampleDraft(): ActiveDraftState {
-    val station = StationSnapshot()
     val sets = (1..2).map { idx ->
-      ActiveDraftSetItem(
+      sampleActiveDraftSet(
         setId = "set_$idx",
-        draftExerciseId = "dex_1",
-        exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press",
-        exerciseVersionId = "ex_1_v1",
         sequenceIndex = idx - 1,
-        isCompleted = false,
-        plannedAnchor = 100.0,
-        plannedReactive = 8,
-        stationSnapshot = station,
         effectiveLoadPreviewSi = 45.36,
         predictionTier = 2,
       )
     }
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1",
-      exerciseId = "ex_1",
-      exerciseVersionId = "ex_1_v1",
-      canonicalName = "Bench Press",
-      restSecondsEffective = 120,
-      stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01,
-      sets = sets,
-    )
-    return ActiveDraftState(
-      draftId = "draft_1",
-      state = DraftState.ACTIVE,
-      originType = OriginType.TEMPLATE,
+    return sampleActiveDraftState(
       originLocalDate = LocalDate.of(2026, 1, 15),
       effortSlider = 5,
       isEffortLocked = true,
-      completedSetRowsCount = 0,
-      totalSetRowsCount = 2,
-      totalCompletedExercises = 0,
-      totalCompletedReps = 0,
-      sections = listOf(
-        ActiveDraftSectionItem(
-          sectionId = "sec_1",
-          sortOrder = 0,
-          isSupersetGroup = false,
-          exercises = listOf(ex),
-          completedSets = emptyList(),
-          plannedSets = sets,
-        ),
-      ),
+      sections = listOf(sampleActiveDraftSection(exercises = listOf(sampleActiveDraftExercise(sets = sets)))),
     )
   }
 

@@ -9,11 +9,13 @@ import {
   auditRobolectricPureJvmTests,
   auditSkillsDir,
   auditUiKotlinStaticLints,
+  extractKotlinTestMethods,
 } from './audit-hygiene.mjs';
 import {
   acquireGradleLock,
   buildAndroidPreviewArgs,
   formatAndroidCliError,
+  formatOutDirErrorHint,
   formatRenderedSummary,
   parseArgs as parsePreviewArgs,
   parseRenderedOutputs,
@@ -420,6 +422,87 @@ test('auditRobolectricPureJvmTests flags ViewModel/pure-math Robolectric tests u
     assert.ok(res.warnings.some((w) => w.includes('MathTest.kt')));
     assert.ok(!res.warnings.some((w) => w.includes('ScreenTest.kt')));
     assert.ok(!res.warnings.some((w) => w.includes('DaoTest.kt')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('preview-snap formatOutDirErrorHint emits BypassSandbox hint only for EPERM and EACCES', () => {
+  assert.match(formatOutDirErrorHint({ code: 'EPERM' }), /BypassSandbox: true/);
+  assert.match(formatOutDirErrorHint({ code: 'EACCES' }), /BypassSandbox: true/);
+  assert.equal(formatOutDirErrorHint({ code: 'ENOENT' }), '');
+  assert.equal(formatOutDirErrorHint(null), '');
+});
+
+test('auditRobolectricPureJvmTests detects per-@Test pure-JVM methods while ignoring Compose helpers and string braces', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-robo-pertest-'));
+  try {
+    const featureTestDir = path.join(tmpRoot, 'feature', 'today', 'src', 'test', 'kotlin');
+    fs.mkdirSync(featureTestDir, { recursive: true });
+
+    // (a) Mixed file: 1 Compose @Test + 1 pure-JVM @Test -> warns strictly on pure-JVM @Test
+    // (b) @Test with @Config(...) intermediate annotation + expression-body = runTest { ... } -> warns cleanly
+    // (c) @Test calling local helper private fun renderFoo() { composeRule.setContent { ... } } -> 0 warnings
+    // (d) braces inside string literals val s = "{}" inside @Test
+    const mixedSource = [
+      '@RunWith(RobolectricTestRunner::class)',
+      'class MixedScreenTest {',
+      '  @get:Rule val composeRule = createComposeRule()',
+      '',
+      '  private fun renderFoo() {',
+      '    composeRule.setContent { Text("hi") }',
+      '  }',
+      '',
+      '  @Test',
+      '  fun composeDirectTest() {',
+      '    composeRule.setContent { Text("ok") }',
+      '  }',
+      '',
+      '  @Test',
+      '  fun helperBackedTest() {',
+      '    val braces = "{}"',
+      '    renderFoo()',
+      '    assert(braces == "{}")',
+      '  }',
+      '',
+      '  @Test',
+      '  fun pureMathTest() {',
+      '    val s = "{}"',
+      '    assert(s.length == 2)',
+      '  }',
+      '',
+      '  @Test',
+      '  @Config(qualifiers = "w411dp-h891dp")',
+      '  fun pureExprRunTest() = runTest {',
+      '    val x = "{}"',
+      '    assert(x.isNotEmpty())',
+      '  }',
+      '}',
+    ].join('\n');
+
+    fs.writeFileSync(path.join(featureTestDir, 'MixedScreenTest.kt'), mixedSource, 'utf8');
+
+    // (e) Non-Robolectric pure-JVM file -> 0 warnings
+    fs.writeFileSync(
+      path.join(featureTestDir, 'PureLogicTest.kt'),
+      'class PureLogicTest {\n  @Test fun pureOk() { assert(true) }\n}\n',
+      'utf8',
+    );
+
+    const methods = extractKotlinTestMethods(mixedSource);
+    assert.deepEqual(
+      methods.map((m) => m.name),
+      ['composeDirectTest', 'helperBackedTest', 'pureMathTest', 'pureExprRunTest'],
+    );
+
+    const res = auditRobolectricPureJvmTests(tmpRoot);
+    assert.equal(res.scanned, 2);
+    assert.equal(res.warnings.length, 2);
+    assert.ok(res.warnings.some((w) => w.includes("MixedScreenTest.kt:22: @Test 'pureMathTest'")));
+    assert.ok(res.warnings.some((w) => w.includes("MixedScreenTest.kt:29: @Test 'pureExprRunTest'")));
+    assert.ok(!res.warnings.some((w) => w.includes('composeDirectTest')));
+    assert.ok(!res.warnings.some((w) => w.includes('helperBackedTest')));
+    assert.ok(!res.warnings.some((w) => w.includes('PureLogicTest.kt')));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

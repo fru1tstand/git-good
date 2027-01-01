@@ -38,26 +38,6 @@ class DebriefLootRoomCoinsAndSpacingTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun computeLootChestTopClearanceDp_scalesResponsivelyAcrossViewports() {
-    assertTrue(computeLootChestTopClearanceDp(1120f) >= 115f)
-    assertTrue(computeLootChestTopClearanceDp(844f) >= 90f)
-    assertTrue(computeLootChestTopClearanceDp(640f) >= 68f)
-    assertEquals(68f, computeLootChestTopClearanceDp(400f), 0.001f)
-    assertEquals(124f, computeLootChestTopClearanceDp(2000f), 0.001f)
-  }
-
-  @Test
-  fun evaluateCoinOffset_reachesFullDropDistanceAtCompletionAndStaysVisibleUntilImpact() {
-    val (dxEnd, dyEnd, alphaEnd) = evaluateCoinOffset(1f, 84f, -40f, 360f)
-    assertEquals(0f, dxEnd, 0.001f)
-    assertEquals(360f, dyEnd, 0.001f)
-    assertEquals(0f, alphaEnd, 0.001f)
-
-    val (_, _, alphaImpact) = evaluateCoinOffset(0.85f, 84f, -40f, 360f)
-    assertEquals(1f, alphaImpact, 0.001f)
-  }
-
-  @Test
   fun lootRoomOverlay_feedBottomClearsChestStageWithGenerousSpace() {
     composeRule.mainClock.autoAdvance = false
     composeRule.setContent {

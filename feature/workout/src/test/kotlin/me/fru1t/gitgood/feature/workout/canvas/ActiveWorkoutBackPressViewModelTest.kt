@@ -12,10 +12,7 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftExerciseItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftMuscleSlotItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSectionItem
-import me.fru1t.gitgood.core.contracts.workout.ActiveDraftSetItem
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CompleteSetUseCase
 import me.fru1t.gitgood.core.contracts.workout.FinishWorkoutUseCase
@@ -23,9 +20,7 @@ import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
 import me.fru1t.gitgood.core.model.DraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.OriginType
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.gateway.FakeTimerServiceController
 import me.fru1t.gitgood.core.testing.store.FakePreferencesStore
@@ -34,6 +29,10 @@ import me.fru1t.gitgood.core.testing.usecase.FakeFinishWorkoutUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeMutateDraftUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveActiveDraftUseCase
 import me.fru1t.gitgood.feature.workout.footer.FooterUiEvent
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
+import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,41 +47,26 @@ class ActiveWorkoutBackPressViewModelTest {
     includeEmptySection: Boolean = false,
     muscleSlots: List<ActiveDraftMuscleSlotItem> = emptyList(),
   ): ActiveDraftState {
-    val station = StationSnapshot()
     val sets = (1..(completedCount + plannedCount)).map { idx ->
-      val done = idx <= completedCount
-      ActiveDraftSetItem(
-        setId = "set_$idx", draftExerciseId = "dex_1", exerciseId = "ex_1",
-        exerciseCanonicalName = "Bench Press", exerciseVersionId = "ex_1_v1",
-        sequenceIndex = idx - 1, isCompleted = done, plannedAnchor = 100.0, plannedReactive = 8,
-        actualAnchor = if (done) 100.0 else null, actualReactive = if (done) 8 else null,
-        stationSnapshot = station,
+      sampleActiveDraftSet(
+        setId = "set_$idx",
+        sequenceIndex = idx - 1,
+        isCompleted = idx <= completedCount,
       )
     }
-    val ex = ActiveDraftExerciseItem(
-      draftExerciseId = "dex_1", exerciseId = "ex_1", exerciseVersionId = "ex_1_v1",
-      canonicalName = "Bench Press", restSecondsEffective = 120, stationSnapshot = station,
-      measurementProfile = MeasurementProfile.P01, sets = sets,
-    )
+    val ex = sampleActiveDraftExercise(sets = sets)
     val sections = if (sets.isNotEmpty() || includeEmptySection) {
-      listOf(
-        ActiveDraftSectionItem(
-          sectionId = "sec_1", sortOrder = 0, isSupersetGroup = false, exercises = listOf(ex),
-          completedSets = sets.filter { it.isCompleted }, plannedSets = sets.filterNot { it.isCompleted },
-        ),
-      )
-    } else emptyList()
-    return ActiveDraftState(
+      listOf(sampleActiveDraftSection(exercises = listOf(ex)))
+    } else {
+      emptyList()
+    }
+    return sampleActiveDraftState(
       draftId = "draft_back",
       state = if (completedCount > 0) DraftState.ACTIVE else DraftState.DRAFT,
-      originType = OriginType.TEMPLATE,
       originLocalDate = LocalDate.of(2026, 2, 12),
       effortSlider = 5,
       isEffortLocked = true,
-      completedSetRowsCount = completedCount,
-      totalSetRowsCount = sets.size,
       totalCompletedExercises = if (sets.isNotEmpty() && completedCount == sets.size) 1 else 0,
-      totalCompletedReps = completedCount * 8,
       sections = sections,
       muscleSlots = muscleSlots,
     )

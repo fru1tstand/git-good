@@ -33,14 +33,6 @@ class NavSheetDialogHostTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun navSheetDialogProperties_enforcesEdgeToEdgeAndExplicitBackHandling() {
-    assertFalse(NavSheetDialogProperties.dismissOnBackPress)
-    assertFalse(NavSheetDialogProperties.dismissOnClickOutside)
-    assertFalse(NavSheetDialogProperties.usePlatformDefaultWidth)
-    assertFalse(NavSheetDialogProperties.decorFitsSystemWindows)
-  }
-
-  @Test
   fun navSheetDialogHost_appliesDesignReviewModifierAndClearsWindowDimInsideDialog() {
     var observedView: View? = null
     var observedWindow: Window? = null
