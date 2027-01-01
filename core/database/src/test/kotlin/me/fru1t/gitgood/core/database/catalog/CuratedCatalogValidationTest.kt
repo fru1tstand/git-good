@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.DefaultCatalogPayload
 import me.fru1t.gitgood.core.model.DefaultStarterPlansPayload
 import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseFamily
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
@@ -33,9 +34,18 @@ class CuratedCatalogValidationTest {
     assertEquals(16, catalog.stationPresets.size)
     assertEquals(12, catalog.measurementProfiles.size)
     assertEquals(58, catalog.exerciseFamilies.size)
-    assertEquals(259, catalog.exercises.size)
+    assertEquals(260, catalog.exercises.size)
     assertEquals(111, catalog.exercises.count { it.enabledByDefault })
-    assertEquals(148, catalog.exercises.count { !it.enabledByDefault })
+    assertEquals(149, catalog.exercises.count { !it.enabledByDefault })
+
+    val cableChestPress = catalog.exercises.firstOrNull { it.id == "ex_cable_chest_press" }
+    assertNotNull("Expected ex_cable_chest_press in default_catalog.json", cableChestPress)
+    assertEquals("Cable Chest Press", cableChestPress!!.canonicalName)
+    assertEquals("fam_horizontal_chest_press", cableChestPress.familyId)
+    assertEquals(EquipmentType.CABLE, cableChestPress.equipmentType)
+    assertEquals("preset_dual_cable", cableChestPress.defaultStationPresetId)
+    assertEquals(LoadMode.SYMMETRIC_PER_SIDE, cableChestPress.defaultLoadMode)
+    assertFalse(cableChestPress.enabledByDefault)
 
     val presetIds = catalog.stationPresets.map { it.id }.toSet()
     assertEquals("Station preset IDs must be unique", catalog.stationPresets.size, presetIds.size)

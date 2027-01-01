@@ -22,6 +22,68 @@ internal data class PrBaselineRecord(
  */
 internal object PrEvaluationHelper {
 
+  /**
+   * Stateful sequential tracker for ordered sets within a draft exercise, keyed by
+   * `(exerciseId, pinnedTupleKey)` so swapped sets never leak projected baselines across exercises.
+   * Actual completed sets compare only against prior actual sets; uncompleted planned sets compare
+   * against prior actual + prior planned PR-eligible sets so identical targets don't duplicate PR pills.
+   */
+  internal class DraftExercisePrTracker {
+    private val completedBaselinesByKey = HashMap<Pair<String, String>, MutableList<PrBaselineRecord>>()
+    private val projectedBaselinesByKey = HashMap<Pair<String, String>, MutableList<PrBaselineRecord>>()
+
+    fun evaluateAndTrack(
+      set: DraftSet,
+      setExerciseId: String,
+      effectiveSi: Double,
+      anchorUnitClass: AnchorUnitClass,
+      bodyweightFraction: Double,
+      historyBaselines: List<PrBaselineRecord>,
+      ke: Double,
+      isCutShort: Boolean,
+    ): Set<PrType> {
+      val key = setExerciseId to set.pinnedTupleKey
+      val priorSameSession = if (set.isCompleted) {
+        completedBaselinesByKey[key].orEmpty()
+      } else {
+        projectedBaselinesByKey[key].orEmpty()
+      }
+      val prTypes = evaluateDraftSetPrTypes(
+        set = set,
+        effectiveSi = effectiveSi,
+        anchorUnitClass = anchorUnitClass,
+        bodyweightFraction = bodyweightFraction,
+        priorBaselines = historyBaselines + priorSameSession,
+        ke = ke,
+        isCutShort = isCutShort,
+      )
+      if (set.attributes.isEligibleForPr && !isCutShort) {
+        if (set.isCompleted) {
+          val effR = if (set.isUnilateralSplit && set.actualReactiveLeft != null && set.actualReactiveRight != null) {
+            min(set.actualReactiveLeft!!, set.actualReactiveRight!!)
+          } else {
+            set.actualReactive ?: 0
+          }
+          if (effR > 0) {
+            val record = PrBaselineRecord(effectiveSi, effR)
+            completedBaselinesByKey.getOrPut(key) { ArrayList() }.add(record)
+            projectedBaselinesByKey.getOrPut(key) { ArrayList() }.add(record)
+          }
+        } else if (set.plannedAnchor != null || bodyweightFraction > 0.0) {
+          val effR = if (set.isUnilateralSplit && set.plannedReactiveLeft != null && set.plannedReactiveRight != null) {
+            min(set.plannedReactiveLeft!!, set.plannedReactiveRight!!)
+          } else {
+            set.plannedReactive ?: 0
+          }
+          if (effR > 0) {
+            projectedBaselinesByKey.getOrPut(key) { ArrayList() }.add(PrBaselineRecord(effectiveSi, effR))
+          }
+        }
+      }
+      return prTypes
+    }
+  }
+
   fun evaluatePrFlags(
     candidateEffectiveSi: Double,
     candidateReactive: Int,

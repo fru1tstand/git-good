@@ -28,6 +28,12 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 /**
  * Floating Obsidian Forge 3-column pill footer shared by Active Workout and Manual Workout
  * Builder, with optional trailing CTA slot (e.g., `DONE!`).
+ *
+ * @param matchTrailingHeight Attaches `Modifier.height(IntrinsicSize.Min)` to the outer row so
+ *   trailing CTAs using `Modifier.fillMaxHeight()` stay bounded to the pill height. Callers whose
+ *   `trailingContent` uses `fillMaxHeight()` inside `AnimatedVisibility` MUST pass `true`
+ *   unconditionally rather than binding it to visibility state, otherwise exit frames measure
+ *   without `IntrinsicSize.Min` and expand `fillMaxHeight()` to full screen height.
  */
 @Composable
 fun PinnedThreeColumnFooterBar(

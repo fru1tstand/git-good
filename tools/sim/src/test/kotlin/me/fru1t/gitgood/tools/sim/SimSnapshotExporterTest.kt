@@ -142,9 +142,10 @@ class SimSnapshotExporterTest {
     val loaded = SimCatalogLoader.loadSeedRecords()
     assertEquals(16, loaded.stationPresets.size)
     assertEquals(58, loaded.families.size)
-    assertEquals(259, loaded.exercises.size)
-    assertEquals(259, loaded.versions.size)
+    assertEquals(260, loaded.exercises.size)
+    assertEquals(260, loaded.versions.size)
     assertTrue(loaded.exercises.any { it.canonicalName == "Squat" })
+    assertTrue(loaded.exercises.any { it.canonicalName == "Cable Chest Press" })
     assertTrue(loaded.exercises.all { it.activeVersionId.isNotBlank() })
   }
 }

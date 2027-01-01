@@ -1,7 +1,6 @@
 package me.fru1t.gitgood.core.domain.workout
 
 import javax.inject.Inject
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -113,68 +112,60 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           ?: XpEconomyConfig.Default.fallbackRestSeconds
 
         val orderedSets = exAgg.sets.sortedBy { it.sequenceIndex }
-        val completedBefore = ArrayList<PrBaselineRecord>()
+        val prTracker = PrEvaluationHelper.DraftExercisePrTracker()
 
         val mappedSets = orderedSets.map { dSet ->
           totalRows += 1
           val setExInfo = byVersionId[dSet.exerciseVersionId] ?: exInfo
           val setUnitClass = setExInfo?.activeVersion?.measurementProfile?.anchorUnitClass ?: unitClass
-        val setBwFrac = setExInfo?.exercise?.bodyweightFraction
-          ?: canonicalEx?.bodyweightFraction
-          ?: dSet.stationSnapshot.bodyweightFraction
-        val displayAnchor = if (dSet.isCompleted) {
-          dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0
-        } else {
-          dSet.plannedAnchor ?: 0.0
-        }
-        val dualLoad = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
-          rawAnchor = displayAnchor,
-          station = dSet.stationSnapshot,
-          anchorUnitClass = setUnitClass,
-          bodyweightFraction = setBwFrac,
-          bwEffKg = bwEffKg,
-        )
-        val effLoadPreview = dualLoad.totalEffectiveLoadSi
-
-        val setExId = setExInfo?.exercise?.uuid ?: exAgg.exercise.exerciseId
-        val setHistory = historyByExercise.getOrPut(setExId) {
-          WorkoutAnalyticsHelpers.extractHistorySets(commits, setExId, null)
-        }.filter { it.pinnedTupleKey == dSet.pinnedTupleKey }
-        val ke = calib.exerciseCalibrations.firstOrNull {
-          it.exerciseId == setExId && it.pinnedTupleKey == dSet.pinnedTupleKey
-        }?.ke ?: PredictionMath.DEFAULT_DECAY_KE
-        val baselines = PrEvaluationHelper.toHistoryBaselineRecords(setHistory) + completedBefore
-
-        val evaluatedPrTypes = PrEvaluationHelper.evaluateDraftSetPrTypes(
-          set = dSet,
-          effectiveSi = effLoadPreview,
-          anchorUnitClass = setUnitClass,
-          bodyweightFraction = setBwFrac,
-          priorBaselines = baselines,
-          ke = ke,
-          isCutShort = exAgg.exercise.isCutShort,
-        )
-        if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
-          hasManualPins = true
-        }
-        if (dSet.isCompleted) {
-          completedRows += 1
-          completedReps += if (
-            dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null
-          ) {
-            ((dSet.actualReactiveLeft!! + dSet.actualReactiveRight!!) / 2.0).roundToInt()
+          val setBwFrac = setExInfo?.exercise?.bodyweightFraction
+            ?: canonicalEx?.bodyweightFraction
+            ?: dSet.stationSnapshot.bodyweightFraction
+          val displayAnchor = if (dSet.isCompleted) {
+            dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0
           } else {
-            dSet.actualReactive ?: 0
+            dSet.plannedAnchor ?: 0.0
           }
-          if (dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
-            val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
-              min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
+          val dualLoad = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
+            rawAnchor = displayAnchor,
+            station = dSet.stationSnapshot,
+            anchorUnitClass = setUnitClass,
+            bodyweightFraction = setBwFrac,
+            bwEffKg = bwEffKg,
+          )
+          val effLoadPreview = dualLoad.totalEffectiveLoadSi
+
+          val setExId = setExInfo?.exercise?.uuid ?: exAgg.exercise.exerciseId
+          val setHistory = historyByExercise.getOrPut(setExId) {
+            WorkoutAnalyticsHelpers.extractHistorySets(commits, setExId, null)
+          }.filter { it.pinnedTupleKey == dSet.pinnedTupleKey }
+          val ke = calib.exerciseCalibrations.firstOrNull {
+            it.exerciseId == setExId && it.pinnedTupleKey == dSet.pinnedTupleKey
+          }?.ke ?: PredictionMath.DEFAULT_DECAY_KE
+
+          val evaluatedPrTypes = prTracker.evaluateAndTrack(
+            set = dSet,
+            setExerciseId = setExId,
+            effectiveSi = effLoadPreview,
+            anchorUnitClass = setUnitClass,
+            bodyweightFraction = setBwFrac,
+            historyBaselines = PrEvaluationHelper.toHistoryBaselineRecords(setHistory),
+            ke = ke,
+            isCutShort = exAgg.exercise.isCutShort,
+          )
+          if (!dSet.isCompleted && (dSet.isAnchorPinned || dSet.isReactivePinned)) {
+            hasManualPins = true
+          }
+          if (dSet.isCompleted) {
+            completedRows += 1
+            completedReps += if (
+              dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null
+            ) {
+              ((dSet.actualReactiveLeft!! + dSet.actualReactiveRight!!) / 2.0).roundToInt()
             } else {
               dSet.actualReactive ?: 0
             }
-            if (effR > 0) completedBefore.add(PrBaselineRecord(effLoadPreview, effR))
           }
-        }
 
           ActiveDraftSetItem(
             setId = dSet.id,

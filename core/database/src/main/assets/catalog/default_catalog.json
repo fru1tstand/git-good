@@ -7851,6 +7851,34 @@
         "Mountain Climbers (Timed)",
         "Mountain Climber"
       ]
+    },
+    {
+      "id": "ex_cable_chest_press",
+      "uuid": "ex_cable_chest_press",
+      "canonicalName": "Cable Chest Press",
+      "familyId": "fam_horizontal_chest_press",
+      "measurementProfileId": "P01",
+      "equipmentType": "CABLE",
+      "defaultStationPresetId": "preset_dual_cable",
+      "defaultLoadMode": "SYMMETRIC_PER_SIDE",
+      "bodyweightFraction": 0,
+      "fixtures": [],
+      "movementVerb": "PRESS",
+      "muscleCredits": {
+        "CHEST": 1,
+        "TRICEPS": 0.5,
+        "SHOULDERS": 0.5
+      },
+      "subRegionOverrides": null,
+      "setupNotes": "Set both pulleys to chest height, stagger stance, and press handles forward horizontally.",
+      "defaultRestSeconds": 120,
+      "systemicCostFactor": 1.05,
+      "enabledByDefault": false,
+      "aliases": [
+        "Standing Cable Chest Press",
+        "Seated Cable Chest Press",
+        "Chest Press (Cable)"
+      ]
     }
   ]
 }

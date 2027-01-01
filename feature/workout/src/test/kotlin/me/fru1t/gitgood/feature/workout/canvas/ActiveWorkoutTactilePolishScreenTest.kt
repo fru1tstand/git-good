@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import me.fru1t.gitgood.feature.workout.sampleActiveDraftExercise
 import me.fru1t.gitgood.feature.workout.sampleActiveDraftSection
 import me.fru1t.gitgood.feature.workout.sampleActiveDraftSet
 import me.fru1t.gitgood.feature.workout.sampleActiveDraftState
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -220,5 +222,87 @@ class ActiveWorkoutTactilePolishScreenTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("workout_footer_drawer").assertIsDisplayed()
     composeRule.onNodeWithTag("footer_drawer_content").assertIsDisplayed()
+  }
+
+  @Test
+  fun completingEarlySetsAnimatesSlideUpWithoutCurrentDrift() {
+    composeRule.mainClock.autoAdvance = false
+    fun multiExState(completedIds: Set<String>): ActiveWorkoutUiState {
+      val sections = (0 until 4).map { exIdx ->
+        val exSets = (1..3).map { s ->
+          val num = exIdx * 3 + s
+          buildSet("s$num", s - 1, completed = "s$num" in completedIds, isPr = false)
+            .copy(draftExerciseId = "dex_${exIdx + 1}")
+        }
+        val ex = sampleExercise.copy(
+          draftExerciseId = "dex_${exIdx + 1}",
+          canonicalName = "Exercise ${exIdx + 1}",
+          sets = exSets,
+        )
+        sampleActiveDraftSection(sectionId = "sec_${exIdx + 1}", sortOrder = exIdx, exercises = listOf(ex))
+      }
+      val draft = sampleActiveDraftState(
+        draftId = "draft_slide_drift",
+        state = if (completedIds.isEmpty()) DraftState.DRAFT else DraftState.ACTIVE,
+        originLocalDate = LocalDate.of(2026, 2, 10),
+        copiedFromTemplateName = "Push Day",
+        effortSlider = 3,
+        isEffortLocked = false,
+        sections = sections,
+      )
+      return ActiveWorkoutUiMapper.map(draft, TimerSnapshot(elapsedWorkoutMs = 25_000L), UnitSystem.IMPERIAL, CanvasInteractionFlags())
+    }
+
+    val completed = linkedSetOf<String>()
+    var uiState by mutableStateOf(multiExState(completed))
+    composeRule.setContent {
+      GitGoodTheme { ActiveWorkoutContent(state = uiState, onEvent = {}) }
+    }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(120L)
+    composeRule.mainClock.advanceTimeByFrame()
+
+    val anchorTolerancePx = with(composeRule.density) { 32.dp.toPx() }
+    val initialSet1Top = composeRule.onNodeWithTag("workout_set_s1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+
+    fun completeAndVerify(setId: String, nextSetId: String, checkMidSlide: Boolean) {
+      val preTop = composeRule.onNodeWithTag("workout_set_$setId", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+      completed += setId
+      uiState = multiExState(completed.toSet())
+      composeRule.mainClock.advanceTimeByFrame()
+      composeRule.mainClock.advanceTimeBy(80L)
+      composeRule.mainClock.advanceTimeByFrame()
+      composeRule.onNodeWithTag("workout_set_$setId", useUnmergedTree = true).assertIsDisplayed()
+      val midTop = composeRule.onNodeWithTag("workout_set_$setId", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+      composeRule.mainClock.advanceTimeBy(360L)
+      composeRule.mainClock.advanceTimeByFrame()
+      val settledNode = composeRule.onAllNodesWithTag("workout_set_$setId", useUnmergedTree = true)
+        .fetchSemanticsNodes().firstOrNull()
+      if (checkMidSlide) {
+        assertTrue(
+          "$setId must slide up smoothly at 80ms (mid=$midTop < pre=$preTop)",
+          midTop < preTop - 1f,
+        )
+        if (settledNode != null) {
+          assertTrue(
+            "$setId must continue upward after 80ms (settled=${settledNode.boundsInRoot.top} < mid=$midTop)",
+            midTop > settledNode.boundsInRoot.top + 1f,
+          )
+        } else {
+          assertTrue("$setId settled off top only when crossing multiple headers ($setId)", setId == "s4")
+        }
+      }
+      composeRule.onNodeWithTag("workout_set_${nextSetId}_current_ribbon", useUnmergedTree = true).assertIsDisplayed()
+      val nextTop = composeRule.onNodeWithTag("workout_set_$nextSetId", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+      assertTrue(
+        "Next current set $nextSetId drifted: top=$nextTop vs initialSet1Top=$initialSet1Top",
+        kotlin.math.abs(nextTop - initialSet1Top) <= anchorTolerancePx,
+      )
+    }
+
+    completeAndVerify("s1", "s2", checkMidSlide = false)
+    completeAndVerify("s2", "s3", checkMidSlide = true)
+    completeAndVerify("s3", "s4", checkMidSlide = false)
+    completeAndVerify("s4", "s5", checkMidSlide = true)
   }
 }

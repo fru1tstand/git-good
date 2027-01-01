@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,14 +50,17 @@ class CatalogAssetSeedTest {
     assertTrue(firstResult.loaded)
     assertEquals(16, firstResult.stationPresetsInserted)
     assertEquals(58, firstResult.familiesInserted)
-    assertEquals(259, firstResult.exercisesInserted)
+    assertEquals(260, firstResult.exercisesInserted)
     assertEquals(8, firstResult.starterWorkoutsInserted)
     assertEquals(2, firstResult.starterRotationsInserted)
 
     val catalogDao = db.catalogDao()
     val planningDao = db.planningDao()
-    assertEquals(259, catalogDao.getAllExercises().size)
-    assertEquals(259, catalogDao.getAllVersions().size)
+    assertEquals(260, catalogDao.getAllExercises().size)
+    assertEquals(260, catalogDao.getAllVersions().size)
+    val cableChestPress = catalogDao.getAllExercises().firstOrNull { it.catalogSlug == "ex_cable_chest_press" }
+    assertNotNull(cableChestPress)
+    assertTrue(cableChestPress!!.isHidden)
     assertEquals(58, catalogDao.getAllFamilies().size)
     assertEquals(16, catalogDao.getAllStationPresets().size)
     assertEquals(8, planningDao.countTemplates())
@@ -77,7 +81,7 @@ class CatalogAssetSeedTest {
     assertEquals(0, secondResult.stationPresetsInserted)
     assertEquals(0, secondResult.starterWorkoutsInserted)
     assertEquals(0, secondResult.starterRotationsInserted)
-    assertEquals(259, catalogDao.getAllExercises().size)
+    assertEquals(260, catalogDao.getAllExercises().size)
     assertEquals(7, planningDao.countTemplates())
     assertEquals(1, planningDao.countBranches())
     assertEquals("My Bench", catalogDao.getExerciseById(bench.uuid)!!.canonicalName)

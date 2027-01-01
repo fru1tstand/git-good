@@ -199,7 +199,8 @@ internal object ScrimAnalyticsBuilder {
     chips: Map<String, LiveAdjustmentChip>,
   ): List<ActiveDraftSetItem> {
     val unitClass = detail.activeVersion.measurementProfile.anchorUnitClass
-    val completedBefore = ArrayList<PrBaselineRecord>()
+    val historyBaselines = PrEvaluationHelper.toHistoryBaselineRecords(tupleHistory)
+    val prTracker = PrEvaluationHelper.DraftExercisePrTracker()
     return exAgg.sets.sortedBy { it.sequenceIndex }.map { dSet ->
       val anchor = if (dSet.isCompleted) (dSet.actualAnchor ?: dSet.plannedAnchor ?: 0.0) else (dSet.plannedAnchor ?: 0.0)
       val dual = WorkoutAnalyticsHelpers.resolveDualEffectiveLoadSi(
@@ -210,24 +211,16 @@ internal object ScrimAnalyticsBuilder {
         bwEffKg = bwEffKg,
       )
       val effSi = dual.totalEffectiveLoadSi
-      val baselines = PrEvaluationHelper.toHistoryBaselineRecords(tupleHistory) + completedBefore
-      val prTypes = PrEvaluationHelper.evaluateDraftSetPrTypes(
+      val prTypes = prTracker.evaluateAndTrack(
         set = dSet,
+        setExerciseId = detail.exercise.uuid,
         effectiveSi = effSi,
         anchorUnitClass = unitClass,
         bodyweightFraction = detail.exercise.bodyweightFraction,
-        priorBaselines = baselines,
+        historyBaselines = historyBaselines,
         ke = ke,
         isCutShort = exAgg.exercise.isCutShort,
       )
-      if (dSet.isCompleted && dSet.attributes.isEligibleForPr && !exAgg.exercise.isCutShort) {
-        val effR = if (dSet.isUnilateralSplit && dSet.actualReactiveLeft != null && dSet.actualReactiveRight != null) {
-          min(dSet.actualReactiveLeft!!, dSet.actualReactiveRight!!)
-        } else {
-          dSet.actualReactive ?: 0
-        }
-        if (effR > 0) completedBefore.add(PrBaselineRecord(effSi, effR))
-      }
       ActiveDraftSetItem(
         setId = dSet.id,
         draftExerciseId = dSet.draftExerciseId,

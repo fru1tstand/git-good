@@ -250,7 +250,7 @@ internal fun LootRoomCardFeedLayer(
       .height(with(density) { activeHeightPx.toDp() }),
   ) {
     val applyEdgeFade = !isClosing || validNestle != null
-    LazyColumn(
+    val feedList = LazyColumn(
       state = listState,
       modifier = Modifier
         .fillMaxSize()
@@ -264,7 +264,7 @@ internal fun LootRoomCardFeedLayer(
           maxBandFraction = 0.14f,
           maxBandHeight = 28.dp,
         ),
-      contentPadding = PaddingValues(start = 30.dp, end = 30.dp, bottom = bottomHeadroomDp),
+      contentPadding = PaddingValues(bottom = bottomHeadroomDp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       itemsIndexed(items = allItems.take(visibleCardCount), key = { idx, it -> "${it.label}_$idx" }) { idx, item ->
@@ -272,7 +272,9 @@ internal fun LootRoomCardFeedLayer(
           item = item,
           instant = skipped,
           restingBlend = validNestle?.borderRestingBlend ?: 0f,
-          modifier = Modifier.animateItem(fadeOutSpec = null).onGloballyPositioned { onCardPositioned(idx, it.boundsInRoot()) },
+          horizontalInset = 30.dp,
+          onCardPositioned = { onCardPositioned(idx, it) },
+          modifier = Modifier.testTag("debrief_loot_slam_item_$idx"),
         )
       }
     }

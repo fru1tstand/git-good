@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,10 +22,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -51,6 +56,8 @@ internal fun SlammingLootRewardCard(
   item: LootLineItem,
   instant: Boolean,
   restingBlend: Float = 0f,
+  horizontalInset: Dp = 0.dp,
+  onCardPositioned: ((Rect) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val slamScale = remember { Animatable(if (instant) 1f else LOOT_CARD_SLAM_START_SCALE) }
@@ -75,13 +82,25 @@ internal fun SlammingLootRewardCard(
     label = "slam_card_xp",
   )
 
-  // Measure layout slot on outer Box so transient slam scale does not distort card spawn bounds.
-  Box(modifier = modifier.fillMaxWidth()) {
+  // Apply horizontalInset inside full-width item and measure after padding so slamScale extends into gutters unclipped.
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(horizontal = horizontalInset)
+      .then(
+        if (onCardPositioned != null) {
+          Modifier.onGloballyPositioned { coords -> onCardPositioned(coords.boundsInRoot()) }
+        } else {
+          Modifier
+        },
+      ),
+  ) {
     LootRewardCard(
       item = item,
       displayXp = if (instant) item.xpAmount else animatedXp,
       restingBlend = restingBlend,
       modifier = Modifier.graphicsLayer {
+        clip = false
         scaleX = slamScale.value
         scaleY = slamScale.value
         translationY = slamTy.value

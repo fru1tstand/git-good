@@ -1,14 +1,21 @@
 package me.fru1t.gitgood.feature.workout.footer
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.workout.TimerMode
 import me.fru1t.gitgood.core.model.DraftSetCountMode
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -274,5 +282,63 @@ class FooterDrawerScreenTest {
     val rightGap = ((progressBounds.left + progressBounds.right) / 2f) - secondaryCenterX
     assertTrue("Middle column should stay centered inside pill", abs(barCenterX - secondaryCenterX) < 12f)
     assertTrue("Columns should be evenly spaced", abs(leftGap - rightGap) < 12f)
+  }
+
+  @Test
+  @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+  fun doneButtonExitTransitionKeepsFooterHeightBoundedAndAnchoredAtBottom() {
+    composeRule.mainClock.autoAdvance = false
+    var footerState by mutableStateOf(
+      FooterUiState(
+        elapsedFormatted = "12:34",
+        timerMode = TimerMode.REST_COUNTDOWN,
+        restRemainingMs = null,
+        restRemainingFormatted = "00:00",
+        completedSets = 6,
+        totalSets = 6,
+        completedReps = 48,
+        showDoneButton = true,
+        isDrawerOpen = false,
+      ),
+    )
+    var maxDoneHeightPx = 0f
+
+    composeRule.setContent {
+      maxDoneHeightPx = with(LocalDensity.current) { 72.dp.toPx() }
+      GitGoodTheme {
+        Box(modifier = Modifier.fillMaxSize()) {
+          Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            PinnedWorkoutFooterBar(state = footerState, onEvent = {})
+          }
+        }
+      }
+    }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(300L)
+    composeRule.mainClock.advanceTimeByFrame()
+
+    val initialBarBounds = composeRule.onNodeWithTag("workout_footer_bar", useUnmergedTree = true)
+      .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    val initialDoneBounds = composeRule.onNodeWithTag("workout_footer_done_button", useUnmergedTree = true)
+      .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertTrue("Initial DONE height ${initialDoneBounds.height} <= $maxDoneHeightPx", initialDoneBounds.height <= maxDoneHeightPx)
+
+    footerState = footerState.copy(totalSets = 9, showDoneButton = false)
+    for (stepMs in listOf(32L, 68L, 80L)) {
+      composeRule.mainClock.advanceTimeBy(stepMs)
+      composeRule.mainClock.advanceTimeByFrame()
+      val barBounds = composeRule.onNodeWithTag("workout_footer_bar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+      assertTrue("Footer jumped during DONE exit: ${initialBarBounds.top} vs ${barBounds.top}", abs(barBounds.top - initialBarBounds.top) <= 4f)
+      composeRule.onAllNodesWithTag("workout_footer_done_button", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { node ->
+        assertTrue("DONE expanded during exit: ${node.boundsInRoot.height} > $maxDoneHeightPx", node.boundsInRoot.height <= maxDoneHeightPx)
+      }
+    }
+
+    composeRule.mainClock.advanceTimeBy(400L)
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.onNodeWithTag("workout_footer_done_button", useUnmergedTree = true).assertDoesNotExist()
+    val finalBarBounds = composeRule.onNodeWithTag("workout_footer_bar", useUnmergedTree = true)
+      .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    assertTrue("Footer shifted after DONE exit: ${initialBarBounds.top} vs ${finalBarBounds.top}", abs(finalBarBounds.top - initialBarBounds.top) <= 4f)
   }
 }

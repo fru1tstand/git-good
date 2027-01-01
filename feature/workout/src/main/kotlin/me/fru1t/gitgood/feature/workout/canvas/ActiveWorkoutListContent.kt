@@ -38,7 +38,7 @@ import me.fru1t.gitgood.core.ui.components.CompactEffortStrip
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 
 private val ListItemPlacementEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-private val ListItemPlacementSpec = tween<IntOffset>(durationMillis = 220, easing = ListItemPlacementEasing)
+private val ListItemPlacementSpec = tween<IntOffset>(durationMillis = 280, easing = ListItemPlacementEasing)
 private val ListItemFadeSpec = tween<Float>(durationMillis = 180, easing = ListItemPlacementEasing)
 
 private fun LazyItemScope.workoutAnimateItem(): Modifier = Modifier.animateItem(
@@ -63,7 +63,7 @@ fun ActiveWorkoutSetList(
   val scope = rememberCoroutineScope()
   val dragController = rememberActiveWorkoutDragController()
   var draftSlider by remember(content.effortSlider) { mutableFloatStateOf(content.effortSlider.toFloat()) }
-  val burstingPrSetIdsState = rememberBurstingPrSetIds(content)
+  val completedAnimStates = rememberCompletedSetAnimStates(content)
   val popState = rememberEffortCascadeController(content, listState)
   var preLockTooltipSetId by remember(content.draftId) { mutableStateOf<String?>(null) }
   val isEffortStripVisible by remember(listState) {
@@ -156,7 +156,7 @@ fun ActiveWorkoutSetList(
       unifiedCompletedBlockItems(
         content = content,
         unitSystem = state.unitSystem,
-        burstingPrSetIdsState = burstingPrSetIdsState,
+        animStates = completedAnimStates,
         onEvent = onEvent,
         itemAnimModifier = { workoutAnimateItem() },
       )
@@ -206,43 +206,44 @@ fun ActiveWorkoutSetList(
                   set.setId in popState.pendingWaveRevealSetIds
                 val displaySet = if (holdPreLock) popState.preLockDisplaySets[set.setId] ?: set else set
                 val displayIsEffortLocked = if (holdPreLock) false else content.isEffortLocked
-                PlannedSetDragRowItem(
-                  section = section,
-                  set = displaySet,
-                  rowIndex = idx,
-                  supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
-                  isCurrentSet = set.setId == content.nextUncompletedSetId,
-                  isEffortLocked = displayIsEffortLocked,
-                  unitSystem = state.unitSystem,
-                  showTier0Tooltip = showTier0Tooltip,
-                  onDismissTier0Tooltip = dismissTier0Tooltip,
-                  anchorPopTrigger = popState.anchorPopTriggers[set.setId] ?: 0,
-                  reactivePopTrigger = popState.reactivePopTriggers[set.setId] ?: 0,
-                  completePopTrigger = popState.completePopTriggers[set.setId] ?: 0,
-                  onDisabledCompleteTap = { preLockTooltipSetId = set.setId },
-                  showPreLockTooltip = preLockTooltipSetId == set.setId && !displayIsEffortLocked,
-                  showPreLockGoToEffort = !isEffortStripVisible,
-                  onGoToSessionEffort = {
-                    preLockTooltipSetId = null
-                    scope.launch { listState.animateScrollToItem(1) }
-                  },
-                  onDismissPreLockTooltip = { preLockTooltipSetId = null },
-                  isSwipeDeleteEnabled = isUserScrollEnabled,
-                  isDeleteRevealed = revealedDeleteSetId == set.setId,
-                  onDeleteRevealChanged = { open ->
-                    revealedDeleteSetId = if (open) {
-                      set.setId
-                    } else if (revealedDeleteSetId == set.setId) {
-                      null
-                    } else {
-                      revealedDeleteSetId
-                    }
-                  },
-                  targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
-                  controller = dragController,
-                  onEvent = onEvent,
-                  modifier = workoutAnimateItem(),
-                )
+                Box(modifier = workoutAnimateItem()) {
+                  PlannedSetDragRowItem(
+                    section = section,
+                    set = displaySet,
+                    rowIndex = idx,
+                    supersetSlotIndex = exerciseSlotById[set.draftExerciseId] ?: 0,
+                    isCurrentSet = set.setId == content.nextUncompletedSetId,
+                    isEffortLocked = displayIsEffortLocked,
+                    unitSystem = state.unitSystem,
+                    showTier0Tooltip = showTier0Tooltip,
+                    onDismissTier0Tooltip = dismissTier0Tooltip,
+                    anchorPopTrigger = popState.anchorPopTriggers[set.setId] ?: 0,
+                    reactivePopTrigger = popState.reactivePopTriggers[set.setId] ?: 0,
+                    completePopTrigger = popState.completePopTriggers[set.setId] ?: 0,
+                    onDisabledCompleteTap = { preLockTooltipSetId = set.setId },
+                    showPreLockTooltip = preLockTooltipSetId == set.setId && !displayIsEffortLocked,
+                    showPreLockGoToEffort = !isEffortStripVisible,
+                    onGoToSessionEffort = {
+                      preLockTooltipSetId = null
+                      scope.launch { listState.animateScrollToItem(1) }
+                    },
+                    onDismissPreLockTooltip = { preLockTooltipSetId = null },
+                    isSwipeDeleteEnabled = isUserScrollEnabled,
+                    isDeleteRevealed = revealedDeleteSetId == set.setId,
+                    onDeleteRevealChanged = { open ->
+                      revealedDeleteSetId = if (open) {
+                        set.setId
+                      } else if (revealedDeleteSetId == set.setId) {
+                        null
+                      } else {
+                        revealedDeleteSetId
+                      }
+                    },
+                    targetPropagationPrompt = content.targetPropagationPrompt?.takeIf { it.sourceSetId == set.setId },
+                    controller = dragController,
+                    onEvent = onEvent,
+                  )
+                }
               }
             }
           }

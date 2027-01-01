@@ -185,10 +185,9 @@ internal fun rememberEffortCascadeController(
   }
 }
 
-/**
- * Keeps the newly promoted `CURRENT` planned set at the exact viewport Y offset occupied by
- * the just-completed set, waiting 1 composition frame for `COMPLETED` / RIR layout changes.
- */
+private class TrackedAnchorOffset(var setId: String?, var offsetPx: Int = 0)
+
+/** Keeps newly promoted `CURRENT` planned set at the exact viewport Y of the prior set. */
 @Composable
 internal fun rememberNextSetAutoScroll(
   content: ActiveWorkoutSuccessContent,
@@ -196,18 +195,17 @@ internal fun rememberNextSetAutoScroll(
   listState: LazyListState,
 ) {
   val currentState by rememberUpdatedState(state)
-  var lastCurrentSetOffsetPx by remember(content.draftId) { mutableIntStateOf(0) }
+  val currentNextId by rememberUpdatedState(content.nextUncompletedSetId)
+  val trackedAnchor = remember(content.draftId) { TrackedAnchorOffset(content.nextUncompletedSetId) }
   var prevNextSetId by remember(content.draftId) { mutableStateOf(content.nextUncompletedSetId) }
   var prevCompletedCount by remember(content.draftId) { mutableIntStateOf(content.completedSetRowsCount) }
 
-  LaunchedEffect(listState, content.draftId, content.nextUncompletedSetId) {
-    val activeId = content.nextUncompletedSetId ?: return@LaunchedEffect
+  LaunchedEffect(listState, content.draftId) {
     snapshotFlow {
-      listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "set_$activeId" }?.offset
-    }.collect { offset ->
-      if (offset != null) {
-        lastCurrentSetOffsetPx = offset
-      }
+      val id = currentNextId
+      id to id?.let { target -> listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "set_$target" }?.offset }
+    }.collect { (id, offset) ->
+      if (id != null && offset != null && id == trackedAnchor.setId) trackedAnchor.offsetPx = offset
     }
   }
 
@@ -217,15 +215,20 @@ internal fun rememberNextSetAutoScroll(
     val nextChanged = newNextId != prevNextSetId
     prevNextSetId = newNextId
     prevCompletedCount = content.completedSetRowsCount
-
+    val savedOffsetPx = trackedAnchor.offsetPx
     if (nextChanged && completedIncreased && newNextId != null) {
-      val savedOffsetPx = lastCurrentSetOffsetPx
       withFrameNanos { }
       val newIndex = computeFlatListKeys(currentState).indexOf("set_$newNextId")
       if (newIndex >= 0 && !listState.isScrollInProgress) {
         listState.animateScrollToItem(index = newIndex, scrollOffset = -savedOffsetPx)
       }
+    } else if (nextChanged) {
+      withFrameNanos { }
     }
+    trackedAnchor.setId = newNextId
+    trackedAnchor.offsetPx = newNextId?.let { id ->
+      listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "set_$id" }?.offset
+    } ?: 0
   }
 }
 

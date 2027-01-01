@@ -12,9 +12,11 @@ import me.fru1t.gitgood.core.contracts.history.FitNotesWorkoutRow
 import me.fru1t.gitgood.core.contracts.history.ImportDisambiguationKind
 import me.fru1t.gitgood.core.contracts.history.ImportExerciseMapping
 import me.fru1t.gitgood.core.contracts.history.ImportPlan
+import me.fru1t.gitgood.core.contracts.history.MatchConfidence
 import me.fru1t.gitgood.core.domain.finalization.ReferenceAndAchievementBuilders
 import me.fru1t.gitgood.core.model.DistanceUnit
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
@@ -160,5 +162,68 @@ class FitNotesProfileAndCounterweightTest {
     assertEquals(3000.0, commit.segments.single().let {
       ReferenceAndAchievementBuilders.computeSetCardioDistanceSi(treadSet, treadmillV1)
     }, 1e-4)
+  }
+
+  @Test
+  fun cableChestPressMatchesCanonicalAndSynonymAndAutoUnhides() = runTest {
+    val today = LocalDate.of(2026, 2, 10)
+    val h = ManagementTestHarness(initialDate = today)
+    val chestFam = h.exerciseStore.createFamily("Horizontal Chest Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val (cablePress, cablePressV1) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_cable_chest_press",
+      canonicalName = "Cable Chest Press",
+      synonyms = listOf("Standing Cable Chest Press", "Seated Cable Chest Press", "Chest Press (Cable)"),
+      familyId = chestFam.id,
+      movementVerb = MovementVerb.PRESS,
+      equipmentType = EquipmentType.CABLE,
+      defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE,
+      isHidden = true,
+      ratios = MajorSubregionRatios(mapOf(MajorMuscleGroup.CHEST to 1.0, MajorMuscleGroup.TRICEPS to 0.5)),
+    )
+    h.exerciseStore.upsertExerciseAndVersion(cablePress, cablePressV1)
+
+    val allExercises = h.exerciseStore.getAllExercises()
+    val d = today.minusDays(1)
+    val bundle = FitNotesParsedBundle(
+      sourceFormat = FitNotesSourceFormat.FITNOTES_SQLITE,
+      workoutRows = listOf(
+        FitNotesWorkoutRow(
+          localDate = d,
+          exerciseName = "Cable Chest Press",
+          exerciseTypeId = 0,
+          rawWeight = 20.0,
+          weightUnit = WeightUnit.KG,
+          reps = 10,
+          orderInWorkout = 0,
+        ),
+        FitNotesWorkoutRow(
+          localDate = d,
+          exerciseName = "Standing Cable Chest Press",
+          exerciseTypeId = 0,
+          rawWeight = 22.5,
+          weightUnit = WeightUnit.KG,
+          reps = 8,
+          orderInWorkout = 1,
+        ),
+      ),
+    )
+
+    val candidates = FitNotesImportHelpers.buildMatchCandidates(bundle, allExercises).associateBy { it.importedName }
+    assertEquals(MatchConfidence.EXACT, candidates.getValue("Cable Chest Press").confidence)
+    assertEquals("ex_cable_chest_press", candidates.getValue("Cable Chest Press").matchedExerciseId)
+    assertEquals(MatchConfidence.SYNONYM, candidates.getValue("Standing Cable Chest Press").confidence)
+    assertEquals("ex_cable_chest_press", candidates.getValue("Standing Cable Chest Press").matchedExerciseId)
+
+    h.importFitNotesUseCase.runAtomicImport(
+      ImportPlan(
+        bundle = bundle,
+        exerciseMappings = mapOf(
+          "Cable Chest Press" to ImportExerciseMapping.MapToExisting("ex_cable_chest_press"),
+          "Standing Cable Chest Press" to ImportExerciseMapping.MapToExisting("ex_cable_chest_press"),
+        ),
+      ),
+    ).toList()
+
+    assertFalse(h.exerciseStore.getExerciseWithVersions("ex_cable_chest_press")!!.exercise.isHidden)
   }
 }

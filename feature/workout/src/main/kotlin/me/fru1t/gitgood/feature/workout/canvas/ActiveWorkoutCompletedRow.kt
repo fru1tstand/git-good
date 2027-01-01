@@ -82,11 +82,7 @@ fun CompletedWorkoutSetRow(
     },
   )
 
-  Box(
-    modifier = modifier
-      .fillMaxWidth()
-      .zIndex(if (isPrBursting) 30f else 0f),
-  ) {
+  Box(modifier = modifier.fillMaxWidth()) {
     Surface(
       shape = RoundedCornerShape(GitGoodRadii.sm),
       color = if (row.isAutoSuperset) colors.softFill(supersetAccent, alpha = 0.06f) else colors.completed,

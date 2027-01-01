@@ -81,7 +81,7 @@ fun PinnedWorkoutFooterBar(
     modifier = modifier,
     barModifier = Modifier.testTag("workout_footer_bar"),
     borderColor = pillBorder,
-    matchTrailingHeight = state.showDoneButton,
+    matchTrailingHeight = true,
     leftColumn = {
       Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),

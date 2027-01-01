@@ -257,11 +257,50 @@ class DebriefLootRoomCoinsAndSpacingTest {
 
     val overlayW = composeRule.onNodeWithTag("debrief_loot_room_overlay").fetchSemanticsNode().boundsInRoot.width
     val feedListBounds = composeRule.onNodeWithTag("debrief_loot_room_feed_list").fetchSemanticsNode().boundsInRoot
+    val slamItemBounds = composeRule.onNodeWithTag("debrief_loot_slam_item_0").fetchSemanticsNode().boundsInRoot
     val cardBounds = composeRule.onNodeWithText("Chest Stimulus").fetchSemanticsNode().boundsInRoot
     val insetPx = with(composeRule.density) { 29.dp.toPx() }
     assertEquals(overlayW, feedListBounds.width, 1f)
+    assertEquals(overlayW, slamItemBounds.width, 1f)
     assertTrue("Expected card inset >= 29dp", cardBounds.left - feedListBounds.left >= insetPx)
     assertTrue("Expected card right inset >= 29dp", feedListBounds.right - cardBounds.right >= insetPx)
+  }
+
+  @Test
+  @Config(qualifiers = "w390dp-h844dp")
+  fun lootRoomOverlay_midSlamCardUsesFullWidthItemWithoutGutterClip() {
+    composeRule.mainClock.autoAdvance = false
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.size(390.dp, 844.dp)) {
+          DebriefLootRoomOverlay(
+            loot = syntheticThreeItemLootSummary(),
+            seasonProgressBefore = 0.25f,
+            seasonProgressAfter = 0.72f,
+            lifetimeProgressAfter = 0.55f,
+            onClose = {},
+          )
+        }
+      }
+    }
+
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.mainClock.advanceTimeBy(640L)
+    composeRule.mainClock.advanceTimeByFrame()
+
+    val feedListBounds = composeRule.onNodeWithTag("debrief_loot_room_feed_list").fetchSemanticsNode().boundsInRoot
+    val slamItemBounds = composeRule.onNodeWithTag("debrief_loot_slam_item_0").fetchSemanticsNode().boundsInRoot
+    val midSlamTextLeft = composeRule.onNodeWithText("Chest Stimulus").fetchSemanticsNode().boundsInRoot.left
+    assertEquals(feedListBounds.width, slamItemBounds.width, 1f)
+
+    composeRule.onNodeWithTag("debrief_loot_room_skip").assertIsDisplayed().performClick()
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.mainClock.advanceTimeByFrame()
+    val settledTextLeft = composeRule.onNodeWithText("Chest Stimulus").fetchSemanticsNode().boundsInRoot.left
+    assertTrue(
+      "Expected mid-slam scaled card ($midSlamTextLeft) to extend left of settled position ($settledTextLeft)",
+      midSlamTextLeft < settledTextLeft - 4f,
+    )
   }
 
   private fun syntheticThreeItemLootSummary(): LootChestSummary = LootChestSummary(

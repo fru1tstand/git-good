@@ -23,9 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -43,14 +47,26 @@ import me.fru1t.gitgood.core.ui.components.RirDisplayFormatters
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Tracks newly-completed PR set IDs on [content] for transient PR burst animation. */
+private const val COMPLETED_SLIDE_ZINDEX_MS = 360L
+
+internal data class CompletedSetAnimStates(
+  val burstingPrSetIds: MutableState<Set<String>>,
+  val slidingSetIds: State<Set<String>>,
+)
+
+/** Tracks newly-completed PR bursts and transient slide-up z-index elevation on [content]. */
 @Composable
-internal fun rememberBurstingPrSetIds(content: ActiveWorkoutSuccessContent): MutableState<Set<String>> {
+internal fun rememberCompletedSetAnimStates(content: ActiveWorkoutSuccessContent): CompletedSetAnimStates {
+  val animScope = rememberCoroutineScope()
   var initialCompletedIds by remember(content.draftId) {
     mutableStateOf(content.unifiedCompletedSets.map { it.set.setId }.toSet())
   }
   var seenBurstIds by remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
+  var seenSlidingIds by remember(content.draftId) {
+    mutableStateOf(content.unifiedCompletedSets.map { it.set.setId }.toSet())
+  }
   val burstingPrSetIdsState = remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
+  val slidingSetIdsState = remember(content.draftId) { mutableStateOf<Set<String>>(emptySet()) }
   val completedSnapshotKey = remember(content.unifiedCompletedSets) {
     content.unifiedCompletedSets.map { it.set.setId to it.set.isPrFlagged }
   }
@@ -59,6 +75,9 @@ internal fun rememberBurstingPrSetIds(content: ActiveWorkoutSuccessContent): Mut
     val currentIds = content.unifiedCompletedSets.map { it.set.setId }.toSet()
     initialCompletedIds = initialCompletedIds.intersect(currentIds)
     seenBurstIds = seenBurstIds.intersect(currentIds)
+    seenSlidingIds = seenSlidingIds.intersect(currentIds)
+    slidingSetIdsState.value = slidingSetIdsState.value.intersect(currentIds)
+
     val newlyCompletedPr = content.unifiedCompletedSets
       .filter { it.set.isPrFlagged && it.set.setId !in initialCompletedIds && it.set.setId !in seenBurstIds }
       .map { it.set.setId }
@@ -66,15 +85,26 @@ internal fun rememberBurstingPrSetIds(content: ActiveWorkoutSuccessContent): Mut
       seenBurstIds = seenBurstIds + newlyCompletedPr
       burstingPrSetIdsState.value = burstingPrSetIdsState.value + newlyCompletedPr
     }
+    val newlySlid = currentIds - seenSlidingIds
+    if (newlySlid.isNotEmpty()) {
+      seenSlidingIds = seenSlidingIds + newlySlid
+      slidingSetIdsState.value = slidingSetIdsState.value + newlySlid
+      animScope.launch {
+        delay(COMPLETED_SLIDE_ZINDEX_MS)
+        slidingSetIdsState.value = slidingSetIdsState.value - newlySlid
+      }
+    }
   }
-  return burstingPrSetIdsState
+  return remember(burstingPrSetIdsState, slidingSetIdsState) {
+    CompletedSetAnimStates(burstingPrSetIdsState, slidingSetIdsState)
+  }
 }
 
 /** Emits the Unified Completed Block header, completed rows, and Quick RIR prompts into [LazyColumn]. */
 internal fun LazyListScope.unifiedCompletedBlockItems(
   content: ActiveWorkoutSuccessContent,
   unitSystem: UnitSystem = UnitSystem.IMPERIAL,
-  burstingPrSetIdsState: MutableState<Set<String>>,
+  animStates: CompletedSetAnimStates,
   onEvent: (ActiveWorkoutUiEvent) -> Unit,
   itemAnimModifier: LazyItemScope.() -> Modifier,
 ) {
@@ -89,17 +119,24 @@ internal fun LazyListScope.unifiedCompletedBlockItems(
     )
   }
   items(items = content.unifiedCompletedSets, key = { "set_${it.set.setId}" }) { row ->
-    val isBursting = row.set.setId in burstingPrSetIdsState.value
-    CompletedWorkoutSetRow(
-      row = row,
-      callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
-      unitSystem = unitSystem,
-      isPrBursting = isBursting,
-      onPrBurstFinished = {
-        burstingPrSetIdsState.value = burstingPrSetIdsState.value - row.set.setId
-      },
-      modifier = itemAnimModifier().zIndex(if (isBursting) 30f else 0f),
-    )
+    val isBursting = row.set.setId in animStates.burstingPrSetIds.value
+    val isSliding = row.set.setId in animStates.slidingSetIds.value
+    val rowZIndex = when {
+      isBursting -> 30f
+      isSliding -> 20f
+      else -> 0f
+    }
+    Box(modifier = itemAnimModifier().zIndex(rowZIndex)) {
+      CompletedWorkoutSetRow(
+        row = row,
+        callbacks = remember(onEvent) { activeWorkoutSetRowCallbacks(onEvent) },
+        unitSystem = unitSystem,
+        isPrBursting = isBursting,
+        onPrBurstFinished = {
+          animStates.burstingPrSetIds.value = animStates.burstingPrSetIds.value - row.set.setId
+        },
+      )
+    }
   }
   if (content.finishedExercisesForRir.isNotEmpty()) {
     item(key = "unified_completed_rir") {
