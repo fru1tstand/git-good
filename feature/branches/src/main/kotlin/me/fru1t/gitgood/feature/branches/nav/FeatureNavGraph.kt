@@ -7,25 +7,10 @@ import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.feature.branches.builder.BranchBuilderRoute
 import me.fru1t.gitgood.feature.branches.builder.TemplateBuilderRoute
-import me.fru1t.gitgood.feature.branches.hub.BranchesHubRoute
 import me.fru1t.gitgood.feature.branches.planner.AiBranchArchitectRoute
 import me.fru1t.gitgood.feature.branches.planner.SingleWorkoutPlannerRoute
 
 fun NavGraphBuilder.branchesNavGraph(navController: NavHostController) {
-  composable<NavRoute.BranchesHub> {
-    BranchesHubRoute(
-      onNavigate = { route ->
-        when (route) {
-          is NavRoute.ActiveWorkout -> navController.navigate(route) {
-            popUpTo<NavRoute.TodayHub>()
-          }
-          else -> navController.navigate(route)
-        }
-      },
-      onBack = { navController.popBackStack() },
-    )
-  }
-
   composable<NavRoute.ManualTemplateBuilder> { backStackEntry ->
     val handle = backStackEntry.savedStateHandle
     TemplateBuilderRoute(
@@ -77,7 +62,7 @@ fun NavGraphBuilder.branchesNavGraph(navController: NavHostController) {
     AiBranchArchitectRoute(
       onNavigate = { route -> navController.navigate(route) },
       onBranchSavedAndActivated = { _ ->
-        val popped = navController.popBackStack<NavRoute.BranchesHub>(inclusive = false)
+        val popped = navController.popBackStack<NavRoute.Library>(inclusive = false)
         if (!popped) {
           navController.popBackStack()
         }

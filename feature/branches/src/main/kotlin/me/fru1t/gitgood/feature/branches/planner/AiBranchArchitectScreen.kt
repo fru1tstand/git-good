@@ -78,7 +78,7 @@ fun AiBranchArchitectScreenContent(
       .testTag("architect_root"),
   ) {
     GitGoodTopHeader(
-      title = "AI Branch Architect",
+      title = "AI Rotation Architect",
       onBackClick = { onEvent(AiBranchArchitectUiEvent.BackClicked) },
       backButtonTestTag = "architect_back_button",
     )
