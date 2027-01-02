@@ -747,7 +747,7 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
             { uid: 'c_m2', snapshotId: 'snap_hub_2', routeName: 'TodayHub', designId: 'today_hero_card', text: 'Hub comment 2' },
             { uid: 'c_m3', snapshotId: 'snap_pick_1', routeName: 'TemplatePicker', designId: 'picker_rotations_tab', text: 'Picker comment 1' },
             { uid: 'c_m4', snapshotId: 'snap_pick_2', routeName: 'TemplatePicker', designId: 'picker_list', text: 'Picker comment 2' },
-            { uid: 'c_u1', routeName: 'ExerciseLibrary', designId: 'ex_search', text: 'Unattached exercise comment' },
+            { uid: 'c_u1', routeName: 'Library', designId: 'ex_search', text: 'Unattached exercise comment' },
             { uid: 'c_u2', routeName: 'WorkoutHistory', designId: 'hist_row', text: 'Unattached history comment' },
           ],
           annotatedPngs: {
@@ -764,7 +764,7 @@ test('full comment, snapshot & annotated PNG lifecycle syncs .design-review/feed
       const multiPrompt = multi.structuredContent.prompt;
       assert.equal((multiPrompt.match(/## Screen: `TodayHub`/g) || []).length, 1);
       assert.equal((multiPrompt.match(/## Screen: `TemplatePicker`/g) || []).length, 1);
-      assert.equal((multiPrompt.match(/## Screen: `ExerciseLibrary`/g) || []).length, 1);
+      assert.equal((multiPrompt.match(/## Screen: `Library`/g) || []).length, 1);
       assert.equal((multiPrompt.match(/## Screen: `WorkoutHistory`/g) || []).length, 1);
       assert.doesNotMatch(multiPrompt, /Verify Launch Command:/);
 

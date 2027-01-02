@@ -287,9 +287,9 @@ test('resolvePluginTarget excludes plugin-inspector.js for non-inspector UI elem
   assert.ok(inspectorBox.jsLocations.some((l) => l.startsWith('tools/design-reviewer/ui/plugin-inspector.js:')));
 });
 
-test('ALL_ROUTES sweep resolves all 33 routes cleanly with living docs, Settings* aliases, and active ADRs', () => {
+test('ALL_ROUTES sweep resolves all 32 routes cleanly with living docs, Settings* aliases, and active ADRs', () => {
   const resolver = createSourceResolver();
-  assert.equal(ALL_ROUTES.length, 33);
+  assert.equal(ALL_ROUTES.length, 32);
 
   for (const entry of ALL_ROUTES) {
     const resolved = resolver.resolveRoute(entry.id);
@@ -319,9 +319,9 @@ test('ALL_ROUTES sweep resolves all 33 routes cleanly with living docs, Settings
     false,
   );
 
-  const branchesHub = resolver.resolveRoute('BranchesHub');
+  const library = resolver.resolveRoute('Library');
   assert.equal(
-    branchesHub.docRefs.some((r) => r.includes('Today Landing Hub')),
+    library.docRefs.some((r) => r.includes('Today Landing Hub')),
     false,
   );
 });

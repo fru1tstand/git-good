@@ -143,10 +143,10 @@ test('paths.mjs enforces SAFE_ID_RE, FitNotes path jail, and snapshot path jail'
   }
 });
 
-test('route-catalog.mjs exposes all 33 DebugLaunchExtras routes, 4 wiping scenarios, and keycode allowlist', () => {
-  assert.equal(PRIMARY_ROUTES.length, 10);
+test('route-catalog.mjs exposes all 32 DebugLaunchExtras routes, 4 wiping scenarios, and keycode allowlist', () => {
+  assert.equal(PRIMARY_ROUTES.length, 9);
   assert.equal(SECONDARY_ROUTES.length, 23);
-  assert.equal(ALL_ROUTES.length, 33);
+  assert.equal(ALL_ROUTES.length, 32);
   assert.equal(SCENARIOS.length, 4);
   assert.ok(SCENARIOS.every((s) => s.wipesDatabase === true));
 

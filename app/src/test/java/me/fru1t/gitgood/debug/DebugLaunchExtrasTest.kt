@@ -3,6 +3,7 @@ package me.fru1t.gitgood.debug
 import android.content.Intent
 import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
 import me.fru1t.gitgood.core.contracts.workout.PendingDebriefRef
@@ -190,8 +191,10 @@ class DebugLaunchExtrasTest {
     assertEquals(NavRoute.DataLabOverview, DebugLaunchExtras.parseRoute("datalab", context))
     assertEquals(NavRoute.WorkoutHistory(), DebugLaunchExtras.parseRoute("history", context))
     assertEquals(NavRoute.CharacterSheet, DebugLaunchExtras.parseRoute("character", context))
-    assertEquals(NavRoute.ExerciseLibrary, DebugLaunchExtras.parseRoute("library", context))
-    assertEquals(NavRoute.BranchesHub, DebugLaunchExtras.parseRoute("branches", context))
+    assertEquals(NavRoute.Library(LibraryTab.ROTATIONS), DebugLaunchExtras.parseRoute("library", context))
+    assertEquals(NavRoute.Library(LibraryTab.ROTATIONS), DebugLaunchExtras.parseRoute("branches", context))
+    assertEquals(NavRoute.Library(LibraryTab.WORKOUTS), DebugLaunchExtras.parseRoute("workouts", context))
+    assertEquals(NavRoute.Library(LibraryTab.EXERCISES), DebugLaunchExtras.parseRoute("exercises", context))
     assertEquals(NavRoute.TemplatePicker(), DebugLaunchExtras.parseRoute("templates", context))
     assertEquals(
       NavRoute.Settings(SettingsSection.GEMINI_API_KEY),

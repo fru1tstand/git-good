@@ -26,7 +26,7 @@ Target `me.fru1t.gitgood/.MainActivity` with **`am start -S -W`** (required so a
 
 | Extra (`--es`) | Side Effect | Values / Purpose |
 | :--- | :---: | :--- |
-| `debug_route` | Non-destructive | Direct route jump (`TodayHub`, `ActiveWorkout`, `Debrief`, `TemplatePicker`, `BranchesHub`, `DataLabOverview`, `WorkoutHistory`, `CharacterSheet`, `ExerciseLibrary`, `Settings`, etc. — see `NavRoute.kt`). |
+| `debug_route` | Non-destructive | Direct route jump (`TodayHub`, `ActiveWorkout`, `Debrief`, `TemplatePicker`, `Library`, `DataLabOverview`, `WorkoutHistory`, `CharacterSheet`, `Settings`, etc. — see `NavRoute.kt`). |
 | `debug_scenario` | **Wipes DB!** | Canned synthetic state: `empty`, `mid_workout_pr`, `stale_draft`, `pending_debrief` (zero PII). Do not pass on a phone holding personal dogfood data you want to keep! |
 | `debug_clock_date` | Clock pin | Pins `DebugClockProvider` to `YYYY-MM-DD` for Time-Machine testing. |
 | `debug_snapshot_path` | **Replaces DB!** | Device path inside app-specific external files (`/sdcard/Android/data/me.fru1t.gitgood/files/...`) to a `FullDataSnapshot` JSON (`snapshot.json` from `:tools:sim export-snapshot`). |

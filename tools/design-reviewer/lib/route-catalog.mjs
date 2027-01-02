@@ -10,11 +10,10 @@ export const PRIMARY_ROUTES = [
   { id: 'ActiveWorkout', label: 'Active Workout', group: 'primary' },
   { id: 'TemplatePicker', label: 'Template Picker', group: 'primary' },
   { id: 'Debrief', label: 'Post-Workout Debrief', group: 'primary' },
-  { id: 'BranchesHub', label: 'Branches Hub', group: 'primary' },
+  { id: 'Library', label: 'Library', group: 'primary' },
   { id: 'DataLabOverview', label: 'Data Lab Overview', group: 'primary' },
   { id: 'WorkoutHistory', label: 'Workout History', group: 'primary' },
   { id: 'CharacterSheet', label: 'Character Sheet', group: 'primary' },
-  { id: 'ExerciseLibrary', label: 'Exercise Library', group: 'primary' },
   { id: 'Settings', label: 'Settings', group: 'primary' },
 ];
 
@@ -24,7 +23,7 @@ export const SECONDARY_ROUTES = [
   { id: 'ManualTemplateBuilder', label: 'Manual Template Builder', group: 'secondary' },
   { id: 'ManualBranchBuilder', label: 'Manual Branch Builder', group: 'secondary' },
   { id: 'CompetingPlanner', label: 'Competing Planner', group: 'secondary' },
-  { id: 'AiBranchArchitect', label: 'AI Branch Architect', group: 'secondary' },
+  { id: 'AiBranchArchitect', label: 'AI Rotation Architect', group: 'secondary' },
   { id: 'MuscleDeepDive', label: 'Muscle Deep Dive', group: 'secondary' },
   { id: 'CustomChartBuilder', label: 'Custom Chart Builder', group: 'secondary' },
   { id: 'RecoveryWindowManager', label: 'Recovery Window Manager', group: 'secondary' },
