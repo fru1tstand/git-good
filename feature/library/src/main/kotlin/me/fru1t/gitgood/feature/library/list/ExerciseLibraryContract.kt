@@ -12,7 +12,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UiLoadState
 
-/** Display row for an exercise inside View 28 (Exercise Library). */
+/** Display row for an exercise inside Library Exercises (`View 13` / `View 28`). */
 @Immutable
 data class ExerciseLibraryRowUi(
   val id: String,
@@ -34,7 +34,7 @@ data class ExerciseLibraryRowUi(
   val referencedByTemplateIds: List<String>,
 )
 
-/** Family accordion section nested under a [ExerciseLibraryMuscleGroupUi] in View 28. */
+/** Family accordion section nested under a [ExerciseLibraryMuscleGroupUi]. */
 @Immutable
 data class ExerciseLibraryFamilyGroupUi(
   val familyId: String,
@@ -45,7 +45,7 @@ data class ExerciseLibraryFamilyGroupUi(
   val hiddenVariantCount: Int = 0,
 )
 
-/** Top-level muscle group accordion section in View 28 (`Muscle -> ExerciseFamily -> Variant`). */
+/** Top-level muscle group section (`Muscle -> ExerciseFamily -> Variant`). */
 @Immutable
 data class ExerciseLibraryMuscleGroupUi(
   val muscle: MajorMuscleGroup,
@@ -54,7 +54,7 @@ data class ExerciseLibraryMuscleGroupUi(
   val hiddenVariantCount: Int = 0,
 )
 
-/** State for the Merge Confirmation Modal (View 28). */
+/** State for the Merge Confirmation Modal. */
 @Immutable
 data class MergeModalState(
   val sourceExerciseId: String,
@@ -68,7 +68,7 @@ data class MergeModalState(
   val errorMessage: String? = null,
 )
 
-/** Guardrail-enforced delete modal states (Edge Case 3). */
+/** Guardrail-enforced delete modal states. */
 @Immutable
 sealed interface DeleteModalState {
   val exerciseId: String
@@ -98,7 +98,7 @@ sealed interface DeleteModalState {
   ) : DeleteModalState
 }
 
-/** UI state for View 28 (`ExerciseLibraryScreen`). */
+/** UI state for the Library Exercises tab (`ExerciseLibraryViewModel`). */
 @Immutable
 data class ExerciseLibraryUiState(
   val searchQuery: String = "",
@@ -108,12 +108,14 @@ data class ExerciseLibraryUiState(
   val selectedFamilyId: String? = null,
   val families: List<ExerciseFamily> = emptyList(),
   val muscleGroups: List<ExerciseLibraryMuscleGroupUi> = emptyList(),
-  val expandedMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val collapsedMuscles: Set<MajorMuscleGroup> = emptySet(),
   val expandedFamilyIds: Set<String> = emptySet(),
   val showHidden: Boolean = false,
   val hiddenMatchCount: Int = 0,
   val totalHiddenCount: Int = 0,
+  val totalVisibleCount: Int = 0,
   val stationPresetsCount: Int = 0,
+  val isProfilesSheetOpen: Boolean = false,
   val isBulkMode: Boolean = false,
   val selectedExerciseIds: Set<String> = emptySet(),
   val consolidationSuggestions: List<ConsolidationSuggestion> = emptyList(),
@@ -129,14 +131,23 @@ data class ExerciseLibraryUiState(
       selectedVerb != null ||
       selectedEquipment != null ||
       selectedFamilyId != null
+
+  val activeSecondaryFilterCount: Int
+    get() = (if (selectedVerb != null) 1 else 0) +
+      (if (selectedEquipment != null) 1 else 0) +
+      (if (showHidden) 1 else 0)
 }
 
-/** All user interactions on View 28. */
+/** All user interactions on the Library Exercises tab. */
 sealed interface ExerciseLibraryUiEvent {
   data object RetryLoad : ExerciseLibraryUiEvent
   data object BackClicked : ExerciseLibraryUiEvent
   data object CreateExerciseClicked : ExerciseLibraryUiEvent
   data object ManageStationPresetsClicked : ExerciseLibraryUiEvent
+  data object OpenProfilesSheet : ExerciseLibraryUiEvent
+  data object DismissProfilesSheet : ExerciseLibraryUiEvent
+  data class ProfileItemClicked(val profileId: String) : ExerciseLibraryUiEvent
+
   data class SearchQueryChanged(val query: String) : ExerciseLibraryUiEvent
   data class MuscleFilterToggled(val muscle: MajorMuscleGroup) : ExerciseLibraryUiEvent
   data class VerbFilterToggled(val verb: MovementVerb) : ExerciseLibraryUiEvent
@@ -187,7 +198,7 @@ sealed interface ExerciseLibraryUiEvent {
   data object DismissActionError : ExerciseLibraryUiEvent
 }
 
-/** One-shot navigation & message effects from View 28. */
+/** One-shot navigation & message effects from [ExerciseLibraryViewModel]. */
 sealed interface ExerciseLibraryUiEffect {
   data class Navigate(val route: NavRoute) : ExerciseLibraryUiEffect
   data object NavigateBack : ExerciseLibraryUiEffect

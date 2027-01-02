@@ -1,146 +1,251 @@
 package me.fru1t.gitgood.feature.library.list
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MovementVerb
+import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
+import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
+import me.fru1t.gitgood.core.ui.components.MuscleIcon
 import me.fru1t.gitgood.core.ui.components.displayName
-import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
-import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
-internal fun LibrarySearchBar(
+internal fun LibraryExercisesPinnedHeader(
   state: ExerciseLibraryUiState,
+  isFiltersExpanded: Boolean,
+  onToggleFilters: () -> Unit,
   onEvent: (ExerciseLibraryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val hiddenBadgeCount = if (state.showHidden) state.totalHiddenCount else state.hiddenMatchCount
-  val showHiddenLabel = if (hiddenBadgeCount > 0) "Show Hidden ($hiddenBadgeCount)" else "Show Hidden"
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  var isSearchFocused by remember { mutableStateOf(false) }
 
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 4.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    OutlinedTextField(
-      value = state.searchQuery,
-      onValueChange = { onEvent(ExerciseLibraryUiEvent.SearchQueryChanged(it)) },
-      label = { Text(text = "Search exercises or synonyms") },
-      singleLine = true,
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("library_search_input"),
-    )
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = showHiddenLabel,
-          modifier = Modifier.testTag("library_show_hidden_label"),
-        )
-        Switch(
-          checked = state.showHidden,
-          onCheckedChange = { onEvent(ExerciseLibraryUiEvent.ShowHiddenToggled) },
-          modifier = Modifier.testTag("library_show_hidden_switch"),
+      Surface(
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        color = colors.card,
+        border = BorderStroke(1.dp, if (isSearchFocused) colors.xp else colors.border),
+        modifier = Modifier
+          .weight(1f)
+          .height(48.dp)
+          .testTag("library_search_container"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(GitGoodIconType.SEARCH, contentDescription = null, tint = colors.inkMuted, size = 18.dp)
+          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (state.searchQuery.isEmpty()) {
+              Text(
+                text = "Search exercises or synonyms…",
+                style = typography.bodyMd,
+                color = colors.inkMuted,
+                maxLines = 1,
+              )
+            }
+            BasicTextField(
+              value = state.searchQuery,
+              onValueChange = { onEvent(ExerciseLibraryUiEvent.SearchQueryChanged(it)) },
+              singleLine = true,
+              textStyle = typography.bodyMd.copy(color = colors.inkPrimary),
+              cursorBrush = SolidColor(colors.xp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isSearchFocused = it.isFocused }
+                .testTag("library_search_input"),
+            )
+          }
+        }
+      }
+
+      Surface(
+        onClick = { onEvent(ExerciseLibraryUiEvent.CreateExerciseClicked) },
+        shape = RoundedCornerShape(GitGoodRadii.md),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.commitSoftBorder),
+        modifier = Modifier
+          .size(48.dp)
+          .testTag("library_create_exercise_button"),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          GitGoodIcon(GitGoodIconType.ADD, contentDescription = "Create exercise", tint = colors.commitHi, size = 20.dp)
+        }
+      }
+    }
+
+    FadingHorizontalChipRow(
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("library_exercises_utility_strip"),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      item(key = "stations") {
+        CompactFilterPillChip(
+          label = "Stations (${state.stationPresetsCount})",
+          selected = false,
+          onClick = { onEvent(ExerciseLibraryUiEvent.ManageStationPresetsClicked) },
+          containerColor = colors.card,
+          borderColor = colors.borderStrong,
+          contentColor = colors.inkPrimary,
+          modifier = Modifier.testTag("library_manage_stations_button"),
         )
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
+      item(key = "profiles") {
+        CompactFilterPillChip(
+          label = "Profiles (${MeasurementProfile.STANDARD_PROFILES.size})",
+          selected = state.isProfilesSheetOpen,
+          onClick = { onEvent(ExerciseLibraryUiEvent.OpenProfilesSheet) },
+          containerColor = colors.card,
+          borderColor = colors.borderStrong,
+          contentColor = colors.inkPrimary,
+          modifier = Modifier.testTag("library_manage_profiles_button"),
+        )
+      }
+      item(key = "bulk") {
+        CompactFilterPillChip(
+          label = if (state.isBulkMode) "Done Bulk" else "Bulk Select",
+          selected = state.isBulkMode,
           onClick = { onEvent(ExerciseLibraryUiEvent.ToggleBulkMode) },
+          containerColor = colors.card,
+          borderColor = colors.borderStrong,
+          contentColor = colors.inkPrimary,
           modifier = Modifier.testTag("library_bulk_mode_toggle"),
-        ) {
-          Text(text = if (state.isBulkMode) "Done Bulk" else "Bulk Select")
-        }
-        TextButton(
-          onClick = { onEvent(ExerciseLibraryUiEvent.ClearFiltersClicked) },
-          modifier = Modifier.testTag("library_clear_filters_button"),
-        ) {
-          Text(text = "Clear")
+        )
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FadingHorizontalChipRow(
+        modifier = Modifier
+          .weight(1f)
+          .testTag("library_muscle_chips"),
+      ) {
+        items(MajorMuscleGroup.entries, key = { it.name }) { muscle ->
+          val selected = state.selectedMuscle == muscle
+          CompactFilterPillChip(
+            label = muscle.displayName,
+            selected = selected,
+            onClick = { onEvent(ExerciseLibraryUiEvent.MuscleFilterToggled(muscle)) },
+            leadingIcon = {
+              MuscleIcon(
+                muscle = muscle,
+                tint = if (selected) colors.xpHi else colors.xp,
+                size = 14.dp,
+              )
+            },
+            modifier = Modifier.testTag("library_muscle_chip_${muscle.name}"),
+          )
         }
       }
+
+      LibraryFiltersToggleButton(
+        isExpanded = isFiltersExpanded,
+        activeCount = state.activeSecondaryFilterCount,
+        onClick = onToggleFilters,
+      )
+    }
+
+    AnimatedVisibility(visible = isFiltersExpanded) {
+      LibraryExercisesFilterDrawer(state = state, onEvent = onEvent)
     }
   }
 }
 
 @Composable
-internal fun LibraryDiscoveryControls(
-  state: ExerciseLibraryUiState,
-  onEvent: (ExerciseLibraryUiEvent) -> Unit,
-  modifier: Modifier = Modifier,
+private fun LibraryFiltersToggleButton(
+  isExpanded: Boolean,
+  activeCount: Int,
+  onClick: () -> Unit,
 ) {
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    val muscleScrollState = rememberScrollState()
-    Row(
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val highlighted = isExpanded || activeCount > 0
+
+  Box {
+    Surface(
+      onClick = onClick,
+      shape = RoundedCornerShape(GitGoodRadii.sm),
+      color = if (highlighted) colors.xpSoftFill else colors.card,
+      border = BorderStroke(1.dp, if (highlighted) colors.xpSoftBorder else colors.borderStrong),
       modifier = Modifier
-        .horizontalEdgeFade(muscleScrollState)
-        .horizontalScroll(muscleScrollState),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+        .size(40.dp)
+        .testTag("library_filters_toggle"),
     ) {
-      MajorMuscleGroup.entries.forEach { muscle ->
-        FilterChip(
-          selected = state.selectedMuscle == muscle,
-          onClick = { onEvent(ExerciseLibraryUiEvent.MuscleFilterToggled(muscle)) },
-          label = { Text(text = muscle.displayName) },
-          modifier = Modifier.testTag("library_muscle_chip_${muscle.name}"),
+      Box(contentAlignment = Alignment.Center) {
+        GitGoodIcon(
+          icon = GitGoodIconType.FILTER,
+          contentDescription = "Toggle movement, equipment, and hidden filters",
+          tint = if (highlighted) colors.xpHi else colors.inkSecondary,
+          size = 16.dp,
         )
       }
     }
-
-    val verbScrollState = rememberScrollState()
-    Row(
-      modifier = Modifier
-        .horizontalEdgeFade(verbScrollState)
-        .horizontalScroll(verbScrollState),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      MovementVerb.entries.forEach { verb ->
-        FilterChip(
-          selected = state.selectedVerb == verb,
-          onClick = { onEvent(ExerciseLibraryUiEvent.VerbFilterToggled(verb)) },
-          label = { Text(text = verb.displayLabel()) },
-          modifier = Modifier.testTag("library_verb_chip_${verb.name}"),
-        )
-      }
-    }
-
-    val equipScrollState = rememberScrollState()
-    Row(
-      modifier = Modifier
-        .horizontalEdgeFade(equipScrollState)
-        .horizontalScroll(equipScrollState),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      EquipmentType.entries.forEach { equip ->
-        FilterChip(
-          selected = state.selectedEquipment == equip,
-          onClick = { onEvent(ExerciseLibraryUiEvent.EquipmentFilterToggled(equip)) },
-          label = { Text(text = equip.displayLabel()) },
-          modifier = Modifier.testTag("library_equipment_chip_${equip.name}"),
+    if (activeCount > 0) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .offset(x = 3.dp, y = (-3).dp)
+          .size(16.dp)
+          .clip(CircleShape)
+          .background(colors.xp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "$activeCount",
+          style = typography.monoMicro,
+          color = colors.inkInverse,
+          modifier = Modifier.testTag("library_filters_badge"),
         )
       }
     }

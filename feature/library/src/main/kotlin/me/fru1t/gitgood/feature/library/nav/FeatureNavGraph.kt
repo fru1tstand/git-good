@@ -8,12 +8,17 @@ import androidx.navigation.compose.composable
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.feature.library.editor.ExerciseEditorRoute
-import me.fru1t.gitgood.feature.library.list.ExerciseLibraryRoute
+import me.fru1t.gitgood.feature.library.hub.LibraryRoute
 
 fun NavGraphBuilder.libraryNavGraph(navController: NavHostController) {
-  composable<NavRoute.ExerciseLibrary> {
+  composable<NavRoute.Library> {
     val context = LocalContext.current
-    ExerciseLibraryRoute(
+    LibraryRoute(
+      onNavigateToActiveWorkout = {
+        navController.navigate(NavRoute.ActiveWorkout) {
+          popUpTo<NavRoute.TodayHub>()
+        }
+      },
       onNavigate = { route -> navController.navigate(route) },
       onNavigateBack = { navController.popBackStack() },
       onShowMessage = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },

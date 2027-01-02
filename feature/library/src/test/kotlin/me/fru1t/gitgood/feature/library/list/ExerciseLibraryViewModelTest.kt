@@ -104,6 +104,7 @@ class ExerciseLibraryViewModelTest {
 
     val initialRows = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(2, initialRows.size)
+    assertEquals(2, vm.uiState.value.totalVisibleCount)
     assertEquals(1, vm.uiState.value.hiddenMatchCount)
     assertEquals(1, vm.uiState.value.totalHiddenCount)
 
@@ -131,20 +132,43 @@ class ExerciseLibraryViewModelTest {
   }
 
   @Test
-  fun expandCollapseMuscleAndFamily_updatesExpandedStateSets() = runTest {
+  fun expandCollapseMuscleAndFamily_updatesCollapsedAndExpandedSets() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val store = createSampleStore()
     val vm = createVm(store, dispatcher = dispatcher)
     advanceUntilIdle()
 
-    assertTrue(vm.uiState.value.expandedMuscles.isEmpty())
+    assertTrue(vm.uiState.value.collapsedMuscles.isEmpty())
     vm.onEvent(ExerciseLibraryUiEvent.ToggleMuscleExpanded(MajorMuscleGroup.CHEST))
-    assertTrue(MajorMuscleGroup.CHEST in vm.uiState.value.expandedMuscles)
+    assertTrue(MajorMuscleGroup.CHEST in vm.uiState.value.collapsedMuscles)
     vm.onEvent(ExerciseLibraryUiEvent.ToggleFamilyExpanded("fam_1"))
     assertTrue("fam_1" in vm.uiState.value.expandedFamilyIds)
 
     vm.onEvent(ExerciseLibraryUiEvent.ToggleMuscleExpanded(MajorMuscleGroup.CHEST))
-    assertFalse(MajorMuscleGroup.CHEST in vm.uiState.value.expandedMuscles)
+    assertFalse(MajorMuscleGroup.CHEST in vm.uiState.value.collapsedMuscles)
+  }
+
+  @Test
+  fun profilesSheet_opensDismissesAndEmitsComingSoonToast() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createSampleStore()
+    val vm = createVm(store, dispatcher = dispatcher)
+    advanceUntilIdle()
+
+    assertFalse(vm.uiState.value.isProfilesSheetOpen)
+    vm.onEvent(ExerciseLibraryUiEvent.OpenProfilesSheet)
+    assertTrue(vm.uiState.value.isProfilesSheetOpen)
+
+    vm.effects.test {
+      vm.onEvent(ExerciseLibraryUiEvent.ProfileItemClicked("P01"))
+      assertEquals(
+        ExerciseLibraryUiEffect.ShowMessage("Custom measurement profiles coming soon."),
+        awaitItem(),
+      )
+    }
+
+    vm.onEvent(ExerciseLibraryUiEvent.DismissProfilesSheet)
+    assertFalse(vm.uiState.value.isProfilesSheetOpen)
   }
 
   @Test

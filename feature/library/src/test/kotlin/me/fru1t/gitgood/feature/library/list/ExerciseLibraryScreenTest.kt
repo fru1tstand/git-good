@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class ExerciseLibraryScreenTest {
 
   @get:Rule
@@ -69,28 +70,33 @@ class ExerciseLibraryScreenTest {
   )
 
   @Test
-  fun emptyWithHiddenMatches_showsPromptAndConsolidationBannerAndBadge() {
+  fun emptyWithHiddenMatches_showsPromptConsolidationBannerAndFilterDrawerHiddenCount() {
     val events = mutableListOf<ExerciseLibraryUiEvent>()
     composeRule.setContent {
-      ExerciseLibraryScreenContent(
-        state = ExerciseLibraryUiState(
-          hiddenMatchCount = 3,
-          consolidationSuggestions = listOf(
-            ConsolidationSuggestion(
-              exerciseId = "ex_1",
-              currentName = "Flat BB Bench",
-              suggestedCanonicalName = "Barbell Bench Press",
-              familyId = "fam_1",
-              reason = "Matches family canonical name",
+      GitGoodTheme {
+        LibraryExercisesTab(
+          state = ExerciseLibraryUiState(
+            hiddenMatchCount = 3,
+            consolidationSuggestions = listOf(
+              ConsolidationSuggestion(
+                exerciseId = "ex_1",
+                currentName = "Flat BB Bench",
+                suggestedCanonicalName = "Barbell Bench Press",
+                familyId = "fam_1",
+                reason = "Matches family canonical name",
+              ),
             ),
+            loadState = UiLoadState.Empty("No visible exercises match (3 hidden exercises match)."),
           ),
-          loadState = UiLoadState.Empty("No visible exercises match (3 hidden exercises match)."),
-        ),
-        onEvent = { events += it },
-      )
+          onEvent = { events += it },
+        )
+      }
     }
 
-    composeRule.onNodeWithTag("library_show_hidden_label").assertTextContains("Show Hidden (3)")
+    composeRule.onNodeWithTag("library_filters_toggle").performClick()
+    composeRule.onNodeWithTag("library_show_hidden_chip").assertTextContains("Show hidden exercises (3)")
+    composeRule.onNodeWithTag("library_filters_toggle").performClick()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag("library_consolidation_banner").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("library_consolidation_rename_mine").performScrollTo().performClick()
     assertTrue(
@@ -107,29 +113,29 @@ class ExerciseLibraryScreenTest {
   fun hierarchySections_renderVariantChipsHiddenBadgeAndRowOverflowMenu() {
     val events = mutableListOf<ExerciseLibraryUiEvent>()
     composeRule.setContent {
-      ExerciseLibraryScreenContent(
-        state = ExerciseLibraryUiState(
-          hiddenMatchCount = 2,
-          muscleGroups = listOf(sampleGroup),
-          expandedMuscles = setOf(MajorMuscleGroup.CHEST),
-          expandedFamilyIds = setOf("fam_1"),
-          loadState = UiLoadState.Success(listOf(sampleRow)),
-        ),
-        onEvent = { events += it },
-      )
+      GitGoodTheme {
+        LibraryExercisesTab(
+          state = ExerciseLibraryUiState(
+            hiddenMatchCount = 2,
+            muscleGroups = listOf(sampleGroup),
+            expandedFamilyIds = setOf("fam_1"),
+            loadState = UiLoadState.Success(listOf(sampleRow)),
+          ),
+          onEvent = { events += it },
+        )
+      }
     }
 
     composeRule.onNodeWithTag("library_list")
       .performScrollToNode(hasTestTag("library_variant_chip_ex_1"))
-    composeRule.onNodeWithTag("library_variant_chip_ex_1")
+    composeRule.onNodeWithTag("library_variant_chip_ex_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("library_row_ex_1")
       .assertIsDisplayed()
       .assertTextContains("Barbell")
     composeRule.onNodeWithTag("library_family_hidden_chip_fam_1")
       .assertIsDisplayed()
       .assertTextContains("+2 hidden")
 
-    composeRule.onNodeWithTag("library_list")
-      .performScrollToNode(hasTestTag("library_row_ex_1_overflow_trigger"))
     composeRule.onNodeWithTag("library_row_ex_1_overflow_trigger").performClick()
     composeRule.onNodeWithTag("library_row_ex_1_overflow_merge").performClick()
     assertTrue(events.contains(ExerciseLibraryUiEvent.OpenMergeModal("ex_1")))
@@ -140,7 +146,25 @@ class ExerciseLibraryScreenTest {
   }
 
   @Test
-  fun mergeModal_disablesConfirmWhenReactiveIncompatible_andShowsAnchorWarningWhenCompatible() {
+  fun profilesSheet_rendersStandardProfilesAndDispatchesRowClick() {
+    val clicked = mutableListOf<String>()
+    composeRule.setContent {
+      GitGoodTheme {
+        MeasurementProfilesSheet(
+          onProfileClick = { clicked += it },
+          onDismiss = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("library_profiles_sheet").assertIsDisplayed()
+    composeRule.onNodeWithTag("library_profile_row_P01").performScrollTo().assertIsDisplayed().performClick()
+    composeRule.onNodeWithTag("library_profile_row_P12").performScrollTo().assertIsDisplayed()
+    assertTrue(clicked == listOf("P01"))
+  }
+
+  @Test
+  fun mergeModal_disablesConfirmWhenReactiveIncompatible() {
     val incompatibleModal = MergeModalState(
       sourceExerciseId = "ex_1",
       sourceName = "Synthetic Bench",
@@ -160,7 +184,9 @@ class ExerciseLibraryScreenTest {
       ),
     )
     composeRule.setContent {
-      MergeExerciseModal(modal = incompatibleModal, onEvent = {})
+      GitGoodTheme {
+        MergeExerciseModal(modal = incompatibleModal, onEvent = {})
+      }
     }
     composeRule.onNodeWithTag("library_merge_reactive_blocked_error").assertIsDisplayed()
     composeRule.onNodeWithTag("library_merge_confirm_button").assertIsNotEnabled()
@@ -186,7 +212,9 @@ class ExerciseLibraryScreenTest {
       ),
     )
     composeRule.setContent {
-      MergeExerciseModal(modal = warningModal, onEvent = {})
+      GitGoodTheme {
+        MergeExerciseModal(modal = warningModal, onEvent = {})
+      }
     }
     composeRule.onNodeWithTag("library_merge_calibration_warning").assertIsDisplayed()
     composeRule.onNodeWithTag("library_merge_confirm_button").assertIsEnabled()
@@ -196,16 +224,18 @@ class ExerciseLibraryScreenTest {
   fun deleteModals_enforceBlockedAndTemplateReplacementGuardrails() {
     val events = mutableListOf<ExerciseLibraryUiEvent>()
     composeRule.setContent {
-      DeleteExerciseModal(
-        modal = DeleteModalState.NeedsTemplateReplacement(
-          exerciseId = "ex_1",
-          exerciseName = "Synthetic Bench",
-          templateCount = 2,
-          replacementCandidates = listOf(sampleRow.copy(id = "ex_2", canonicalName = "Synthetic Incline")),
-          selectedReplacementId = null,
-        ),
-        onEvent = { events += it },
-      )
+      GitGoodTheme {
+        DeleteExerciseModal(
+          modal = DeleteModalState.NeedsTemplateReplacement(
+            exerciseId = "ex_1",
+            exerciseName = "Synthetic Bench",
+            templateCount = 2,
+            replacementCandidates = listOf(sampleRow.copy(id = "ex_2", canonicalName = "Synthetic Incline")),
+            selectedReplacementId = null,
+          ),
+          onEvent = { events += it },
+        )
+      }
     }
 
     composeRule.onNodeWithTag("library_delete_replacement_prompt").assertIsDisplayed()

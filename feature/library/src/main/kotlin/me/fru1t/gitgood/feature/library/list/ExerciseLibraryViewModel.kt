@@ -27,13 +27,10 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ManageExerciseUseCase
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
-import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.ExerciseFamily
-import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.ui.UiLoadState
 
-/** ViewModel for View 28: Exercise Library (`Muscle -> ExerciseFamily -> Variant` discovery, bulk visibility, merge, delete). */
+/** ViewModel for Library Exercises (`Muscle -> ExerciseFamily -> Variant` discovery, bulk visibility, merge, delete). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ExerciseLibraryViewModel @Inject constructor(
@@ -75,44 +72,52 @@ class ExerciseLibraryViewModel @Inject constructor(
       ExerciseLibraryUiEvent.ManageStationPresetsClicked -> _effects.tryEmit(
         ExerciseLibraryUiEffect.Navigate(NavRoute.StationPresetSheet(mode = StationSheetMode.LIBRARY_MANAGE)),
       )
+      ExerciseLibraryUiEvent.OpenProfilesSheet -> _uiState.update { it.copy(isProfilesSheetOpen = true) }
+      ExerciseLibraryUiEvent.DismissProfilesSheet -> _uiState.update { it.copy(isProfilesSheetOpen = false) }
+      is ExerciseLibraryUiEvent.ProfileItemClicked ->
+        _effects.tryEmit(ExerciseLibraryUiEffect.ShowMessage("Custom measurement profiles coming soon."))
 
       is ExerciseLibraryUiEvent.SearchQueryChanged -> onSearchQueryChanged(event.query)
-      is ExerciseLibraryUiEvent.MuscleFilterToggled -> toggleMuscle(event.muscle)
-      is ExerciseLibraryUiEvent.VerbFilterToggled -> toggleVerb(event.verb)
-      is ExerciseLibraryUiEvent.EquipmentFilterToggled -> toggleEquipment(event.equipment)
-      is ExerciseLibraryUiEvent.FamilyFilterToggled -> toggleFamily(event.familyId)
-      is ExerciseLibraryUiEvent.ToggleMuscleExpanded -> toggleMuscleExpanded(event.muscle)
-      is ExerciseLibraryUiEvent.ToggleFamilyExpanded -> toggleFamilyExpanded(event.familyId)
-      ExerciseLibraryUiEvent.ShowHiddenToggled -> toggleShowHidden()
+      is ExerciseLibraryUiEvent.MuscleFilterToggled ->
+        updateFilter(selectedMuscle = if (_uiState.value.selectedMuscle == event.muscle) null else event.muscle)
+      is ExerciseLibraryUiEvent.VerbFilterToggled ->
+        updateFilter(selectedVerb = if (_uiState.value.selectedVerb == event.verb) null else event.verb)
+      is ExerciseLibraryUiEvent.EquipmentFilterToggled ->
+        updateFilter(selectedEquipment = if (_uiState.value.selectedEquipment == event.equipment) null else event.equipment)
+      is ExerciseLibraryUiEvent.FamilyFilterToggled ->
+        updateFilter(selectedFamilyId = if (_uiState.value.selectedFamilyId == event.familyId) null else event.familyId)
+      is ExerciseLibraryUiEvent.ToggleMuscleExpanded -> _uiState.update { s ->
+        s.copy(collapsedMuscles = if (event.muscle in s.collapsedMuscles) s.collapsedMuscles - event.muscle else s.collapsedMuscles + event.muscle)
+      }
+      is ExerciseLibraryUiEvent.ToggleFamilyExpanded -> _uiState.update { s ->
+        s.copy(expandedFamilyIds = if (event.familyId in s.expandedFamilyIds) s.expandedFamilyIds - event.familyId else s.expandedFamilyIds + event.familyId)
+      }
+      ExerciseLibraryUiEvent.ShowHiddenToggled -> {
+        val next = !_uiState.value.showHidden
+        _uiState.update { it.copy(showHidden = next) }
+        activeFilterFlow.update { it.copy(showHidden = next) }
+      }
       ExerciseLibraryUiEvent.ClearFiltersClicked -> clearFilters()
 
       ExerciseLibraryUiEvent.ToggleBulkMode -> _uiState.update {
         it.copy(isBulkMode = !it.isBulkMode, selectedExerciseIds = emptySet())
       }
-
       is ExerciseLibraryUiEvent.ToggleSelectExercise -> toggleSelectExercise(event.exerciseId)
       ExerciseLibraryUiEvent.BulkHideSelectedClicked -> actions.applyBulkHidden(hidden = true)
       ExerciseLibraryUiEvent.BulkUnhideSelectedClicked -> actions.applyBulkHidden(hidden = false)
-      ExerciseLibraryUiEvent.ClearBulkSelectionClicked -> _uiState.update {
-        it.copy(selectedExerciseIds = emptySet())
-      }
+      ExerciseLibraryUiEvent.ClearBulkSelectionClicked -> _uiState.update { it.copy(selectedExerciseIds = emptySet()) }
 
       is ExerciseLibraryUiEvent.ConsolidationIgnoreClicked -> actions.applyConsolidation(
         ConsolidationAction.Ignore(event.exerciseId, event.suggestedCanonicalName),
         "Consolidation suggestion dismissed.",
       )
-
       is ExerciseLibraryUiEvent.ConsolidationRenameMineClicked -> actions.applyConsolidation(
         ConsolidationAction.RenameMine(event.exerciseId, event.newCanonicalName),
         "Renamed exercise to ${event.newCanonicalName}.",
       )
-
       is ExerciseLibraryUiEvent.ConsolidationBatchRenameFamilyClicked -> actions.batchRenameFamily(event.familyId)
       is ExerciseLibraryUiEvent.ExerciseRowClicked -> handleRowClick(event.exerciseId)
-      is ExerciseLibraryUiEvent.ToggleExerciseHiddenClicked -> actions.toggleSingleHidden(
-        event.exerciseId,
-        event.currentlyHidden,
-      )
+      is ExerciseLibraryUiEvent.ToggleExerciseHiddenClicked -> actions.toggleSingleHidden(event.exerciseId, event.currentlyHidden)
 
       is ExerciseLibraryUiEvent.OpenMergeModal -> actions.openMergeModal(event.sourceExerciseId)
       is ExerciseLibraryUiEvent.MergeTargetQueryChanged -> actions.updateMergeTargetQuery(event.query)
@@ -126,12 +131,10 @@ class ExerciseLibraryViewModel @Inject constructor(
         _uiState.update { it.copy(deleteModal = null) }
         actions.openMergeModal(event.exerciseId)
       }
-
       is ExerciseLibraryUiEvent.DeleteReplacementSelected -> _uiState.update { state ->
         val modal = state.deleteModal as? DeleteModalState.NeedsTemplateReplacement ?: return@update state
         state.copy(deleteModal = modal.copy(selectedReplacementId = event.replacementId, errorMessage = null))
       }
-
       ExerciseLibraryUiEvent.ConfirmDeleteClicked -> actions.confirmDelete()
       ExerciseLibraryUiEvent.DismissDeleteModal -> _uiState.update { it.copy(deleteModal = null) }
       ExerciseLibraryUiEvent.DismissActionError -> _uiState.update { it.copy(actionError = null) }
@@ -144,8 +147,7 @@ class ExerciseLibraryViewModel @Inject constructor(
     observeJob = viewModelScope.launch(dispatchers.io) {
       val catalogFlow = activeFilterFlow.flatMapLatest { filter ->
         val visibleFlow = exerciseStore.observeCatalog(filter)
-        val allMatchFlow = if (filter.showHidden) flowOf(emptyList())
-        else exerciseStore.observeCatalog(filter.copy(showHidden = true))
+        val allMatchFlow = if (filter.showHidden) flowOf(emptyList()) else exerciseStore.observeCatalog(filter.copy(showHidden = true))
         combine(visibleFlow, allMatchFlow, exerciseStore.observeFamilies()) { visible, allMatches, families ->
           ExerciseLibraryUiMapper.buildCatalogResult(visible, allMatches, families, filter)
         }
@@ -160,16 +162,11 @@ class ExerciseLibraryViewModel @Inject constructor(
         val familiesById = families.associateBy { it.id }
         latestAllRows = allCatalog.map { ExerciseLibraryUiMapper.mapRow(it, familiesById[it.activeVersion.familyId]) }
         val totalHidden = allCatalog.count { it.exercise.isHidden }
-        LibrarySnapshot(buildResult, totalHidden, families, presets.size, suggestions)
+        LibrarySnapshot(buildResult, allCatalog.size - totalHidden, totalHidden, families, presets.size, suggestions)
       }
         .catch { err ->
           _uiState.update {
-            it.copy(
-              loadState = UiLoadState.Error(
-                message = err.message ?: "Unable to load exercise library.",
-                retryLabel = "Retry",
-              ),
-            )
+            it.copy(loadState = UiLoadState.Error(err.message ?: "Unable to load exercise library.", "Retry"))
           }
         }
         .collect { snap ->
@@ -177,6 +174,7 @@ class ExerciseLibraryViewModel @Inject constructor(
             it.copy(
               hiddenMatchCount = snap.buildResult.hiddenCount,
               totalHiddenCount = snap.totalHidden,
+              totalVisibleCount = snap.totalVisible,
               loadState = snap.buildResult.loadState,
               muscleGroups = snap.buildResult.muscleGroups,
               families = snap.families,
@@ -211,48 +209,23 @@ class ExerciseLibraryViewModel @Inject constructor(
     }
   }
 
-  private fun toggleMuscle(muscle: MajorMuscleGroup) {
-    val next = if (_uiState.value.selectedMuscle == muscle) null else muscle
-    _uiState.update { it.copy(selectedMuscle = next) }
-    activeFilterFlow.update { it.copy(muscleId = next) }
-  }
-
-  private fun toggleVerb(verb: MovementVerb) {
-    val next = if (_uiState.value.selectedVerb == verb) null else verb
-    _uiState.update { it.copy(selectedVerb = next) }
-    activeFilterFlow.update { it.copy(movementVerb = next) }
-  }
-
-  private fun toggleEquipment(equipment: EquipmentType) {
-    val next = if (_uiState.value.selectedEquipment == equipment) null else equipment
-    _uiState.update { it.copy(selectedEquipment = next) }
-    activeFilterFlow.update { it.copy(equipmentType = next) }
-  }
-
-  private fun toggleFamily(familyId: String) {
-    val next = if (_uiState.value.selectedFamilyId == familyId) null else familyId
-    _uiState.update { it.copy(selectedFamilyId = next) }
-    activeFilterFlow.update { it.copy(familyId = next) }
-  }
-
-  private fun toggleMuscleExpanded(muscle: MajorMuscleGroup) {
-    _uiState.update { state ->
-      val next = if (muscle in state.expandedMuscles) state.expandedMuscles - muscle else state.expandedMuscles + muscle
-      state.copy(expandedMuscles = next)
+  private fun updateFilter(
+    selectedMuscle: me.fru1t.gitgood.core.model.MajorMuscleGroup? = _uiState.value.selectedMuscle,
+    selectedVerb: me.fru1t.gitgood.core.model.MovementVerb? = _uiState.value.selectedVerb,
+    selectedEquipment: me.fru1t.gitgood.core.model.EquipmentType? = _uiState.value.selectedEquipment,
+    selectedFamilyId: String? = _uiState.value.selectedFamilyId,
+  ) {
+    _uiState.update {
+      it.copy(
+        selectedMuscle = selectedMuscle,
+        selectedVerb = selectedVerb,
+        selectedEquipment = selectedEquipment,
+        selectedFamilyId = selectedFamilyId,
+      )
     }
-  }
-
-  private fun toggleFamilyExpanded(familyId: String) {
-    _uiState.update { state ->
-      val next = if (familyId in state.expandedFamilyIds) state.expandedFamilyIds - familyId else state.expandedFamilyIds + familyId
-      state.copy(expandedFamilyIds = next)
+    activeFilterFlow.update {
+      it.copy(muscleId = selectedMuscle, movementVerb = selectedVerb, equipmentType = selectedEquipment, familyId = selectedFamilyId)
     }
-  }
-
-  private fun toggleShowHidden() {
-    val next = !_uiState.value.showHidden
-    _uiState.update { it.copy(showHidden = next) }
-    activeFilterFlow.update { it.copy(showHidden = next) }
   }
 
   private fun clearFilters() {
@@ -267,11 +240,7 @@ class ExerciseLibraryViewModel @Inject constructor(
 
   private fun toggleSelectExercise(exerciseId: String) {
     _uiState.update { state ->
-      val next = if (exerciseId in state.selectedExerciseIds) {
-        state.selectedExerciseIds - exerciseId
-      } else {
-        state.selectedExerciseIds + exerciseId
-      }
+      val next = if (exerciseId in state.selectedExerciseIds) state.selectedExerciseIds - exerciseId else state.selectedExerciseIds + exerciseId
       state.copy(selectedExerciseIds = next)
     }
   }
@@ -280,14 +249,13 @@ class ExerciseLibraryViewModel @Inject constructor(
     if (_uiState.value.isBulkMode) {
       toggleSelectExercise(exerciseId)
     } else {
-      _effects.tryEmit(
-        ExerciseLibraryUiEffect.Navigate(NavRoute.ExerciseEditor(exerciseId = exerciseId, isMidWorkout = false)),
-      )
+      _effects.tryEmit(ExerciseLibraryUiEffect.Navigate(NavRoute.ExerciseEditor(exerciseId = exerciseId, isMidWorkout = false)))
     }
   }
 
   private data class LibrarySnapshot(
     val buildResult: ExerciseLibraryUiMapper.CatalogBuildResult,
+    val totalVisible: Int,
     val totalHidden: Int,
     val families: List<ExerciseFamily>,
     val stationPresetsCount: Int,
