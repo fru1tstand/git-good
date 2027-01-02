@@ -21,6 +21,9 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.defaultDirection
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,6 +86,8 @@ class TemplatePickerPolishTest {
     }
 
     composeRule.onNodeWithTag("picker_mode_deck").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_launch_header_cue", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_next_expected_launch_cue", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_rotations_tab").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rotation_dot", useUnmergedTree = true).assertIsDisplayed()
 

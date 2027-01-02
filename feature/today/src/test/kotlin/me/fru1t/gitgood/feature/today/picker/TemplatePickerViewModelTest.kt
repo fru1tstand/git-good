@@ -24,6 +24,8 @@ import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

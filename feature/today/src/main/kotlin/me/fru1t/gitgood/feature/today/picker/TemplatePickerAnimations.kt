@@ -7,7 +7,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -28,21 +27,6 @@ internal val VIBES_ROTATING_PROMPTS: List<String> = listOf(
   "prep for a pickleball tournament",
   "work on my muscle imbalance",
 )
-
-internal fun pickerLootPopInTransition(density: Density): ContentTransform {
-  val enterOffsetPx = with(density) { 10.dp.roundToPx() }
-  val enter = fadeIn(animationSpec = tween(durationMillis = 350, easing = PickerPopEase)) +
-    scaleIn(
-      initialScale = 0.95f,
-      animationSpec = tween(durationMillis = 350, easing = PickerPopEase),
-    ) +
-    slideInVertically(
-      initialOffsetY = { enterOffsetPx },
-      animationSpec = tween(durationMillis = 350, easing = PickerPopEase),
-    )
-  val exit = fadeOut(animationSpec = tween(durationMillis = 120))
-  return enter togetherWith exit
-}
 
 internal fun vibesPromptSlideTransition(density: Density): ContentTransform {
   val offsetPx = with(density) { 6.dp.roundToPx() }

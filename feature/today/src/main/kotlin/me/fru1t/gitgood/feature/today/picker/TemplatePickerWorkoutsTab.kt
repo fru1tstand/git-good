@@ -29,12 +29,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.CompactFilterPillChip
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
-import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.StatusPillBadge
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSetRange
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.WorkoutsFilterDrawer
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -126,19 +131,31 @@ internal fun PickerWorkoutsTab(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         item(key = "muscle_all") {
-          FilterPillChip(
+          CompactFilterPillChip(
             label = "All",
             selected = content.selectedFilterMuscles.isEmpty(),
-            tag = "picker_filter_muscle_ALL",
             onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(null)) },
+            containerColor = colors.card,
+            selectedContainerColor = colors.xp,
+            borderColor = colors.border,
+            selectedBorderColor = colors.xp,
+            contentColor = colors.inkSecondary,
+            selectedContentColor = colors.inkInverse,
+            modifier = Modifier.testTag("picker_filter_muscle_ALL"),
           )
         }
         items(WorkoutFilterMuscle.entries, key = { it.name }) { filter ->
-          FilterPillChip(
+          CompactFilterPillChip(
             label = filter.displayName,
             selected = filter in content.selectedFilterMuscles,
-            tag = "picker_filter_muscle_${filter.name}",
             onClick = { onEvent(TemplatePickerUiEvent.FilterMuscleToggled(filter)) },
+            containerColor = colors.card,
+            selectedContainerColor = colors.xp,
+            borderColor = colors.border,
+            selectedBorderColor = colors.xp,
+            contentColor = colors.inkSecondary,
+            selectedContentColor = colors.inkInverse,
+            modifier = Modifier.testTag("picker_filter_muscle_${filter.name}"),
           )
         }
       }
@@ -192,6 +209,7 @@ internal fun PickerWorkoutsTab(
         setRangeFilter = content.setRangeFilter,
         onSortSelect = { onEvent(TemplatePickerUiEvent.SortBySelected(it)) },
         onSetRangeSelect = { onEvent(TemplatePickerUiEvent.SetRangeSelected(it)) },
+        tagPrefix = "picker",
       )
     }
 
@@ -224,10 +242,11 @@ internal fun PickerWorkoutsTab(
             tagPrefix = "picker_template_${item.templateId}",
             onEditClick = { onEvent(TemplatePickerUiEvent.EditTemplateClicked(item.templateId)) },
             rightPill = {
-              if (item.branchName != null) {
+              val branchName = item.branchName
+              if (branchName != null) {
                 val isActive = item.branchId == content.activeBranchId
                 StatusPillBadge(
-                  label = item.branchName,
+                  label = branchName,
                   leadingPrefix = "↻",
                   containerColor = if (isActive) colors.commitSoftFill else colors.interactive,
                   borderColor = if (isActive) colors.commitSoftBorder else colors.borderStrong,

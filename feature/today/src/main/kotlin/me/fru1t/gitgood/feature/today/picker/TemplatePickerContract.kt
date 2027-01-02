@@ -2,13 +2,16 @@ package me.fru1t.gitgood.feature.today.picker
 
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSetRange
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.WorkoutSummaryCardData
 import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 
 enum class PickerDeckMode {
@@ -17,29 +20,7 @@ enum class PickerDeckMode {
   VIBES,
 }
 
-enum class WorkoutSortBy {
-  NAME_AZ,
-  SETS_DESC,
-  DURATION_ASC,
-}
-
-enum class WorkoutSortDirection {
-  ASC,
-  DESC,
-}
-
-fun WorkoutSortBy.defaultDirection(): WorkoutSortDirection = when (this) {
-  WorkoutSortBy.NAME_AZ -> WorkoutSortDirection.ASC
-  WorkoutSortBy.SETS_DESC -> WorkoutSortDirection.DESC
-  WorkoutSortBy.DURATION_ASC -> WorkoutSortDirection.ASC
-}
-
-enum class WorkoutSetRange {
-  ANY,
-  QUICK_LE_12,
-  STANDARD_13_18,
-  HEAVY_19_PLUS,
-}
+typealias TemplateCardUi = WorkoutSummaryCardData
 
 @Immutable
 data class TemplatePickerUiState(
@@ -84,24 +65,6 @@ data class TemplatePickerContent(
   val hasAnyCommitsForCopy: Boolean = false,
   val isLaunching: Boolean = false,
   val launchError: String? = null,
-)
-
-@Immutable
-data class TemplateCardUi(
-  val templateId: String,
-  val name: String,
-  val musclesLabel: String,
-  val targetedMuscles: List<MajorMuscleGroup> = emptyList(),
-  val muscleSetCounts: List<MuscleSetCount> = emptyList(),
-  val totalWorkingSets: Int = 0,
-  val exerciseCount: Int,
-  val hasMuscleSlots: Boolean,
-  val estimatedDurationMinutes: Int,
-  val cycleStatus: CycleTemplateStatus? = null,
-  val isPreselected: Boolean = false,
-  val branchId: String? = null,
-  val branchName: String? = null,
-  val isTodayExpected: Boolean = false,
 )
 
 sealed interface TemplatePickerUiEvent {

@@ -8,6 +8,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.ui.components.WorkoutSetRange
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.WorkoutsFilterDrawer
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val CANVAS_BG = 0xFF0B0E14

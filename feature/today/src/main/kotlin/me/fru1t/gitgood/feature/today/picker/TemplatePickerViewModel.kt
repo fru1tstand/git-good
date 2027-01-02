@@ -27,6 +27,8 @@ import me.fru1t.gitgood.core.contracts.workout.StartDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.defaultDirection
 
 @HiltViewModel
 class TemplatePickerViewModel @Inject constructor(

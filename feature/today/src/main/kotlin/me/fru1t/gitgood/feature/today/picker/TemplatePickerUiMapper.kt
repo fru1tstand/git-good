@@ -6,9 +6,14 @@ import me.fru1t.gitgood.core.contracts.workout.TemplatePickerItem
 import me.fru1t.gitgood.core.contracts.workout.TemplatePickerState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
-import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSetRange
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
+import me.fru1t.gitgood.core.ui.components.WorkoutSortDirection
+import me.fru1t.gitgood.core.ui.components.aggregateMuscleSetCounts
+import me.fru1t.gitgood.core.ui.components.buildWorkoutMuscleSetCounts
 import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.components.filterAndSortWorkouts
 import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 import me.fru1t.gitgood.feature.today.common.SharedMuscleNodeMapper
 
@@ -102,7 +107,14 @@ internal object TemplatePickerUiMapper {
       }
       standaloneCards.forEach { if (seen.add(it.templateId)) add(it) }
     }
-    val filtered = applyWorkoutsFilterAndSort(allCombined, filters)
+    val filtered = filterAndSortWorkouts(
+      items = allCombined,
+      searchQuery = filters.searchQuery,
+      selectedFilterMuscles = filters.selectedFilterMuscles,
+      setRangeFilter = filters.setRangeFilter,
+      sortBy = filters.sortBy,
+      sortDirection = filters.sortDirection,
+    )
     val vibeMuscleNodes: Map<MajorMuscleGroup, MuscleNodeUi> = if (state.muscleSummaries.isNotEmpty()) {
       state.muscleSummaries.map(SharedMuscleNodeMapper::mapSummary).associateBy { it.muscleId }
     } else {
@@ -121,7 +133,7 @@ internal object TemplatePickerUiMapper {
       selectedMode = filters.selectedMode,
       activeBranchId = state.activeBranchId,
       activeBranchName = activeBranchLabel,
-      activeRotationMuscleCounts = aggregateMuscleCounts(branchCards),
+      activeRotationMuscleCounts = aggregateMuscleSetCounts(branchCards),
       preselectedTemplateId = preselectedTemplateId,
       nextExpectedTemplate = nextExpected,
       bestFitTemplate = bestFit,
@@ -165,7 +177,7 @@ internal object TemplatePickerUiMapper {
       branchId = group.branchId,
       branchName = group.branchName,
       templates = mapped,
-      aggregatedMuscleCounts = aggregateMuscleCounts(mapped),
+      aggregatedMuscleCounts = aggregateMuscleSetCounts(mapped),
     )
   }
 
@@ -176,21 +188,19 @@ internal object TemplatePickerUiMapper {
     branchName: String?,
     isTodayExpected: Boolean,
   ): TemplateCardUi {
-    val chips = buildMuscleSetCounts(item)
+    val chips = buildWorkoutMuscleSetCounts(
+      muscleSetCounts = item.muscleSetCounts,
+      targetedMuscleIds = item.targetedMuscleIds,
+      exerciseCount = item.exerciseCount,
+    )
     val totalSets = if (item.muscleSetCounts.isNotEmpty()) {
       item.muscleSetCounts.values.sum()
     } else {
       item.exerciseCount * 3
     }
-    val musclesLabel = if (item.targetedMuscleIds.isEmpty()) {
-      "General"
-    } else {
-      item.targetedMuscleIds.joinToString(" · ") { it.displayName }
-    }
     return TemplateCardUi(
       templateId = item.templateId,
       name = item.name,
-      musclesLabel = musclesLabel,
       targetedMuscles = item.targetedMuscleIds,
       muscleSetCounts = chips,
       totalWorkingSets = totalSets,
@@ -205,30 +215,6 @@ internal object TemplatePickerUiMapper {
     )
   }
 
-  private fun buildMuscleSetCounts(item: TemplatePickerItem): List<MuscleSetCount> {
-    if (item.muscleSetCounts.isNotEmpty()) {
-      return item.muscleSetCounts.entries
-        .filter { it.value > 0 }
-        .sortedByDescending { it.value }
-        .map { (muscle, count) -> MuscleSetCount(muscle = muscle, setCount = count) }
-    }
-    if (item.targetedMuscleIds.isEmpty()) return emptyList()
-    val perMuscle = ((item.exerciseCount * 3) / item.targetedMuscleIds.size).coerceAtLeast(1)
-    return item.targetedMuscleIds.distinct().map { MuscleSetCount(muscle = it, setCount = perMuscle) }
-  }
-
-  private fun aggregateMuscleCounts(cards: List<TemplateCardUi>): List<MuscleSetCount> {
-    val totals = linkedMapOf<MajorMuscleGroup, Int>()
-    cards.forEach { card ->
-      card.muscleSetCounts.forEach { entry ->
-        totals[entry.muscle] = (totals[entry.muscle] ?: 0) + entry.setCount
-      }
-    }
-    return totals.entries
-      .sortedByDescending { it.value }
-      .map { MuscleSetCount(muscle = it.key, setCount = it.value) }
-  }
-
   private fun buildVibeReadinessMap(
     muscleReadinessPct: Map<MajorMuscleGroup, Int>,
   ): Map<MajorLiftingMuscle, Int> =
@@ -239,54 +225,4 @@ internal object TemplatePickerUiMapper {
         .roundToInt()
         .coerceIn(0, 100)
     }
-
-  private fun applyWorkoutsFilterAndSort(
-    items: List<TemplateCardUi>,
-    filters: PickerUiFilterState,
-  ): List<TemplateCardUi> {
-    val query = filters.searchQuery.trim().lowercase()
-    return items
-      .filter { card ->
-        if (query.isNotEmpty()) {
-          val matchesName = card.name.lowercase().contains(query)
-          val matchesBranch = card.branchName?.lowercase()?.contains(query) == true
-          if (!matchesName && !matchesBranch) return@filter false
-        }
-        if (filters.selectedFilterMuscles.isNotEmpty()) {
-          val cardMuscles = (card.targetedMuscles + card.muscleSetCounts.map { it.muscle }).toSet()
-          val matchesAll = filters.selectedFilterMuscles.all { filter ->
-            filter.matchingMuscles.any { it in cardMuscles }
-          }
-          if (!matchesAll) return@filter false
-        }
-        when (filters.setRangeFilter) {
-          WorkoutSetRange.ANY -> true
-          WorkoutSetRange.QUICK_LE_12 -> card.totalWorkingSets <= 12
-          WorkoutSetRange.STANDARD_13_18 -> card.totalWorkingSets in 13..18
-          WorkoutSetRange.HEAVY_19_PLUS -> card.totalWorkingSets >= 19
-        }
-      }
-      .let { filtered ->
-        val comparator: Comparator<TemplateCardUi> = when (filters.sortBy) {
-          WorkoutSortBy.NAME_AZ -> if (filters.sortDirection == WorkoutSortDirection.ASC) {
-            compareBy { it.name.lowercase() }
-          } else {
-            compareByDescending { it.name.lowercase() }
-          }
-
-          WorkoutSortBy.SETS_DESC -> if (filters.sortDirection == WorkoutSortDirection.DESC) {
-            compareByDescending<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() }
-          } else {
-            compareBy<TemplateCardUi> { it.totalWorkingSets }.thenBy { it.name.lowercase() }
-          }
-
-          WorkoutSortBy.DURATION_ASC -> if (filters.sortDirection == WorkoutSortDirection.ASC) {
-            compareBy<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() }
-          } else {
-            compareByDescending<TemplateCardUi> { it.estimatedDurationMinutes }.thenBy { it.name.lowercase() }
-          }
-        }
-        filtered.sortedWith(comparator)
-      }
-  }
 }

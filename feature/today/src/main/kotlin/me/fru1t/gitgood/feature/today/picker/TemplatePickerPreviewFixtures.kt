@@ -7,6 +7,8 @@ import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MajorLiftingMuscle
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.WorkoutFilterMuscle
+import me.fru1t.gitgood.core.ui.components.WorkoutSetRange
+import me.fru1t.gitgood.core.ui.components.WorkoutSortBy
 import me.fru1t.gitgood.core.ui.components.displayName
 import me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 import me.fru1t.gitgood.feature.today.common.SharedMuscleNodeMapper
@@ -28,7 +30,6 @@ internal fun pickerNormalRotationsState(): TemplatePickerUiState {
     TemplateCardUi(
       templateId = "tpl_upper_a",
       name = "Upper A",
-      musclesLabel = "Chest · Back · Shoulders",
       targetedMuscles = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.BACK, MajorMuscleGroup.SHOULDERS),
       muscleSetCounts = listOf(
         MuscleSetCount(MajorMuscleGroup.CHEST, 6),
@@ -48,7 +49,6 @@ internal fun pickerNormalRotationsState(): TemplatePickerUiState {
     TemplateCardUi(
       templateId = "tpl_lower_a",
       name = "Lower A",
-      musclesLabel = "Legs · Core",
       targetedMuscles = listOf(MajorMuscleGroup.LEGS, MajorMuscleGroup.CORE),
       muscleSetCounts = listOf(
         MuscleSetCount(MajorMuscleGroup.LEGS, 11),
@@ -187,7 +187,6 @@ private fun sampleWorkoutCard(
 ): TemplateCardUi = TemplateCardUi(
   templateId = id,
   name = name,
-  musclesLabel = muscles.joinToString(" · ") { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
   targetedMuscles = muscles.toList(),
   muscleSetCounts = muscles.mapIndexed { i, m ->
     MuscleSetCount(m, (sets / muscles.size) + if (i == 0) sets % muscles.size else 0)
