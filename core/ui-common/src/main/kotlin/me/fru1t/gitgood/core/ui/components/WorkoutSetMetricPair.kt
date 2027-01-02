@@ -257,8 +257,12 @@ private fun MetricUnitAndManualRow(
   }
 }
 
+/** Tilted gold corner sticker pill (`"PR"` by default) anchored at top-right of an unclipped metric or chip. */
 @Composable
-private fun DiagonalPrCornerPill(modifier: Modifier = Modifier) {
+fun DiagonalPrCornerPill(
+  modifier: Modifier = Modifier,
+  label: String = "PR",
+) {
   val colors = GitGoodTheme.colors
   Surface(
     shape = RoundedCornerShape(GitGoodRadii.xs),
@@ -267,7 +271,7 @@ private fun DiagonalPrCornerPill(modifier: Modifier = Modifier) {
     modifier = modifier.graphicsLayer { rotationZ = 14f },
   ) {
     Text(
-      text = "PR",
+      text = label,
       style = GitGoodTheme.typography.monoMicro.copy(
         fontSize = 8.5.sp,
         lineHeight = 10.sp,

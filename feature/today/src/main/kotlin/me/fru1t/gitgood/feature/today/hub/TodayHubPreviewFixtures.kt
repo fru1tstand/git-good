@@ -10,6 +10,7 @@ import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
 internal fun todayHubSparseState(): TodayHubUiState = TodayHubUiState(
@@ -69,7 +70,6 @@ internal fun todayHubNormalState(): TodayHubUiState = TodayHubUiState(
         PinnedChartCardUi("ch_bench", "Barbell Press Est 1RM", "Est. 1RM", "90D", "215 lb", 6, listOf(195f, 198f, 202f, 206f, 210f, 215f), listOf("Jan", "Feb", "Mar")),
       ),
       contributionDays = sampleContributionDays(density = PreviewCommitDensity.POPULATED),
-      hasArchivedRewinds = true,
     ),
   ),
 )
@@ -112,7 +112,6 @@ internal fun todayHubDenseState(): TodayHubUiState = TodayHubUiState(
         PinnedChartCardUi("c3", "Bodyweight Trend", "BW", "90D", "175.8 lb", 6, listOf(178.4f, 177.9f, 177.2f, 176.6f, 176.1f, 175.8f)),
       ),
       contributionDays = sampleContributionDays(density = PreviewCommitDensity.POPULATED),
-      hasArchivedRewinds = true,
     ),
   ),
   catchUpErrorMessage = "Skipped delayed telemetry refresh",

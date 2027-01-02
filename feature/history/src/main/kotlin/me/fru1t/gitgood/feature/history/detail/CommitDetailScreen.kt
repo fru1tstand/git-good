@@ -2,9 +2,9 @@ package me.fru1t.gitgood.feature.history.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,20 +12,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
+import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
@@ -91,12 +92,34 @@ fun CommitDetailScreen(
         .background(colors.canvas)
         .padding(innerPadding),
     ) {
-      GitGoodTopHeader(
-        title = "Commit Detail",
-        onBackClick = { onEvent(CommitDetailUiEvent.NavigateBackClicked) },
-        backButtonTestTag = "commit_detail_back_button",
-        titleTestTag = "commit_detail_header_title",
-      )
+      val successContent = (state.loadState as? UiLoadState.Success)?.data
+      val headerTitle = when {
+        successContent == null -> "Workout"
+        successContent.isAmendMode -> successContent.amendHeaderTitleLabel
+        else -> successContent.headerTitleLabel
+      }
+      BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val headerTitleStyle = if (maxWidth <= 360.dp) {
+          typography.titleMd.copy(fontWeight = FontWeight.Bold)
+        } else {
+          typography.titleLg.copy(fontSize = 18.sp)
+        }
+        GitGoodTopHeader(
+          title = headerTitle,
+          titleStyle = headerTitleStyle,
+          onBackClick = { onEvent(CommitDetailUiEvent.NavigateBackClicked) },
+          backButtonTestTag = "commit_detail_back_button",
+          titleTestTag = "commit_detail_header_title",
+          actions = {
+            if (successContent != null && !successContent.isAmendMode) {
+              CommitDetailHeaderOverflowMenu(
+                content = successContent,
+                onEvent = onEvent,
+              )
+            }
+          },
+        )
+      }
 
       StateHost(
         state = state.loadState,
@@ -160,10 +183,7 @@ fun CommitDetailScreen(
               onEvent = onEvent,
             )
           } else {
-            CommitDetailReadBody(
-              content = content,
-              onEvent = onEvent,
-            )
+            CommitDetailReadBody(content = content)
           }
         }
 
@@ -182,40 +202,6 @@ fun CommitDetailScreen(
             onDismiss = { onEvent(CommitDetailUiEvent.DismissCopyConflictDialog) },
           )
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun NoticeBannerCard(
-  text: String,
-  accent: androidx.compose.ui.graphics.Color,
-  bg: androidx.compose.ui.graphics.Color,
-  border: androidx.compose.ui.graphics.Color,
-  onDismiss: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val typography = GitGoodTheme.typography
-  ObsidianCard(
-    containerColor = bg,
-    borderColor = border,
-    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    modifier = modifier.fillMaxWidth(),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = text,
-        style = typography.labelSm,
-        color = accent,
-        modifier = Modifier.weight(1f),
-      )
-      TextButton(onClick = onDismiss) {
-        Text(text = "Dismiss", style = typography.labelSm, color = accent)
       }
     }
   }

@@ -1,95 +1,151 @@
 package me.fru1t.gitgood.feature.history.feed
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
+import me.fru1t.gitgood.core.ui.theme.GitGoodColors
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Monthly calendar grid showing per-`localDate` commit counts and active recovery bands. */
+private val CALENDAR_CELL_HEIGHT_DP = 54.dp
+
+/** Vertical descending monthly calendar with uniform day cells, sticky headers, and timeline scrubber. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HistoryCalendarPane(
   content: WorkoutHistoryContent,
   onEvent: (WorkoutHistoryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   val weekdays = WorkoutHistoryUiMapper.orderedWeekdays(content.weekStartDay)
-  val weeks = content.calendarCells.chunked(7)
+  val listState = rememberLazyListState()
 
   Column(
     modifier = modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 12.dp)
       .testTag("history_calendar_pane"),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      OutlinedButton(
-        onClick = { onEvent(WorkoutHistoryUiEvent.PreviousMonth) },
-        modifier = Modifier.testTag("history_calendar_prev_month"),
-      ) {
-        Text(text = "< Prev")
-      }
-      Text(
-        text = content.activeYearMonth.toString(),
-        modifier = Modifier.testTag("history_calendar_month_label"),
-      )
-      OutlinedButton(
-        onClick = { onEvent(WorkoutHistoryUiEvent.NextMonth) },
-        modifier = Modifier.testTag("history_calendar_next_month"),
-      ) {
-        Text(text = "Next >")
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 6.dp)
+        .testTag("history_calendar_weekday_strip"),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       weekdays.forEach { day ->
         Text(
           text = WorkoutHistoryUiMapper.formatWeekdayShort(day),
+          style = typography.monoLabelSm,
+          color = colors.inkSecondary,
+          textAlign = TextAlign.Center,
           modifier = Modifier.weight(1f),
         )
       }
     }
+    HorizontalDivider(color = colors.border)
 
-    weeks.forEach { week ->
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Box(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth(),
+    ) {
+      LazyColumn(
+        state = listState,
+        modifier = Modifier
+          .fillMaxSize()
+          .testTag("history_calendar_list"),
+        contentPadding = PaddingValues(bottom = 16.dp),
       ) {
-        week.forEach { cell ->
-          CalendarDayCell(
-            cell = cell,
-            onClick = { onEvent(WorkoutHistoryUiEvent.CalendarDayClicked(cell)) },
-            modifier = Modifier.weight(1f),
-          )
+        content.calendarMonths.forEach { month ->
+          stickyHeader(key = "header_${month.yearMonth}") {
+            Surface(
+              color = colors.canvas,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("history_calendar_month_header_${month.yearMonth}"),
+            ) {
+              Column {
+                Text(
+                  text = month.monthYearLabel,
+                  style = typography.titleMd,
+                  color = colors.inkPrimary,
+                  modifier = Modifier.padding(
+                    horizontal = GitGoodSpacing.screenHorizontal,
+                    vertical = 8.dp,
+                  ),
+                )
+                HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+              }
+            }
+          }
+
+          itemsIndexed(
+            items = month.weeks,
+            key = { idx, _ -> "week_${month.yearMonth}_$idx" },
+          ) { _, week ->
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 2.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              week.forEach { cell ->
+                if (cell == null) {
+                  Spacer(
+                    modifier = Modifier
+                      .weight(1f)
+                      .height(CALENDAR_CELL_HEIGHT_DP),
+                  )
+                } else {
+                  CalendarDayCell(
+                    cell = cell,
+                    pickerMode = content.pickerMode,
+                    onClick = { onEvent(WorkoutHistoryUiEvent.CalendarDayClicked(cell.date)) },
+                    modifier = Modifier.weight(1f),
+                  )
+                }
+              }
+            }
+          }
         }
       }
+
+      HistoryCalendarTimelineScrubber(
+        months = content.calendarMonths,
+        listState = listState,
+        modifier = Modifier.align(Alignment.CenterEnd),
+      )
     }
   }
 }
@@ -97,92 +153,88 @@ internal fun HistoryCalendarPane(
 @Composable
 private fun CalendarDayCell(
   cell: CalendarDayCellUi,
+  pickerMode: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val hasActivity = cell.workingSetsCount > 0 || cell.commitCount > 0
+  val setsDisplay = when {
+    cell.workingSetsCount > 0 -> cell.workingSetsCount
+    cell.commitCount > 0 -> cell.completedSetsCount
+    else -> 0
+  }
+  val containerColor = when {
+    cell.isFuture -> colors.completed.copy(alpha = 0.55f)
+    hasActivity -> colors.commitSoftFill
+    else -> colors.card
+  }
+  val borderColor = when {
+    cell.isSelectedFilterDate -> colors.xpHi
+    cell.isToday -> colors.xp
+    hasActivity -> colors.commitSoftBorder
+    else -> colors.border
+  }
+  val borderWidth = if (cell.isToday || cell.isSelectedFilterDate) 1.5.dp else 1.dp
+  val isClickable = !cell.isFuture && (!pickerMode || cell.commitCount > 0)
+
   Surface(
-    tonalElevation = if (cell.isSelectedFilterDate || cell.commitCount > 0) 2.dp else 0.dp,
+    shape = RoundedCornerShape(GitGoodRadii.sm),
+    color = containerColor,
+    border = BorderStroke(borderWidth, borderColor),
     modifier = modifier
-      .alpha(if (cell.inCurrentMonth) 1f else 0.45f)
-      .testTag("history_calendar_day_${cell.date}")
-      .clickable(onClick = onClick),
+      .height(CALENDAR_CELL_HEIGHT_DP)
+      .clip(RoundedCornerShape(GitGoodRadii.sm))
+      .then(if (isClickable) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+      .testTag("history_calendar_day_${cell.date}"),
   ) {
-    Column(
-      modifier = Modifier.padding(4.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 3.dp, vertical = 4.dp),
     ) {
-      Text(text = cell.dayOfMonth.toString())
-      if (cell.commitCount > 0) {
-        Text(text = "${cell.commitCount}×")
+      Text(
+        text = cell.dayOfMonth.toString(),
+        style = typography.monoLabelSm,
+        color = if (cell.isFuture) colors.inkMuted else colors.inkPrimary,
+        maxLines = 1,
+        modifier = Modifier.align(Alignment.TopCenter),
+      )
+
+      if (setsDisplay > 0) {
+        Text(
+          text = setsDisplay.toString(),
+          style = typography.monoBodyMd.copy(fontWeight = FontWeight.Bold),
+          color = colors.commitHi,
+          maxLines = 1,
+          softWrap = false,
+          modifier = Modifier
+            .align(Alignment.Center)
+            .padding(top = 10.dp),
+        )
       }
-      if (cell.recoveryModes.isNotEmpty()) {
-        Text(text = cell.recoveryModes.first().name.take(3))
+
+      val activeRecoveryMode = EffectiveRecoveryMode.resolvePrecedence(cell.recoveryModes)
+      if (activeRecoveryMode != EffectiveRecoveryMode.NONE) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth(0.72f)
+            .height(3.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(resolveRecoveryColor(activeRecoveryMode, colors))
+            .testTag("history_calendar_recovery_${cell.date}"),
+        )
       }
     }
   }
 }
 
-/** Dialog listing all commits on a multi-commit day or offering retroactive log on an empty day. */
-@Composable
-internal fun DayCommitPickerDialog(
-  state: DayCommitPickerState,
-  pickerMode: Boolean,
-  onEvent: (WorkoutHistoryUiEvent) -> Unit,
-) {
-  AlertDialog(
-    onDismissRequest = { onEvent(WorkoutHistoryUiEvent.DismissDayPicker) },
-    modifier = Modifier.testTag("history_day_picker_dialog"),
-    title = { Text(text = "Workouts on ${state.date}") },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.commits.isEmpty()) {
-          Text(text = "No workouts recorded on this date.")
-        } else {
-          state.commits.forEach { row ->
-            OutlinedCard(
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("history_day_commit_${row.commitId}")
-                .clickable { onEvent(WorkoutHistoryUiEvent.CommitClicked(row.commitId)) },
-            ) {
-              Column(modifier = Modifier.padding(10.dp)) {
-                Text(text = "${row.originSummary} · ${row.zoneLabel}")
-                Text(text = "${row.completedSetsCount} sets · +${row.totalXpAwarded} XP")
-              }
-            }
-          }
-        }
-      }
-    },
-    confirmButton = {
-      if (!pickerMode) {
-        Button(
-          onClick = { onEvent(WorkoutHistoryUiEvent.LogPastWorkoutForDate(state.date)) },
-          modifier = Modifier.testTag("history_day_log_retro_button"),
-        ) {
-          Text(text = "+ Log Past Workout")
-        }
-      }
-    },
-    dismissButton = {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
-          onClick = {
-            onEvent(WorkoutHistoryUiEvent.FilterByDate(state.date))
-            onEvent(WorkoutHistoryUiEvent.DismissDayPicker)
-            onEvent(WorkoutHistoryUiEvent.SelectViewMode(HistoryViewMode.FEED))
-          },
-          modifier = Modifier.testTag("history_day_filter_feed_button"),
-        ) {
-          Text(text = "Filter Feed")
-        }
-        TextButton(
-          onClick = { onEvent(WorkoutHistoryUiEvent.DismissDayPicker) },
-          modifier = Modifier.testTag("history_day_picker_close"),
-        ) {
-          Text(text = "Close")
-        }
-      }
-    },
-  )
+private fun resolveRecoveryColor(mode: EffectiveRecoveryMode, colors: GitGoodColors) = when (mode) {
+  EffectiveRecoveryMode.NONE -> colors.inkMuted
+  EffectiveRecoveryMode.DELOAD -> colors.deload
+  EffectiveRecoveryMode.INJURY -> colors.injury
+  EffectiveRecoveryMode.VACATION -> colors.vacation
+  EffectiveRecoveryMode.LAYOFF_REENTRY -> colors.layoff
 }

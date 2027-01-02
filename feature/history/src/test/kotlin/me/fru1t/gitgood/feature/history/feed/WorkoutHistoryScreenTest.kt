@@ -1,20 +1,26 @@
 package me.fru1t.gitgood.feature.history.feed
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -264,5 +270,68 @@ class WorkoutHistoryScreenTest {
 
     dayCell.performClick()
     assertTrue(events.contains(WorkoutHistoryUiEvent.CalendarDayClicked(today)))
+  }
+
+  @Test
+  fun calendarTimelineScrubber_rendersUncrushedMonthBubbleDuringDrag() {
+    val today = LocalDate.of(2027, 1, 18)
+    val months = WorkoutHistoryUiMapper.buildCalendarMonths(
+      earliestDate = LocalDate.of(2026, 7, 1),
+      today = today,
+      projections = emptyList(),
+      recoveryWindows = emptyList(),
+      weekStartDay = DayOfWeek.MONDAY,
+      selectedFilterDate = null,
+    )
+    val content = WorkoutHistoryContent(
+      viewMode = HistoryViewMode.CALENDAR,
+      todayDate = today,
+      calendarMonths = months,
+    )
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp).height(600.dp)) {
+          WorkoutHistoryScreen(
+            state = WorkoutHistoryUiState(
+              viewMode = HistoryViewMode.CALENDAR,
+              loadState = UiLoadState.Success(content),
+            ),
+            onEvent = {},
+          )
+        }
+      }
+    }
+
+    val scrubber = composeRule.onNodeWithTag("history_calendar_timeline_scrubber")
+    scrubber.performTouchInput {
+      down(center)
+      moveBy(Offset(0f, 80f))
+    }
+    composeRule.waitForIdle()
+
+    val bubble = composeRule.onNodeWithTag("history_calendar_timeline_bubble")
+    val thumb = composeRule.onNodeWithTag("history_calendar_timeline_thumb")
+    bubble.assertIsDisplayed()
+    thumb.assertIsDisplayed()
+    val scrubberBounds = scrubber.getUnclippedBoundsInRoot()
+    val bubbleBounds = bubble.getUnclippedBoundsInRoot()
+    val thumbBounds = thumb.getUnclippedBoundsInRoot()
+    assertTrue(
+      "Expected bubble to extend left of 36dp scrubber strip: bubble=$bubbleBounds, scrubber=$scrubberBounds",
+      bubbleBounds.left < scrubberBounds.left,
+    )
+    assertTrue(
+      "Expected bubble left of thumb without overlap: bubble=$bubbleBounds, thumb=$thumbBounds",
+      bubbleBounds.right < thumbBounds.left && thumbBounds.right <= 344.dp,
+    )
+    val bubbleText = bubble.onChild().fetchSemanticsNode().config[SemanticsProperties.Text]
+      .joinToString("") { it.text }
+    assertTrue(
+      "Expected full MMM yyyy label in scrubber bubble, got '$bubbleText'",
+      Regex("^[A-Z][a-z]{2} \\d{4}$").matches(bubbleText),
+    )
+
+    scrubber.performTouchInput { up() }
   }
 }

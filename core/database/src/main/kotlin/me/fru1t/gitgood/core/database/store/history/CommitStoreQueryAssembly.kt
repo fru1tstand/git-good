@@ -7,7 +7,10 @@ import me.fru1t.gitgood.core.contracts.history.CommitFilter
 import me.fru1t.gitgood.core.contracts.history.CommitSectionAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSummaryRow
+import me.fru1t.gitgood.core.contracts.history.DailyProjection
 import me.fru1t.gitgood.core.database.dao.CommitDao
+import me.fru1t.gitgood.core.database.dao.DailySetAttributesRow
+import me.fru1t.gitgood.core.database.dao.DailyXpSumRow
 import me.fru1t.gitgood.core.database.entity.CommitEntity
 import me.fru1t.gitgood.core.database.entity.CommitExerciseEntity
 import me.fru1t.gitgood.core.database.entity.CommitSectionEntity
@@ -17,6 +20,7 @@ import me.fru1t.gitgood.core.database.entity.DerivedDailySnapshotEntity
 import me.fru1t.gitgood.core.database.entity.RecoveryWindowEntity
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 private const val SQLITE_IN_CHUNK_SIZE = 500
 private const val RECOVERY_MASK_DELOAD = 1 shl 0
@@ -159,6 +163,9 @@ internal fun buildCommitSummaryRow(
   totalXpAwarded: Int,
   branchName: String?,
   recoveryModes: List<EffectiveRecoveryMode>,
+  templateName: String? = null,
+  workingSetsByMuscle: Map<MajorMuscleGroup, Int> = emptyMap(),
+  prMuscles: Set<MajorMuscleGroup> = emptySet(),
 ): CommitSummaryRow {
   val orderedSegments = segments.sortedBy { it.segmentIndex }
   val targetedMuscles = orderedSegments
@@ -189,5 +196,69 @@ internal fun buildCommitSummaryRow(
     hasPendingLootbox = orderedSegments.any {
       it.finalizationStatus == FinalizationStatus.FINALIZED && !it.lootboxOpened
     },
+    templateName = templateName,
+    aiPrompt = null,
+    elapsedDurationMs = orderedSegments.sumOf { it.elapsedDurationMs },
+    workingSetsByMuscle = workingSetsByMuscle,
+    prMuscles = prMuscles,
   )
+}
+
+internal fun assembleDailyProjections(
+  fromDate: LocalDate,
+  toDate: LocalDate,
+  commits: List<CommitEntity>,
+  finalizedSegments: List<CommitSegmentEntity>,
+  setAttributes: List<DailySetAttributesRow>,
+  dailyXpRows: List<DailyXpSumRow>,
+  windows: List<RecoveryWindowEntity>,
+  snapshots: List<DerivedDailySnapshotEntity>,
+): List<DailyProjection> {
+  val commitsByDate = commits.groupBy { it.localDate }
+  val segmentsByCommit = finalizedSegments.groupBy { it.commitId }
+  val setAttrsByDate = setAttributes.groupBy { it.localDate }
+  val xpByDate = dailyXpRows.associate { it.localDate to it.totalXp }
+  val snapshotsByDate = snapshots.groupBy { it.localDate }
+
+  val activeDates = sortedSetOf<LocalDate>()
+  commitsByDate.keys.forEach { date ->
+    if (!date.isBefore(fromDate) && !date.isAfter(toDate)) activeDates.add(date)
+  }
+  for (window in windows) {
+    var cursor = maxOf(window.startLocalDate, fromDate)
+    val clampedEnd = minOf(window.endLocalDate ?: toDate, toDate)
+    while (!cursor.isAfter(clampedEnd)) {
+      activeDates.add(cursor)
+      cursor = cursor.plusDays(1)
+    }
+  }
+  snapshotsByDate.forEach { (date, snaps) ->
+    if (!date.isBefore(fromDate) && !date.isAfter(toDate) && snaps.any { it.activeRecoveryMask != 0 }) {
+      activeDates.add(date)
+    }
+  }
+
+  return activeDates.map { date ->
+    val orderedCommits = commitsByDate[date].orEmpty().sortedWith(
+      compareBy<CommitEntity> { it.createdAtUtc }.thenBy { it.id },
+    )
+    val totalSystemic = orderedCommits.sumOf { commit ->
+      segmentsByCommit[commit.id].orEmpty().sumOf { it.frozenLoads?.systemicLoad ?: 0.0 }
+    }
+    val daySetAttrs = setAttrsByDate[date].orEmpty()
+    DailyProjection(
+      localDate = date,
+      commitCount = orderedCommits.size,
+      commitIds = orderedCommits.map { it.id },
+      totalXpAwarded = xpByDate[date] ?: 0,
+      totalSystemicLoad = totalSystemic,
+      activeRecoveryModes = resolveRecoveryModesForDate(
+        date = date,
+        windows = windows,
+        snapshotsOnDate = snapshotsByDate[date].orEmpty(),
+      ),
+      completedSetsCount = daySetAttrs.size,
+      workingSetsCount = daySetAttrs.count { it.attributes.isWorkingSet },
+    )
+  }
 }

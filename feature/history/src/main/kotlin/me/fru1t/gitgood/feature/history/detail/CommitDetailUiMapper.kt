@@ -1,16 +1,23 @@
 package me.fru1t.gitgood.feature.history.detail
 
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.history.CommitSegmentAggregate
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.LedgerEntry
+import me.fru1t.gitgood.core.model.LedgerSourceType
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.UnitSystem
-import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.components.displayName
 
 /** Pure domain-to-UI mapping helpers for `View 22` (`CommitDetailScreen`). */
@@ -52,10 +59,14 @@ internal object CommitDetailUiMapper {
       )
     }
 
+    val (headerTitleLabel, amendHeaderTitleLabel) = formatCommitHeaderTitles(aggregate)
+
     return CommitDetailContent(
       commitId = commit.id,
       localDate = commit.localDate,
       localDateLabel = commit.localDate.toString(),
+      headerTitleLabel = headerTitleLabel,
+      amendHeaderTitleLabel = amendHeaderTitleLabel,
       zoneLabel = formatZoneLabel(commit.ianaZoneId, commit.utcOffsetMinutes),
       seasonIdLabel = commit.seasonId.value,
       isClosedSeason = isClosedSeason,
@@ -64,57 +75,30 @@ internal object CommitDetailUiMapper {
       commitNote = commit.note,
       segments = segmentUis,
       ledgerEntries = ledgerUis,
-      netXpSummaries = buildNetXpSummaries(ledgerEntries),
+      netXpSummaries = buildCommitNetXpSummaries(ledgerEntries),
+      hasAmendDeltas = ledgerEntries.any { it.sourceType == LedgerSourceType.AMEND_DELTA },
+      hasLifetimeOnlyEntries = ledgerEntries.any { !it.countsTowardSeasonal },
       unitSystem = unitSystem,
     )
   }
 
-  private fun buildNetXpSummaries(entries: List<LedgerEntry>): List<NetXpSummaryRow> {
-    if (entries.isEmpty()) return emptyList()
-    val grouped = entries.groupBy { it.bucket to it.muscleId }
-    val muscleRows = grouped.entries
-      .filter { (key, _) -> key.first == XpBucket.A && key.second != null }
-      .mapNotNull { (key, list) ->
-        val muscle = key.second ?: return@mapNotNull null
-        val net = list.sumOf { it.xpDelta }
-        NetXpSummaryRow(
-          key = "a_${muscle.name}",
-          label = "${muscle.displayName} XP",
-          muscleId = muscle,
-          netXp = net,
-          signedXpLabel = formatSignedXp(net),
-          isBucketB = false,
-        )
-      }
-      .sortedWith(compareByDescending<NetXpSummaryRow> { it.netXp }.thenBy { it.muscleId?.ordinal ?: 0 })
-
-    val generalBucketARows = grouped[XpBucket.A to null]?.let { list ->
-      val net = list.sumOf { it.xpDelta }
-      listOf(
-        NetXpSummaryRow(
-          key = "a_general",
-          label = "Base Stimulus XP",
-          netXp = net,
-          signedXpLabel = formatSignedXp(net),
-          isBucketB = false,
-        ),
-      )
-    }.orEmpty()
-
-    val bucketBRow = entries.filter { it.bucket == XpBucket.B }.takeIf { it.isNotEmpty() }?.let { list ->
-      val net = list.sumOf { it.xpDelta }
-      listOf(
-        NetXpSummaryRow(
-          key = "b_bonuses",
-          label = "Session & Consistency Bonuses",
-          netXp = net,
-          signedXpLabel = formatSignedXp(net),
-          isBucketB = true,
-        ),
-      )
-    }.orEmpty()
-
-    return muscleRows + generalBucketARows + bucketBRow
+  private fun formatCommitHeaderTitles(aggregate: CommitAggregate): Pair<String, String> {
+    val commit = aggregate.commit
+    val dateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+    val timeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+    val zoneId = runCatching { ZoneId.of(commit.ianaZoneId) }
+      .getOrElse { ZoneOffset.ofTotalSeconds(commit.utcOffsetMinutes * 60) }
+    val zoned = Instant.ofEpochMilli(commit.timestampUtc).atZone(zoneId)
+    val firstSegment = aggregate.segments.firstOrNull()?.segment
+    val isSyntheticNoon = firstSegment != null &&
+      (firstSegment.originType == OriginType.RETRO || firstSegment.originType == OriginType.IMPORT) &&
+      zoned.hour == 12 &&
+      zoned.minute == 0 &&
+      zoned.second == 0 &&
+      firstSegment.elapsedDurationMs == 0L
+    val formattedDate = dateFmt.format(commit.localDate)
+    val headerTitle = if (isSyntheticNoon) formattedDate else "$formattedDate @ ${timeFmt.format(zoned)}"
+    return headerTitle to "Amend · $formattedDate"
   }
 
   private fun mapSegment(
@@ -136,6 +120,9 @@ internal object CommitDetailUiMapper {
       String.format(Locale.US, "%.1f", it)
     }
 
+    val workingCountsByMuscle = mutableMapOf<MajorMuscleGroup, Int>()
+    val prMuscles = mutableSetOf<MajorMuscleGroup>()
+
     val sectionUis = segAgg.sections.map { secAgg ->
       CommitSectionDisplayUi(
         sectionId = secAgg.section.id,
@@ -147,6 +134,19 @@ internal object CommitDetailUiMapper {
             ?.primaryMuscles()
             ?.toList()
             .orEmpty()
+          val primaryMuscle = exDetail?.activeVersion?.majorSubregionRatios?.primaryMuscleOrNull()
+            ?: exDetail?.activeVersion?.majorSubregionRatios?.majorWeights?.maxByOrNull { it.value }?.key
+            ?: exDetail?.family?.primaryMuscle
+          if (primaryMuscle != null) {
+            val workingSetCount = exAgg.sets.count { it.attributes.isWorkingSet }
+            if (workingSetCount > 0) {
+              workingCountsByMuscle[primaryMuscle] =
+                (workingCountsByMuscle[primaryMuscle] ?: 0) + workingSetCount
+            }
+            if (exAgg.sets.any { it.prFlags.hasAnyPr }) {
+              prMuscles += primaryMuscle
+            }
+          }
           val stationPresetName = exAgg.sets.firstOrNull()
             ?.stationSnapshot
             ?.presetName
@@ -170,6 +170,14 @@ internal object CommitDetailUiMapper {
       )
     }
 
+    val muscleSetCounts = workingCountsByMuscle.entries
+      .filter { it.value > 0 }
+      .sortedWith(compareByDescending<Map.Entry<MajorMuscleGroup, Int>> { it.value }.thenBy { it.key.ordinal })
+      .map { (muscle, count) -> MuscleSetCount(muscle = muscle, setCount = count) }
+    val peakMuscles = positiveLoads
+      .filter { it.isCapacityHigh }
+      .mapTo(mutableSetOf()) { it.muscleId }
+
     return CommitSegmentDisplayUi(
       segmentId = seg.id,
       segmentNumber = segmentNumber,
@@ -188,6 +196,9 @@ internal object CommitDetailUiMapper {
       systemicLoadLabel = sysLoad,
       sections = sectionUis,
       muscleLoads = positiveLoads,
+      muscleSetCounts = muscleSetCounts,
+      prMuscles = prMuscles,
+      peakMuscles = peakMuscles,
     )
   }
 

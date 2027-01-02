@@ -84,6 +84,7 @@ class CharacterSheetViewModel @Inject constructor(
       }
       CharacterSheetUiEvent.RetryObserve -> startObserving()
       CharacterSheetUiEvent.DismissActionError -> uiExtras.update { (_, p) -> null to p }
+      CharacterSheetUiEvent.RecoveryWindowsClicked -> emitNavigate(NavRoute.RecoveryWindowManager())
       is CharacterSheetUiEvent.MuscleCardClicked -> emitNavigate(
         NavRoute.SubRegionOverlay(event.muscleId, SubRegionCallerView.CHARACTER_SHEET),
       )

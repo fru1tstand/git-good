@@ -112,7 +112,7 @@ private fun SummaryMetaCard(content: DebriefContent) {
           modifier = Modifier.testTag("debrief_appended_segment_badge"),
         ) {
           Text(
-            text = "Same-Day Appended Segment #${content.segmentDisplayNumber} of ${content.totalSegmentsInCommit}",
+            text = "Same-Day Workout #${content.segmentDisplayNumber} of ${content.totalSegmentsInCommit}",
             style = typography.monoMicro,
             color = colors.xpHi,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -143,7 +143,7 @@ private fun SegmentSwitcherRow(
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(
-        text = "SAME-DAY SEGMENTS (${segmentIds.size})",
+        text = "SAME-DAY WORKOUTS (${segmentIds.size})",
         style = typography.monoMicro,
         color = colors.inkMuted,
       )
@@ -162,7 +162,7 @@ private fun SegmentSwitcherRow(
               modifier = Modifier.testTag("debrief_segment_tab_$segId"),
             ) {
               Text(
-                text = "Segment ${idx + 1}",
+                text = "Workout ${idx + 1}",
                 style = typography.monoLabelSm,
                 color = if (isCurrent) colors.inkInverse else colors.inkSecondary,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

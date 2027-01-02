@@ -18,23 +18,6 @@ import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 
-data class PendingDebriefSegmentRow(
-  val commitId: String,
-  val segmentId: String,
-  val localDate: LocalDate,
-  val segmentIndex: Int,
-  val originType: OriginType,
-  val finishedAtUtc: Long,
-)
-
-data class PendingLootboxQueryRow(
-  val commitId: String,
-  val segmentId: String,
-  val localDate: LocalDate,
-  val originType: OriginType,
-  val xpDeltaTotal: Int,
-)
-
 @Dao
 interface CommitDao {
   @Query(
@@ -112,6 +95,25 @@ interface CommitDao {
     fromDate: LocalDate,
     toDate: LocalDate,
   ): Flow<List<CommitSegmentEntity>>
+
+  @Query("SELECT MIN(local_date) FROM commits")
+  suspend fun getEarliestCommitDate(): LocalDate?
+
+  @Query(
+    """
+    SELECT c.local_date AS localDate, cset.attributes_json AS attributes_json
+    FROM commit_sets cset
+    INNER JOIN commit_exercises ex ON cset.commit_exercise_id = ex.id
+    INNER JOIN commit_sections sec ON ex.section_id = sec.id
+    INNER JOIN commit_segments seg ON sec.segment_id = seg.id
+    INNER JOIN commits c ON seg.commit_id = c.id
+    WHERE c.local_date >= :fromDate AND c.local_date <= :toDate
+    """,
+  )
+  fun observeSetAttributesInDateRange(
+    fromDate: LocalDate,
+    toDate: LocalDate,
+  ): Flow<List<DailySetAttributesRow>>
 
   @Query("SELECT * FROM commits WHERE id = :commitId LIMIT 1")
   fun observeCommitById(commitId: String): Flow<CommitEntity?>

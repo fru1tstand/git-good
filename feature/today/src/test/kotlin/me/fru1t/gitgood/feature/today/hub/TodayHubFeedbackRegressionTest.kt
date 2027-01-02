@@ -8,16 +8,19 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.PlayerVisualMode
+import me.fru1t.gitgood.core.ui.components.ContributionGraphSection
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -164,22 +167,43 @@ class TodayHubFeedbackRegressionTest {
 
   @Test
   fun keyInteractiveTargets_meetGymProofMinimumTouchTargetHeight() {
+    var historyClicked = false
     composeRule.setContent {
       GitGoodTheme {
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
           SpokeNavigationSection(onSpokeClick = {})
           UnifiedCharacterCard(syntheticCharacterSummary(), BodyweightCardUi("175.0 lb", "7-day avg", false), {}, {}, {})
           TodaySplitCard("4d streak", null, emptyList(), {})
-          ContributionGraphSection(emptyList(), false, {}, {})
+          ContributionGraphSection(
+            days = emptyList(),
+            onDayClick = {},
+            onSeasonClick = {},
+            headerActionLabel = "History →",
+            headerActionTag = "today_history_link",
+            onHeaderActionClick = { historyClicked = true },
+          )
         }
       }
     }
 
     listOf(
-      "today_spoke_branches", "today_spoke_library", "today_character_header",
+      "today_spoke_library", "today_spoke_datalab", "today_character_header",
       "today_cardio_hp", "today_bodyweight_card", "today_muscle_balance_card",
-      "today_muscle_CHEST", "today_pinned_charts_open_datalab", "today_past_rewinds_link",
+      "today_muscle_CHEST", "today_pinned_charts_open_datalab", "today_history_link",
     ).forEach { composeRule.onNodeWithTag(it).assertHeightIsAtLeast(44.dp) }
+    composeRule.onNodeWithTag("today_spoke_branches").assertDoesNotExist()
+    composeRule.onNodeWithTag("today_spoke_history").assertDoesNotExist()
+    listOf(
+      "today_spoke_library" to "Library",
+      "today_spoke_datalab" to "Data Lab",
+      "today_spoke_character" to "Character",
+    ).forEach { (tag, label) ->
+      composeRule.onNodeWithTag("today_spoke_nav_section").performScrollToNode(hasTestTag(tag))
+      composeRule.onNodeWithTag(tag).assertIsDisplayed()
+      composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+    }
+    composeRule.onNodeWithTag("today_history_link").performClick()
+    assertTrue(historyClicked)
     composeRule.onNodeWithText("Set up →").assertHeightIsEqualTo(36.dp)
   }
 
@@ -209,7 +233,7 @@ class TodayHubFeedbackRegressionTest {
         Column {
           FloatingTopRightControls(PrimaryWorkoutActionUi(DerivedDraftState.IDLE, buttonLabel = "Start"), null, onSettingsClick = {}, onPrimaryClick = {})
           UnifiedCharacterCard(summary, BodyweightCardUi("175.0 lb", "7-day avg", todayCheckinLogged = true), {}, {}, { clickedMuscle = it })
-          ContributionGraphSection(emptyList(), false, onDayClick = {}, onPastRewindsClick = {})
+          ContributionGraphSection(days = emptyList(), onDayClick = {}, onSeasonClick = {})
         }
       }
     }

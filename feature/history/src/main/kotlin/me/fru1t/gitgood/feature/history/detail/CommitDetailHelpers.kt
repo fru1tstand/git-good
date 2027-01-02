@@ -6,7 +6,10 @@ import me.fru1t.gitgood.core.contracts.branches.BranchTemplateStore
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.history.CommitAggregate
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.model.LedgerEntry
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.XpBucket
+import me.fru1t.gitgood.core.ui.components.displayName
 
 internal data class CommitDetailRouteArgs(
   val commitId: String,
@@ -100,4 +103,75 @@ internal fun formatCommitDetailError(error: AppError): String = when (error) {
   is AppError.Conflict -> error.details
   is AppError.NotFound -> "${error.entity} not found (${error.id})."
   else -> "Operation failed ($error)."
+}
+
+internal fun buildCommitNetXpSummaries(entries: List<LedgerEntry>): List<NetXpSummaryRow> {
+  if (entries.isEmpty()) return emptyList()
+  val grouped = entries.groupBy { it.bucket to it.muscleId }
+  val muscleRows = grouped.entries
+    .filter { (key, _) -> key.first == XpBucket.A && key.second != null }
+    .mapNotNull { (key, list) ->
+      val muscle = key.second ?: return@mapNotNull null
+      val net = list.sumOf { it.xpDelta }
+      NetXpSummaryRow(
+        key = "a_${muscle.name}",
+        label = "${muscle.displayName} XP",
+        muscleId = muscle,
+        netXp = net,
+        signedXpLabel = CommitDetailUiMapper.formatSignedXp(net),
+        isBucketB = false,
+      )
+    }
+    .sortedWith(compareByDescending<NetXpSummaryRow> { it.netXp }.thenBy { it.muscleId?.ordinal ?: 0 })
+
+  val generalBucketARows = grouped[XpBucket.A to null]?.let { list ->
+    val net = list.sumOf { it.xpDelta }
+    listOf(
+      NetXpSummaryRow(
+        key = "a_general",
+        label = "Base Stimulus XP",
+        netXp = net,
+        signedXpLabel = CommitDetailUiMapper.formatSignedXp(net),
+        isBucketB = false,
+      ),
+    )
+  }.orEmpty()
+
+  val (cycleBonusEntries, sessionConsistencyEntries) = entries
+    .filter { it.bucket == XpBucket.B }
+    .partition { entry ->
+      entry.id.contains("_b_cycle_") ||
+        entry.description.contains("Cycle Completion", ignoreCase = true)
+    }
+
+  val sessionConsistencyRows = buildBucketBSummaryRow(
+    key = "b_bonuses",
+    label = "Session & Consistency",
+    entries = sessionConsistencyEntries,
+  )
+  val cycleBonusRows = buildBucketBSummaryRow(
+    key = "b_cycle_bonus",
+    label = "Rotation Cycle Bonus",
+    entries = cycleBonusEntries,
+  )
+
+  return muscleRows + generalBucketARows + sessionConsistencyRows + cycleBonusRows
+}
+
+private fun buildBucketBSummaryRow(
+  key: String,
+  label: String,
+  entries: List<LedgerEntry>,
+): List<NetXpSummaryRow> {
+  val net = entries.takeIf { it.isNotEmpty() }?.sumOf { it.xpDelta }?.takeIf { it != 0 }
+    ?: return emptyList()
+  return listOf(
+    NetXpSummaryRow(
+      key = key,
+      label = label,
+      netXp = net,
+      signedXpLabel = CommitDetailUiMapper.formatSignedXp(net),
+      isBucketB = true,
+    ),
+  )
 }

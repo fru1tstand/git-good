@@ -17,14 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 import me.fru1t.gitgood.core.model.EffortLevelSpec
-import me.fru1t.gitgood.core.ui.components.MuscleIcon
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.ui.components.MuscleSetChips
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
-import me.fru1t.gitgood.core.ui.components.displayName
+import me.fru1t.gitgood.core.ui.formatOriginLabel
+import me.fru1t.gitgood.core.ui.formatWorkoutFallbackTitle
+import me.fru1t.gitgood.core.ui.formatWorkoutSentimentLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -50,51 +52,74 @@ internal fun CommitSegmentReadCard(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
       ) {
         Column(
           modifier = Modifier.weight(1f),
           verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          Text(
-            text = "Segment ${segment.segmentNumber} of ${segment.totalSegments} · ${segment.originType.name}",
-            style = typography.monoMicro,
-            color = colors.xpHi,
-            modifier = Modifier.testTag("commit_segment_header_${segment.segmentId}"),
+          if (segment.totalSegments > 1) {
+            Text(
+              text = "Workout ${segment.segmentNumber} of ${segment.totalSegments}",
+              style = typography.monoMicro,
+              color = colors.xpHi,
+              modifier = Modifier.testTag("commit_segment_header_${segment.segmentId}"),
+            )
+          }
+          val titleLine = formatWorkoutFallbackTitle(
+            templateName = segment.templateName,
+            aiPrompt = null,
+            primaryMuscles = segment.muscleSetCounts.map { it.muscle },
           )
-          val titleLine = segment.templateName ?: segment.branchName ?: "Logged Workout"
           Text(
             text = titleLine,
-            style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
+            style = typography.titleMd,
             color = colors.inkPrimary,
           )
           val subLine = buildList {
-            if (segment.templateName != null && segment.branchName != null) add(segment.branchName)
+            segment.branchName?.let { add(it) }
             add(segment.durationLabel)
             add("${segment.totalSetsCount} sets")
           }.joinToString(" · ")
           Text(text = subLine, style = typography.monoLabelSm, color = colors.inkSecondary)
         }
         SetStatusTagPill(
-          label = "Effort ${EffortLevelSpec.resolve(segment.effortSlider).label}",
+          label = "Target: ${EffortLevelSpec.resolve(segment.effortSlider).label}",
           accent = colors.xpHi,
         )
       }
 
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        segment.sentiment?.let { sentiment ->
-          SetStatusTagPill(label = "Mood: ${sentiment.name}", accent = colors.commitHi)
-        }
-        SetStatusTagPill(
-          label = "Template: ${segment.templateCompletionStatus.name}",
-          accent = colors.inkSecondary,
-        )
-        segment.systemicLoadLabel?.let { sys ->
-          SetStatusTagPill(label = "Systemic $sys", accent = colors.inkSecondary)
+      val showOriginBadge = segment.originType != OriginType.TEMPLATE || segment.templateName == null
+      val showCompletionPill = segment.templateCompletionStatus != TemplateCompletionStatus.NOT_APPLICABLE
+      if (showOriginBadge || segment.sentiment != null || showCompletionPill) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          if (showOriginBadge) {
+            SetStatusTagPill(
+              label = formatOriginLabel(segment.originType),
+              accent = colors.inkSecondary,
+            )
+          }
+          segment.sentiment?.let { sentiment ->
+            SetStatusTagPill(
+              label = "Felt: ${formatWorkoutSentimentLabel(sentiment)}",
+              accent = colors.commitHi,
+            )
+          }
+          when (segment.templateCompletionStatus) {
+            TemplateCompletionStatus.COMPLETE -> SetStatusTagPill(
+              label = "Template Complete",
+              accent = colors.commitHi,
+            )
+            TemplateCompletionStatus.INCOMPLETE -> SetStatusTagPill(
+              label = "Partial Template",
+              accent = colors.legendaryHi,
+            )
+            TemplateCompletionStatus.NOT_APPLICABLE -> Unit
+          }
         }
       }
 
@@ -116,42 +141,13 @@ internal fun CommitSegmentReadCard(
         }
       }
 
-      if (segment.muscleLoads.isNotEmpty()) {
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          segment.muscleLoads.forEach { load ->
-            val accent = if (load.isCapacityHigh) colors.legendaryHi else colors.xp
-            Surface(
-              shape = RoundedCornerShape(GitGoodRadii.sm),
-              color = if (load.isCapacityHigh) colors.legendarySoftFill else colors.xpSoftFill,
-              border = BorderStroke(
-                1.dp,
-                if (load.isCapacityHigh) colors.legendarySoftBorder else colors.xpSoftBorder,
-              ),
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                MuscleIcon(muscle = load.muscleId, tint = accent, size = 14.dp)
-                val high = if (load.isCapacityHigh) " · Cap High" else ""
-                Text(
-                  text = "${load.muscleId.displayName} ${String.format(Locale.US, "%.1f", load.sessionLoad)}$high",
-                  style = typography.monoMicro,
-                  color = accent,
-                )
-              }
-            }
-          }
-        }
-      } else if (segment.muscleLoadLabels.isNotEmpty()) {
-        Text(
-          text = "Loads: ${segment.muscleLoadLabels.joinToString(", ")}",
-          style = typography.monoLabelSm,
-          color = colors.inkSecondary,
+      if (segment.muscleSetCounts.isNotEmpty()) {
+        MuscleSetChips(
+          counts = segment.muscleSetCounts,
+          prMuscles = segment.prMuscles,
+          peakMuscles = segment.peakMuscles,
+          useTintedDefaultChips = true,
+          tagPrefix = "commit_segment_${segment.segmentId}_muscle",
         )
       }
 

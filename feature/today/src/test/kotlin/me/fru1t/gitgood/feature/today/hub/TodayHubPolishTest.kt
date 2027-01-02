@@ -25,6 +25,8 @@ import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.PlayerVisualMode
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
+import me.fru1t.gitgood.core.ui.components.ContributionGraphSection
 import me.fru1t.gitgood.core.ui.components.defaultNonagonTargetShares
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
@@ -151,9 +153,7 @@ class TodayHubPolishTest {
       GitGoodTheme {
         ContributionGraphSection(
           days = q4Days + q1Days,
-          hasArchivedRewinds = true,
           onDayClick = { clickedDay = it },
-          onPastRewindsClick = {},
           onSeasonClick = { clickedSeason = it },
         )
       }

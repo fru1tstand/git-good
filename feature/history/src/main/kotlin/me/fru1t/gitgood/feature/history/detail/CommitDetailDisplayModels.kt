@@ -19,6 +19,7 @@ import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.model.WorkoutSentiment
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
 /** Read-only display item for a single frozen [me.fru1t.gitgood.core.model.CommitSet]. */
 @Immutable
@@ -85,6 +86,9 @@ data class CommitSegmentDisplayUi(
   val systemicLoadLabel: String? = null,
   val sections: List<CommitSectionDisplayUi>,
   val muscleLoads: List<FrozenMuscleLoad> = emptyList(),
+  val muscleSetCounts: List<MuscleSetCount> = emptyList(),
+  val prMuscles: Set<MajorMuscleGroup> = emptySet(),
+  val peakMuscles: Set<MajorMuscleGroup> = emptySet(),
   val totalSetsCount: Int = sections.sumOf { sec -> sec.exercises.sumOf { it.sets.size } },
   val prCount: Int = sections.sumOf { sec ->
     sec.exercises.sumOf { ex -> ex.sets.count { it.prTypes.isNotEmpty() } }
@@ -186,6 +190,8 @@ data class CommitDetailContent(
   val commitId: String,
   val localDate: LocalDate,
   val localDateLabel: String,
+  val headerTitleLabel: String = localDateLabel,
+  val amendHeaderTitleLabel: String = "Amend · $localDateLabel",
   val zoneLabel: String,
   val seasonIdLabel: String,
   val isClosedSeason: Boolean,
@@ -195,6 +201,8 @@ data class CommitDetailContent(
   val segments: List<CommitSegmentDisplayUi> = emptyList(),
   val ledgerEntries: List<LedgerEntryUi> = emptyList(),
   val netXpSummaries: List<NetXpSummaryRow> = emptyList(),
+  val hasAmendDeltas: Boolean = false,
+  val hasLifetimeOnlyEntries: Boolean = false,
   val totalSetsCount: Int = segments.sumOf { it.totalSetsCount },
   val totalPrCount: Int = segments.sumOf { it.prCount },
   val unitSystem: UnitSystem = UnitSystem.IMPERIAL,

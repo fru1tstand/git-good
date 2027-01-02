@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +32,7 @@ import me.fru1t.gitgood.core.ui.ConfirmationDialog
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.components.GitGoodTopHeader
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @Composable
 fun CharacterSheetRoute(
@@ -84,6 +87,21 @@ fun CharacterSheetContentView(
       onBackClick = onNavigateBack,
       backButtonTestTag = "character_sheet_back",
       titleTestTag = "character_sheet_title",
+      actions = {
+        OutlinedButton(
+          onClick = { onEvent(CharacterSheetUiEvent.RecoveryWindowsClicked) },
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          modifier = Modifier
+            .heightIn(min = 40.dp)
+            .testTag("character_recovery_button"),
+        ) {
+          Text(
+            text = "Recovery",
+            style = GitGoodTheme.typography.labelSm,
+            maxLines = 1,
+          )
+        }
+      },
     )
 
     state.actionErrorMessage?.let { errorMsg ->

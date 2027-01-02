@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
 internal object TodayHubUiMapper {
@@ -97,7 +98,6 @@ internal object TodayHubUiMapper {
         )
       },
       todayDate = todayDate,
-      hasArchivedRewinds = snapshot.hasArchivedRewinds,
       isFirstLaunchEmpty = isFirstLaunchEmpty(snapshot),
     )
   }

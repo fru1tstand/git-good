@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.contracts.workout.PinnedChartData
@@ -243,5 +244,10 @@ class TodayHubScreenTest {
     assertEquals(TodayHubUiEvent.PinnedChartUnpinClicked("chart_1"), events.last())
 
     composeRule.onNodeWithText("Squat 1RM").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("today_hub_list")
+      .performScrollToNode(hasTestTag("today_contribution_section"))
+    composeRule.onNodeWithTag("today_history_link").performClick()
+    assertTrue(events.contains(TodayHubUiEvent.SpokeClicked(NavRoute.WorkoutHistory())))
   }
 }

@@ -11,6 +11,8 @@ import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.db.RoomTransactionRunner
 import me.fru1t.gitgood.core.database.entity.BranchEntity
 import me.fru1t.gitgood.core.database.entity.RecoveryWindowEntity
+import me.fru1t.gitgood.core.database.entity.WorkoutTemplateEntity
+import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper
 import me.fru1t.gitgood.core.database.store.history.HistoryStoreTestFixtures.commitAggregate
 import me.fru1t.gitgood.core.database.store.history.HistoryStoreTestFixtures.ledgerEntry
 import me.fru1t.gitgood.core.database.store.history.HistoryStoreTestFixtures.telemetry
@@ -18,8 +20,10 @@ import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PrFlags
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.RirFeedback
+import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
@@ -49,6 +53,7 @@ class CommitStoreImplTest {
       progressionRecoveryDao = db.progressionRecoveryDao(),
       planningDao = db.planningDao(),
       calibrationCacheDao = db.calibrationCacheDao(),
+      catalogDao = db.catalogDao(),
       transactionRunner = txRunner,
       dispatchers = dispatchers,
     )
@@ -278,5 +283,46 @@ class CommitStoreImplTest {
     val survivedTelemetry = db.commitDao().getTelemetryById("tel_1")
     assertNotNull(survivedTelemetry)
     assertNull(survivedTelemetry!!.commitSetId)
+  }
+
+  @Test
+  fun earliestDateRangeProjectionsAndSummaryMetadataWork() = runBlocking {
+    assertNull(commitStore.getEarliestCommitDate())
+    val d1 = LocalDate.of(2026, 5, 1)
+    val d2 = LocalDate.of(2026, 5, 3)
+    val d3 = LocalDate.of(2026, 6, 2)
+    db.catalogDao().upsertFamily(GitGoodDatabaseTestHelper.family())
+    db.catalogDao().upsertExerciseAndVersion(
+      GitGoodDatabaseTestHelper.exercise("ex_bench"),
+      GitGoodDatabaseTestHelper.version("ex_bench"),
+    )
+    db.planningDao().upsertTemplate(WorkoutTemplateEntity("tpl_push", "Push Day A", 1L, 1L))
+    db.progressionRecoveryDao().upsertRecoveryWindow(
+      RecoveryWindowEntity("rw_1", RecoveryWindowType.DELOAD, d2, d2, emptySet(), emptySet(), false, null, null),
+    )
+
+    val base = commitAggregate("c_1", d1, 1_000L, templateId = "tpl_push", originType = OriginType.TEMPLATE, hasPr = true)
+    val baseEx = base.segments.single().sections.single().exercises.single()
+    val warmupSet = baseEx.sets.single().copy(id = "set_w", sequenceIndex = 0, attributes = SetAttributes(warmup = true), prFlags = PrFlags())
+    val workSet = baseEx.sets.single().copy(id = "set_work", sequenceIndex = 1)
+    val enriched = base.copy(
+      segments = listOf(base.segments.single().copy(sections = listOf(base.segments.single().sections.single().copy(exercises = listOf(baseEx.copy(sets = listOf(warmupSet, workSet))))))),
+    )
+    commitStore.upsertCommitAggregate(enriched)
+    commitStore.upsertCommitAggregate(commitAggregate("c_2", d3, 2_000L))
+
+    assertEquals(d1, commitStore.getEarliestCommitDate())
+    val range = commitStore.observeDailyProjectionsRange(d1, d3).first()
+    assertEquals(listOf(d1, d2, d3), range.map { it.localDate })
+    assertEquals(2 to 1, range[0].completedSetsCount to range[0].workingSetsCount)
+    assertEquals(0 to listOf(EffectiveRecoveryMode.DELOAD), range[1].commitCount to range[1].activeRecoveryModes)
+    assertEquals(1 to 1, range[2].completedSetsCount to range[2].workingSetsCount)
+
+    val page = commitStore.getCommitsPage(limit = 5)
+    val c1Row = page.items.first { it.commitId == "c_1" }
+    assertEquals("Push Day A", c1Row.templateName)
+    assertEquals(1_800_000L, c1Row.elapsedDurationMs)
+    assertEquals(mapOf(MajorMuscleGroup.CHEST to 1), c1Row.workingSetsByMuscle)
+    assertEquals(setOf(MajorMuscleGroup.CHEST), c1Row.prMuscles)
   }
 }

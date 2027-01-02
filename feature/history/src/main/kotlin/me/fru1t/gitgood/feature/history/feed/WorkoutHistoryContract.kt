@@ -11,14 +11,17 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 
-/** Display mode toggle for Workout History (`View 21`). */
+/** Display mode tabs for Workout History (`View 21`). */
 enum class HistoryViewMode {
   FEED,
   CALENDAR,
+  GRAPH,
 }
 
-/** Named filter option surfaced in Branch / Exercise filter selectors. */
+/** Named filter option surfaced in Rotation / Exercise filter selectors. */
 @Immutable
 data class FilterOptionUi(
   val id: String,
@@ -57,14 +60,19 @@ data class HistoryFilterState(
 data class CommitRowUi(
   val commitId: String,
   val localDate: LocalDate,
-  val localDateLabel: String,
+  val title: String,
+  val dateLabel: String,
+  val subtitleLine: String,
   val zoneLabel: String,
   val segmentCount: Int,
   val originSummary: String,
   val branchName: String? = null,
-  val muscleLabels: List<String> = emptyList(),
+  val muscleSetCounts: List<MuscleSetCount> = emptyList(),
+  val prMuscles: Set<MajorMuscleGroup> = emptySet(),
   val completedSetsCount: Int,
+  val workingSetsCount: Int = completedSetsCount,
   val totalXpAwarded: Int,
+  val xpLabel: String = formatSignedXp(totalXpAwarded),
   val prCount: Int = 0,
   val capacityHighCount: Int = 0,
   val sentiment: WorkoutSentiment? = null,
@@ -72,20 +80,31 @@ data class CommitRowUi(
   val hasPendingLootbox: Boolean = false,
 )
 
-/** Display cell for a single day inside the Monthly Calendar grid. */
+/** Display cell for a single day inside the vertical Calendar grid. */
 @Immutable
 data class CalendarDayCellUi(
   val date: LocalDate,
   val dayOfMonth: Int,
-  val inCurrentMonth: Boolean,
   val commitCount: Int = 0,
   val commitIds: List<String> = emptyList(),
   val totalXpAwarded: Int = 0,
+  val completedSetsCount: Int = 0,
+  val workingSetsCount: Int = 0,
   val recoveryModes: List<EffectiveRecoveryMode> = emptyList(),
+  val isToday: Boolean = false,
+  val isFuture: Boolean = false,
   val isSelectedFilterDate: Boolean = false,
 )
 
-/** Dialog state when tapping a Calendar day with multiple commits (or inspecting a day). */
+/** Monthly calendar section with descending weeks and null out-of-month spacers. */
+@Immutable
+data class CalendarMonthUi(
+  val yearMonth: YearMonth,
+  val monthYearLabel: String,
+  val weeks: List<List<CalendarDayCellUi?>>,
+)
+
+/** Dialog state when tapping a Calendar/Graph day with 0 or >1 commits. */
 @Immutable
 data class DayCommitPickerState(
   val date: LocalDate,
@@ -104,13 +123,12 @@ data class WorkoutHistoryContent(
   val nextCursor: PageCursor? = null,
   val branchOptions: List<FilterOptionUi> = emptyList(),
   val exerciseOptions: List<FilterOptionUi> = emptyList(),
-  val activeYearMonth: YearMonth,
+  val todayDate: LocalDate,
   val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
-  val calendarCells: List<CalendarDayCellUi> = emptyList(),
+  val calendarMonths: List<CalendarMonthUi> = emptyList(),
+  val contributionDays: List<ContributionDayUi> = emptyList(),
   val dayPicker: DayCommitPickerState? = null,
   val actionError: String? = null,
-  val emptyReasonMessage: String? = null,
-  val isEmptyBecauseFiltered: Boolean = false,
 )
 
 /** Top-level UI state for [WorkoutHistoryScreen] (`View 21`). */
@@ -140,16 +158,14 @@ sealed interface WorkoutHistoryUiEvent {
   data class FilterByDate(val date: LocalDate) : WorkoutHistoryUiEvent
   data object ClearDateFilter : WorkoutHistoryUiEvent
   data object ClearAllFilters : WorkoutHistoryUiEvent
-  data object PreviousMonth : WorkoutHistoryUiEvent
-  data object NextMonth : WorkoutHistoryUiEvent
-  data class CalendarDayClicked(val cell: CalendarDayCellUi) : WorkoutHistoryUiEvent
+  data class CalendarDayClicked(val date: LocalDate) : WorkoutHistoryUiEvent
   data object DismissDayPicker : WorkoutHistoryUiEvent
   data class CommitClicked(val commitId: String) : WorkoutHistoryUiEvent
-  data class AmendCommitClicked(val commitId: String) : WorkoutHistoryUiEvent
   data object LogPastWorkoutClicked : WorkoutHistoryUiEvent
   data class LogPastWorkoutForDate(val date: LocalDate) : WorkoutHistoryUiEvent
   data object ImportFitNotesClicked : WorkoutHistoryUiEvent
-  data object RecoveryWindowsClicked : WorkoutHistoryUiEvent
+  data object PastRewindsClicked : WorkoutHistoryUiEvent
+  data class GraphSeasonClicked(val seasonId: String) : WorkoutHistoryUiEvent
   data object CloseClicked : WorkoutHistoryUiEvent
   data object DismissActionError : WorkoutHistoryUiEvent
 }

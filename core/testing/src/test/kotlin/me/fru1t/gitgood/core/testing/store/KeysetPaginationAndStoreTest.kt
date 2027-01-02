@@ -5,11 +5,16 @@ import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.history.CommitFilter
+import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
 import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.OriginType
+import me.fru1t.gitgood.core.model.PrFlags
+import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.PredictionTelemetry
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import org.junit.Assert.assertEquals
@@ -148,5 +153,47 @@ class KeysetPaginationAndStoreTest {
     val page2 = store.getBodyweightPage(cursor = page1.nextCursor, limit = 2)
     assertEquals(listOf("bw_2", "bw_1"), page2.items.map { it.id })
     assertFalse(page2.hasMore)
+  }
+
+  @Test
+  fun commitStore_earliestDateRangeProjectionsAndWorkingSetsByMuscle() = runTest {
+    assertNull(FakeCommitStore().getEarliestCommitDate())
+    val d1 = LocalDate.of(2026, 4, 1)
+    val d2 = LocalDate.of(2026, 4, 2)
+    val d3 = LocalDate.of(2026, 4, 3)
+    val base = SyntheticFixtures.commitAggregate(
+      commitId = "c_1",
+      localDate = d1,
+      createdAtUtc = 1_000L,
+      originType = OriginType.TEMPLATE,
+      workoutTemplateId = "tpl_upper",
+      exerciseId = "ex_bench",
+      setCount = 2,
+    )
+    val baseEx = base.segments.single().sections.single().exercises.single()
+    val warmup = baseEx.sets[0].copy(attributes = SetAttributes(warmup = true))
+    val workingPr = baseEx.sets[1].copy(prFlags = PrFlags(setOf(PrType.ESTIMATED_MAX)))
+    val c1 = base.copy(
+      segments = listOf(base.segments.single().copy(sections = listOf(base.segments.single().sections.single().copy(exercises = listOf(baseEx.copy(sets = listOf(warmup, workingPr))))))),
+    )
+    val c2 = SyntheticFixtures.commitAggregate(commitId = "c_2", localDate = d3, createdAtUtc = 2_000L)
+    val store = FakeCommitStore(
+      initialCommits = listOf(c1, c2),
+      templateNameResolver = { id -> if (id == "tpl_upper") "Upper A" else null },
+      exercisePrimaryMuscleResolver = { id -> if (id.startsWith("ex_bench")) MajorMuscleGroup.CHEST else null },
+      recoveryModesResolver = { date -> if (date == d2) listOf(EffectiveRecoveryMode.DELOAD) else emptyList() },
+    )
+
+    assertEquals(d1, store.getEarliestCommitDate())
+    val range = store.observeDailyProjectionsRange(d1, d3).first()
+    assertEquals(listOf(d1, d2, d3), range.map { it.localDate })
+    assertEquals(2 to 1, range[0].completedSetsCount to range[0].workingSetsCount)
+    assertEquals(0 to listOf(EffectiveRecoveryMode.DELOAD), range[1].commitCount to range[1].activeRecoveryModes)
+
+    val row = store.getCommitsPage(limit = 5).items.first { it.commitId == "c_1" }
+    assertEquals("Upper A", row.templateName)
+    assertEquals(1_800_000L, row.elapsedDurationMs)
+    assertEquals(mapOf(MajorMuscleGroup.CHEST to 1), row.workingSetsByMuscle)
+    assertEquals(setOf(MajorMuscleGroup.CHEST), row.prMuscles)
   }
 }

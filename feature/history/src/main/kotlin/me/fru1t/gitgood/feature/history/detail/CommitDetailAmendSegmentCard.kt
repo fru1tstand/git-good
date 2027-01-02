@@ -32,7 +32,9 @@ import me.fru1t.gitgood.core.ui.OverflowMenuAction
 import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.UnitFormatters
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.RirDisplayFormatters
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.formatWorkoutSentimentLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
@@ -56,11 +58,13 @@ internal fun AmendSegmentCard(
       .testTag("amend_segment_${segment.segmentId}"),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(
-        text = "Segment ${segment.segmentNumber} of $totalSegments",
-        style = typography.titleMd,
-        color = colors.inkPrimary,
-      )
+      if (totalSegments > 1) {
+        Text(
+          text = "Workout ${segment.segmentNumber} of $totalSegments",
+          style = typography.titleMd,
+          color = colors.inkPrimary,
+        )
+      }
 
       val sentimentScrollState = rememberScrollState()
       Row(
@@ -78,7 +82,7 @@ internal fun AmendSegmentCard(
               val next = if (selected) null else sentiment
               onEvent(CommitDetailUiEvent.AmendSegmentSentimentSelected(segment.segmentId, next))
             },
-            label = { Text(text = sentiment.name, style = typography.monoMicro) },
+            label = { Text(text = formatWorkoutSentimentLabel(sentiment), style = typography.monoMicro) },
             colors = amendFilterChipColors(),
             modifier = Modifier.testTag("amend_sentiment_${segment.segmentId}_${sentiment.name}"),
           )
@@ -90,7 +94,7 @@ internal fun AmendSegmentCard(
         onValueChange = {
           onEvent(CommitDetailUiEvent.AmendSegmentNoteChanged(segment.segmentId, it))
         },
-        label = { Text(text = "Segment Debrief Note", style = typography.labelSm) },
+        label = { Text(text = "Workout Debrief Note", style = typography.labelSm) },
         colors = amendTextFieldColors(),
         shape = RoundedCornerShape(GitGoodRadii.sm),
         modifier = Modifier
@@ -188,7 +192,7 @@ private fun AmendExerciseEditorCard(
               ),
             )
           },
-          label = { Text(text = "RIR ${rir.name}", style = typography.monoMicro) },
+          label = { Text(text = RirDisplayFormatters.splitLabel(rir).first, style = typography.monoMicro) },
           colors = amendFilterChipColors(),
           modifier = Modifier.testTag("amend_rir_${exercise.localKey}_${rir.name}"),
         )

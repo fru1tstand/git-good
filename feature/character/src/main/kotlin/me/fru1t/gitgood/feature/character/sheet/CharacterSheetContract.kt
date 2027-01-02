@@ -137,6 +137,7 @@ sealed interface CharacterSheetUiEvent {
   data object OnForeground : CharacterSheetUiEvent
   data object RetryObserve : CharacterSheetUiEvent
   data object DismissActionError : CharacterSheetUiEvent
+  data object RecoveryWindowsClicked : CharacterSheetUiEvent
   data class MuscleCardClicked(val muscleId: MajorMuscleGroup) : CharacterSheetUiEvent
   data object LogBodyweightClicked : CharacterSheetUiEvent
   data class EditBodyweightClicked(val recordId: String) : CharacterSheetUiEvent

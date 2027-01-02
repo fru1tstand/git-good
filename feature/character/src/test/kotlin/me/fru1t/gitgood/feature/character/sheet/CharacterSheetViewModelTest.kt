@@ -119,6 +119,12 @@ class CharacterSheetViewModelTest {
         CharacterSheetUiEffect.Navigate(NavRoute.QuarterlyRewind(seasonId = q4.value)),
         awaitItem(),
       )
+
+      vm.onEvent(CharacterSheetUiEvent.RecoveryWindowsClicked)
+      assertEquals(
+        CharacterSheetUiEffect.Navigate(NavRoute.RecoveryWindowManager()),
+        awaitItem(),
+      )
     }
   }
 

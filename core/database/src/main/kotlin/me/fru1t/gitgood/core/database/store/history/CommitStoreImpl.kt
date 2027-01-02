@@ -6,6 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -22,10 +23,10 @@ import me.fru1t.gitgood.core.contracts.history.CommitSummaryRow
 import me.fru1t.gitgood.core.contracts.history.DailyProjection
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.database.dao.CalibrationCacheDao
+import me.fru1t.gitgood.core.database.dao.CatalogDao
 import me.fru1t.gitgood.core.database.dao.CommitDao
 import me.fru1t.gitgood.core.database.dao.PlanningDao
 import me.fru1t.gitgood.core.database.dao.ProgressionRecoveryDao
-import me.fru1t.gitgood.core.database.entity.CommitEntity
 import me.fru1t.gitgood.core.model.PredictionTelemetry
 
 /** Room-backed [CommitStore] implementation (pure persistence, zero business math). */
@@ -35,6 +36,7 @@ class CommitStoreImpl @Inject constructor(
   private val progressionRecoveryDao: ProgressionRecoveryDao,
   private val planningDao: PlanningDao,
   private val calibrationCacheDao: CalibrationCacheDao,
+  private val catalogDao: CatalogDao,
   private val transactionRunner: TransactionRunner,
   private val dispatchers: DispatcherProvider,
 ) : CommitStore {
@@ -52,48 +54,48 @@ class CommitStoreImpl @Inject constructor(
       progressionRecoveryDao = progressionRecoveryDao,
       planningDao = planningDao,
       calibrationCacheDao = calibrationCacheDao,
+      catalogDao = catalogDao,
     )
   }
 
-  override fun observeCalendarMonth(yearMonth: YearMonth): Flow<List<DailyProjection>> {
-    val fromDate = yearMonth.atDay(1)
-    val toDate = yearMonth.atEndOfMonth()
-    return combine(
+  override suspend fun getEarliestCommitDate(): LocalDate? =
+    withContext(dispatchers.io) { commitDao.getEarliestCommitDate() }
+
+  override fun observeDailyProjectionsRange(
+    fromDate: LocalDate,
+    toDate: LocalDate,
+  ): Flow<List<DailyProjection>> {
+    if (fromDate.isAfter(toDate)) return flowOf(emptyList())
+    val commitDataFlow = combine(
       commitDao.observeCommitsInDateRange(fromDate, toDate),
       commitDao.observeFinalizedSegmentsInDateRange(fromDate, toDate),
+      commitDao.observeSetAttributesInDateRange(fromDate, toDate),
+    ) { commits, finalizedSegments, setAttributes ->
+      Triple(commits, finalizedSegments, setAttributes)
+    }
+    val contextDataFlow = combine(
       progressionRecoveryDao.observeDailyLedgerXpInRange(fromDate, toDate),
       progressionRecoveryDao.observeAllRecoveryWindows(),
       calibrationCacheDao.observeDailySnapshots(fromDate, toDate),
-    ) { commits, finalizedSegments, dailyXpRows, windows, snapshots ->
-      val segmentsByCommit = finalizedSegments.groupBy { it.commitId }
-      val xpByDate = dailyXpRows.associate { it.localDate to it.totalXp }
-      val snapshotsByDate = snapshots.groupBy { it.localDate }
-
-      commits
-        .groupBy { it.localDate }
-        .toSortedMap()
-        .map { (date, dayCommits) ->
-          val orderedCommits = dayCommits.sortedWith(
-            compareBy<CommitEntity> { it.createdAtUtc }.thenBy { it.id },
-          )
-          val totalSystemic = orderedCommits.sumOf { commit ->
-            segmentsByCommit[commit.id].orEmpty().sumOf { it.frozenLoads?.systemicLoad ?: 0.0 }
-          }
-          DailyProjection(
-            localDate = date,
-            commitCount = orderedCommits.size,
-            commitIds = orderedCommits.map { it.id },
-            totalXpAwarded = xpByDate[date] ?: 0,
-            totalSystemicLoad = totalSystemic,
-            activeRecoveryModes = resolveRecoveryModesForDate(
-              date = date,
-              windows = windows,
-              snapshotsOnDate = snapshotsByDate[date].orEmpty(),
-            ),
-          )
-        }
+    ) { dailyXpRows, windows, snapshots ->
+      Triple(dailyXpRows, windows, snapshots)
+    }
+    return combine(commitDataFlow, contextDataFlow) { (commits, segments, setAttrs), (xpRows, windows, snapshots) ->
+      assembleDailyProjections(
+        fromDate = fromDate,
+        toDate = toDate,
+        commits = commits,
+        finalizedSegments = segments,
+        setAttributes = setAttrs,
+        dailyXpRows = xpRows,
+        windows = windows,
+        snapshots = snapshots,
+      )
     }.flowOn(dispatchers.io)
   }
+
+  override fun observeCalendarMonth(yearMonth: YearMonth): Flow<List<DailyProjection>> =
+    observeDailyProjectionsRange(yearMonth.atDay(1), yearMonth.atEndOfMonth())
 
   override fun observeCommitDetail(commitId: String): Flow<CommitAggregate?> =
     combine(

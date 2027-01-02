@@ -1,4 +1,4 @@
-package me.fru1t.gitgood.feature.today.hub
+package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class TodayHubContributionGridMathTest {
+class ContributionGraphMathTest {
 
   @Test
   fun singleDayAndEmptyHistory_padLeftToMinWeeksWithThisWeekAtFarRight() {
@@ -67,6 +67,21 @@ class TodayHubContributionGridMathTest {
     assertEquals(today, columns.last().cells[3].day.localDate)
     assertTrue(columns.last().cells[4].isFuture)
     assertTrue("First week should contain earliest history date", !columns.first().weekStart.isAfter(today.minusDays(364L)))
+  }
+
+  @Test
+  fun multiYearHistory_exceeding104Weeks_preservesFullAllTimeSpan() {
+    val today = LocalDate.of(2027, 1, 2)
+    val earliest = LocalDate.of(2024, 6, 3)
+    val days = listOf(
+      ContributionDayUi(localDate = earliest, commitCount = 1, xpAwarded = 100, recoveryModes = emptyList()),
+      ContributionDayUi(localDate = today, commitCount = 1, xpAwarded = 200, recoveryModes = emptyList()),
+    )
+
+    val columns = buildContributionColumns(days = days, todayDate = today, minWeeks = 19)
+    assertTrue("Expected >104 weeks for multi-year all-time span, got ${columns.size}", columns.size > 104)
+    assertTrue(!columns.first().weekStart.isAfter(earliest))
+    assertEquals(today, columns.last().cells[5].day.localDate)
   }
 
   @Test

@@ -19,11 +19,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.components.FadingHorizontalChipRow
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+// INCOMPLETE: Top spoke pills are slated for removal in a broader navigation rework; intentionally left unpolished.
 @Composable
 internal fun SpokeNavigationSection(
   onSpokeClick: (NavRoute) -> Unit,
@@ -33,10 +35,8 @@ internal fun SpokeNavigationSection(
   val pillShape = RoundedCornerShape(GitGoodRadii.full)
 
   val spokes = listOf(
-    Triple("Branches & Templates", "today_spoke_branches", NavRoute.BranchesHub),
-    Triple("Exercise Library", "today_spoke_library", NavRoute.ExerciseLibrary),
+    Triple("Library", "today_spoke_library", NavRoute.Library(LibraryTab.ROTATIONS)),
     Triple("Data Lab", "today_spoke_datalab", NavRoute.DataLabOverview),
-    Triple("History", "today_spoke_history", NavRoute.WorkoutHistory()),
     Triple("Character", "today_spoke_character", NavRoute.CharacterSheet),
   )
 

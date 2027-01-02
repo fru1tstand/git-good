@@ -222,15 +222,14 @@ internal fun TodayHubBody(
       }
 
       item(key = "contribution_graph") {
-        ContributionGraphSection(
+        TodayHubContributionSection(
           days = content.contributionDays,
-          hasArchivedRewinds = content.hasArchivedRewinds,
+          todayDate = content.todayDate,
           onDayClick = { day -> onEvent(TodayHubUiEvent.ContributionDayClicked(day)) },
-          onPastRewindsClick = { onEvent(TodayHubUiEvent.PastQuarterlyRewindsClicked) },
+          onHistoryClick = { onEvent(TodayHubUiEvent.SpokeClicked(NavRoute.WorkoutHistory())) },
           onSeasonClick = { rawSeasonId ->
             onEvent(TodayHubUiEvent.SpokeClicked(NavRoute.QuarterlyRewind(seasonId = rawSeasonId)))
           },
-          todayDate = content.todayDate,
         )
       }
     }

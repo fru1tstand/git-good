@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.DayOfWeek
-import java.time.YearMonth
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,7 +49,7 @@ class WorkoutHistoryViewModel @Inject constructor(
   private val ledgerStore: LedgerStore,
   private val preferencesStore: PreferencesStore,
   private val runLazyCatchUpUseCase: RunLazyCatchUpUseCase,
-  clockProvider: ClockProvider,
+  private val clockProvider: ClockProvider,
   private val dispatchers: DispatcherProvider,
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -57,14 +57,16 @@ class WorkoutHistoryViewModel @Inject constructor(
   private val routeArgs = extractHistoryRouteArgs(savedStateHandle)
   private val pickerMode: Boolean = routeArgs.pickerMode
   private val initialFilterDate = parseOptionalLocalDate(routeArgs.filterLocalDate)
-  private val initialYearMonth: YearMonth = initialFilterDate?.let { YearMonth.from(it) }
-    ?: YearMonth.from(clockProvider.currentLocalDate())
 
   private val filterState = MutableStateFlow(
     HistoryFilterState(fromLocalDate = initialFilterDate, toLocalDate = initialFilterDate),
   )
   private val viewModeFlow = MutableStateFlow(HistoryViewMode.FEED)
-  private val activeYearMonthFlow = MutableStateFlow(initialYearMonth)
+  private val calendarRangeFlow = MutableStateFlow(
+    clockProvider.currentLocalDate().let { today ->
+      minOf(initialFilterDate ?: today, today).withDayOfMonth(1) to today.withDayOfMonth(today.lengthOfMonth())
+    },
+  )
 
   private val _uiState = MutableStateFlow(
     WorkoutHistoryUiState(pickerMode = pickerMode, filter = filterState.value, loadState = UiLoadState.Loading),
@@ -83,6 +85,7 @@ class WorkoutHistoryViewModel @Inject constructor(
   private var actionError: String? = null
   private var branchOptions: List<FilterOptionUi> = emptyList()
   private var exerciseOptions: List<FilterOptionUi> = emptyList()
+  private var earliestCommitDate: LocalDate? = null
   private var calendarProjections: List<DailyProjection> = emptyList()
   private var recoveryWindows: List<RecoveryWindow> = emptyList()
   private var weekStartDay: DayOfWeek = DayOfWeek.MONDAY
@@ -115,7 +118,7 @@ class WorkoutHistoryViewModel @Inject constructor(
       is WorkoutHistoryUiEvent.SelectOriginFilter -> updateFilter { it.copy(originType = event.originType) }
       is WorkoutHistoryUiEvent.SelectRecoveryFilter -> updateFilter { it.copy(recoveryMode = event.mode) }
       is WorkoutHistoryUiEvent.FilterByDate -> {
-        activeYearMonthFlow.value = YearMonth.from(event.date)
+        viewModeFlow.value = HistoryViewMode.FEED
         updateFilter { it.copy(fromLocalDate = event.date, toLocalDate = event.date) }
       }
       WorkoutHistoryUiEvent.ClearDateFilter -> updateFilter { it.copy(fromLocalDate = null, toLocalDate = null) }
@@ -124,14 +127,9 @@ class WorkoutHistoryViewModel @Inject constructor(
         filterState.value = HistoryFilterState()
         reloadFeed(runCatchUp = false)
       }
-      WorkoutHistoryUiEvent.PreviousMonth -> { activeYearMonthFlow.value = activeYearMonthFlow.value.minusMonths(1); publishState() }
-      WorkoutHistoryUiEvent.NextMonth -> { activeYearMonthFlow.value = activeYearMonthFlow.value.plusMonths(1); publishState() }
-      is WorkoutHistoryUiEvent.CalendarDayClicked -> handleCalendarDayClicked(event.cell)
+      is WorkoutHistoryUiEvent.CalendarDayClicked -> handleCalendarDayClicked(event.date)
       WorkoutHistoryUiEvent.DismissDayPicker -> { dayPicker = null; publishState() }
       is WorkoutHistoryUiEvent.CommitClicked -> handleCommitClicked(event.commitId)
-      is WorkoutHistoryUiEvent.AmendCommitClicked -> _effects.tryEmit(
-        WorkoutHistoryUiEffect.Navigate(NavRoute.CommitDetail(commitId = event.commitId, startInAmendMode = true)),
-      )
       WorkoutHistoryUiEvent.LogPastWorkoutClicked -> _effects.tryEmit(
         WorkoutHistoryUiEffect.Navigate(NavRoute.RetroactiveLogger(filterState.value.fromLocalDate?.toString())),
       )
@@ -139,8 +137,15 @@ class WorkoutHistoryViewModel @Inject constructor(
         dayPicker = null; publishState()
         _effects.tryEmit(WorkoutHistoryUiEffect.Navigate(NavRoute.RetroactiveLogger(event.date.toString())))
       }
-      WorkoutHistoryUiEvent.ImportFitNotesClicked -> _effects.tryEmit(WorkoutHistoryUiEffect.Navigate(NavRoute.FitNotesImportWizard))
-      WorkoutHistoryUiEvent.RecoveryWindowsClicked -> _effects.tryEmit(WorkoutHistoryUiEffect.Navigate(NavRoute.RecoveryWindowManager()))
+      WorkoutHistoryUiEvent.ImportFitNotesClicked -> _effects.tryEmit(
+        WorkoutHistoryUiEffect.Navigate(NavRoute.FitNotesImportWizard),
+      )
+      WorkoutHistoryUiEvent.PastRewindsClicked -> _effects.tryEmit(
+        WorkoutHistoryUiEffect.Navigate(NavRoute.QuarterlyRewind()),
+      )
+      is WorkoutHistoryUiEvent.GraphSeasonClicked -> _effects.tryEmit(
+        WorkoutHistoryUiEffect.Navigate(NavRoute.QuarterlyRewind(seasonId = event.seasonId)),
+      )
       WorkoutHistoryUiEvent.CloseClicked -> _effects.tryEmit(WorkoutHistoryUiEffect.NavigateBack)
       WorkoutHistoryUiEvent.DismissActionError -> { actionError = null; publishState() }
     }
@@ -160,7 +165,7 @@ class WorkoutHistoryViewModel @Inject constructor(
   private fun observeCalendarStreams() {
     viewModelScope.launch(dispatchers.io) {
       combine(
-        activeYearMonthFlow.flatMapLatest { commitStore.observeCalendarMonth(it) },
+        calendarRangeFlow.flatMapLatest { (fromDate, toDate) -> commitStore.observeDailyProjectionsRange(fromDate, toDate) },
         recoveryStore.observeAllWindows(),
         preferencesStore.observePreferences(),
       ) { projections, windows, prefs -> Triple(projections, windows, prefs.weekStartDay) }
@@ -192,6 +197,12 @@ class WorkoutHistoryViewModel @Inject constructor(
     feedJob = viewModelScope.launch(dispatchers.io) {
       try {
         if (runCatchUp) { runLazyCatchUpUseCase.runIfNeeded(); catchUpExecuted = true }
+        val today = clockProvider.currentLocalDate()
+        val earliest = commitStore.getEarliestCommitDate()
+        earliestCommitDate = earliest
+        val minMonthStart = listOfNotNull(earliest, initialFilterDate, today).min().withDayOfMonth(1)
+        calendarRangeFlow.value = minMonthStart to today.withDayOfMonth(today.lengthOfMonth())
+
         val (rows, cursor, more) = fetchMatchingCommitPages(commitStore, filterState.value, null, PAGE_SIZE)
         feedRows = rows; nextCursor = cursor; hasMore = more; isLoadingFeed = false; feedError = null; publishState()
       } catch (e: CancellationException) {
@@ -220,14 +231,16 @@ class WorkoutHistoryViewModel @Inject constructor(
     }
   }
 
-  private fun handleCalendarDayClicked(cell: CalendarDayCellUi) {
-    if (cell.commitIds.size == 1) { handleCommitClicked(cell.commitIds.first()); return }
-    if (cell.commitIds.isEmpty()) {
-      if (!pickerMode) { dayPicker = DayCommitPickerState(cell.date, emptyList()); publishState() }
+  private fun handleCalendarDayClicked(date: LocalDate) {
+    if (date.isAfter(clockProvider.currentLocalDate())) return
+    val commitIds = calendarProjections.firstOrNull { it.localDate == date }?.commitIds.orEmpty()
+    if (commitIds.size == 1) { handleCommitClicked(commitIds.first()); return }
+    if (commitIds.isEmpty()) {
+      if (!pickerMode) { dayPicker = DayCommitPickerState(date, emptyList()); publishState() }
       return
     }
     viewModelScope.launch(dispatchers.io) {
-      dayPicker = loadDayPickerRows(cell.date, commitStore, ledgerStore, branchOptions, recoveryWindows)
+      dayPicker = loadDayPickerRows(date, commitStore, ledgerStore, branchTemplateStore, exerciseStore, branchOptions, recoveryWindows)
       publishState()
     }
   }
@@ -242,28 +255,17 @@ class WorkoutHistoryViewModel @Inject constructor(
   }
 
   private fun publishState() {
-    val filter = filterState.value; val viewMode = viewModeFlow.value; val yearMonth = activeYearMonthFlow.value
-    val cells = WorkoutHistoryUiMapper.buildCalendarCells(
-      yearMonth, calendarProjections, recoveryWindows, weekStartDay, filter.fromLocalDate?.takeIf { it == filter.toLocalDate },
+    val filter = filterState.value; val viewMode = viewModeFlow.value; val today = clockProvider.currentLocalDate()
+    val calendarMonths = WorkoutHistoryUiMapper.buildCalendarMonths(
+      earliestCommitDate, today, calendarProjections, recoveryWindows, weekStartDay,
+      filter.fromLocalDate?.takeIf { it == filter.toLocalDate },
     )
+    val contributionDays = buildContributionDays(earliestCommitDate, today, calendarProjections, recoveryWindows)
     val content = WorkoutHistoryContent(
-      pickerMode = pickerMode, viewMode = viewMode, filter = filter, commits = feedRows, hasMore = hasMore,
-      isLoadingMore = isLoadingMore, nextCursor = nextCursor, branchOptions = branchOptions, exerciseOptions = exerciseOptions,
-      activeYearMonth = yearMonth, weekStartDay = weekStartDay, calendarCells = cells, dayPicker = dayPicker, actionError = actionError,
+      pickerMode, viewMode, filter, feedRows, hasMore, isLoadingMore, nextCursor,
+      branchOptions, exerciseOptions, today, weekStartDay, calendarMonths, contributionDays, dayPicker, actionError,
     )
-    val loadState = when {
-      feedError != null && viewMode == HistoryViewMode.FEED -> UiLoadState.Error(feedError ?: "Load failed", "Retry")
-      isLoadingFeed && viewMode == HistoryViewMode.FEED -> UiLoadState.Loading
-      feedRows.isEmpty() && viewMode == HistoryViewMode.FEED -> if (filter.hasActiveFilters) {
-        UiLoadState.Empty("No workouts match your current filters.", "Clear Filters")
-      } else {
-        UiLoadState.Empty(
-          "No workouts logged yet. Log a past workout or import from FitNotes.",
-          if (pickerMode) null else "+ Log Past Workout",
-        )
-      }
-      else -> UiLoadState.Success(content)
-    }
+    val loadState = resolveHistoryLoadState(viewMode, feedError, isLoadingFeed, feedRows.isEmpty(), filter, pickerMode, content)
     _uiState.value = WorkoutHistoryUiState(pickerMode, viewMode, filter, branchOptions, exerciseOptions, loadState)
   }
 

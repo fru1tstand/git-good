@@ -26,9 +26,11 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.ui.components.horizontalEdgeFade
+import me.fru1t.gitgood.core.ui.formatOriginLabel
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
-/** Filter bar with Search, PRs toggle, Date clear-chip, Branch, Muscle, and Origin chips. */
+/** Filter bar with Search, PRs toggle, Date clear-chip, Rotation, Muscle, and Origin chips. */
 @Composable
 internal fun HistoryFilterBar(
   filter: HistoryFilterState,
@@ -36,6 +38,9 @@ internal fun HistoryFilterBar(
   onEvent: (WorkoutHistoryUiEvent) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -45,7 +50,7 @@ internal fun HistoryFilterBar(
     OutlinedTextField(
       value = filter.searchQuery,
       onValueChange = { onEvent(WorkoutHistoryUiEvent.SearchQueryChanged(it)) },
-      label = { Text(text = "Search workouts (origin, branch, date, muscle)") },
+      label = { Text(text = "Search workouts (origin, rotation, date, muscle)") },
       singleLine = true,
       modifier = Modifier
         .fillMaxWidth()
@@ -77,7 +82,7 @@ internal fun HistoryFilterBar(
         modifier = Modifier.testTag("history_filter_prs_chip"),
       )
 
-      BranchFilterChip(
+      RotationFilterChip(
         selectedBranchId = filter.branchId,
         selectedBranchName = filter.branchName,
         options = branchOptions,
@@ -99,7 +104,7 @@ internal fun HistoryFilterBar(
           onClick = { onEvent(WorkoutHistoryUiEvent.ClearAllFilters) },
           modifier = Modifier.testTag("history_clear_filters_button"),
         ) {
-          Text(text = "Clear Filters")
+          Text(text = "Clear Filters", style = typography.labelSm, color = colors.xpHi)
         }
       }
     }
@@ -107,23 +112,28 @@ internal fun HistoryFilterBar(
 }
 
 @Composable
-private fun BranchFilterChip(
+private fun RotationFilterChip(
   selectedBranchId: String?,
   selectedBranchName: String?,
   options: List<FilterOptionUi>,
   onSelect: (String?) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   var expanded by remember { mutableStateOf(false) }
   Box {
     FilterChip(
       selected = selectedBranchId != null,
       onClick = { expanded = true },
-      label = { Text(text = selectedBranchName?.let { "Branch: $it" } ?: "Branch") },
+      label = { Text(text = selectedBranchName?.let { "Rotation: $it" } ?: "Rotation") },
       modifier = Modifier.testTag("history_filter_branch_chip"),
     )
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    DropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      containerColor = colors.elevated,
+    ) {
       DropdownMenuItem(
-        text = { Text(text = "All Branches") },
+        text = { Text(text = "All Rotations", color = colors.inkPrimary) },
         onClick = {
           expanded = false
           onSelect(null)
@@ -132,7 +142,7 @@ private fun BranchFilterChip(
       )
       options.forEach { opt ->
         DropdownMenuItem(
-          text = { Text(text = opt.label) },
+          text = { Text(text = opt.label, color = colors.inkPrimary) },
           onClick = {
             expanded = false
             onSelect(opt.id)
@@ -149,6 +159,7 @@ private fun MuscleFilterChip(
   selectedMuscle: MajorMuscleGroup?,
   onSelect: (MajorMuscleGroup?) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   var expanded by remember { mutableStateOf(false) }
   Box {
     FilterChip(
@@ -162,9 +173,13 @@ private fun MuscleFilterChip(
       },
       modifier = Modifier.testTag("history_filter_muscle_chip"),
     )
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    DropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      containerColor = colors.elevated,
+    ) {
       DropdownMenuItem(
-        text = { Text(text = "All Muscles") },
+        text = { Text(text = "All Muscles", color = colors.inkPrimary) },
         onClick = {
           expanded = false
           onSelect(null)
@@ -173,7 +188,7 @@ private fun MuscleFilterChip(
       )
       MajorMuscleGroup.entries.forEach { muscle ->
         DropdownMenuItem(
-          text = { Text(text = WorkoutHistoryUiMapper.formatMuscleLabel(muscle)) },
+          text = { Text(text = WorkoutHistoryUiMapper.formatMuscleLabel(muscle), color = colors.inkPrimary) },
           onClick = {
             expanded = false
             onSelect(muscle)
@@ -190,17 +205,22 @@ private fun OriginFilterChip(
   selectedOrigin: OriginType?,
   onSelect: (OriginType?) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
   var expanded by remember { mutableStateOf(false) }
   Box {
     FilterChip(
       selected = selectedOrigin != null,
       onClick = { expanded = true },
-      label = { Text(text = selectedOrigin?.let { "Origin: ${it.name}" } ?: "Origin") },
+      label = { Text(text = selectedOrigin?.let { "Origin: ${formatOriginLabel(it)}" } ?: "Origin") },
       modifier = Modifier.testTag("history_filter_origin_chip"),
     )
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    DropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      containerColor = colors.elevated,
+    ) {
       DropdownMenuItem(
-        text = { Text(text = "All Origins") },
+        text = { Text(text = "All Origins", color = colors.inkPrimary) },
         onClick = {
           expanded = false
           onSelect(null)
@@ -208,7 +228,7 @@ private fun OriginFilterChip(
       )
       OriginType.entries.forEach { origin ->
         DropdownMenuItem(
-          text = { Text(text = origin.name) },
+          text = { Text(text = formatOriginLabel(origin), color = colors.inkPrimary) },
           onClick = {
             expanded = false
             onSelect(origin)

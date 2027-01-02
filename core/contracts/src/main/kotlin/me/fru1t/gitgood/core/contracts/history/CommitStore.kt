@@ -69,6 +69,11 @@ data class CommitSummaryRow(
   val overallSentiment: WorkoutSentiment? = null,
   val recoveryModeTags: List<EffectiveRecoveryMode> = emptyList(),
   val hasPendingLootbox: Boolean = false,
+  val templateName: String? = null,
+  val aiPrompt: String? = null,
+  val elapsedDurationMs: Long = 0L,
+  val workingSetsByMuscle: Map<MajorMuscleGroup, Int> = emptyMap(),
+  val prMuscles: Set<MajorMuscleGroup> = emptySet(),
 )
 
 /** Filter criteria applied to keyset-paginated History queries (`View 21`). */
@@ -97,6 +102,8 @@ data class DailyProjection(
   val totalXpAwarded: Int = 0,
   val totalSystemicLoad: Double = 0.0,
   val activeRecoveryModes: List<EffectiveRecoveryMode> = emptyList(),
+  val completedSetsCount: Int = 0,
+  val workingSetsCount: Int = 0,
 )
 
 /** Reference to a `PENDING_DEBRIEF` commit segment awaiting lazy catch-up or manual close. */
@@ -118,6 +125,13 @@ interface CommitStore {
     cursor: PageCursor? = null,
     limit: Int = 30,
   ): CursorPage<CommitSummaryRow>
+
+  suspend fun getEarliestCommitDate(): LocalDate?
+
+  fun observeDailyProjectionsRange(
+    fromDate: LocalDate,
+    toDate: LocalDate,
+  ): Flow<List<DailyProjection>>
 
   fun observeCalendarMonth(yearMonth: YearMonth): Flow<List<DailyProjection>>
 

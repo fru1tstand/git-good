@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
+import me.fru1t.gitgood.core.ui.components.ContributionGraphSection
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,9 +42,8 @@ class TodayHubContributionGridTest {
         Box(modifier = Modifier.width(390.dp)) {
           ContributionGraphSection(
             days = singleDay,
-            hasArchivedRewinds = false,
             onDayClick = { clicked += it.localDate },
-            onPastRewindsClick = {},
+            onSeasonClick = {},
             todayDate = today,
           )
         }
@@ -86,9 +87,8 @@ class TodayHubContributionGridTest {
         Box(modifier = Modifier.width(344.dp)) {
           ContributionGraphSection(
             days = yearDays,
-            hasArchivedRewinds = true,
             onDayClick = {},
-            onPastRewindsClick = {},
+            onSeasonClick = {},
             todayDate = today,
           )
         }

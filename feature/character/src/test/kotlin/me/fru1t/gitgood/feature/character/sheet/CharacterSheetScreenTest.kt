@@ -1,16 +1,21 @@
 package me.fru1t.gitgood.feature.character.sheet
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.AchievementCadence
 import me.fru1t.gitgood.core.model.AchievementId
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
@@ -19,6 +24,7 @@ import me.fru1t.gitgood.core.model.UnitSystem
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.testing.usecase.FakeObserveCharacterUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -143,5 +149,32 @@ class CharacterSheetScreenTest {
       .performScrollToNode(hasTestTag("character_rewinds_empty"))
     composeRule.onNodeWithText("Your first Quarterly Rewind unlocks at the end of 2026-Q1")
       .assertIsDisplayed()
+  }
+
+  @Test
+  fun recoveryHeaderButton_triggersEventAndFitsFoldedWidthWithoutClipping() {
+    val content = baseSuccessContent()
+    val events = mutableListOf<CharacterSheetUiEvent>()
+
+    composeRule.setContent {
+      GitGoodTheme {
+        Box(modifier = Modifier.width(344.dp)) {
+          CharacterSheetContentView(
+            state = CharacterSheetUiState(loadState = UiLoadState.Success(content)),
+            onEvent = { events += it },
+            onNavigateBack = {},
+          )
+        }
+      }
+    }
+
+    val titleBounds = composeRule.onNodeWithTag("character_sheet_title").assertIsDisplayed().getBoundsInRoot()
+    val recoveryNode = composeRule.onNodeWithTag("character_recovery_button").assertIsDisplayed()
+    val recoveryBounds = recoveryNode.getBoundsInRoot()
+    assertTrue("Expected title right (${titleBounds.right}) <= recovery left (${recoveryBounds.left})", titleBounds.right <= recoveryBounds.left)
+    assertTrue("Expected recovery right (${recoveryBounds.right}) <= 344.dp", recoveryBounds.right <= 344.dp)
+
+    recoveryNode.performClick()
+    assertTrue(events.contains(CharacterSheetUiEvent.RecoveryWindowsClicked))
   }
 }

@@ -1,5 +1,6 @@
-package me.fru1t.gitgood.feature.today.hub
+package me.fru1t.gitgood.core.ui.components
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -12,6 +13,15 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.SeasonId
+
+/** Single day entry rendered in [ContributionGraphSection] and [ContributionScrollableGrid]. */
+@Immutable
+data class ContributionDayUi(
+  val localDate: LocalDate,
+  val commitCount: Int,
+  val xpAwarded: Int,
+  val recoveryModes: List<EffectiveRecoveryMode>,
+)
 
 internal const val CONTRIB_CELL_SIZE_DP = 14f
 internal const val CONTRIB_CELL_GAP_DP = 3f

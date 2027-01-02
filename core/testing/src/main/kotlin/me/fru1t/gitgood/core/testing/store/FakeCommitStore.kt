@@ -6,6 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import me.fru1t.gitgood.core.contracts.common.CursorPage
 import me.fru1t.gitgood.core.contracts.common.PageCursor
@@ -19,6 +20,7 @@ import me.fru1t.gitgood.core.contracts.history.DailyProjection
 import me.fru1t.gitgood.core.contracts.workout.PendingLootboxRef
 import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.PredictionTelemetry
 import me.fru1t.gitgood.core.testing.common.SnapshotCapableFake
 
@@ -35,6 +37,8 @@ class FakeCommitStore(
   private val xpBySegmentResolver: (String) -> Int = { 0 },
   private val branchNameResolver: (String) -> String? = { null },
   private val recoveryModesResolver: (LocalDate) -> List<EffectiveRecoveryMode> = { emptyList() },
+  private val templateNameResolver: (String) -> String? = { null },
+  private val exercisePrimaryMuscleResolver: (String) -> MajorMuscleGroup? = { null },
 ) : CommitStore, SnapshotCapableFake {
   @Inject
   constructor() : this(emptyList())
@@ -61,32 +65,39 @@ class FakeCommitStore(
       createdAtUtcOf = { it.commit.createdAtUtc },
       idOf = { it.commit.id },
       mapper = {
-        commitToSummaryRow(it, xpByCommitResolver, branchNameResolver, recoveryModesResolver)
+        commitToSummaryRow(
+          agg = it,
+          xpByCommitResolver = xpByCommitResolver,
+          branchNameResolver = branchNameResolver,
+          recoveryModesResolver = recoveryModesResolver,
+          templateNameResolver = templateNameResolver,
+          exercisePrimaryMuscleResolver = exercisePrimaryMuscleResolver,
+        )
       },
     )
   }
 
-  override fun observeCalendarMonth(yearMonth: YearMonth): Flow<List<DailyProjection>> =
-    commitsFlow.map { commitsMap ->
-      commitsMap.values
-        .filter { YearMonth.from(it.commit.localDate) == yearMonth }
-        .groupBy { it.commit.localDate }
-        .toSortedMap()
-        .map { (date, dayCommits) ->
-          DailyProjection(
-            localDate = date,
-            commitCount = dayCommits.size,
-            commitIds = dayCommits.sortedBy { it.commit.createdAtUtc }.map { it.commit.id },
-            totalXpAwarded = dayCommits.sumOf { xpByCommitResolver(it.commit.id) },
-            totalSystemicLoad = dayCommits.sumOf { agg ->
-              agg.segments
-                .filter { it.segment.finalizationStatus == FinalizationStatus.FINALIZED }
-                .sumOf { it.segment.frozenLoads?.systemicLoad ?: 0.0 }
-            },
-            activeRecoveryModes = recoveryModesResolver(date),
-          )
-        }
+  override suspend fun getEarliestCommitDate(): LocalDate? =
+    commitsFlow.value.values.minOfOrNull { it.commit.localDate }
+
+  override fun observeDailyProjectionsRange(
+    fromDate: LocalDate,
+    toDate: LocalDate,
+  ): Flow<List<DailyProjection>> {
+    if (fromDate.isAfter(toDate)) return flowOf(emptyList())
+    return commitsFlow.map { commitsMap ->
+      buildDailyProjectionsInRange(
+        commits = commitsMap.values,
+        fromDate = fromDate,
+        toDate = toDate,
+        xpByCommitResolver = xpByCommitResolver,
+        recoveryModesResolver = recoveryModesResolver,
+      )
     }
+  }
+
+  override fun observeCalendarMonth(yearMonth: YearMonth): Flow<List<DailyProjection>> =
+    observeDailyProjectionsRange(yearMonth.atDay(1), yearMonth.atEndOfMonth())
 
   override fun observeCommitDetail(commitId: String): Flow<CommitAggregate?> =
     commitsFlow.map { it[commitId] }

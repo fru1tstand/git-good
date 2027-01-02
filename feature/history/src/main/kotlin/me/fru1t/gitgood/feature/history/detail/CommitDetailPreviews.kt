@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.WorkoutSentiment
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 private const val CANVAS_BG = 0xFF0B0E14
@@ -102,11 +103,13 @@ private fun sampleReadContent(): CommitDetailContent = CommitDetailContent(
   commitId = "commit_preview",
   localDate = LocalDate.of(2026, 3, 18),
   localDateLabel = "2026-03-18",
+  headerTitleLabel = "Mar 18, 2026 @ 6:42 PM",
+  amendHeaderTitleLabel = "Amend · Mar 18, 2026",
   zoneLabel = "America/Los_Angeles (UTC-7)",
   seasonIdLabel = "2026-Q1",
   isClosedSeason = false,
   totalDurationLabel = "48:20",
-  totalXpLabel = "+215 XP",
+  totalXpLabel = "+265 XP",
   commitNote = "Felt strong on top press sets.",
   segments = listOf(
     CommitSegmentDisplayUi(
@@ -129,6 +132,12 @@ private fun sampleReadContent(): CommitDetailContent = CommitDetailContent(
         FrozenMuscleLoad(MajorMuscleGroup.CHEST, 48.0, 40.0, isCapacityHigh = true),
         FrozenMuscleLoad(MajorMuscleGroup.TRICEPS, 21.5, 22.0, isCapacityHigh = false),
       ),
+      muscleSetCounts = listOf(
+        MuscleSetCount(MajorMuscleGroup.CHEST, 4),
+        MuscleSetCount(MajorMuscleGroup.TRICEPS, 3),
+      ),
+      prMuscles = setOf(MajorMuscleGroup.CHEST),
+      peakMuscles = setOf(MajorMuscleGroup.CHEST),
       sections = listOf(
         CommitSectionDisplayUi(
           sectionId = "sec_1",
@@ -185,11 +194,13 @@ private fun sampleReadContent(): CommitDetailContent = CommitDetailContent(
   netXpSummaries = listOf(
     NetXpSummaryRow("a_CHEST", "Chest XP", MajorMuscleGroup.CHEST, 120, "+120 XP"),
     NetXpSummaryRow("a_TRICEPS", "Triceps XP", MajorMuscleGroup.TRICEPS, 45, "+45 XP"),
-    NetXpSummaryRow("b_bonuses", "Session & Consistency Bonuses", null, 50, "+50 XP", isBucketB = true),
+    NetXpSummaryRow("b_bonuses", "Session & Consistency", null, 50, "+50 XP", isBucketB = true),
+    NetXpSummaryRow("b_cycle_bonus", "Rotation Cycle Bonus", null, 50, "+50 XP", isBucketB = true),
   ),
   ledgerEntries = listOf(
     LedgerEntryUi("le_1", "Chest Stimulus + Overload", "+120 XP", true),
     LedgerEntryUi("le_2", "Triceps Stimulus", "+45 XP", true),
     LedgerEntryUi("le_3", "Template Complete & Streak", "+50 XP", true),
+    LedgerEntryUi("le_4", "Rotation Cycle Completion", "+50 XP", true),
   ),
 )

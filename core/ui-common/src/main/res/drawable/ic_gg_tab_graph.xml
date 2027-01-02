@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M4.8,4H7.2A0.8,0.8 0,0 1,8 4.8V7.2A0.8,0.8 0,0 1,7.2 8H4.8A0.8,0.8 0,0 1,4 7.2V4.8A0.8,0.8 0,0 1,4.8 4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.8,4H13.2A0.8,0.8 0,0 1,14 4.8V7.2A0.8,0.8 0,0 1,13.2 8H10.8A0.8,0.8 0,0 1,10 7.2V4.8A0.8,0.8 0,0 1,10.8 4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.8,4H19.2A0.8,0.8 0,0 1,20 4.8V7.2A0.8,0.8 0,0 1,19.2 8H16.8A0.8,0.8 0,0 1,16 7.2V4.8A0.8,0.8 0,0 1,16.8 4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.8,10H7.2A0.8,0.8 0,0 1,8 10.8V13.2A0.8,0.8 0,0 1,7.2 14H4.8A0.8,0.8 0,0 1,4 13.2V10.8A0.8,0.8 0,0 1,4.8 10Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M10.8,10H13.2A0.8,0.8 0,0 1,14 10.8V13.2A0.8,0.8 0,0 1,13.2 14H10.8A0.8,0.8 0,0 1,10 13.2V10.8A0.8,0.8 0,0 1,10.8 10Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.8,10H19.2A0.8,0.8 0,0 1,20 10.8V13.2A0.8,0.8 0,0 1,19.2 14H16.8A0.8,0.8 0,0 1,16 13.2V10.8A0.8,0.8 0,0 1,16.8 10Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M4.8,16H7.2A0.8,0.8 0,0 1,8 16.8V19.2A0.8,0.8 0,0 1,7.2 20H4.8A0.8,0.8 0,0 1,4 19.2V16.8A0.8,0.8 0,0 1,4.8 16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.8,16H13.2A0.8,0.8 0,0 1,14 16.8V19.2A0.8,0.8 0,0 1,13.2 20H10.8A0.8,0.8 0,0 1,10 19.2V16.8A0.8,0.8 0,0 1,10.8 16Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.45"
+        android:pathData="M16.8,16H19.2A0.8,0.8 0,0 1,20 16.8V19.2A0.8,0.8 0,0 1,19.2 20H16.8A0.8,0.8 0,0 1,16 19.2V16.8A0.8,0.8 0,0 1,16.8 16Z" />
+</vector>

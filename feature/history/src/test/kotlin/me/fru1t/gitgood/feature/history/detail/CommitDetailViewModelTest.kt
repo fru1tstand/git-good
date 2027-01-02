@@ -3,6 +3,8 @@ package me.fru1t.gitgood.feature.history.detail
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -16,9 +18,12 @@ import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.FinalizationStatus
+import me.fru1t.gitgood.core.model.LedgerEntry
+import me.fru1t.gitgood.core.model.LedgerSourceType
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
+import me.fru1t.gitgood.core.model.XpBucket
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -43,6 +48,7 @@ class CommitDetailViewModelTest {
   private fun createHarness(
     commit: CommitAggregate,
     startInAmendMode: Boolean = false,
+    ledgerEntries: List<LedgerEntry> = listOf(SyntheticFixtures.ledgerEntry(commitId = commit.commit.id)),
     copyUseCase: FakeCopyCommitToDraftUseCase = FakeCopyCommitToDraftUseCase(),
     amendUseCase: FakeAmendCommitUseCase = FakeAmendCommitUseCase(),
     deleteUseCase: FakeDeleteCommitUseCase = FakeDeleteCommitUseCase(),
@@ -57,7 +63,7 @@ class CommitDetailViewModelTest {
     )
     val vm = CommitDetailViewModel(
       commitStore = FakeCommitStore(initialCommits = listOf(commit)),
-      ledgerStore = FakeLedgerStore(listOf(SyntheticFixtures.ledgerEntry(commitId = commit.commit.id))),
+      ledgerStore = FakeLedgerStore(ledgerEntries),
       exerciseStore = FakeExerciseStore(
         initialExercises = listOf(ex1, ex2),
         initialVersions = listOf(ver1, ver2),
@@ -221,5 +227,78 @@ class CommitDetailViewModelTest {
       cancelAndIgnoreRemainingEvents()
     }
     assertEquals(listOf("c_del"), deleteUseCase.recordedCommitIds)
+  }
+
+  @Test
+  fun historicalZoneSyntheticNoonAndCycleBonusLedgerBreakoutMapCorrectly() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val laDate = LocalDate.of(2027, 1, 1)
+    val laZone = ZoneId.of("America/Los_Angeles")
+    val eveningUtc = laDate.atTime(LocalTime.of(19, 5)).atZone(laZone).toInstant().toEpochMilli()
+    val eveningBase = SyntheticFixtures.commitAggregate(
+      commitId = "c_evening",
+      localDate = laDate,
+      createdAtUtc = eveningUtc,
+      utcOffsetMinutes = -480,
+      ianaZoneId = "America/Los_Angeles",
+    )
+    val eveningCommit = eveningBase.copy(
+      commit = eveningBase.commit.copy(timestampUtc = eveningUtc),
+    )
+    val ledger = listOf(
+      SyntheticFixtures.ledgerEntry(id = "l_a", commitId = "c_evening", bucket = XpBucket.A, xpDelta = 120),
+      SyntheticFixtures.ledgerEntry(
+        id = "l_b_sess",
+        commitId = "c_evening",
+        bucket = XpBucket.B,
+        xpDelta = 40,
+        description = "Session completion",
+        countsTowardSeasonal = false,
+      ),
+      SyntheticFixtures.ledgerEntry(
+        id = "l_b_cycle_1",
+        commitId = "c_evening",
+        bucket = XpBucket.B,
+        xpDelta = 50,
+        sourceType = LedgerSourceType.AMEND_DELTA,
+        description = "Cycle Completion",
+      ),
+    )
+    val (vmEvening, _) = createHarness(
+      commit = eveningCommit,
+      ledgerEntries = ledger,
+      dispatcher = dispatcher,
+    )
+    advanceUntilIdle()
+
+    val eveningContent = (vmEvening.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals("Jan 1, 2027 @ 7:05 PM", eveningContent.headerTitleLabel)
+    assertEquals("Amend · Jan 1, 2027", eveningContent.amendHeaderTitleLabel)
+    assertTrue(eveningContent.hasAmendDeltas)
+    assertTrue(eveningContent.hasLifetimeOnlyEntries)
+    assertTrue(eveningContent.netXpSummaries.any { it.label == "Session & Consistency" && it.netXp == 40 })
+    assertTrue(eveningContent.netXpSummaries.any { it.label == "Rotation Cycle Bonus" && it.netXp == 50 })
+
+    // Synthetic noon on IMPORT / RETRO with 0 elapsed duration omits "@ 12:00 PM"
+    val noonUtc = laDate.atTime(LocalTime.of(12, 0)).atZone(laZone).toInstant().toEpochMilli()
+    val retroBase = SyntheticFixtures.commitAggregate(
+      commitId = "c_retro",
+      localDate = laDate,
+      createdAtUtc = noonUtc,
+      utcOffsetMinutes = -480,
+      ianaZoneId = "America/Los_Angeles",
+      originType = OriginType.IMPORT,
+    )
+    val retroCommit = retroBase.copy(
+      commit = retroBase.commit.copy(timestampUtc = noonUtc),
+      segments = retroBase.segments.map { segAgg ->
+        segAgg.copy(segment = segAgg.segment.copy(elapsedDurationMs = 0L))
+      },
+    )
+    val (vmRetro, _) = createHarness(commit = retroCommit, dispatcher = dispatcher)
+    advanceUntilIdle()
+
+    val retroContent = (vmRetro.uiState.value.loadState as UiLoadState.Success).data
+    assertEquals("Jan 1, 2027", retroContent.headerTitleLabel)
   }
 }

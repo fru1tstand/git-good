@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.model.PrType
 import me.fru1t.gitgood.core.model.SetAttributes
+import me.fru1t.gitgood.core.ui.components.RirDisplayFormatters
 import me.fru1t.gitgood.core.ui.components.SetAchievedBadge
 import me.fru1t.gitgood.core.ui.components.SetAttributePills
 import me.fru1t.gitgood.core.ui.components.SetStatusTagPill
@@ -41,6 +42,11 @@ internal fun CommitExerciseReadBlock(
 ) {
   val colors = GitGoodTheme.colors
 
+  val headerSubtitle = listOfNotNull(
+    exercise.stationPresetName?.takeIf { it.isNotBlank() },
+    if (isSupersetGroup) "Superset" else null,
+  ).joinToString(" · ").takeIf { it.isNotEmpty() }
+
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -49,19 +55,20 @@ internal fun CommitExerciseReadBlock(
   ) {
     WorkoutSectionHeaderRow(
       title = exercise.displayName,
-      subtitle = exercise.stationPresetName,
+      subtitle = headerSubtitle,
       restSeconds = exercise.restSecondsUsed,
       isSupersetGroup = isSupersetGroup,
       supersetAccent = colors.supersetColor(0),
     )
 
-    if (isSupersetGroup || exercise.rirFeedback != null || exercise.isCutShort || exercise.wasSwapped) {
+    if (exercise.rirFeedback != null || exercise.isCutShort || exercise.wasSwapped) {
       FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        if (isSupersetGroup) SetStatusTagPill(label = "SUPERSET", accent = colors.supersetColor(0))
-        exercise.rirFeedback?.let { SetStatusTagPill(label = "RIR: ${it.name}", accent = colors.xpHi) }
+        exercise.rirFeedback?.let { rir ->
+          SetStatusTagPill(label = RirDisplayFormatters.fullLabel(rir), accent = colors.xpHi)
+        }
         if (exercise.wasSwapped) SetStatusTagPill(label = "SWAPPED", accent = colors.xpHi)
         if (exercise.isCutShort) SetStatusTagPill(label = "CUT SHORT", accent = colors.legendaryHi)
       }
@@ -155,15 +162,13 @@ private fun CommitSetReadRow(
           )
         }
 
-        val metaFooter = buildList {
-          add("Stim ${set.stimulusLabel}")
-          set.effectiveLoadHint?.let { add(it) }
-        }.joinToString(" · ")
-        Text(
-          text = metaFooter,
-          style = typography.monoMicro,
-          color = colors.inkMuted,
-        )
+        if (set.showEffectiveLoadHint && !set.effectiveLoadHint.isNullOrBlank()) {
+          Text(
+            text = set.effectiveLoadHint,
+            style = typography.monoMicro,
+            color = colors.inkMuted,
+          )
+        }
       }
     }
   }
