@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
 import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
@@ -43,6 +44,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,9 +148,15 @@ class TodayHubChartsAndRoutingTest {
         awaitItem(),
       )
 
+      vm.onEvent(TodayHubUiEvent.ActiveBranchCardClicked)
+      assertEquals(
+        TodayHubUiEffect.Navigate(NavRoute.Library(LibraryTab.ROTATIONS)),
+        awaitItem(),
+      )
+
       vm.onEvent(TodayHubUiEvent.NextExpectedQuickLaunchClicked("tpl_1"))
       assertEquals(
-        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout),
+        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout, wormholeKind = WormholeTransitionKind.START_WORKOUT),
         awaitItem(),
       )
       assertEquals(

@@ -34,6 +34,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,11 +118,14 @@ class TodayHubSplitAndBalanceTest {
       assertEquals("Draft conflict", vm.uiState.value.actionErrorMessage)
       assertEquals(1, startDraft.recordedStarts.size)
 
-      // Success emits Navigate(ActiveWorkout).
+      // Success emits Navigate(ActiveWorkout, START_WORKOUT).
       startDraft.nextResult = AppResult.Ok("draft_new")
       vm.onEvent(TodayHubUiEvent.NextExpectedQuickLaunchClicked("tpl_1"))
       advanceUntilIdle()
-      assertEquals(TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout), awaitItem())
+      assertEquals(
+        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout, wormholeKind = WormholeTransitionKind.START_WORKOUT),
+        awaitItem(),
+      )
       assertEquals(
         LaunchSource.FromTemplate("tpl_1", branchId = "br_1") to EffortLevelSpec.DEFAULT,
         startDraft.recordedStarts.last(),

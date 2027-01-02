@@ -114,5 +114,24 @@ class ManageExerciseSsoTValidationTest {
     assertTrue(loadModeReceipt.createdNewVersion)
     assertEquals(2, loadModeReceipt.versionNum)
     assertFalse(loadModeReceipt.calibrationCarriedOver)
+
+    // Rejects defaultImplementCount outside 1..2
+    val badImpl = h.manageExerciseUseCase.saveExercise(baseDraft().copy(defaultImplementCount = 3))
+    assertTrue(badImpl is AppResult.Err && badImpl.error is AppError.ValidationError)
+
+    // Changing defaultImplementCount (1 -> 2) with unchanged LoadMode resets calibration too
+    val implReceipt = (
+      h.manageExerciseUseCase.saveExercise(
+        baseDraft().copy(
+          exerciseId = okReceipt.exerciseId,
+          defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+          defaultImplementCount = 2,
+        ),
+      ) as AppResult.Ok
+      ).value
+    assertTrue(implReceipt.createdNewVersion)
+    assertEquals(3, implReceipt.versionNum)
+    assertFalse(implReceipt.calibrationCarriedOver)
+    assertEquals(2, h.exerciseStore.getExerciseWithVersions(okReceipt.exerciseId)!!.exercise.defaultImplementCount)
   }
 }

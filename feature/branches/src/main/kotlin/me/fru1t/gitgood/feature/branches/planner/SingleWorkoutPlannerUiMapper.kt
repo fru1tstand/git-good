@@ -61,8 +61,8 @@ internal object SingleWorkoutPlannerUiMapper {
       restLabel = "Rest ${UnitFormatters.formatDuration(item.restSeconds)}",
       rationale = item.rationale,
       isLocked = isLocked,
-      isSupersetPartner = item.isSupersetPartner,
-      supersetGroupIndex = item.supersetGroupIndex,
+      isSupersetPartner = false,
+      supersetGroupIndex = null,
     )
   }
 
@@ -102,7 +102,7 @@ internal object SingleWorkoutPlannerUiMapper {
         reactiveGoalMax = maxGoal,
         warmupSetCount = item.warmupSetCount.coerceAtLeast(0),
         restSecondsOverride = item.restSeconds,
-        supersetGroupId = item.supersetGroupIndex?.let { "ss_$it" },
+        supersetGroupId = null,
       )
     },
   )

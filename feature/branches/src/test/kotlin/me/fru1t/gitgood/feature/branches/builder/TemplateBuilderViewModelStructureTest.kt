@@ -117,7 +117,6 @@ class TemplateBuilderViewModelStructureTest {
     vm.onEvent(TemplateBuilderUiEvent.ItemSetCountChanged(originSlotId, 2))
     vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(originSlotId, 2))
     vm.onEvent(TemplateBuilderUiEvent.ItemRestOverrideSet(originSlotId, 90))
-    vm.onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(originSlotId))
     advanceUntilIdle()
 
     vm.onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(originSlotId))
@@ -129,8 +128,6 @@ class TemplateBuilderViewModelStructureTest {
     assertEquals(3, reverted.targetSetCount)
     assertEquals(0, reverted.warmupSetCount)
     assertNull(reverted.restSecondsOverride)
-    assertNull(reverted.supersetGroupId)
-    assertNull(items[1].supersetGroupId)
 
     savedStateHandle[NavResultKeys.RESULT_SELECTED_EXERCISE_ID] = "ex_run_1"
     advanceUntilIdle()

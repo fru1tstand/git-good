@@ -48,7 +48,7 @@ class CatalogAssetSeedTest {
 
     val firstResult = seedLoader.seedFromAssetsIfPresent(context)
     assertTrue(firstResult.loaded)
-    assertEquals(16, firstResult.stationPresetsInserted)
+    assertEquals(12, firstResult.stationPresetsInserted)
     assertEquals(58, firstResult.familiesInserted)
     assertEquals(260, firstResult.exercisesInserted)
     assertEquals(8, firstResult.starterWorkoutsInserted)
@@ -62,7 +62,7 @@ class CatalogAssetSeedTest {
     assertNotNull(cableChestPress)
     assertTrue(cableChestPress!!.isHidden)
     assertEquals(58, catalogDao.getAllFamilies().size)
-    assertEquals(16, catalogDao.getAllStationPresets().size)
+    assertEquals(12, catalogDao.getAllStationPresets().size)
     assertEquals(8, planningDao.countTemplates())
     assertEquals(2, planningDao.countBranches())
 

@@ -68,6 +68,7 @@ internal fun TemplateItemEntity.toDomain(): TemplateItem = TemplateItem(
   targetZone = targetZone,
   stationPresetOverrideId = stationPresetOverrideId,
   setupNotesOverride = setupNotesOverride,
+  needsStationDefaultPrompt = needsStationDefaultPrompt,
 )
 
 internal fun TemplateItem.toEntity(templateIdOverride: String = templateId): TemplateItemEntity =

@@ -82,8 +82,13 @@ fun ExerciseEditorScreenContent(
     onRetry = { onEvent(ExerciseEditorUiEvent.RetryLoad) },
   ) { content ->
     Column(modifier = Modifier.fillMaxSize()) {
+      val trimmedTitle = content.canonicalName.trim()
+      val headerPrefix = if (content.isEditing) "Edit Exercise" else "Create Exercise"
+      val headerTitle = if (trimmedTitle.isNotEmpty()) "$headerPrefix: $trimmedTitle" else headerPrefix
       GitGoodTopHeader(
-        title = if (content.isEditing) "Edit Exercise" else "Create Exercise",
+        title = headerTitle,
+        titleTestTag = "editor_title",
+        enableTitleMarquee = true,
         onBackClick = { onEvent(ExerciseEditorUiEvent.CancelClicked) },
         backContentDescription = "Cancel",
         backButtonTestTag = "editor_cancel_button",

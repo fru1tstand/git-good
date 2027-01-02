@@ -37,6 +37,7 @@ internal object ExerciseScrimUiMapper {
     ghostPreview: GhostOverloadPreview?,
     activeOverlayTarget: ScrimOverlayTarget? = null,
     pendingTargetPropagation: PendingTargetPropagation? = null,
+    needsStationDefaultPrompt: Boolean = false,
   ): ExerciseScrimContent {
     val profile = context.activeVersion.measurementProfile
     val reactiveDim = profile.reactiveDimension
@@ -93,6 +94,7 @@ internal object ExerciseScrimUiMapper {
       restInputDirty = restDirty,
       stationLabel = formatStationBadge(context.stationSnapshot, context.targetZone),
       stationSnapshot = context.stationSnapshot,
+      needsStationDefaultPrompt = needsStationDefaultPrompt,
       targetZone = context.targetZone,
       setupNotesInput = notesInput,
       setupNotesDirty = sameExercise && priorContent.setupNotesDirty,

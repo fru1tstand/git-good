@@ -2,6 +2,8 @@ package me.fru1t.gitgood.core.contracts.nav
 
 import kotlinx.serialization.Serializable
 import me.fru1t.gitgood.core.model.EffortLevelSpec
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 
 /** Launch presentation mode for the Post-Workout Debrief screen. */
@@ -54,6 +56,14 @@ enum class SettingsSection {
   GEMINI_API_KEY,
 }
 
+/** Active tab destination inside the unified Library hub (`View 13`). */
+@Serializable
+enum class LibraryTab {
+  ROTATIONS,
+  WORKOUTS,
+  EXERCISES,
+}
+
 /**
  * Type-safe cross-feature navigation destinations wired in `:app`.
  * Constructor properties are restricted to primitives and `@Serializable` enums for direct
@@ -91,7 +101,9 @@ sealed interface NavRoute {
   ) : NavRoute
 
   @Serializable
-  data object BranchesHub : NavRoute
+  data class Library(
+    val initialTab: LibraryTab = LibraryTab.ROTATIONS,
+  ) : NavRoute
 
   @Serializable
   data class ManualTemplateBuilder(
@@ -170,9 +182,6 @@ sealed interface NavRoute {
   ) : NavRoute
 
   @Serializable
-  data object ExerciseLibrary : NavRoute
-
-  @Serializable
   data class ExerciseEditor(
     val exerciseId: String? = null,
     val seedName: String? = null,
@@ -184,6 +193,12 @@ sealed interface NavRoute {
   data class StationPresetSheet(
     val mode: StationSheetMode,
     val draftExerciseId: String? = null,
+    val exerciseId: String? = null,
+    val equipmentType: EquipmentType? = null,
+    val initialPresetId: String? = null,
+    val exerciseName: String? = null,
+    val loadMode: LoadMode? = null,
+    val implementCount: Int? = null,
   ) : NavRoute
 
   @Serializable

@@ -33,6 +33,13 @@ import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
+/** Semantic color tone for an [OverflowMenuAction] label inside [RowOverflowFallbackMenu]. */
+enum class OverflowMenuTone {
+  DEFAULT,
+  POSITIVE,
+  DESTRUCTIVE,
+}
+
 /** Descriptor for an action exposed inside [RowOverflowFallbackMenu]. */
 @Immutable
 data class OverflowMenuAction(
@@ -40,6 +47,7 @@ data class OverflowMenuAction(
   val label: String,
   val enabled: Boolean = true,
   val isDestructive: Boolean = false,
+  val tone: OverflowMenuTone = if (isDestructive) OverflowMenuTone.DESTRUCTIVE else OverflowMenuTone.DEFAULT,
 )
 
 /**
@@ -109,7 +117,8 @@ fun RowOverflowFallbackMenu(
       actions.forEach { action ->
         val labelColor = when {
           !action.enabled -> colors.inkMuted
-          action.isDestructive -> colors.destructive
+          action.tone == OverflowMenuTone.DESTRUCTIVE -> colors.destructive
+          action.tone == OverflowMenuTone.POSITIVE -> colors.commitHi
           else -> colors.inkPrimary
         }
         DropdownMenuItem(

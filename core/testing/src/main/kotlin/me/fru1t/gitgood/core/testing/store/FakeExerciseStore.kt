@@ -11,6 +11,8 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseDetail
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.library.StationPresetUsage
+import me.fru1t.gitgood.core.contracts.library.StationTemplateRef
 import me.fru1t.gitgood.core.model.Exercise
 import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
@@ -54,6 +56,8 @@ class FakeExerciseStore(
   private val templateRefsByExercise = MutableStateFlow<Map<String, List<String>>>(emptyMap())
 
   val migratedReferences = mutableListOf<MigratedExerciseReference>()
+  val stationLoggedSetCounts = mutableMapOf<String, Int>()
+  val stationTemplateRefs = mutableMapOf<String, List<StationTemplateRef>>()
   private var familyCounter = initialFamilies.size + 1
 
   fun setCommitUsageCounts(
@@ -216,15 +220,51 @@ class FakeExerciseStore(
   override fun observeStationPresets(): Flow<List<StationPreset>> =
     presetsFlow.map { it.values.sortedBy { p -> p.name.lowercase() } }
 
+  override suspend fun getAllStationPresets(): List<StationPreset> =
+    presetsFlow.value.values.sortedBy { it.name.lowercase() }
+
+  override suspend fun getStationPresetUsage(presetId: String): StationPresetUsage =
+    computeStationPresetUsage(presetId, exercisesFlow.value.values, stationLoggedSetCounts, stationTemplateRefs)
+
   override suspend fun upsertStationPreset(preset: StationPreset) {
     presetsFlow.value = presetsFlow.value + (preset.id to preset)
+  }
+
+  override suspend fun hideStationPresetAndClearDefaults(presetId: String) {
+    presetsFlow.value[presetId]?.let { presetsFlow.value = presetsFlow.value + (presetId to it.copy(isHidden = true)) }
+    exercisesFlow.value = clearExerciseStationDefaults(exercisesFlow.value, presetId)
+    stationTemplateRefs.remove(presetId)
+  }
+
+  override suspend fun unhideStationPreset(presetId: String) {
+    presetsFlow.value[presetId]?.let { presetsFlow.value = presetsFlow.value + (presetId to it.copy(isHidden = false)) }
+  }
+
+  override suspend fun deleteStationPresetAndClearDefaults(presetId: String) {
+    exercisesFlow.value = clearExerciseStationDefaults(exercisesFlow.value, presetId)
+    stationTemplateRefs.remove(presetId)
+    presetsFlow.value = presetsFlow.value - presetId
+  }
+
+  override suspend fun updateExerciseDefaultStation(
+    exerciseId: String,
+    presetId: String?,
+    clearPrompt: Boolean,
+  ) {
+    exercisesFlow.value[exerciseId]?.let { ex ->
+      val updated = ex.copy(
+        defaultStationPresetId = presetId,
+        needsStationDefaultPrompt = if (clearPrompt) false else ex.needsStationDefaultPrompt,
+      )
+      exercisesFlow.value = exercisesFlow.value + (exerciseId to updated)
+    }
   }
 
   override suspend fun deleteStationPreset(presetId: String) {
     presetsFlow.value = presetsFlow.value - presetId
   }
 
-  override fun captureSnapshot(): Any = Snapshot(
+  override fun captureSnapshot(): Any = FakeExerciseStoreSnapshot(
     exercises = exercisesFlow.value,
     versions = versionsFlow.value,
     families = familiesFlow.value,
@@ -234,11 +274,13 @@ class FakeExerciseStore(
     commitCountsByVersion = commitCountsByVersion.value,
     templateRefsByExercise = templateRefsByExercise.value,
     migratedReferences = migratedReferences.toList(),
+    stationLoggedSetCounts = stationLoggedSetCounts.toMap(),
+    stationTemplateRefs = stationTemplateRefs.toMap(),
     familyCounter = familyCounter,
   )
 
   override fun restoreSnapshot(snapshot: Any) {
-    val snap = snapshot as Snapshot
+    val snap = snapshot as FakeExerciseStoreSnapshot
     exercisesFlow.value = snap.exercises
     versionsFlow.value = snap.versions
     familiesFlow.value = snap.families
@@ -249,19 +291,10 @@ class FakeExerciseStore(
     templateRefsByExercise.value = snap.templateRefsByExercise
     migratedReferences.clear()
     migratedReferences.addAll(snap.migratedReferences)
+    stationLoggedSetCounts.clear()
+    stationLoggedSetCounts.putAll(snap.stationLoggedSetCounts)
+    stationTemplateRefs.clear()
+    stationTemplateRefs.putAll(snap.stationTemplateRefs)
     familyCounter = snap.familyCounter
   }
-
-  private data class Snapshot(
-    val exercises: Map<String, Exercise>,
-    val versions: Map<String, List<ExerciseVersion>>,
-    val families: Map<String, ExerciseFamily>,
-    val presets: Map<String, StationPreset>,
-    val dismissals: List<SoftConsolidationDismissal>,
-    val commitCountsByExercise: Map<String, Int>,
-    val commitCountsByVersion: Map<String, Int>,
-    val templateRefsByExercise: Map<String, List<String>>,
-    val migratedReferences: List<MigratedExerciseReference>,
-    val familyCounter: Int,
-  )
 }

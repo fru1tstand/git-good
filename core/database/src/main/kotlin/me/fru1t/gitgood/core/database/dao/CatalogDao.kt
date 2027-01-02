@@ -14,21 +14,6 @@ import me.fru1t.gitgood.core.database.entity.ExerciseVersionEntity
 import me.fru1t.gitgood.core.database.entity.SoftConsolidationDismissalEntity
 import me.fru1t.gitgood.core.database.entity.StationPresetEntity
 
-data class ExerciseCommitCountRow(
-  val exerciseId: String,
-  val commitCount: Int,
-)
-
-data class VersionCommitCountRow(
-  val versionId: String,
-  val commitCount: Int,
-)
-
-data class ExerciseTemplateRefRow(
-  val exerciseId: String,
-  val templateId: String,
-)
-
 @Dao
 interface CatalogDao {
   @Query("SELECT * FROM exercises ORDER BY canonical_name ASC")
@@ -71,6 +56,9 @@ interface CatalogDao {
 
   @Query("SELECT * FROM exercise_versions WHERE exercise_id = :exerciseId ORDER BY version_num ASC")
   suspend fun getVersionsForExercise(exerciseId: String): List<ExerciseVersionEntity>
+
+  @Query("SELECT * FROM exercise_versions WHERE id IN (:ids)")
+  suspend fun getVersionsByIds(ids: List<String>): List<ExerciseVersionEntity>
 
   @Query("SELECT * FROM exercise_versions ORDER BY exercise_id ASC, version_num ASC")
   suspend fun getAllVersions(): List<ExerciseVersionEntity>
@@ -175,74 +163,36 @@ interface CatalogDao {
     targetActiveVersionId: String,
   )
 
-  @Query(
-    """
-    UPDATE commit_sets
-    SET exercise_version_id = :targetActiveVersionId
-    WHERE commit_exercise_id IN (
-      SELECT id FROM commit_exercises WHERE exercise_id = :sourceExerciseId
-    )
-    """,
-  )
+  @Query("UPDATE commit_sets SET exercise_version_id = :targetActiveVersionId WHERE commit_exercise_id IN (SELECT id FROM commit_exercises WHERE exercise_id = :sourceExerciseId)")
   suspend fun migrateCommitSetsVersionRef(sourceExerciseId: String, targetActiveVersionId: String)
 
-  @Query(
-    """
-    UPDATE commit_exercises
-    SET exercise_id = :targetExerciseId, exercise_version_id = :targetActiveVersionId
-    WHERE exercise_id = :sourceExerciseId
-    """,
-  )
+  @Query("UPDATE commit_exercises SET exercise_id = :targetExerciseId, exercise_version_id = :targetActiveVersionId WHERE exercise_id = :sourceExerciseId")
   suspend fun migrateCommitExercisesRef(
     sourceExerciseId: String,
     targetExerciseId: String,
     targetActiveVersionId: String,
   )
 
-  @Query(
-    """
-    UPDATE prediction_telemetry
-    SET exercise_id = :targetExerciseId, exercise_version_id = :targetActiveVersionId
-    WHERE exercise_id = :sourceExerciseId
-    """,
-  )
+  @Query("UPDATE prediction_telemetry SET exercise_id = :targetExerciseId, exercise_version_id = :targetActiveVersionId WHERE exercise_id = :sourceExerciseId")
   suspend fun migrateTelemetryExerciseRef(
     sourceExerciseId: String,
     targetExerciseId: String,
     targetActiveVersionId: String,
   )
 
-  @Query(
-    """
-    UPDATE OR IGNORE exercise_calibrations
-    SET exercise_id = :targetExerciseId
-    WHERE exercise_id = :sourceExerciseId
-    """,
-  )
+  @Query("UPDATE OR IGNORE exercise_calibrations SET exercise_id = :targetExerciseId WHERE exercise_id = :sourceExerciseId")
   suspend fun migrateExerciseCalibrations(sourceExerciseId: String, targetExerciseId: String)
 
   @Query("DELETE FROM exercise_calibrations WHERE exercise_id = :sourceExerciseId")
   suspend fun deleteRemainingExerciseCalibrations(sourceExerciseId: String)
 
-  @Query(
-    """
-    UPDATE OR IGNORE exercise_muscle_scales
-    SET exercise_id = :targetExerciseId
-    WHERE exercise_id = :sourceExerciseId
-    """,
-  )
+  @Query("UPDATE OR IGNORE exercise_muscle_scales SET exercise_id = :targetExerciseId WHERE exercise_id = :sourceExerciseId")
   suspend fun migrateExerciseMuscleScales(sourceExerciseId: String, targetExerciseId: String)
 
   @Query("DELETE FROM exercise_muscle_scales WHERE exercise_id = :sourceExerciseId")
   suspend fun deleteRemainingExerciseMuscleScales(sourceExerciseId: String)
 
-  @Query(
-    """
-    UPDATE muscle_strength_indices
-    SET reference_exercise_id = :targetExerciseId
-    WHERE reference_exercise_id = :sourceExerciseId
-    """,
-  )
+  @Query("UPDATE muscle_strength_indices SET reference_exercise_id = :targetExerciseId WHERE reference_exercise_id = :sourceExerciseId")
   suspend fun migrateMsiReferenceExercise(sourceExerciseId: String, targetExerciseId: String)
 
   @Transaction
@@ -284,6 +234,54 @@ interface CatalogDao {
 
   @Query("DELETE FROM station_presets WHERE id = :presetId")
   suspend fun deleteStationPresetById(presetId: String)
+
+  @Query("DELETE FROM station_presets WHERE id IN (:ids)")
+  suspend fun deleteStationPresetsByIds(ids: List<String>)
+
+  @Query("SELECT station_snapshot_json FROM commit_sets WHERE station_snapshot_json LIKE '%' || :presetId || '%'")
+  suspend fun getCommitSetStationSnapshotsLike(presetId: String): List<String>
+
+  @Query("SELECT * FROM exercises WHERE default_station_preset_id = :presetId ORDER BY canonical_name ASC")
+  suspend fun getExercisesUsingDefaultStation(presetId: String): List<ExerciseEntity>
+
+  @Query("SELECT DISTINCT wt.id AS templateId, wt.name AS templateName FROM template_items ti INNER JOIN workout_templates wt ON ti.template_id = wt.id WHERE ti.station_preset_override_id = :presetId ORDER BY wt.name ASC")
+  suspend fun getTemplatesUsingStationOverride(presetId: String): List<StationTemplateRefRow>
+
+  @Query("UPDATE station_presets SET is_hidden = :hidden WHERE id = :presetId")
+  suspend fun setStationPresetHidden(presetId: String, hidden: Boolean)
+
+  @Query("UPDATE exercises SET default_station_preset_id = NULL, needs_station_default_prompt = 1 WHERE default_station_preset_id = :presetId")
+  suspend fun clearAndFlagExercisesDefaultStation(presetId: String)
+
+  @Query("UPDATE template_items SET station_preset_override_id = NULL, needs_station_default_prompt = 1 WHERE station_preset_override_id = :presetId")
+  suspend fun clearAndFlagTemplateItemsStationOverride(presetId: String)
+
+  @Transaction
+  suspend fun hideStationPresetAndClearDefaults(presetId: String) {
+    setStationPresetHidden(presetId, hidden = true)
+    clearAndFlagExercisesDefaultStation(presetId)
+    clearAndFlagTemplateItemsStationOverride(presetId)
+  }
+
+  @Transaction
+  suspend fun deleteStationPresetAndClearDefaults(presetId: String) {
+    // Clear and flag BEFORE deleting station_presets row, because exercises.default_station_preset_id has ON DELETE SET NULL.
+    clearAndFlagExercisesDefaultStation(presetId)
+    clearAndFlagTemplateItemsStationOverride(presetId)
+    deleteStationPresetById(presetId)
+  }
+
+  @Query("UPDATE exercises SET default_station_preset_id = :presetId, needs_station_default_prompt = CASE WHEN :clearPrompt = 1 THEN 0 ELSE needs_station_default_prompt END WHERE uuid = :exerciseId")
+  suspend fun updateExerciseDefaultStation(exerciseId: String, presetId: String?, clearPrompt: Boolean)
+
+  @Query("UPDATE template_items SET superset_group_id = NULL WHERE superset_group_id IS NOT NULL")
+  suspend fun clearAllTemplateItemSupersets()
+
+  @Query("UPDATE exercises SET default_station_preset_id = :newPresetId, default_implement_count = CASE WHEN :setDual = 1 THEN 2 ELSE default_implement_count END WHERE default_station_preset_id = :oldPresetId")
+  suspend fun remapExerciseDefaultStation(oldPresetId: String, newPresetId: String, setDual: Boolean = false)
+
+  @Query("UPDATE template_items SET station_preset_override_id = :newPresetId WHERE station_preset_override_id = :oldPresetId")
+  suspend fun remapTemplateItemStationOverride(oldPresetId: String, newPresetId: String)
 
   @Query("SELECT value FROM app_metadata WHERE `key` = :key LIMIT 1")
   suspend fun getMetadata(key: String): String?

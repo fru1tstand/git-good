@@ -101,6 +101,29 @@ class FakeBranchTemplateStore(
     cyclesFlow.value = cyclesFlow.value + (cycle.cycle.id to cycle)
   }
 
+  override suspend fun deleteCycle(cycleId: String) {
+    cyclesFlow.value = cyclesFlow.value - cycleId
+  }
+
+  override suspend fun clearTemplateItemStationPrompt(
+    templateItemId: String,
+    newStationPresetOverrideId: String?,
+  ) {
+    templatesFlow.value = templatesFlow.value.mapValues { (_, tpl) ->
+      val updatedItems = tpl.items.map { item ->
+        if (item.id == templateItemId) {
+          item.copy(
+            stationPresetOverrideId = newStationPresetOverrideId,
+            needsStationDefaultPrompt = false,
+          )
+        } else {
+          item
+        }
+      }
+      tpl.copy(items = updatedItems)
+    }
+  }
+
   override suspend fun getTemplateMuscleBaselines(templateId: String): List<TemplateMuscleBaseline> =
     baselinesFlow.value[templateId].orEmpty()
 

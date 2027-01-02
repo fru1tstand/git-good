@@ -159,7 +159,8 @@ class DataFilePortabilityGatewayImpl internal constructor(
       is AppResult.Err -> return migrateResult
     }
     val snapshot = try {
-      json.decodeFromJsonElement(FullDataSnapshot.serializer(), outcome.migratedJson)
+      val decoded = json.decodeFromJsonElement(FullDataSnapshot.serializer(), outcome.migratedJson)
+      PortabilityLegacyStationNormalizer.normalize(decoded, outcome.migratedJson)
     } catch (e: SerializationException) {
       return AppResult.Err(AppError.SchemaInvalid("Invalid snapshot schema: ${e.message}"))
     } catch (e: IllegalArgumentException) {

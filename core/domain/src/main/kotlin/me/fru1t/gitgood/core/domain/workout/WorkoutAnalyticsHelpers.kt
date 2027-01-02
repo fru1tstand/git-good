@@ -95,7 +95,7 @@ internal object WorkoutAnalyticsHelpers {
         presetId = preset.id,
         presetName = preset.name,
         pulleyRatio = preset.pulleyRatio,
-        implementCount = preset.implementCount,
+        implementCount = exercise.defaultImplementCount,
         loadMode = exercise.defaultLoadMode,
         bodyweightFraction = exercise.bodyweightFraction,
         baseWeightSi = preset.baseWeightSi,
@@ -112,7 +112,7 @@ internal object WorkoutAnalyticsHelpers {
     }
     return StationSnapshot(
       pulleyRatio = 1.0,
-      implementCount = 1,
+      implementCount = exercise.defaultImplementCount,
       loadMode = exercise.defaultLoadMode,
       bodyweightFraction = exercise.bodyweightFraction,
       baseWeightSi = 0.0,

@@ -22,14 +22,13 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
-import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -120,11 +119,22 @@ class ExerciseEditorViewModelTest {
 
     vm.effects.test {
       vm.onEvent(ExerciseEditorUiEvent.LoadModeSelected(LoadMode.INDEPENDENT_PER_SIDE))
+      vm.onEvent(ExerciseEditorUiEvent.DefaultImplementCountSelected(2))
       vm.onEvent(ExerciseEditorUiEvent.BodyweightFractionSelected(0.65))
       vm.onEvent(ExerciseEditorUiEvent.FixtureToggled(FixtureTag.FLAT_BENCH))
       vm.onEvent(ExerciseEditorUiEvent.PickDefaultStationClicked)
       assertEquals(
-        ExerciseEditorUiEffect.Navigate(NavRoute.StationPresetSheet(mode = StationSheetMode.DEFAULT_PICK)),
+        ExerciseEditorUiEffect.Navigate(
+          NavRoute.StationPresetSheet(
+            mode = StationSheetMode.DEFAULT_PICK,
+            exerciseId = null,
+            equipmentType = EquipmentType.BARBELL,
+            initialPresetId = null,
+            exerciseName = "Synthetic Cable Press",
+            loadMode = LoadMode.INDEPENDENT_PER_SIDE,
+            implementCount = 2,
+          ),
+        ),
         awaitItem(),
       )
 
@@ -146,6 +156,7 @@ class ExerciseEditorViewModelTest {
       assertTrue(created.exerciseId.isNotBlank())
       val savedDraft = useCase.recordedSaves.single().first
       assertEquals(LoadMode.INDEPENDENT_PER_SIDE, savedDraft.defaultLoadMode)
+      assertEquals(2, savedDraft.defaultImplementCount)
       assertEquals(0.65, savedDraft.bodyweightFraction, 1e-6)
       assertEquals(listOf(FixtureTag.FLAT_BENCH), savedDraft.fixtures)
     }
@@ -298,53 +309,5 @@ class ExerciseEditorViewModelTest {
     assertNotNull(errs.subRegionErrors[MajorMuscleGroup.CHEST])
     assertNotNull(errs.profileError)
     assertNotNull(errs.systemicCostError)
-  }
-
-  @Test
-  fun speedUnitSelection_savesPreferredSpeedUnitAndIsNonStructural() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val famDur = SyntheticFixtures.exerciseFamily(
-      id = "fam_cardio",
-      name = "Cardio Conditioning",
-      primaryMuscle = MajorMuscleGroup.CARDIO,
-      reactiveDimension = ReactiveDimension.DURATION,
-    )
-    val (runEx, runVer) = SyntheticFixtures.exerciseWithVersion(
-      id = "ex_treadmill",
-      canonicalName = "Synthetic Treadmill Run",
-      familyId = "fam_cardio",
-      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CARDIO to 1.0)),
-      profile = MeasurementProfile.P06,
-    )
-    val store = FakeExerciseStore(
-      initialExercises = listOf(runEx),
-      initialVersions = listOf(runVer),
-      initialFamilies = listOf(famDur),
-    ).apply { setCommitUsageCounts(byExerciseId = mapOf("ex_treadmill" to 3)) }
-    val useCase = FakeManageExerciseUseCase()
-    val vm = createVm(
-      store = store,
-      useCase = useCase,
-      savedStateHandle = SavedStateHandle(mapOf("exerciseId" to "ex_treadmill")),
-      dispatcher = dispatcher,
-    )
-    advanceUntilIdle()
-
-    val initial = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertEquals(AnchorDimension.SPEED, initial.anchorDimension)
-    assertNull(initial.preferredSpeedUnit)
-
-    vm.effects.test {
-      vm.onEvent(ExerciseEditorUiEvent.PreferredSpeedUnitSelected(SpeedDisplayUnit.MPH))
-      val edited = (vm.uiState.value.loadState as UiLoadState.Success).data
-      assertEquals(SpeedDisplayUnit.MPH, edited.preferredSpeedUnit)
-      assertNull(edited.versionImpact)
-
-      vm.onEvent(ExerciseEditorUiEvent.SaveClicked)
-      advanceUntilIdle()
-
-      assertTrue(awaitItem() is ExerciseEditorUiEffect.ExerciseSaved)
-      assertEquals(SpeedDisplayUnit.MPH, useCase.recordedSaves.single().first.preferredSpeedUnit)
-    }
   }
 }

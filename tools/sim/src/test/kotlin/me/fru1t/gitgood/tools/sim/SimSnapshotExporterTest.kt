@@ -140,7 +140,7 @@ class SimSnapshotExporterTest {
   @Test
   fun loadSeedRecords_loadsRealDefaultCatalogJson() {
     val loaded = SimCatalogLoader.loadSeedRecords()
-    assertEquals(16, loaded.stationPresets.size)
+    assertEquals(12, loaded.stationPresets.size)
     assertEquals(58, loaded.families.size)
     assertEquals(260, loaded.exercises.size)
     assertEquals(260, loaded.versions.size)

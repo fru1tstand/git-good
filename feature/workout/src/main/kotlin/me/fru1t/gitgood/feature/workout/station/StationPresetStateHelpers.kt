@@ -1,117 +1,164 @@
 package me.fru1t.gitgood.feature.workout.station
 
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.defaultStationCategory
+import me.fru1t.gitgood.core.ui.displayLabel
 
-/** State-building and derived-preview helpers extracted from [StationPresetViewModel]. */
+/** State-building, editor-transition, and derived-preview helpers for [StationPresetViewModel]. */
 internal object StationPresetStateHelpers {
+
+  data class StationExerciseContext(
+    val exerciseId: String? = null,
+    val exerciseName: String? = null,
+    val equipmentType: EquipmentType? = null,
+    val loadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+    val implementCount: Int = 1,
+    val bodyweightFraction: Double = 0.0,
+    val initialPresetId: String? = null,
+    val needsDefaultPrompt: Boolean = false,
+    val previewRawAnchor: Double? = null,
+  )
 
   fun buildInitialContent(
     mode: StationSheetMode,
     draftExerciseId: String?,
-    draftInfo: StationPresetActionsHandler.DraftStationContext?,
+    context: StationExerciseContext,
     bwEffKg: Double?,
     bwLabel: String?,
     unitSystem: UnitSystem,
     presets: List<StationPreset>,
   ): StationPresetContent {
-    val snap = draftInfo?.snapshot
-    val matchedPreset = snap?.presetId?.let { id -> presets.firstOrNull { it.id == id } }
-    val unit = snap?.inputUnit ?: if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    val baseWeight = snap?.let { SiConversions.siToInput(it.baseWeightSi, it.inputUnit) } ?: 0.0
-    val step = snap?.incrementStep ?: if (unit == InputUnit.KG) 2.5 else 5.0
-    val largeStep = snap?.largeIncrementStep
-    val bwFraction = draftInfo?.bodyweightFraction ?: 0.0
-    val previewAnchor = draftInfo?.previewRawAnchor ?: if (bwFraction > 0.0) 0.0 else 45.0
-    val initialStepsMap = buildStepsMap(matchedPreset, unit, step, largeStep)
+    val activeView = if (mode == StationSheetMode.LIBRARY_MANAGE) {
+      StationSheetView.MANAGE
+    } else {
+      StationSheetView.PICKER
+    }
+    val variantSetup = if (context.exerciseName != null || context.exerciseId != null || draftExerciseId != null) {
+      VariantSetupUi(
+        exerciseName = context.exerciseName ?: "Exercise",
+        implementCount = context.implementCount.coerceIn(1, 2),
+        loadModeLabel = context.loadMode.displayLabel(),
+      )
+    } else {
+      null
+    }
+    val initialSelectedId = context.initialPresetId?.takeIf { id ->
+      presets.any { it.id == id && !it.isHidden && (context.equipmentType == null || it.supportsEquipment(context.equipmentType)) }
+    }
+    val defaultUnit = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+    val previewAnchor = context.previewRawAnchor ?: if (context.bodyweightFraction > 0.0) 0.0 else 45.0
+    val category = context.equipmentType?.defaultStationCategory() ?: StationEquipmentCategory.BARBELLS
+    val supportedTypes = context.equipmentType?.let(::setOf)
+      ?: StationPresetUiMapper.equipmentTypesForCategory(category)
+
     return StationPresetContent(
       mode = mode,
+      activeView = activeView,
+      editorReturnView = activeView,
+      canReturnToPicker = mode != StationSheetMode.LIBRARY_MANAGE,
       draftExerciseId = draftExerciseId,
-      selectedPresetId = snap?.presetId,
-      presetNameInput = snap?.presetName.orEmpty(),
-      implementCount = snap?.implementCount ?: matchedPreset?.implementCount ?: 1,
-      pulleyRatioInput = StationPresetUiMapper.formatDecimal(snap?.pulleyRatio ?: 1.0),
-      baseWeightInput = StationPresetUiMapper.formatDecimal(baseWeight),
-      incrementStepInput = StationPresetUiMapper.formatDecimal(step),
-      largeIncrementStepInput = largeStep?.let(StationPresetUiMapper::formatDecimal).orEmpty(),
-      inputUnit = unit,
-      stepsByUnit = initialStepsMap,
-      exerciseLoadMode = draftInfo?.loadMode ?: LoadMode.COMBINED_BILATERAL,
-      exerciseBodyweightFraction = bwFraction,
+      exerciseId = context.exerciseId,
+      exerciseEquipmentType = context.equipmentType,
+      exerciseNeedsDefaultPrompt = context.needsDefaultPrompt,
+      variantSetup = variantSetup,
+      selectedPresetId = initialSelectedId,
+      hiddenPresetsCount = presets.count { it.isHidden },
+      equipmentGroups = StationPresetUiMapper.buildEquipmentGroups(
+        presets = presets,
+        activeView = activeView,
+        equipmentType = context.equipmentType,
+        showHidden = false,
+        selectedPresetId = initialSelectedId,
+        unitSystem = unitSystem,
+      ),
+      editorCategory = category,
+      editorSupportedTypes = supportedTypes,
+      inputUnit = defaultUnit,
+      exerciseImplementCount = context.implementCount.coerceIn(1, 2),
+      exerciseLoadMode = context.loadMode,
+      exerciseBodyweightFraction = context.bodyweightFraction,
       previewRawInput = StationPresetUiMapper.formatDecimal(previewAnchor),
-      isBodyweightRelative = bwFraction > 0.0,
-      isBodyweightToggleAllowed = draftInfo == null,
+      isBodyweightRelative = context.bodyweightFraction > 0.0,
+      isBodyweightToggleAllowed = draftExerciseId == null && context.exerciseId == null,
       bwEffKg = bwEffKg,
       bwEffLabel = bwLabel,
-      selectedBarWeight = if (baseWeight > 0.0) 0.0 else StationPresetUiMapper.defaultBarWeight(unit),
-      presets = presets.map { StationPresetUiMapper.mapPresetRow(it, snap?.presetId) },
     )
   }
 
-  private fun buildStepsMap(
-    preset: StationPreset?,
-    activeUnit: InputUnit,
-    activeFine: Double,
-    activeLarge: Double?,
-  ): Map<InputUnit, UnitStepInputs> {
-    val map = LinkedHashMap<InputUnit, UnitStepInputs>()
-    preset?.stepsByUnit?.forEach { (unit, steps) ->
-      map[unit] = UnitStepInputs(
-        fineInput = StationPresetUiMapper.formatDecimal(steps.fine),
-        largeInput = steps.large?.let(StationPresetUiMapper::formatDecimal).orEmpty(),
-      )
+  fun refreshGroups(
+    content: StationPresetContent,
+    presets: List<StationPreset>,
+    unitSystem: UnitSystem,
+  ): StationPresetContent {
+    val sanitizedSelected = content.selectedPresetId?.takeIf { id ->
+      val found = presets.firstOrNull { it.id == id } ?: return@takeIf false
+      when (content.activeView) {
+        StationSheetView.MANAGE -> content.showHidden || !found.isHidden
+        StationSheetView.PICKER,
+        StationSheetView.EDITOR -> !found.isHidden &&
+          (content.exerciseEquipmentType == null || found.supportsEquipment(content.exerciseEquipmentType))
+      }
     }
-    if (!map.containsKey(activeUnit)) {
-      map[activeUnit] = UnitStepInputs(
-        fineInput = StationPresetUiMapper.formatDecimal(activeFine),
-        largeInput = activeLarge?.let(StationPresetUiMapper::formatDecimal).orEmpty(),
-      )
-    }
-    return map
+    return content.copy(
+      selectedPresetId = sanitizedSelected,
+      hiddenPresetsCount = presets.count { it.isHidden },
+      equipmentGroups = StationPresetUiMapper.buildEquipmentGroups(
+        presets = presets,
+        activeView = content.activeView,
+        equipmentType = content.exerciseEquipmentType,
+        showHidden = content.showHidden,
+        selectedPresetId = sanitizedSelected,
+        unitSystem = unitSystem,
+      ),
+    )
   }
 
-  fun withStandardDefault(
+  fun withNewStationEditor(
     content: StationPresetContent,
     unitSystem: UnitSystem,
-    presets: List<StationPreset>,
   ): StationPresetContent {
     val unit = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
-    val step = if (unit == InputUnit.KG) "2.5" else "5"
+    val fine = if (unit == InputUnit.KG) "2.5" else "5"
     val large = if (unit == InputUnit.KG) "20" else "50"
+    val category = content.exerciseEquipmentType?.defaultStationCategory() ?: StationEquipmentCategory.BARBELLS
+    val supportedTypes = content.exerciseEquipmentType?.let(::setOf)
+      ?: StationPresetUiMapper.equipmentTypesForCategory(category)
     return content.copy(
+      activeView = StationSheetView.EDITOR,
+      editorReturnView = if (content.activeView == StationSheetView.EDITOR) content.editorReturnView else content.activeView,
       editingPresetId = null,
-      selectedPresetId = null,
-      presetNameInput = "Standard (1:1, Single)",
-      implementCount = 1,
+      editorCategory = category,
+      editorSupportedTypes = supportedTypes,
+      editorShowAllEquipmentTypes = false,
+      presetNameInput = "",
       pulleyRatioInput = "1.0",
       baseWeightInput = "0",
-      incrementStepInput = step,
+      incrementStepInput = fine,
       largeIncrementStepInput = large,
       inputUnit = unit,
       stepsByUnit = mapOf(
         InputUnit.LB to UnitStepInputs("5", "50"),
         InputUnit.KG to UnitStepInputs("2.5", "20"),
       ),
-      selectedBarWeight = StationPresetUiMapper.defaultBarWeight(unit),
-      presets = presets.map { p -> StationPresetUiMapper.mapPresetRow(p, null) },
+      presetNameError = null,
+      supportedTypesError = null,
+      submitError = null,
     )
   }
 
-  fun withAppliedPreset(
+  fun withEditPresetEditor(
     content: StationPresetContent,
     preset: StationPreset,
-    forEdit: Boolean,
-    presets: List<StationPreset>,
+    unitSystem: UnitSystem,
   ): StationPresetContent {
-    val preferredUnit = if (preset.stepsByUnit.containsKey(content.inputUnit)) {
-      content.inputUnit
-    } else {
-      preset.stepsByUnit.keys.firstOrNull() ?: InputUnit.LB
-    }
+    val preferredUnit = StationPresetUiMapper.preferredInputUnit(preset, unitSystem)
     val activeSteps = preset.stepsFor(preferredUnit)
     val baseInUnit = SiConversions.siToInput(preset.baseWeightSi, preferredUnit)
     val stepsMap = preset.stepsByUnit.mapValues { (_, steps) ->
@@ -120,20 +167,26 @@ internal object StationPresetStateHelpers {
         largeInput = steps.large?.let(StationPresetUiMapper::formatDecimal).orEmpty(),
       )
     }
+    val hasCrossCategoryTypes = preset.supportedEquipmentTypes.any {
+      it.defaultStationCategory() != preset.equipmentCategory
+    }
     return content.copy(
-      editingPresetId = if (forEdit) preset.id else null,
-      selectedPresetId = preset.id,
+      activeView = StationSheetView.EDITOR,
+      editorReturnView = if (content.activeView == StationSheetView.EDITOR) content.editorReturnView else content.activeView,
+      editingPresetId = preset.id,
+      editorCategory = preset.equipmentCategory,
+      editorSupportedTypes = preset.supportedEquipmentTypes,
+      editorShowAllEquipmentTypes = hasCrossCategoryTypes,
       presetNameInput = preset.name,
-      implementCount = preset.implementCount,
       pulleyRatioInput = StationPresetUiMapper.formatDecimal(preset.pulleyRatio),
       baseWeightInput = StationPresetUiMapper.formatDecimal(baseInUnit),
       incrementStepInput = StationPresetUiMapper.formatDecimal(activeSteps.fine),
       largeIncrementStepInput = activeSteps.large?.let(StationPresetUiMapper::formatDecimal).orEmpty(),
       inputUnit = preferredUnit,
       stepsByUnit = stepsMap,
-      selectedBarWeight = if (baseInUnit > 0.0) 0.0 else StationPresetUiMapper.defaultBarWeight(preferredUnit),
       presetNameError = null,
-      presets = presets.map { p -> StationPresetUiMapper.mapPresetRow(p, preset.id) },
+      supportedTypesError = null,
+      submitError = null,
     )
   }
 
@@ -150,19 +203,13 @@ internal object StationPresetStateHelpers {
     val preview = StationPresetUiMapper.computeEffectiveLoadPreview(
       previewRawText = content.previewRawInput,
       pulleyRatio = form.pulleyRatio ?: 1.0,
-      implementCount = content.implementCount,
+      implementCount = content.exerciseImplementCount,
       baseWeight = form.baseWeight ?: 0.0,
       loadMode = content.exerciseLoadMode,
       inputUnit = content.inputUnit,
       bodyweightFraction = content.exerciseBodyweightFraction,
       bwEffKg = content.bwEffKg,
       unitSystem = unitSystem,
-    )
-    val plateBreakdown = StationPresetUiMapper.computePlateBreakdown(
-      previewRawText = content.previewRawInput,
-      baseWeightText = content.baseWeightInput,
-      selectedBarWeight = content.selectedBarWeight,
-      inputUnit = content.inputUnit,
     )
     return content.copy(
       pulleyRatioError = form.pulleyRatioError,
@@ -174,7 +221,6 @@ internal object StationPresetStateHelpers {
       perSideEffectiveLoadDisplay = preview.perSideEffectiveLoadDisplay,
       isClampedToZero = preview.isClampedToZero,
       previewRawError = preview.previewRawError,
-      plateBreakdown = plateBreakdown,
       submitError = null,
     )
   }

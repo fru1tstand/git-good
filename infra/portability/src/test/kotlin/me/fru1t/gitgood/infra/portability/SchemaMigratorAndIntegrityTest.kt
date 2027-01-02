@@ -119,6 +119,11 @@ class SchemaMigratorAndIntegrityTest {
     )
     assertTrue(SnapshotIntegrityValidator.validate(badActiveVersion).errorOrNull() is AppError.SchemaInvalid)
 
+    val badImplementCount = rich.copy(
+      exercises = rich.exercises.map { it.copy(defaultImplementCount = 3) },
+    )
+    assertTrue(SnapshotIntegrityValidator.validate(badImplementCount).errorOrNull() is AppError.SchemaInvalid)
+
     val badPresetRef = rich.copy(
       exercises = rich.exercises.map { it.copy(defaultStationPresetId = "missing_preset") },
     )

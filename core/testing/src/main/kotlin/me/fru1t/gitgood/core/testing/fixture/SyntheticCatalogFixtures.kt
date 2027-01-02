@@ -71,6 +71,7 @@ internal fun buildExerciseWithVersion(
   profile: MeasurementProfile,
   systemicCostFactor: Double,
   createdAtUtc: Long,
+  defaultImplementCount: Int = 1,
 ): Pair<Exercise, ExerciseVersion> {
   val exercise = Exercise(
     uuid = id,
@@ -85,6 +86,7 @@ internal fun buildExerciseWithVersion(
     isHidden = isHidden,
     defaultRestSeconds = 120,
     createdAtUtc = createdAtUtc,
+    defaultImplementCount = defaultImplementCount,
   )
   val version = ExerciseVersion(
     id = versionId,

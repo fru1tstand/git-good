@@ -12,16 +12,12 @@ import me.fru1t.gitgood.core.database.dao.CatalogDao
 import me.fru1t.gitgood.core.database.dao.PlanningDao
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
 import me.fru1t.gitgood.core.database.entity.AppMetadataEntity
-import me.fru1t.gitgood.core.database.entity.BranchEntity
-import me.fru1t.gitgood.core.database.entity.BranchTemplateLinkEntity
 import me.fru1t.gitgood.core.database.entity.ExerciseEntity
 import me.fru1t.gitgood.core.database.entity.ExerciseVersionEntity
-import me.fru1t.gitgood.core.database.entity.TemplateItemEntity
-import me.fru1t.gitgood.core.database.entity.WorkoutTemplateEntity
 import me.fru1t.gitgood.core.database.store.planning.toEntity
 import me.fru1t.gitgood.core.model.DefaultCatalogParser
 import me.fru1t.gitgood.core.model.DefaultCatalogPayload
-import me.fru1t.gitgood.core.model.DefaultStarterPlansPayload
+import me.fru1t.gitgood.core.model.LegacyStationPresetMigration
 import me.fru1t.gitgood.core.model.MeasurementProfile
 
 data class SeedLoadResult(
@@ -85,6 +81,7 @@ class CatalogSeedLoader @Inject constructor(
       val starterSeeded = catalogDao.getMetadata(KEY_STARTER_PLANS_SEEDED) == "true"
 
       if (appliedVersion >= payload.schemaVersion && (starterPayload == null || starterSeeded)) {
+        ensureStarterSupersetsClearedOnce()
         return@withTransaction SeedLoadResult(loaded = true)
       }
 
@@ -98,10 +95,18 @@ class CatalogSeedLoader @Inject constructor(
 
       val (workoutsInserted, rotationsInserted) =
         if (!starterSeeded && starterPayload != null) {
-          seedStarterPlansOnce(starterPayload, nowUtc)
+          StarterPlanSeeder.seedStarterPlansOnce(
+            catalogDao = catalogDao,
+            planningDao = planningDao,
+            starterPayload = starterPayload,
+            nowUtc = nowUtc,
+            starterPlansSeededKey = KEY_STARTER_PLANS_SEEDED,
+          )
         } else {
           0 to 0
         }
+
+      ensureStarterSupersetsClearedOnce()
 
       SeedLoadResult(
         loaded = true,
@@ -114,16 +119,44 @@ class CatalogSeedLoader @Inject constructor(
     }
   }
 
+  private suspend fun ensureStarterSupersetsClearedOnce() {
+    if (catalogDao.getMetadata(KEY_STARTER_SUPERSETS_CLEARED) != "true") {
+      catalogDao.clearAllTemplateItemSupersets()
+      catalogDao.upsertMetadata(AppMetadataEntity(KEY_STARTER_SUPERSETS_CLEARED, "true"))
+    }
+  }
+
   private suspend fun seedCatalog(
     payload: DefaultCatalogPayload,
     nowUtc: Long,
   ): Triple<Int, Int, Int> {
-    val existingPresetIds = catalogDao.getAllStationPresets().mapTo(HashSet()) { it.id }
-    val presetEntities = payload.stationPresets.map { it.toDomain().toEntity() }
+    // 1. Upsert built-in presets while preserving existing isHidden flags.
+    val existingPresetsById = catalogDao.getAllStationPresets().associateBy { it.id }
+    val presetEntities = payload.stationPresets.map { dto ->
+      val existingHidden = existingPresetsById[dto.id]?.isHidden == true
+      dto.toDomain().copy(isHidden = existingHidden).toEntity()
+    }
     if (presetEntities.isNotEmpty()) {
       catalogDao.upsertStationPresets(presetEntities)
     }
-    val presetsInserted = presetEntities.count { it.id !in existingPresetIds }
+    val presetsInserted = presetEntities.count { it.id !in existingPresetsById }
+
+    // 2. Remap ALL existing exercises (incl. isUserEdited) and template items from legacy 8 IDs -> 4 consolidated IDs.
+    if (existingPresetsById.isNotEmpty()) {
+      for ((oldId, newId) in LegacyStationPresetMigration.idRemap) {
+        if (oldId in existingPresetsById) {
+          val setDual = oldId in LegacyStationPresetMigration.legacyDualPresetIds
+          catalogDao.remapExerciseDefaultStation(oldId, newId, setDual = setDual)
+        }
+        catalogDao.remapTemplateItemStationOverride(oldId, newId)
+      }
+    }
+
+    // 3. Delete obsolete legacy preset IDs after references are remapped.
+    val legacyIdsToDelete = LegacyStationPresetMigration.idRemap.keys.filter { it in existingPresetsById }
+    if (legacyIdsToDelete.isNotEmpty()) {
+      catalogDao.deleteStationPresetsByIds(legacyIdsToDelete)
+    }
 
     val existingFamilyIds = catalogDao.getAllFamilies().mapTo(HashSet()) { it.id }
     val families = payload.exerciseFamilies.map { it.toDomain() }
@@ -135,6 +168,7 @@ class CatalogSeedLoader @Inject constructor(
 
     val familiesById = families.associateBy { it.id }
     val profilesById = payload.measurementProfiles.associateBy { it.id }
+    // Read exercises AFTER remapping so defaultStationPresetId reflects consolidated IDs.
     val existingExercisesById = catalogDao.getAllExercises().associateBy { it.uuid }
 
     val newExercises = ArrayList<ExerciseEntity>()
@@ -154,12 +188,19 @@ class CatalogSeedLoader @Inject constructor(
         newExercises += exercise.toEntity()
         newVersions += version.toEntity()
       } else if (!existing.isUserEdited) {
+        // 4. Refresh defaultImplementCount while preserving needsStationDefaultPrompt and cleared defaultStationPresetId.
         val (refreshed, _) = entry.toExerciseAndVersion(family, profile, createdAtUtc = existing.createdAtUtc)
         refreshedExercises += refreshed.toEntity().copy(
           activeVersionId = existing.activeVersionId,
           isHidden = existing.isHidden,
           isUserEdited = false,
           createdAtUtc = existing.createdAtUtc,
+          defaultStationPresetId = if (existing.needsStationDefaultPrompt) {
+            existing.defaultStationPresetId
+          } else {
+            refreshed.defaultStationPresetId
+          },
+          needsStationDefaultPrompt = existing.needsStationDefaultPrompt,
         )
       }
     }
@@ -179,82 +220,6 @@ class CatalogSeedLoader @Inject constructor(
     return Triple(presetsInserted, familiesInserted, newExercises.size)
   }
 
-  private suspend fun seedStarterPlansOnce(
-    starterPayload: DefaultStarterPlansPayload,
-    nowUtc: Long,
-  ): Pair<Int, Int> {
-    var workoutsInserted = 0
-    var rotationsInserted = 0
-
-    if (planningDao.countTemplates() == 0 && planningDao.countBranches() == 0) {
-      val allExercises = catalogDao.getAllExercises()
-      val slugToUuid = HashMap<String, String>(allExercises.size * 2)
-      for (ex in allExercises) {
-        slugToUuid[ex.uuid] = ex.uuid
-        ex.catalogSlug?.let { slug -> slugToUuid[slug] = ex.uuid }
-      }
-
-      for (workout in starterPayload.workouts) {
-        val templateEntity = WorkoutTemplateEntity(
-          id = workout.id,
-          name = workout.name,
-          createdAtUtc = nowUtc,
-          updatedAtUtc = nowUtc,
-        )
-        val itemEntities = workout.items.mapIndexed { index, item ->
-          val resolvedExerciseId = item.exerciseSlug?.let { slug ->
-            slugToUuid[slug] ?: error("Unknown starter workout exerciseSlug '$slug' in '${workout.id}'")
-          }
-          TemplateItemEntity(
-            id = "${workout.id}_item_$index",
-            templateId = workout.id,
-            sortOrder = index,
-            itemType = item.itemType,
-            exerciseId = resolvedExerciseId,
-            slotFamilyId = item.slotFamilyId,
-            slotMajorMuscleId = item.slotMajorMuscleId,
-            slotSubRegionId = item.slotSubRegionId,
-            slotMovementVerb = item.slotMovementVerb,
-            customSectionTitle = item.customSectionTitle,
-            targetSetCount = item.targetSetCount,
-            reactiveGoalMin = item.reactiveGoalMin,
-            reactiveGoalMax = item.reactiveGoalMax,
-            warmupSetCount = item.warmupSetCount,
-            warmupFlags = List(item.warmupSetCount) { true } + List(item.targetSetCount) { false },
-            restSecondsOverride = item.restSecondsOverride,
-            supersetGroupId = item.supersetGroupId,
-            targetZone = item.targetZone,
-          )
-        }
-        planningDao.replaceTemplateAndItems(templateEntity, itemEntities)
-        workoutsInserted++
-      }
-
-      for (rotation in starterPayload.rotations) {
-        if (!rotation.enabledByDefault) continue
-        val branchEntity = BranchEntity(
-          id = rotation.id,
-          name = rotation.name,
-          perMuscleFocusOverrides = rotation.perMuscleFocusOverrides,
-          createdAtUtc = nowUtc,
-          updatedAtUtc = nowUtc,
-        )
-        val links = rotation.workoutIds.mapIndexed { index, workoutId ->
-          BranchTemplateLinkEntity(
-            branchId = rotation.id,
-            templateId = workoutId,
-            sortOrder = index,
-          )
-        }
-        planningDao.replaceBranchAndLinks(branchEntity, links)
-        rotationsInserted++
-      }
-    }
-
-    catalogDao.upsertMetadata(AppMetadataEntity(KEY_STARTER_PLANS_SEEDED, "true"))
-    return workoutsInserted to rotationsInserted
-  }
-
   private fun readAssetOrNull(context: Context, assetPath: String): String? =
     try {
       context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -267,5 +232,6 @@ class CatalogSeedLoader @Inject constructor(
     const val DEFAULT_STARTER_PLANS_ASSET_PATH = "catalog/default_starter_plans.json"
     private const val KEY_APPLIED_CATALOG_VERSION = "applied_catalog_version"
     private const val KEY_STARTER_PLANS_SEEDED = "starter_plans_seeded"
+    private const val KEY_STARTER_SUPERSETS_CLEARED = "starter_supersets_cleared_v1"
   }
 }

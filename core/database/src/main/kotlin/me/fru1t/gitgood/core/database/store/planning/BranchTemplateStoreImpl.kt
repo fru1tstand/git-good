@@ -181,6 +181,21 @@ class BranchTemplateStoreImpl @Inject constructor(
     }
   }
 
+  override suspend fun deleteCycle(cycleId: String) {
+    withContext(dispatcherProvider.io) {
+      planningDao.deleteCycleAndStates(cycleId)
+    }
+  }
+
+  override suspend fun clearTemplateItemStationPrompt(
+    templateItemId: String,
+    newStationPresetOverrideId: String?,
+  ) {
+    withContext(dispatcherProvider.io) {
+      planningDao.clearTemplateItemStationPrompt(templateItemId, newStationPresetOverrideId)
+    }
+  }
+
   override suspend fun getTemplateMuscleBaselines(templateId: String): List<TemplateMuscleBaseline> =
     withContext(dispatcherProvider.io) {
       planningDao.getTemplateMuscleBaselines(templateId).map { it.toDomain() }

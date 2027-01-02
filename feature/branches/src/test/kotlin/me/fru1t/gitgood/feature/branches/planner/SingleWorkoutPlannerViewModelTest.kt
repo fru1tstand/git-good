@@ -263,4 +263,21 @@ class SingleWorkoutPlannerViewModelTest {
     assertTrue(err.isSchemaInvalid)
     assertTrue(err.message.contains("missing exercises array"))
   }
+
+  @Test
+  fun mapper_neverEmitsTemplateSupersetsEvenIfProposalHasSupersetFields() {
+    val item = sampleItem("ex_1", "Bench").copy(isSupersetPartner = true, supersetGroupIndex = 0)
+    val proposal = sampleProposal("Push", listOf(item), isOffline = true)
+    val ui = SingleWorkoutPlannerUiMapper.mapProposal(
+      proposal = proposal,
+      source = PlanSource.LOCAL,
+      lockedExerciseIds = emptySet(),
+      unitSystem = me.fru1t.gitgood.core.model.UnitSystem.IMPERIAL,
+    )
+    val draft = SingleWorkoutPlannerUiMapper.toTemplateDraft("Push", proposal)
+
+    assertEquals(false, ui.exercises.single().isSupersetPartner)
+    assertEquals(null, ui.exercises.single().supersetGroupIndex)
+    assertEquals(null, draft.items.single().supersetGroupId)
+  }
 }

@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -126,6 +128,59 @@ fun MissingBodyweightBanner(
         ) {
           Text(
             text = "Log BW",
+            style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
+            color = colors.legendaryHi,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+/** Inline prompt shown beneath an exercise whose default/override station was removed. */
+@Composable
+fun StationDefaultRemovedBanner(
+  onPickStation: () -> Unit,
+  modifier: Modifier = Modifier,
+  tag: String = "workout_station_prompt_banner",
+) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  ObsidianCard(
+    onClick = onPickStation,
+    containerColor = colors.legendarySoftFill,
+    borderColor = colors.legendarySoftBorder,
+    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    modifier = modifier.fillMaxWidth().testTag(tag),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      GitGoodIcon(
+        icon = GitGoodIconType.WARNING,
+        contentDescription = null,
+        tint = colors.legendaryHi,
+        size = 15.dp,
+      )
+      Text(
+        text = "Default station removed — Pick station",
+        style = typography.labelSm,
+        color = colors.legendaryHi,
+        modifier = Modifier.weight(1f),
+      )
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Surface(
+          onClick = onPickStation,
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = colors.interactive,
+          border = BorderStroke(1.dp, colors.legendarySoftBorder),
+          modifier = Modifier.testTag("${tag}_button"),
+        ) {
+          Text(
+            text = "Pick station",
             style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
             color = colors.legendaryHi,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

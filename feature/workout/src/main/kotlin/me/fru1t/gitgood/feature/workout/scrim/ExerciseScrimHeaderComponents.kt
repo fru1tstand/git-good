@@ -13,6 +13,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -49,6 +50,49 @@ internal fun ScrimHeaderControlsSection(
     modifier = Modifier.fillMaxWidth().testTag("scrim_header_controls"),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    if (content.needsStationDefaultPrompt) {
+      ObsidianCard(
+        onClick = { onEvent(ExerciseScrimUiEvent.OpenStationPickerClicked) },
+        containerColor = colors.legendarySoftFill,
+        borderColor = colors.legendarySoftBorder,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("scrim_station_prompt_banner"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          GitGoodIcon(
+            icon = GitGoodIconType.WARNING,
+            contentDescription = null,
+            tint = colors.legendaryHi,
+            size = 16.dp,
+          )
+          Text(
+            text = "Default station removed — Pick station",
+            style = typography.labelSm,
+            color = colors.legendaryHi,
+            modifier = Modifier.weight(1f),
+          )
+          Surface(
+            onClick = { onEvent(ExerciseScrimUiEvent.OpenStationPickerClicked) },
+            shape = RoundedCornerShape(GitGoodRadii.sm),
+            color = colors.interactive,
+            border = BorderStroke(1.dp, colors.legendarySoftBorder),
+            modifier = Modifier.testTag("scrim_station_prompt_button"),
+          ) {
+            Text(
+              text = "Pick station",
+              style = typography.labelSm.copy(fontWeight = FontWeight.Bold),
+              color = colors.legendaryHi,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+          }
+        }
+      }
+    }
+
     ObsidianCard(
       containerColor = colors.card,
       borderColor = colors.border,

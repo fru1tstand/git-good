@@ -5,14 +5,15 @@ import java.time.LocalDate
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
-import me.fru1t.gitgood.core.model.EffectiveRecoveryMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
 import me.fru1t.gitgood.core.model.PlayerVisualMode
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
 import me.fru1t.gitgood.core.ui.components.MuscleSetCount
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 
 typealias MuscleNodeUi = me.fru1t.gitgood.feature.today.common.MuscleNodeUi
 
@@ -58,7 +59,6 @@ data class TodayHubContent(
   val pinnedCharts: List<PinnedChartCardUi> = emptyList(),
   val contributionDays: List<ContributionDayUi> = emptyList(),
   val todayDate: LocalDate? = null,
-  val hasArchivedRewinds: Boolean = false,
   val isFirstLaunchEmpty: Boolean = false,
 )
 
@@ -156,14 +156,6 @@ data class PinnedChartCardUi(
   val sparklineLabels: List<String> = emptyList(),
 )
 
-@Immutable
-data class ContributionDayUi(
-  val localDate: LocalDate,
-  val commitCount: Int,
-  val xpAwarded: Int,
-  val recoveryModes: List<EffectiveRecoveryMode>,
-)
-
 sealed interface TodayHubUiEvent {
   data object OnForeground : TodayHubUiEvent
   data object RetryObserve : TodayHubUiEvent
@@ -187,10 +179,12 @@ sealed interface TodayHubUiEvent {
   data class PinnedChartMoveUpClicked(val chartId: String) : TodayHubUiEvent
   data class PinnedChartMoveDownClicked(val chartId: String) : TodayHubUiEvent
   data class ContributionDayClicked(val day: ContributionDayUi) : TodayHubUiEvent
-  data object PastQuarterlyRewindsClicked : TodayHubUiEvent
   data class SpokeClicked(val route: NavRoute) : TodayHubUiEvent
 }
 
 sealed interface TodayHubUiEffect {
-  data class Navigate(val route: NavRoute) : TodayHubUiEffect
+  data class Navigate(
+    val route: NavRoute,
+    val wormholeKind: WormholeTransitionKind? = null,
+  ) : TodayHubUiEffect
 }

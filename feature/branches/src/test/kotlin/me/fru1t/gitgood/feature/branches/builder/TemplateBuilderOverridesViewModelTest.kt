@@ -122,7 +122,17 @@ class TemplateBuilderOverridesViewModelTest {
       val secondId = items[1].localId
       vm.onEvent(TemplateBuilderUiEvent.ItemPickStationClicked(firstId))
       assertEquals(
-        TemplateBuilderUiEffect.Navigate(NavRoute.StationPresetSheet(mode = StationSheetMode.DEFAULT_PICK)),
+        TemplateBuilderUiEffect.Navigate(
+          NavRoute.StationPresetSheet(
+            mode = StationSheetMode.DEFAULT_PICK,
+            exerciseId = "ex_row_1",
+            equipmentType = ex.equipmentType,
+            initialPresetId = "st_default",
+            exerciseName = "Cable Row",
+            loadMode = ex.defaultLoadMode,
+            implementCount = ex.defaultImplementCount,
+          ),
+        ),
         awaitItem(),
       )
       savedStateHandle[NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT] = Json.encodeToString(
@@ -163,6 +173,80 @@ class TemplateBuilderOverridesViewModelTest {
       assertEquals("Pin 5, close V-bar", saved.items[0].setupNotesOverride)
       assertNull(saved.items[1].stationPresetOverrideId)
       assertNull(saved.items[1].setupNotesOverride)
+    }
+  }
+
+  @Test
+  fun deletedDefaultStationPrompt_showsForExerciseOrItemAndClearsAfterPicking() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val fam = SyntheticFixtures.exerciseFamily("fam_1", "Row", MajorMuscleGroup.BACK, ReactiveDimension.REPS)
+    val (baseEx, ver) = SyntheticFixtures.exerciseWithVersion("ex_row_1", canonicalName = "Cable Row", familyId = "fam_1")
+    val exFlagged = baseEx.copy(defaultStationPresetId = null, needsStationDefaultPrompt = true)
+    val tpl = SyntheticFixtures.workoutTemplate(
+      id = "tpl_prompt",
+      name = "Back Prompt",
+      items = listOf(
+        TemplateItem(
+          id = "ti_ex_flagged",
+          templateId = "tpl_prompt",
+          sortOrder = 0,
+          itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = "ex_row_1",
+          targetSetCount = 3,
+          reactiveGoalMin = 8,
+          reactiveGoalMax = 12,
+        ),
+        TemplateItem(
+          id = "ti_item_flagged",
+          templateId = "tpl_prompt",
+          sortOrder = 1,
+          itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = "ex_row_1",
+          targetSetCount = 3,
+          reactiveGoalMin = 8,
+          reactiveGoalMax = 12,
+          needsStationDefaultPrompt = true,
+        ),
+      ),
+    )
+    val savedStateHandle = SavedStateHandle(mapOf("templateId" to "tpl_prompt"))
+    val manage = CapturingManageUseCase()
+    val vm = TemplateBuilderViewModel(
+      branchTemplateStore = FakeBranchTemplateStore(initialTemplates = listOf(tpl)),
+      exerciseStore = FakeExerciseStore(
+        initialExercises = listOf(exFlagged),
+        initialVersions = listOf(ver),
+        initialFamilies = listOf(fam),
+      ),
+      preferencesStore = FakePreferencesStore(),
+      manageBranchCycleUseCase = manage,
+      savedStateHandle = savedStateHandle,
+      dispatchers = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      var items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+      assertTrue(items[0].needsStationDefaultPrompt)
+      assertTrue(items[1].needsStationDefaultPrompt)
+
+      vm.onEvent(TemplateBuilderUiEvent.ItemPickStationClicked(items[1].localId))
+      awaitItem()
+      savedStateHandle[NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT] = Json.encodeToString(
+        StationSnapshot.serializer(),
+        SyntheticFixtures.stationSnapshot(presetId = "st_picked", presetName = "Picked Stack"),
+      )
+      advanceUntilIdle()
+
+      items = (vm.uiState.value.loadState as UiLoadState.Success).data.items
+      assertFalse(items[1].needsStationDefaultPrompt)
+      assertEquals("Picked Stack", items[1].stationLabel)
+
+      vm.onEvent(TemplateBuilderUiEvent.SaveClicked)
+      advanceUntilIdle()
+      awaitItem()
+      val saved = manage.savedDrafts.single()
+      assertFalse(saved.items[1].needsStationDefaultPrompt)
     }
   }
 }

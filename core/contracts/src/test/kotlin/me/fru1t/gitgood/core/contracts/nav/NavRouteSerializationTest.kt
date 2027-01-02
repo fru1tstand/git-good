@@ -2,6 +2,8 @@ package me.fru1t.gitgood.core.contracts.nav
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
@@ -29,7 +31,8 @@ class NavRouteSerializationTest {
         segmentId = "seg-1",
         mode = DebriefLaunchMode.PENDING_LOOTBOX,
       ),
-      NavRoute.BranchesHub,
+      NavRoute.Library(),
+      NavRoute.Library(initialTab = LibraryTab.WORKOUTS),
       NavRoute.ManualTemplateBuilder(),
       NavRoute.ManualTemplateBuilder(templateId = "tpl-2"),
       NavRoute.ManualTemplateBuilder(
@@ -65,7 +68,7 @@ class NavRouteSerializationTest {
         callerView = SubRegionCallerView.TODAY_HUB,
       ),
       NavRoute.QuarterlyRewind(seasonId = "2026-Q3"),
-      NavRoute.ExerciseLibrary,
+      NavRoute.Library(initialTab = LibraryTab.EXERCISES),
       NavRoute.ExerciseEditor(
         exerciseId = "ex-1",
         seedName = "Incline Press",
@@ -75,6 +78,15 @@ class NavRouteSerializationTest {
       NavRoute.StationPresetSheet(
         mode = StationSheetMode.DRAFT_APPLY,
         draftExerciseId = "de-1",
+      ),
+      NavRoute.StationPresetSheet(
+        mode = StationSheetMode.DEFAULT_PICK,
+        exerciseId = "ex-1",
+        equipmentType = EquipmentType.DUMBBELL,
+        initialPresetId = "preset_dumbbell",
+        exerciseName = "Dumbbell Curl",
+        loadMode = LoadMode.SYMMETRIC_PER_SIDE,
+        implementCount = 2,
       ),
       NavRoute.ExerciseSelector(mode = ExerciseSelectorMode.TEMPLATE_BUILDER),
       NavRoute.ExerciseSelector(

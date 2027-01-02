@@ -9,11 +9,13 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.OriginType
 import me.fru1t.gitgood.core.model.TemplateItemType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,14 +111,30 @@ class BranchCycleStateMachineAndManagementTest {
       ) as AppResult.Ok
       ).value
 
-    // UI setActiveBranch switches without breaking sequenceIntact
+    // UI setActiveBranch deletes abandoned open cycle on A and starts a clean 0/N cycle on B
     assertTrue(h.manageBranchUseCase.setActiveBranch(branchB) is AppResult.Ok)
-    assertTrue(h.branchTemplateStore.getOpenCycle(branchA)!!.cycle.sequenceIntact)
-    assertTrue(h.branchTemplateStore.getOpenCycle(branchB)!!.cycle.sequenceIntact)
+    assertNull(h.branchTemplateStore.getOpenCycle(branchA))
+    val bCycleOnSwitch = h.branchTemplateStore.getOpenCycle(branchB)!!
+    assertTrue(bCycleOnSwitch.cycle.sequenceIntact)
+    assertTrue(bCycleOnSwitch.templateStates.all { it.status == CycleTemplateStatus.PENDING })
 
-    // Switch back to A via UI
+    // Deactivating clears active branch and deletes B's open cycle
+    assertTrue(h.manageBranchUseCase.setActiveBranch(null) is AppResult.Ok)
+    assertNull(h.branchTemplateStore.getOpenCycle(branchB))
+    assertEquals(null, h.preferencesStore.getPreferences().activeBranchId)
+
+    // Re-activating A via UI starts a fresh 0/N cycle with startedLocalDate = today
+    h.clock.advanceMillis(24 * 60 * 60_000L)
     assertTrue(h.manageBranchUseCase.setActiveBranch(branchA) is AppResult.Ok)
-    assertTrue(h.branchTemplateStore.getOpenCycle(branchA)!!.cycle.sequenceIntact)
+    val aFreshCycle = h.branchTemplateStore.getOpenCycle(branchA)!!
+    assertTrue(aFreshCycle.cycle.sequenceIntact)
+    assertEquals(h.clock.currentLocalDate(), aFreshCycle.cycle.startedLocalDate)
+    assertTrue(aFreshCycle.templateStates.all { it.status == CycleTemplateStatus.PENDING })
+    assertEquals(0, h.branchTemplateStore.getBranch(branchA)!!.completedCyclesCount)
+
+    // Re-selecting already-active branch A is a no-op preserving its open cycle ID
+    assertTrue(h.manageBranchUseCase.setActiveBranch(branchA) is AppResult.Ok)
+    assertEquals(aFreshCycle.cycle.id, h.branchTemplateStore.getOpenCycle(branchA)!!.cycle.id)
 
     // Off-branch BLANK commit does NOT break sequenceIntact or change activeBranchId
     h.draftStore.upsertDraft(
@@ -206,5 +224,87 @@ class BranchCycleStateMachineAndManagementTest {
     val thirdCycle = h.branchTemplateStore.getOpenCycle(branchId)!!
     assertTrue(thirdCycle.cycle.sequenceIntact)
     assertTrue(thirdCycle.templateStates.all { it.status == CycleTemplateStatus.PENDING })
+    assertEquals(1, h.branchTemplateStore.getBranch(branchId)!!.completedCyclesCount)
+  }
+
+  @Test
+  fun observeBranchesHubPopulatesAllWorkoutsMuscleSetCountsAndActiveDraftFlag() = runTest {
+    val h = FinalizationTestHarness(testScheduler)
+    h.seedDefaultCatalog()
+
+    val activeTpl1 = (
+      h.manageBranchUseCase.saveTemplate(
+        TemplateDraft(
+          name = "Upper Push",
+          items = listOf(
+            TemplateItemDraft(
+              itemType = TemplateItemType.EXACT_EXERCISE,
+              exerciseId = "ex_press_1",
+              targetSetCount = 4,
+              reactiveGoalMin = 6,
+              reactiveGoalMax = 10,
+            ),
+            TemplateItemDraft(
+              itemType = TemplateItemType.MUSCLE_SLOT,
+              slotMajorMuscleId = MajorMuscleGroup.BACK,
+              targetSetCount = 3,
+              reactiveGoalMin = 8,
+              reactiveGoalMax = 12,
+            ),
+          ),
+        ),
+      ) as AppResult.Ok
+      ).value
+    val activeTpl2 = (h.manageBranchUseCase.saveTemplate(sampleTemplateDraft("Leg Day", "ex_squat_1")) as AppResult.Ok).value
+    val inactiveTpl1 = (h.manageBranchUseCase.saveTemplate(sampleTemplateDraft("Pull Day", "ex_row_1")) as AppResult.Ok).value
+    val inactiveTpl2 = (h.manageBranchUseCase.saveTemplate(sampleTemplateDraft("Squat Day", "ex_squat_1")) as AppResult.Ok).value
+    val soloTpl = (h.manageBranchUseCase.saveTemplate(sampleTemplateDraft("Solo Conditioning", "ex_row_1")) as AppResult.Ok).value
+
+    val activeBranchId = (
+      h.manageBranchUseCase.saveBranch(
+        BranchDraft(name = "Active Split", orderedTemplateIds = listOf(activeTpl1, activeTpl2)),
+        setActive = true,
+      ) as AppResult.Ok
+      ).value
+    val inactiveBranchId = (
+      h.manageBranchUseCase.saveBranch(
+        BranchDraft(name = "Inactive Split", orderedTemplateIds = listOf(inactiveTpl1, inactiveTpl2)),
+        setActive = false,
+      ) as AppResult.Ok
+      ).value
+
+    val initialState = h.observeBranchesHubUseCase.observe().first()
+    assertFalse(initialState.hasActiveDraft)
+
+    val activeStatusTpl = initialState.activeBranch!!.templatesWithStatus.first { it.templateId == activeTpl1 }
+    assertTrue(activeStatusTpl.hasMuscleSlots)
+    assertEquals(4, activeStatusTpl.muscleSetCounts[MajorMuscleGroup.CHEST])
+    assertEquals(3, activeStatusTpl.muscleSetCounts[MajorMuscleGroup.BACK])
+
+    val inactiveSummary = initialState.inactiveBranches.single { it.branch.id == inactiveBranchId }
+    assertEquals(2, inactiveSummary.templates.size)
+    assertTrue(inactiveSummary.templates.all { it.branchId == inactiveBranchId && !it.isActiveBranch })
+
+    assertEquals(
+      listOf(activeTpl1, activeTpl2, inactiveTpl1, inactiveTpl2, soloTpl),
+      initialState.allWorkouts.map { it.templateId },
+    )
+    val activeWorkout = initialState.allWorkouts.first { it.templateId == activeTpl1 }
+    assertEquals(activeBranchId, activeWorkout.branchId)
+    assertEquals("Active Split", activeWorkout.branchName)
+    assertTrue(activeWorkout.isActiveBranch)
+    assertTrue(activeWorkout.hasMuscleSlots)
+
+    val soloWorkout = initialState.allWorkouts.first { it.templateId == soloTpl }
+    assertEquals(null, soloWorkout.branchId)
+    assertEquals(null, soloWorkout.branchName)
+    assertFalse(soloWorkout.isActiveBranch)
+
+    // Active draft toggles hasActiveDraft
+    h.draftStore.upsertDraft(h.customDraft(draftId = "draft_active_hub"))
+    assertTrue(h.observeBranchesHubUseCase.observe().first().hasActiveDraft)
+
+    h.draftStore.deleteDraft("draft_active_hub")
+    assertFalse(h.observeBranchesHubUseCase.observe().first().hasActiveDraft)
   }
 }

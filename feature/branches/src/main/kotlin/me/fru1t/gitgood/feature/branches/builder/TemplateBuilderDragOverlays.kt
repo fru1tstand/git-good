@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,7 +42,6 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 @Composable
 internal fun BoxScope.TemplateBuilderDragOverlayLayer(
   items: List<TemplateBuilderItemUi>,
-  supersetSlotByGroupId: Map<String, Int>,
   controller: TemplateBuilderDragController,
 ) {
   val colors = GitGoodTheme.colors
@@ -82,7 +80,6 @@ internal fun BoxScope.TemplateBuilderDragOverlayLayer(
   CollapsedTemplateItemDragCard(
     item = draggedItem,
     isDragged = true,
-    supersetSlotIndex = draggedItem.supersetGroupId?.let { supersetSlotByGroupId[it] } ?: 0,
     modifier = Modifier
       .padding(horizontal = GitGoodSpacing.screenHorizontal)
       .zIndex(30f)
@@ -99,7 +96,6 @@ internal fun BoxScope.TemplateBuilderDragOverlayLayer(
 internal fun CollapsedTemplateItemDragCard(
   item: TemplateBuilderItemUi,
   isDragged: Boolean,
-  supersetSlotIndex: Int,
   modifier: Modifier = Modifier,
 ) {
   val colors = GitGoodTheme.colors
@@ -144,13 +140,6 @@ internal fun CollapsedTemplateItemDragCard(
       ) {
         if (isSlot) {
           MuscleIcon(muscle = muscle, tint = colors.xpHi, size = 18.dp)
-        } else if (item.isGroupedInSuperset) {
-          Box(
-            modifier = Modifier
-              .size(width = 4.dp, height = 24.dp)
-              .clip(RoundedCornerShape(GitGoodRadii.full))
-              .background(colors.supersetColor(supersetSlotIndex)),
-          )
         }
         Text(
           text = if (isSlot) "✦ ${muscle.displayName} Slot" else item.title,

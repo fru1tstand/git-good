@@ -1,9 +1,13 @@
 package me.fru1t.gitgood.core.database.store.planning
 
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import me.fru1t.gitgood.core.contracts.library.CatalogFilter
+import me.fru1t.gitgood.core.contracts.library.StationTemplateRef
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
+import me.fru1t.gitgood.core.database.entity.TemplateItemEntity
+import me.fru1t.gitgood.core.database.entity.WorkoutTemplateEntity
 import me.fru1t.gitgood.core.database.schema.GitGoodDatabaseTestHelper
 import me.fru1t.gitgood.core.model.AnchorDimension
 import me.fru1t.gitgood.core.model.AnchorUnitClass
@@ -16,12 +20,16 @@ import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.StationSnapshot
+import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -148,9 +156,10 @@ class ExerciseStoreImplTest {
       id = "preset_cable",
       name = "Cable Tower",
       pulleyRatio = 0.5,
-      implementCount = 1,
       baseWeightSi = 0.0,
       stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(5.0, 20.0)),
+      equipmentCategory = StationEquipmentCategory.CABLES,
+      supportedEquipmentTypes = setOf(EquipmentType.CABLE),
     )
     store.upsertStationPreset(preset)
     assertEquals(listOf(preset), store.observeStationPresets().first())
@@ -174,6 +183,96 @@ class ExerciseStoreImplTest {
     val loaded = store.getExerciseWithVersions(ex.uuid)
     assertNotNull(loaded)
     assertNull(loaded!!.exercise.defaultStationPresetId)
+  }
+
+  @Test
+  fun stationPresetUsageHideUnhideAndDeleteClearDefaultsAndFlagPrompts() = runBlocking {
+    val family = store.createFamily("Press", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
+    val cablePreset = StationPreset(
+      id = "preset_cable",
+      name = "Cable Tower",
+      pulleyRatio = 1.0,
+      stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(2.5, 10.0)),
+      equipmentCategory = StationEquipmentCategory.CABLES,
+      supportedEquipmentTypes = setOf(EquipmentType.CABLE),
+    )
+    val cable2To1Preset = cablePreset.copy(id = "preset_cable_2to1", name = "Cable 2:1", pulleyRatio = 0.5)
+    store.upsertStationPreset(cablePreset)
+    store.upsertStationPreset(cable2To1Preset)
+
+    val ex = syntheticExercise(
+      uuid = "ex_cable_fly",
+      name = "Cable Fly",
+      equipment = EquipmentType.CABLE,
+      defaultStationPresetId = cablePreset.id,
+    )
+    store.upsertExerciseAndVersion(ex, syntheticVersion("ex_cable_fly_v1", ex.uuid, 1, family.id))
+
+    db.planningDao().replaceTemplateAndItems(
+      WorkoutTemplateEntity("tpl_push", "Push Day", 1L, 1L),
+      listOf(
+        TemplateItemEntity(
+          id = "ti_1", templateId = "tpl_push", sortOrder = 0, itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = ex.uuid, slotMajorMuscleId = null, slotSubRegionId = null, slotMovementVerb = null,
+          customSectionTitle = null, targetSetCount = 3, reactiveGoalMin = 8, reactiveGoalMax = 12,
+          warmupSetCount = 0, warmupFlags = emptyList(), restSecondsOverride = null, supersetGroupId = null,
+          stationPresetOverrideId = cablePreset.id,
+        ),
+      ),
+    )
+
+    // Log 1 set referencing "preset_cable" and 1 referencing "preset_cable_2to1" (prefix collision guard).
+    db.commitDao().upsertCommitAggregateTree(
+      commit = GitGoodDatabaseTestHelper.commit("c_1", LocalDate.of(2026, 2, 1), 1_000L),
+      segments = listOf(GitGoodDatabaseTestHelper.segment("seg_1", "c_1")),
+      sections = listOf(GitGoodDatabaseTestHelper.section("sec_1", "seg_1")),
+      exercises = listOf(GitGoodDatabaseTestHelper.commitExercise("cex_1", "sec_1", exerciseId = ex.uuid)),
+      sets = listOf(
+        GitGoodDatabaseTestHelper.commitSet("cs_1", "cex_1", "ex_cable_fly_v1", 1_000L)
+          .copy(stationSnapshot = StationSnapshot(presetId = "preset_cable")),
+        GitGoodDatabaseTestHelper.commitSet("cs_2", "cex_1", "ex_cable_fly_v1", 1_001L)
+          .copy(sequenceIndex = 1, stationSnapshot = StationSnapshot(presetId = "preset_cable_2to1")),
+      ),
+    )
+
+    val usage = store.getStationPresetUsage("preset_cable")
+    assertEquals(1, usage.loggedSetCount)
+    assertEquals(listOf("ex_cable_fly"), usage.defaultExerciseIds)
+    assertEquals(listOf("Cable Fly"), usage.defaultExerciseNames)
+    assertEquals(listOf(StationTemplateRef("tpl_push", "Push Day")), usage.templateOverrideRefs)
+
+    store.hideStationPresetAndClearDefaults("preset_cable")
+    assertTrue(store.getAllStationPresets().first { it.id == "preset_cable" }.isHidden)
+    assertTrue(store.observeStationPresets().first().first { it.id == "preset_cable" }.isHidden)
+    val exAfterHide = store.getExerciseWithVersions("ex_cable_fly")!!.exercise
+    assertNull(exAfterHide.defaultStationPresetId)
+    assertTrue(exAfterHide.needsStationDefaultPrompt)
+    val tiAfterHide = db.planningDao().getItemsForTemplate("tpl_push").single()
+    assertNull(tiAfterHide.stationPresetOverrideId)
+    assertTrue(tiAfterHide.needsStationDefaultPrompt)
+
+    store.unhideStationPreset("preset_cable")
+    assertFalse(store.getAllStationPresets().first { it.id == "preset_cable" }.isHidden)
+
+    store.updateExerciseDefaultStation("ex_cable_fly", "preset_cable_2to1", clearPrompt = true)
+    val exAfterAssign = store.getExerciseWithVersions("ex_cable_fly")!!.exercise
+    assertEquals("preset_cable_2to1", exAfterAssign.defaultStationPresetId)
+    assertFalse(exAfterAssign.needsStationDefaultPrompt)
+
+    // Delete unused preset referencing exercise & template item -> both flagged BEFORE FK SET NULL.
+    val unusedPreset = cablePreset.copy(id = "preset_temp", name = "Temp Station")
+    store.upsertStationPreset(unusedPreset)
+    store.updateExerciseDefaultStation("ex_cable_fly", unusedPreset.id, clearPrompt = true)
+    db.planningDao().clearTemplateItemStationPrompt("ti_1", unusedPreset.id)
+
+    store.deleteStationPresetAndClearDefaults(unusedPreset.id)
+    assertNull(store.getAllStationPresets().firstOrNull { it.id == unusedPreset.id })
+    val exAfterDelete = store.getExerciseWithVersions("ex_cable_fly")!!.exercise
+    assertNull(exAfterDelete.defaultStationPresetId)
+    assertTrue(exAfterDelete.needsStationDefaultPrompt)
+    val tiAfterDelete = db.planningDao().getItemsForTemplate("tpl_push").single()
+    assertNull(tiAfterDelete.stationPresetOverrideId)
+    assertTrue(tiAfterDelete.needsStationDefaultPrompt)
   }
 
   private fun syntheticExercise(

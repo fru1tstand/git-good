@@ -13,12 +13,15 @@ import me.fru1t.gitgood.NavTestActivity
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
 import me.fru1t.gitgood.core.database.db.GitGoodDatabase
+import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Verifies complete 30-View / 28-`NavRoute` `AppNavHost` assembly, shared modal parameters, and
+ * Verifies complete `AppNavHost` assembly across all 27 `NavRoute`s, shared modal parameters, and
  * `SavedStateHandle` modal result propagation (`P5-T1b`).
  */
 @HiltAndroidTest
@@ -58,7 +61,7 @@ class AppNavGraphTest {
   }
 
   @Test
-  fun appNavHost_registersAndNavigatesAcrossAll28RoutesAndSharedModalModes() {
+  fun appNavHost_registersAndNavigatesAcrossAll27RoutesAndSharedModalModes() {
     lateinit var navController: NavHostController
     composeRule.setContent {
       navController = rememberNavController()
@@ -73,7 +76,7 @@ class AppNavGraphTest {
       NavRoute.QuickBodyweightModal("bw_1", BodyweightCallerContext.TODAY_HUB) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.QuickBodyweightModal>() == true },
       NavRoute.ActiveWorkout to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ActiveWorkout>() == true },
       NavRoute.Debrief("commit_1", "seg_1", DebriefLaunchMode.LIVE) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.Debrief>() == true },
-      NavRoute.BranchesHub to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.BranchesHub>() == true },
+      NavRoute.Library() to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.Library>() == true },
       NavRoute.ManualTemplateBuilder("tpl_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ManualTemplateBuilder>() == true },
       NavRoute.ManualBranchBuilder("br_1", "prop_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ManualBranchBuilder>() == true },
       NavRoute.CompetingPlanner(7) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.CompetingPlanner>() == true },
@@ -89,7 +92,6 @@ class AppNavGraphTest {
       NavRoute.CharacterSheet to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.CharacterSheet>() == true },
       NavRoute.SubRegionOverlay(MajorMuscleGroup.BACK, SubRegionCallerView.TODAY_HUB) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.SubRegionOverlay>() == true },
       NavRoute.QuarterlyRewind("2025-Q4") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.QuarterlyRewind>() == true },
-      NavRoute.ExerciseLibrary to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ExerciseLibrary>() == true },
       NavRoute.ExerciseEditor("ex_1", "Incline Press", MajorMuscleGroup.CHEST, isMidWorkout = true) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ExerciseEditor>() == true },
       NavRoute.StationPresetSheet(StationSheetMode.DRAFT_APPLY, "de_1") to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.StationPresetSheet>() == true },
       NavRoute.ExerciseSelector(ExerciseSelectorMode.TEMPLATE_BUILDER) to { it.currentBackStackEntry?.destination?.hasRoute<NavRoute.ExerciseSelector>() == true },
@@ -106,7 +108,15 @@ class AppNavGraphTest {
       assertTrue("Expected route $route to become active destination", assertion(navController))
     }
 
-    // Verify all 5 ExerciseSelector modes & all 3 StationPresetSheet modes resolve cleanly
+    // Verify all 3 LibraryTab modes, all 5 ExerciseSelector modes & all 3 StationPresetSheet modes resolve cleanly
+    for (libraryTab in LibraryTab.entries) {
+      composeRule.runOnUiThread {
+        navController.popBackStack<NavRoute.TodayHub>(inclusive = false)
+        navController.navigate(NavRoute.Library(libraryTab))
+      }
+      composeRule.waitForIdle()
+      assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<NavRoute.Library>() == true)
+    }
     for (selectorMode in ExerciseSelectorMode.entries) {
       composeRule.runOnUiThread {
         navController.popBackStack<NavRoute.TodayHub>(inclusive = false)
@@ -118,7 +128,17 @@ class AppNavGraphTest {
     for (stationMode in StationSheetMode.entries) {
       composeRule.runOnUiThread {
         navController.popBackStack<NavRoute.TodayHub>(inclusive = false)
-        navController.navigate(NavRoute.StationPresetSheet(stationMode))
+        navController.navigate(
+          NavRoute.StationPresetSheet(
+            mode = stationMode,
+            exerciseId = "ex_1",
+            equipmentType = EquipmentType.BARBELL,
+            initialPresetId = "preset_barbell_standard",
+            exerciseName = "Synthetic Bench Press",
+            loadMode = LoadMode.COMBINED_BILATERAL,
+            implementCount = 1,
+          ),
+        )
       }
       composeRule.waitForIdle()
       assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<NavRoute.StationPresetSheet>() == true)

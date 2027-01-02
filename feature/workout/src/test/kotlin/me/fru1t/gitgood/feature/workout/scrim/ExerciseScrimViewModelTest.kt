@@ -94,8 +94,9 @@ class ExerciseScrimViewModelTest {
   fun headerControls_draftRestOverrideAndSetupNotesAndNavigationEffects() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val flaggedEx = ex.copy(needsStationDefaultPrompt = true)
     val exStore = FakeExerciseStore(
-      initialExercises = listOf(ex),
+      initialExercises = listOf(flaggedEx),
       initialVersions = listOf(ver),
       initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
     )
@@ -113,6 +114,7 @@ class ExerciseScrimViewModelTest {
 
     vm.effects.test {
       advanceUntilIdle()
+      assertTrue((vm.uiState.value.loadState as UiLoadState.Success).data.needsStationDefaultPrompt)
       vm.onEvent(ExerciseScrimUiEvent.ConfirmDraftRestOverride(75))
       advanceUntilIdle()
       assertTrue(mutateDraft.recordedCalls.contains("setDraftRestOverride(dex_1, 75)"))
@@ -128,6 +130,9 @@ class ExerciseScrimViewModelTest {
       assertEquals(1, updatedDetail.versions.size) // non-version-triggering
 
       vm.onEvent(ExerciseScrimUiEvent.OpenStationSheet)
+      assertEquals(ExerciseScrimUiEffect.OpenStationPresetSheet(StationSheetMode.DRAFT_APPLY, "dex_1"), awaitItem())
+
+      vm.onEvent(ExerciseScrimUiEvent.OpenStationPickerClicked)
       assertEquals(ExerciseScrimUiEffect.OpenStationPresetSheet(StationSheetMode.DRAFT_APPLY, "dex_1"), awaitItem())
 
       vm.onEvent(ExerciseScrimUiEvent.OpenEditExercise)
@@ -188,8 +193,9 @@ class ExerciseScrimViewModelTest {
   fun dismissAndReplace_flushPendingNotesAndRestInput_andEmitSmartSwapSameFamily() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val (ex, ver) = SyntheticFixtures.exerciseWithVersion()
+    val flaggedEx = ex.copy(needsStationDefaultPrompt = true)
     val exStore = FakeExerciseStore(
-      initialExercises = listOf(ex),
+      initialExercises = listOf(flaggedEx),
       initialVersions = listOf(ver),
       initialFamilies = listOf(SyntheticFixtures.exerciseFamily()),
     )
@@ -207,6 +213,7 @@ class ExerciseScrimViewModelTest {
 
     vm.effects.test {
       advanceUntilIdle()
+      assertTrue((vm.uiState.value.loadState as UiLoadState.Success).data.needsStationDefaultPrompt)
 
       // Edit notes and rest input WITHOUT clicking Save/Done, then dismiss
       vm.onEvent(ExerciseScrimUiEvent.SetupNotesChanged("Pin 4"))

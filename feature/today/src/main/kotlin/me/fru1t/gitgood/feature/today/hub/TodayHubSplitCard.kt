@@ -32,12 +32,12 @@ import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.ObsidianWorkoutSummaryCard
+import me.fru1t.gitgood.core.ui.components.PulsingActiveRotationLabel
+import me.fru1t.gitgood.core.ui.components.StatusPillBadge
+import me.fru1t.gitgood.core.ui.components.WorkoutSummaryCardData
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
-import me.fru1t.gitgood.feature.today.picker.PulsingActiveRotationLabel
-import me.fru1t.gitgood.feature.today.picker.StatusPillBadge
-import me.fru1t.gitgood.feature.today.picker.TemplateCardUi
-import me.fru1t.gitgood.feature.today.picker.UnifiedWorkoutLaunchCard
 
 @Composable
 internal fun TodaySplitCard(
@@ -134,7 +134,7 @@ private fun ActiveRotationSplitHalf(
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           Text(
-            text = "No active Branch",
+            text = "No Active Rotation",
             style = typography.titleMd.copy(fontWeight = FontWeight.Bold),
             color = colors.inkPrimary,
             modifier = Modifier.testTag("today_no_active_branch"),
@@ -185,7 +185,7 @@ private fun ActiveRotationSplitHalf(
           PulsingActiveRotationLabel()
           Text(
             text = branch.name,
-            style = typography.titleLg,
+            style = typography.titleMd,
             color = colors.inkPrimary,
             maxLines = 1,
             modifier = Modifier
@@ -211,10 +211,9 @@ private fun ActiveRotationSplitHalf(
         branch.templates.forEach { item ->
           val isToday = item.isTodayExpected || item.templateId == branch.nextExpectedTemplateId
           val cardTag = if (isToday) "today_branch_next_expected_card" else "today_branch_template_${item.templateId}"
-          val cardItem = TemplateCardUi(
+          val cardItem = WorkoutSummaryCardData(
             templateId = item.templateId,
             name = item.name,
-            musclesLabel = "",
             muscleSetCounts = item.muscleSetCounts,
             exerciseCount = item.exerciseCount,
             hasMuscleSlots = item.hasMuscleSlots,
@@ -222,14 +221,13 @@ private fun ActiveRotationSplitHalf(
             cycleStatus = item.status,
             isTodayExpected = isToday,
           )
-          UnifiedWorkoutLaunchCard(
+          ObsidianWorkoutSummaryCard(
             item = cardItem,
             enabled = false,
             tagPrefix = cardTag,
-            onClick = {},
-            onEditClick = null,
+            onClick = null,
             isHighlighted = false,
-            rightPill = {
+            trailingContent = {
               when {
                 isToday -> StatusPillBadge("TODAY", colors.commit, colors.commitHi, colors.inkInverse)
                 item.status == CycleTemplateStatus.COMPLETE ->

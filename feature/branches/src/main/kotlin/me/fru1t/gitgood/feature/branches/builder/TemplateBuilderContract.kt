@@ -80,9 +80,7 @@ data class TemplateBuilderItemUi(
   val plannedSetRows: List<PlannedSetRowPreviewUi>,
   val restSecondsOverride: Int?,
   val effectiveRestSeconds: Int,
-  val supersetGroupId: String?,
-  val canPairWithNext: Boolean,
-  val isGroupedInSuperset: Boolean,
+  val needsStationDefaultPrompt: Boolean = false,
 )
 
 @Immutable
@@ -174,8 +172,6 @@ sealed interface TemplateBuilderUiEvent {
   ) : TemplateBuilderUiEvent
 
   data class ItemRestOverrideCleared(val localId: String) : TemplateBuilderUiEvent
-  data class ItemToggleSupersetWithNext(val localId: String) : TemplateBuilderUiEvent
-  data class ItemUngroupSuperset(val localId: String) : TemplateBuilderUiEvent
   data class ItemMoveUp(val localId: String) : TemplateBuilderUiEvent
   data class ItemMoveDown(val localId: String) : TemplateBuilderUiEvent
   data class ItemsReordered(val orderedLocalIds: List<String>) : TemplateBuilderUiEvent

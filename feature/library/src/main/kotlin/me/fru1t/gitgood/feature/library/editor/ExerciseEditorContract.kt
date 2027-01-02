@@ -89,6 +89,7 @@ data class ExerciseEditorContent(
   val movementVerb: MovementVerb = MovementVerb.PRESS,
   val equipmentType: EquipmentType = EquipmentType.BARBELL,
   val defaultLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
+  val defaultImplementCount: Int = 1,
   val bodyweightFraction: Double = 0.0,
   val fixtures: Set<FixtureTag> = emptySet(),
   val isHidden: Boolean = false,
@@ -97,6 +98,7 @@ data class ExerciseEditorContent(
   val globalDefaultRestSeconds: Int = XpEconomyConfig.Default.fallbackRestSeconds,
   val defaultStationPresetId: String? = null,
   val defaultStationLabel: String? = null,
+  val needsStationDefaultPrompt: Boolean = false,
   val familyId: String? = null,
   val families: List<ExerciseFamily> = emptyList(),
   val stationPresets: List<StationPreset> = emptyList(),
@@ -157,6 +159,7 @@ sealed interface ExerciseEditorUiEvent {
   data class MovementVerbSelected(val verb: MovementVerb) : ExerciseEditorUiEvent
   data class EquipmentTypeSelected(val equipment: EquipmentType) : ExerciseEditorUiEvent
   data class LoadModeSelected(val loadMode: LoadMode) : ExerciseEditorUiEvent
+  data class DefaultImplementCountSelected(val count: Int) : ExerciseEditorUiEvent
   data class BodyweightFractionSelected(val fraction: Double) : ExerciseEditorUiEvent
   data class FixtureToggled(val fixture: FixtureTag) : ExerciseEditorUiEvent
   data class HiddenToggled(val hidden: Boolean) : ExerciseEditorUiEvent

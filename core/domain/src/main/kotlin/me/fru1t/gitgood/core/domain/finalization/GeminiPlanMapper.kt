@@ -71,8 +71,8 @@ internal object GeminiPlanMapper {
         exerciseId = resolvedId,
         exerciseVersionId = resolvedVersionId,
         canonicalName = catalogEntry?.exercise?.canonicalName ?: item.displayName,
-        isSupersetPartner = item.supersetGroupIndex != null,
-        supersetGroupIndex = item.supersetGroupIndex,
+        isSupersetPartner = false,
+        supersetGroupIndex = null,
         targetSetCount = item.targetSetCount,
         warmupSetCount = item.warmupSetCount,
         reactiveGoalMin = item.reactiveGoalMin,
@@ -151,7 +151,7 @@ internal object GeminiPlanMapper {
           reactiveGoalMax = item.reactiveGoalMax,
           warmupSetCount = item.warmupSetCount,
           restSecondsOverride = item.restSecondsOverride,
-          supersetGroupId = item.supersetGroupIndex?.let { "ss_$it" },
+          supersetGroupId = null,
           targetZone = item.targetZone,
         )
       }

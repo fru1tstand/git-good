@@ -202,6 +202,7 @@ internal class ExerciseEditorActionsHandler(
       measurementProfile = ExerciseEditorValidation.resolveProfile(c),
       preferredSpeedUnit = c.preferredSpeedUnit,
       systemicCostFactor = c.systemicCostInput.toDoubleOrNull()?.takeIf { it in 0.5..2.0 } ?: 1.0,
+      defaultImplementCount = c.defaultImplementCount.coerceIn(1, 2),
     )
   }
 
@@ -227,6 +228,7 @@ internal class ExerciseEditorActionsHandler(
       movementVerb = draft.movementVerb,
       equipmentType = draft.equipmentType,
       defaultLoadMode = draft.defaultLoadMode,
+      defaultImplementCount = draft.defaultImplementCount.coerceIn(1, 2),
       bodyweightFraction = draft.bodyweightFraction,
       fixtures = draft.fixtures.toSet(),
       setupNotes = draft.setupNotes.orEmpty(),

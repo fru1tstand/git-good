@@ -38,6 +38,7 @@ import me.fru1t.gitgood.core.model.RirFeedback
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.SpeedDisplayUnit
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateCompletionStatus
 import me.fru1t.gitgood.core.model.TemplateItemType
@@ -73,6 +74,10 @@ class RoomConverters {
 
   @TypeConverter fun fromEquipmentType(v: EquipmentType?): String? = v?.name
   @TypeConverter fun toEquipmentType(r: String?): EquipmentType? = r?.let(EquipmentType::valueOf)
+
+  @TypeConverter fun fromStationEquipmentCategory(v: StationEquipmentCategory?): String? = v?.name
+  @TypeConverter fun toStationEquipmentCategory(r: String?): StationEquipmentCategory? =
+    r?.let(StationEquipmentCategory::valueOf)
 
   @TypeConverter fun fromCardioZone(v: CardioZone?): String? = v?.name
   @TypeConverter fun toCardioZone(r: String?): CardioZone? = r?.let(CardioZone::valueOf)
@@ -154,6 +159,9 @@ class RoomConverters {
 
   @TypeConverter fun fromStringSet(v: Set<String>): String = json.encodeToString(v)
   @TypeConverter fun toStringSet(r: String): Set<String> = json.decodeFromString(r)
+
+  @TypeConverter fun fromEquipmentTypeSet(v: Set<EquipmentType>): String = json.encodeToString(v)
+  @TypeConverter fun toEquipmentTypeSet(r: String): Set<EquipmentType> = json.decodeFromString(r)
 
   @TypeConverter fun fromMuscleSet(v: Set<MajorMuscleGroup>): String = json.encodeToString(v)
   @TypeConverter fun toMuscleSet(r: String): Set<MajorMuscleGroup> = json.decodeFromString(r)

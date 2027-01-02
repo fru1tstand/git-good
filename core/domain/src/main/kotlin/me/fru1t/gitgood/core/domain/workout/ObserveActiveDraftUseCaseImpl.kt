@@ -232,6 +232,7 @@ class ObserveActiveDraftUseCaseImpl @Inject constructor(
           preFatigueWarnings = warningsByExercise[exAgg.exercise.id].orEmpty(),
           sets = mappedSets,
           preferredSpeedUnit = canonicalEx?.preferredSpeedUnit,
+          needsStationDefaultPrompt = canonicalEx?.needsStationDefaultPrompt == true,
         )
       }
 

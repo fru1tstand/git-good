@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,8 @@ import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.ui.StateHost
 import me.fru1t.gitgood.core.ui.UiLoadState
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
+import me.fru1t.gitgood.core.ui.components.RotationLaunchChoiceSheet
+import me.fru1t.gitgood.core.ui.components.holoTabPopInTransition
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
 import me.fru1t.gitgood.core.ui.theme.GitGoodSpacing
 import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
@@ -141,6 +144,7 @@ internal fun TemplatePickerBody(
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
   var rotationPromptCard by remember { mutableStateOf<TemplateCardUi?>(null) }
+  var isActiveRotationExpanded by rememberSaveable(content.activeBranchId) { mutableStateOf(true) }
   val expandedBranchIds = remember { mutableStateMapOf<String, Boolean>() }
   val density = LocalDensity.current
 
@@ -229,13 +233,15 @@ internal fun TemplatePickerBody(
       item(key = "picker_tab_content") {
         AnimatedContent(
           targetState = content.selectedMode,
-          transitionSpec = { pickerLootPopInTransition(density) },
+          transitionSpec = { holoTabPopInTransition(density) },
           label = "picker_tab_loot_pop_in",
         ) { mode ->
           when (mode) {
             PickerDeckMode.ROTATIONS -> {
               PickerRotationsTab(
                 content = content,
+                activeExpanded = isActiveRotationExpanded,
+                onToggleActive = { isActiveRotationExpanded = !isActiveRotationExpanded },
                 expandedBranchIds = expandedBranchIds,
                 onToggleBranch = { id -> expandedBranchIds[id] = expandedBranchIds[id] != true },
                 onEvent = onEvent,
@@ -262,9 +268,10 @@ internal fun TemplatePickerBody(
     }
 
     rotationPromptCard?.let { card ->
-      RotationChoiceOverlay(
-        template = card,
-        onLaunchAsRotation = {
+      RotationLaunchChoiceSheet(
+        workoutName = card.name,
+        rotationName = card.branchName,
+        onLaunchInRotation = {
           rotationPromptCard = null
           onEvent(
             TemplatePickerUiEvent.TemplateSelected(
@@ -285,6 +292,7 @@ internal fun TemplatePickerBody(
           )
         },
         onDismiss = { rotationPromptCard = null },
+        tagPrefix = "picker",
       )
     }
   }

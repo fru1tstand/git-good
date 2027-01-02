@@ -13,6 +13,8 @@ import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
+import me.fru1t.gitgood.core.model.StationPreset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -132,5 +134,25 @@ class LibraryContractsSerializationTest {
       appliedMidWorkoutFutureOnly = true,
     )
     assertEquals(receipt, json.decodeFromString<ExerciseSaveReceipt>(json.encodeToString(receipt)))
+
+    val usage = StationPresetUsage(
+      presetId = "preset_dumbbell",
+      loggedSetCount = 4,
+      defaultExerciseIds = listOf("ex-1"),
+      defaultExerciseNames = listOf("Dumbbell Curl"),
+      templateOverrideRefs = listOf(StationTemplateRef("tpl-1", "Upper A")),
+    )
+    assertEquals(usage, json.decodeFromString<StationPresetUsage>(json.encodeToString(usage)))
+
+    val savePreset = SaveStationPresetResult(
+      preset = StationPreset(
+        id = "preset_dumbbell",
+        name = "Dumbbell",
+        equipmentCategory = StationEquipmentCategory.DUMBBELLS,
+        supportedEquipmentTypes = setOf(EquipmentType.DUMBBELL),
+      ),
+      outcome = SaveStationPresetOutcome.RESTORED_HIDDEN,
+    )
+    assertEquals(savePreset, json.decodeFromString<SaveStationPresetResult>(json.encodeToString(savePreset)))
   }
 }

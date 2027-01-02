@@ -32,10 +32,10 @@ internal data class EditableTemplateItem(
   val warmupSetCount: Int = 0,
   val warmupFlags: List<Boolean> = emptyList(),
   val restSecondsOverride: Int? = null,
-  val supersetGroupId: String? = null,
   val targetZone: CardioZone? = null,
   val stationPresetOverrideId: String? = null,
   val setupNotesOverride: String? = null,
+  val needsStationDefaultPrompt: Boolean = false,
   val originSlotMajorMuscle: MajorMuscleGroup? = null,
 )
 
@@ -71,10 +71,10 @@ internal object TemplateBuilderUiMapper {
       warmupSetCount = item.warmupSetCount,
       warmupFlags = item.warmupFlags,
       restSecondsOverride = item.restSecondsOverride,
-      supersetGroupId = item.supersetGroupId,
       targetZone = item.targetZone,
       stationPresetOverrideId = item.stationPresetOverrideId,
       setupNotesOverride = item.setupNotesOverride,
+      needsStationDefaultPrompt = item.needsStationDefaultPrompt,
     )
   }
 
@@ -95,10 +95,9 @@ internal object TemplateBuilderUiMapper {
     stationLabelsFallback: Map<String, String> = emptyMap(),
   ): TemplateBuilderContent {
     val nameError = if (name.isBlank()) "Workout name is required." else null
-    val mappedItems = items.mapIndexed { idx, item ->
+    val mappedItems = items.map { item ->
       TemplateBuilderItemMapper.mapItem(
         item = item,
-        hasNext = idx < items.lastIndex,
         exercisesById = exercisesById,
         familiesById = familiesById,
         defaultRestSeconds = defaultRestSeconds,
@@ -201,10 +200,11 @@ internal object TemplateBuilderUiMapper {
         warmupSetCount = item.warmupSetCount,
         warmupFlags = normalizedFlags,
         restSecondsOverride = item.restSecondsOverride,
-        supersetGroupId = item.supersetGroupId,
+        supersetGroupId = null,
         targetZone = item.targetZone,
         stationPresetOverrideId = item.stationPresetOverrideId,
         setupNotesOverride = item.setupNotesOverride?.trim()?.takeIf { it.isNotEmpty() },
+        needsStationDefaultPrompt = item.needsStationDefaultPrompt,
       )
     }
     return TemplateDraft(

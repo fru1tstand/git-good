@@ -122,7 +122,7 @@ class TemplateBuilderRotationTest {
   }
 
   @Test
-  fun supersetPairingReorderWarmupsAndHiddenBadge_behaveDeterministically() = runTest {
+  fun reorderWarmupsAndHiddenBadge_behaveDeterministically() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val famChest = SyntheticFixtures.exerciseFamily(
       id = "fam_press_1",
@@ -156,7 +156,7 @@ class TemplateBuilderRotationTest {
     )
 
     advanceUntilIdle()
-    vm.onEvent(TemplateBuilderUiEvent.NameChanged("Superset Test"))
+    vm.onEvent(TemplateBuilderUiEvent.NameChanged("Reorder Test"))
     vm.onEvent(TemplateBuilderUiEvent.ExercisePicked("ex_hidden_2"))
     vm.onEvent(TemplateBuilderUiEvent.ExercisePicked("ex_press_1"))
     advanceUntilIdle()
@@ -165,23 +165,11 @@ class TemplateBuilderRotationTest {
     val firstId = content.items[0].localId
     val secondId = content.items[1].localId
     assertTrue(content.items[0].isHiddenExercise)
-    val unpairedDuration = content.estimatedDurationMinutes
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(firstId))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertNotNull(content.items[0].supersetGroupId)
-    assertEquals(content.items[0].supersetGroupId, content.items[1].supersetGroupId)
-    assertTrue(content.estimatedDurationMinutes < unpairedDuration)
 
     vm.onEvent(TemplateBuilderUiEvent.ItemMoveDown(firstId))
     content = (vm.uiState.value.loadState as UiLoadState.Success).data
     assertEquals(secondId, content.items[0].localId)
     assertEquals(firstId, content.items[1].localId)
-
-    vm.onEvent(TemplateBuilderUiEvent.ItemUngroupSuperset(firstId))
-    content = (vm.uiState.value.loadState as UiLoadState.Success).data
-    assertNull(content.items[0].supersetGroupId)
-    assertNull(content.items[1].supersetGroupId)
 
     vm.onEvent(TemplateBuilderUiEvent.ItemWarmupCountChanged(firstId, 1))
     content = (vm.uiState.value.loadState as UiLoadState.Success).data

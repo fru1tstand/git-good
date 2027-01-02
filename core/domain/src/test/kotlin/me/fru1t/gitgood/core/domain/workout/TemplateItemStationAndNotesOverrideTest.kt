@@ -115,5 +115,15 @@ class TemplateItemStationAndNotesOverrideTest {
     )
     val afterClear = harness.draftStore.getActiveDraft()!!.sections[0].exercises.single().exercise
     assertNull(afterClear.setupNotesOverride)
+
+    // Exercise.needsStationDefaultPrompt flows onto ActiveDraftExerciseItem and clears on assignment.
+    val flaggedEx = harness.exerciseStore.getExerciseWithVersions("ex_press_1")!!
+    harness.exerciseStore.upsertExerciseAndVersion(
+      flaggedEx.exercise.copy(defaultStationPresetId = null, needsStationDefaultPrompt = true),
+      flaggedEx.activeVersion,
+    )
+    assertTrue(harness.observeActiveDraftUseCase.observe().first()!!.sections[0].exercises.single().needsStationDefaultPrompt)
+    harness.exerciseStore.updateExerciseDefaultStation("ex_press_1", defaultPreset.id, clearPrompt = true)
+    assertFalse(harness.observeActiveDraftUseCase.observe().first()!!.sections[0].exercises.single().needsStationDefaultPrompt)
   }
 }

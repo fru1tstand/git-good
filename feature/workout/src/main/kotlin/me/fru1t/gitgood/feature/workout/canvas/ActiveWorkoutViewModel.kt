@@ -20,6 +20,7 @@ import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.CanvasOrderEntry
@@ -135,6 +136,25 @@ class ActiveWorkoutViewModel @Inject constructor(
       ActiveWorkoutUiEvent.DismissTargetPropagation -> commands.dismissTargetPropagation()
 
       is ActiveWorkoutUiEvent.ExerciseHeaderClicked -> _effects.tryEmit(ActiveWorkoutUiEffect.OpenExerciseScrim(event.draftExerciseId))
+      is ActiveWorkoutUiEvent.OpenStationPickerClicked -> {
+        val ex = latestDraft?.sections
+          ?.asSequence()
+          ?.flatMap { it.exercises.asSequence() }
+          ?.firstOrNull { it.draftExerciseId == event.draftExerciseId }
+        _effects.tryEmit(
+          ActiveWorkoutUiEffect.NavigateTo(
+            NavRoute.StationPresetSheet(
+              mode = StationSheetMode.DRAFT_APPLY,
+              draftExerciseId = event.draftExerciseId,
+              exerciseId = ex?.exerciseId,
+              initialPresetId = ex?.stationSnapshot?.presetId,
+              exerciseName = ex?.canonicalName,
+              loadMode = ex?.defaultLoadMode,
+              implementCount = ex?.stationSnapshot?.implementCount,
+            ),
+          ),
+        )
+      }
       is ActiveWorkoutUiEvent.SetExerciseRir -> commands.runMutation { mutateDraftUseCase.setExerciseRir(event.draftExerciseId, event.rir) }
       is ActiveWorkoutUiEvent.MoveSection -> moveCanvasEntry(CanvasOrderEntry.Section(event.sectionId), event.delta)
       is ActiveWorkoutUiEvent.MoveCanvasSlot -> moveCanvasEntry(CanvasOrderEntry.MuscleSlot(event.slotId), event.delta)

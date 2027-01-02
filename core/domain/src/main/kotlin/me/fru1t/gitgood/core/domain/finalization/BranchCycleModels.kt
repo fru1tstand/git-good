@@ -24,9 +24,9 @@ data class CycleSkipTransition(
   val updatedOpenCycle: BranchCycleWithStates? = null,
 )
 
-/** Outcome of manually resetting an open [BranchCycle]. */
+/** Outcome of manually resetting an open [BranchCycle] (deletes incomplete cycle and opens fresh). */
 data class CycleResetTransition(
-  val closedCycle: BranchCycleWithStates,
+  val deletedCycleId: String,
   val newOpenCycle: BranchCycleWithStates,
 )
 
@@ -101,19 +101,13 @@ internal object BranchCycleLifecycle {
     today: LocalDate,
     newOpenCycleId: String,
   ): CycleResetTransition {
-    val closed = openCycle.copy(
-      cycle = openCycle.cycle.copy(
-        status = CycleStatus.CLOSED,
-        closedLocalDate = today,
-      ),
-    )
     val fresh = createFreshOpenCycle(
       cycleId = newOpenCycleId,
       branchId = openCycle.cycle.branchId,
       orderedTemplateIds = orderedTemplateIds,
       startedLocalDate = today,
     )
-    return CycleResetTransition(closedCycle = closed, newOpenCycle = fresh)
+    return CycleResetTransition(deletedCycleId = openCycle.cycle.id, newOpenCycle = fresh)
   }
 
   fun syncMidCycleTemplates(

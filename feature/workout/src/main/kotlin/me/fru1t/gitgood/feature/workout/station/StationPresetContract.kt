@@ -2,13 +2,70 @@ package me.fru1t.gitgood.feature.workout.station
 
 import androidx.compose.runtime.Immutable
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.ui.UiLoadState
 
+/** Top-level UI state for View 9 (`StationPresetSheet`). */
 @Immutable
 data class StationPresetUiState(
   val loadState: UiLoadState<StationPresetContent> = UiLoadState.Loading,
+)
+
+/** Sub-view active inside [StationPresetScreenContent]. */
+enum class StationSheetView {
+  PICKER,
+  MANAGE,
+  EDITOR,
+}
+
+/** Semantic hardware micro-badge kind rendered icon-above-text on preset rows. */
+enum class StationBadgeKind {
+  PULLEY_1X,
+  PULLEY_HALF,
+  STEP_INCREMENT,
+  BASE_WEIGHT,
+}
+
+@Immutable
+data class StationHardwareBadgeUi(
+  val kind: StationBadgeKind,
+  val label: String,
+)
+
+@Immutable
+data class StationPresetRowUi(
+  val id: String,
+  val name: String,
+  val equipmentCategory: StationEquipmentCategory,
+  val badges: List<StationHardwareBadgeUi>,
+  val isSelected: Boolean,
+  val isHidden: Boolean = false,
+)
+
+@Immutable
+data class StationEquipmentGroupUi(
+  val category: StationEquipmentCategory,
+  val presets: List<StationPresetRowUi>,
+)
+
+@Immutable
+data class VariantSetupUi(
+  val exerciseName: String,
+  val implementCount: Int,
+  val loadModeLabel: String,
+)
+
+@Immutable
+data class StationUsageConfirmDialogUi(
+  val presetId: String,
+  val presetName: String,
+  val isDeleteAction: Boolean,
+  val loggedSetCount: Int,
+  val affectedExerciseNames: List<String>,
+  val affectedTemplateNames: List<String>,
 )
 
 @Immutable
@@ -20,11 +77,27 @@ data class UnitStepInputs(
 @Immutable
 data class StationPresetContent(
   val mode: StationSheetMode,
+  val activeView: StationSheetView = if (mode == StationSheetMode.LIBRARY_MANAGE) {
+    StationSheetView.MANAGE
+  } else {
+    StationSheetView.PICKER
+  },
+  val editorReturnView: StationSheetView = activeView,
+  val canReturnToPicker: Boolean = mode != StationSheetMode.LIBRARY_MANAGE,
   val draftExerciseId: String? = null,
-  val editingPresetId: String? = null,
+  val exerciseId: String? = null,
+  val exerciseEquipmentType: EquipmentType? = null,
+  val exerciseNeedsDefaultPrompt: Boolean = false,
+  val variantSetup: VariantSetupUi? = null,
   val selectedPresetId: String? = null,
+  val showHidden: Boolean = false,
+  val hiddenPresetsCount: Int = 0,
+  val equipmentGroups: List<StationEquipmentGroupUi> = emptyList(),
+  val editingPresetId: String? = null,
+  val editorCategory: StationEquipmentCategory = StationEquipmentCategory.OTHER,
+  val editorSupportedTypes: Set<EquipmentType> = emptySet(),
+  val editorShowAllEquipmentTypes: Boolean = false,
   val presetNameInput: String = "",
-  val implementCount: Int = 1,
   val pulleyRatioInput: String = "1.0",
   val baseWeightInput: String = "0",
   val incrementStepInput: String = "5",
@@ -34,6 +107,7 @@ data class StationPresetContent(
     InputUnit.LB to UnitStepInputs(fineInput = "5", largeInput = "50"),
     InputUnit.KG to UnitStepInputs(fineInput = "2.5", largeInput = "20"),
   ),
+  val exerciseImplementCount: Int = 1,
   val exerciseLoadMode: LoadMode = LoadMode.COMBINED_BILATERAL,
   val exerciseBodyweightFraction: Double = 0.0,
   val previewRawInput: String = "45",
@@ -50,38 +124,32 @@ data class StationPresetContent(
   val baseWeightError: String? = null,
   val incrementStepError: String? = null,
   val presetNameError: String? = null,
+  val supportedTypesError: String? = null,
   val previewRawError: String? = null,
   val submitError: String? = null,
-  val presets: List<StationPresetRowUi> = emptyList(),
-  val selectedBarWeight: Double = 45.0,
-  val plateBreakdownExpanded: Boolean = false,
-  val plateBreakdown: PlateBreakdownUi = PlateBreakdownUi(),
+  val pendingUsageConfirm: StationUsageConfirmDialogUi? = null,
   val isSaving: Boolean = false,
-)
-
-@Immutable
-data class StationPresetRowUi(
-  val id: String,
-  val name: String,
-  val summaryLabel: String,
-  val isSelected: Boolean,
-)
-
-@Immutable
-data class PlateBreakdownUi(
-  val isSupported: Boolean = true,
-  val perSidePlates: List<Pair<String, Int>> = emptyList(),
-  val perSideTotalLabel: String = "0",
-  val barWeightLabel: String? = null,
-  val remainderLabel: String? = null,
-  val message: String? = null,
 )
 
 sealed interface StationPresetUiEvent {
   data object RetryLoad : StationPresetUiEvent
   data object DismissClicked : StationPresetUiEvent
+  data object OpenManageClicked : StationPresetUiEvent
+  data object BackToPickerClicked : StationPresetUiEvent
+  data object NewStationClicked : StationPresetUiEvent
+  data object CancelEditorClicked : StationPresetUiEvent
+  data object ToggleShowHiddenClicked : StationPresetUiEvent
+  data class SelectPresetClicked(val presetId: String) : StationPresetUiEvent
+  data class EditPresetClicked(val presetId: String) : StationPresetUiEvent
+  data class RequestHidePresetClicked(val presetId: String) : StationPresetUiEvent
+  data class RequestDeletePresetClicked(val presetId: String) : StationPresetUiEvent
+  data class UnhidePresetClicked(val presetId: String) : StationPresetUiEvent
+  data object ConfirmUsageActionClicked : StationPresetUiEvent
+  data object DismissUsageConfirmClicked : StationPresetUiEvent
   data class PresetNameChanged(val text: String) : StationPresetUiEvent
-  data class ImplementCountSelected(val implementCount: Int) : StationPresetUiEvent
+  data class CategorySelected(val category: StationEquipmentCategory) : StationPresetUiEvent
+  data class ToggleSupportedEquipmentType(val equipmentType: EquipmentType) : StationPresetUiEvent
+  data object ToggleShowAllEquipmentTypes : StationPresetUiEvent
   data class PulleyRatioChanged(val text: String) : StationPresetUiEvent
   data class BaseWeightChanged(val text: String) : StationPresetUiEvent
   data class IncrementStepChanged(val text: String) : StationPresetUiEvent
@@ -95,14 +163,7 @@ sealed interface StationPresetUiEvent {
   data class InputUnitSelected(val inputUnit: InputUnit) : StationPresetUiEvent
   data class PreviewRawInputChanged(val text: String) : StationPresetUiEvent
   data class BodyweightRelativePreviewToggled(val enabled: Boolean) : StationPresetUiEvent
-  data class BarWeightSelected(val barWeight: Double) : StationPresetUiEvent
-  data object ApplyStandardDefaultClicked : StationPresetUiEvent
-  data class SelectPresetClicked(val presetId: String) : StationPresetUiEvent
-  data class EditPresetClicked(val presetId: String) : StationPresetUiEvent
-  data class DeletePresetClicked(val presetId: String) : StationPresetUiEvent
-  data object ClearPresetSelectionClicked : StationPresetUiEvent
   data object SavePresetClicked : StationPresetUiEvent
-  data object TogglePlateCalculator : StationPresetUiEvent
   data object ApplyOrDoneClicked : StationPresetUiEvent
 }
 

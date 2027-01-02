@@ -1,9 +1,29 @@
 package me.fru1t.gitgood.core.testing.store
 
 import me.fru1t.gitgood.core.contracts.library.CatalogFilter
+import me.fru1t.gitgood.core.contracts.library.StationPresetUsage
+import me.fru1t.gitgood.core.contracts.library.StationTemplateRef
 import me.fru1t.gitgood.core.model.Exercise
+import me.fru1t.gitgood.core.model.ExerciseFamily
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.SoftConsolidationDismissal
+import me.fru1t.gitgood.core.model.StationPreset
+
+internal data class FakeExerciseStoreSnapshot(
+  val exercises: Map<String, Exercise>,
+  val versions: Map<String, List<ExerciseVersion>>,
+  val families: Map<String, ExerciseFamily>,
+  val presets: Map<String, StationPreset>,
+  val dismissals: List<SoftConsolidationDismissal>,
+  val commitCountsByExercise: Map<String, Int>,
+  val commitCountsByVersion: Map<String, Int>,
+  val templateRefsByExercise: Map<String, List<String>>,
+  val migratedReferences: List<MigratedExerciseReference>,
+  val stationLoggedSetCounts: Map<String, Int>,
+  val stationTemplateRefs: Map<String, List<StationTemplateRef>>,
+  val familyCounter: Int,
+)
 
 internal fun exerciseMatchesCatalogFilter(
   exercise: Exercise,
@@ -43,4 +63,33 @@ internal fun exerciseMatchesDuplicateCandidate(
   val muscleMatch = muscleIds.isEmpty() ||
     activeVersion.majorSubregionRatios.majorWeights.keys.any { it in muscleIds }
   return nameMatch && muscleMatch
+}
+
+internal fun computeStationPresetUsage(
+  presetId: String,
+  exercises: Collection<Exercise>,
+  loggedSetCounts: Map<String, Int>,
+  templateRefs: Map<String, List<StationTemplateRef>>,
+): StationPresetUsage {
+  val matchingExercises = exercises
+    .filter { it.defaultStationPresetId == presetId }
+    .sortedBy { it.canonicalName.lowercase() }
+  return StationPresetUsage(
+    presetId = presetId,
+    loggedSetCount = loggedSetCounts[presetId] ?: 0,
+    defaultExerciseIds = matchingExercises.map { it.uuid },
+    defaultExerciseNames = matchingExercises.map { it.canonicalName },
+    templateOverrideRefs = templateRefs[presetId].orEmpty(),
+  )
+}
+
+internal fun clearExerciseStationDefaults(
+  exercises: Map<String, Exercise>,
+  presetId: String,
+): Map<String, Exercise> = exercises.mapValues { (_, ex) ->
+  if (ex.defaultStationPresetId == presetId) {
+    ex.copy(defaultStationPresetId = null, needsStationDefaultPrompt = true)
+  } else {
+    ex
+  }
 }

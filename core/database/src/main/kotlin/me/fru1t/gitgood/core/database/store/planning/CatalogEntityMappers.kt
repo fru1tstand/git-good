@@ -16,18 +16,22 @@ internal fun StationPresetEntity.toDomain(): StationPreset = StationPreset(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  implementCount = implementCount,
   baseWeightSi = baseWeightSi,
   stepsByUnit = stepsByUnit,
+  equipmentCategory = equipmentCategory,
+  supportedEquipmentTypes = supportedEquipmentTypes,
+  isHidden = isHidden,
 )
 
 internal fun StationPreset.toEntity(): StationPresetEntity = StationPresetEntity(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  implementCount = implementCount,
   baseWeightSi = baseWeightSi,
   stepsByUnit = stepsByUnit,
+  equipmentCategory = equipmentCategory,
+  supportedEquipmentTypes = supportedEquipmentTypes,
+  isHidden = isHidden,
 )
 
 internal fun ExerciseFamilyEntity.toDomain(): ExerciseFamily = ExerciseFamily(
@@ -64,6 +68,8 @@ internal fun ExerciseEntity.toDomain(): Exercise = Exercise(
   defaultStationPresetId = defaultStationPresetId,
   createdAtUtc = createdAtUtc,
   preferredSpeedUnit = preferredSpeedUnit,
+  defaultImplementCount = defaultImplementCount,
+  needsStationDefaultPrompt = needsStationDefaultPrompt,
 )
 
 internal fun Exercise.toEntity(): ExerciseEntity = ExerciseEntity(
@@ -84,6 +90,8 @@ internal fun Exercise.toEntity(): ExerciseEntity = ExerciseEntity(
   defaultStationPresetId = defaultStationPresetId,
   createdAtUtc = createdAtUtc,
   preferredSpeedUnit = preferredSpeedUnit,
+  defaultImplementCount = defaultImplementCount,
+  needsStationDefaultPrompt = needsStationDefaultPrompt,
 )
 
 internal fun ExerciseVersionEntity.toDomain(): ExerciseVersion = ExerciseVersion(

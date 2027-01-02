@@ -134,6 +134,7 @@ sealed interface ActiveWorkoutUiEvent {
 
   // Section, RIR, and row/section reorder actions
   data class ExerciseHeaderClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent
+  data class OpenStationPickerClicked(val draftExerciseId: String) : ActiveWorkoutUiEvent
   data class SetExerciseRir(val draftExerciseId: String, val rir: RirFeedback?) : ActiveWorkoutUiEvent
   data class MoveSection(val sectionId: String, val delta: Int) : ActiveWorkoutUiEvent
   data class MoveCanvasSlot(val slotId: String, val delta: Int) : ActiveWorkoutUiEvent

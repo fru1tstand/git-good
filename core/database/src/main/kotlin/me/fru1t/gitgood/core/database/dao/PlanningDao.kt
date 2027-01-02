@@ -140,6 +140,21 @@ interface PlanningDao {
   @Query("DELETE FROM cycle_template_states WHERE cycle_id = :cycleId")
   suspend fun deleteCycleTemplateStates(cycleId: String)
 
+  @Query("DELETE FROM branch_cycles WHERE id = :cycleId")
+  suspend fun deleteCycleById(cycleId: String)
+
+  @Transaction
+  suspend fun deleteCycleAndStates(cycleId: String) {
+    deleteCycleTemplateStates(cycleId)
+    deleteCycleById(cycleId)
+  }
+
+  @Query("UPDATE template_items SET station_preset_override_id = :newStationPresetOverrideId, needs_station_default_prompt = 0 WHERE id = :templateItemId")
+  suspend fun clearTemplateItemStationPrompt(
+    templateItemId: String,
+    newStationPresetOverrideId: String?,
+  )
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertCycleTemplateStates(states: List<CycleTemplateStateEntity>)
 

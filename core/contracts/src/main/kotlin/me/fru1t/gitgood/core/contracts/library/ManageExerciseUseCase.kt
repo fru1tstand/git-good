@@ -78,6 +78,7 @@ data class ExerciseEditDraft(
   val measurementProfile: MeasurementProfile = MeasurementProfile.P01,
   val systemicCostFactor: Double = 1.0,
   val preferredSpeedUnit: SpeedDisplayUnit? = null,
+  val defaultImplementCount: Int = 1,
 )
 
 /** Persistence outcome of [ManageExerciseUseCase.saveExercise] (`View 29`). */

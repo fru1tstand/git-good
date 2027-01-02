@@ -2,50 +2,23 @@ package me.fru1t.gitgood.feature.workout.station
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Locale
-import kotlin.math.floor
+import kotlin.math.abs
 import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.model.EffectiveLoad
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.model.SiConversions
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.model.defaultStationCategory
 import me.fru1t.gitgood.core.ui.UnitFormatters
 
-/** Pure validation, Dual EffectiveLoad preview, `stepsByUnit`, and Plate Calculator helpers. */
+/** Pure validation, Dual EffectiveLoad preview, equipment grouping, and badge mapping for View 9. */
 internal object StationPresetUiMapper {
-
-  private val LB_PLATES = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
-  private val KG_PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
-
-  val LB_BAR_OPTIONS: List<Pair<Double, String>> = listOf(
-    45.0 to "45 lb Bar",
-    35.0 to "35 lb Bar",
-    20.0 to "20 lb EZ",
-    0.0 to "0 (Sled/Machine)",
-  )
-
-  val KG_BAR_OPTIONS: List<Pair<Double, String>> = listOf(
-    20.0 to "20 kg Bar",
-    15.0 to "15 kg Bar",
-    10.0 to "10 kg EZ",
-    0.0 to "0 (Sled/Machine)",
-  )
-
-  fun defaultBarWeight(unit: InputUnit): Double = when (unit) {
-    InputUnit.LB -> 45.0
-    InputUnit.KG -> 20.0
-    InputUnit.PSI, InputUnit.INTENSITY -> 0.0
-  }
-
-  fun barOptionsFor(unit: InputUnit): List<Pair<Double, String>> = when (unit) {
-    InputUnit.LB -> LB_BAR_OPTIONS
-    InputUnit.KG -> KG_BAR_OPTIONS
-    InputUnit.PSI, InputUnit.INTENSITY -> emptyList()
-  }
 
   data class StationFormValidation(
     val pulleyRatio: Double?,
@@ -169,13 +142,11 @@ internal object StationPresetUiMapper {
       bodyweightFraction = bodyweightFraction,
       bwEffKg = bwEffKg,
     )
-    val totalDisplay = formatPreviewLoad(dual.totalEffectiveLoadSi, inputUnit, unitSystem)
-    val perSideDisplay = formatPreviewLoad(dual.perSideEffectiveLoadSi, inputUnit, unitSystem)
     return EffectiveLoadPreviewResult(
       effectiveLoadSi = dual.totalEffectiveLoadSi,
       perSideEffectiveLoadSi = dual.perSideEffectiveLoadSi,
-      effectiveLoadDisplay = totalDisplay,
-      perSideEffectiveLoadDisplay = perSideDisplay,
+      effectiveLoadDisplay = formatPreviewLoad(dual.totalEffectiveLoadSi, inputUnit, unitSystem),
+      perSideEffectiveLoadDisplay = formatPreviewLoad(dual.perSideEffectiveLoadSi, inputUnit, unitSystem),
       isClampedToZero = unclamped < 0.0,
       previewRawError = null,
     )
@@ -190,72 +161,93 @@ internal object StationPresetUiMapper {
     InputUnit.PSI, InputUnit.INTENSITY -> UnitFormatters.formatInputValue(valueSi, inputUnit)
   }
 
-  fun computePlateBreakdown(
-    previewRawText: String,
-    baseWeightText: String,
-    selectedBarWeight: Double,
-    inputUnit: InputUnit,
-  ): PlateBreakdownUi {
-    val plates = when (inputUnit) {
-      InputUnit.LB -> LB_PLATES
-      InputUnit.KG -> KG_PLATES
-      InputUnit.PSI, InputUnit.INTENSITY -> {
-        return PlateBreakdownUi(
-          isSupported = false,
-          message = "Plate calculator applies to LB / KG stations.",
+  fun preferredInputUnit(preset: StationPreset, unitSystem: UnitSystem): InputUnit {
+    val preferred = if (unitSystem == UnitSystem.METRIC) InputUnit.KG else InputUnit.LB
+    return if (preferred in preset.stepsByUnit) {
+      preferred
+    } else {
+      preset.stepsByUnit.keys.firstOrNull() ?: preferred
+    }
+  }
+
+  fun buildEquipmentGroups(
+    presets: List<StationPreset>,
+    activeView: StationSheetView,
+    equipmentType: EquipmentType?,
+    showHidden: Boolean,
+    selectedPresetId: String?,
+    unitSystem: UnitSystem,
+  ): List<StationEquipmentGroupUi> {
+    val filtered = when (activeView) {
+      StationSheetView.MANAGE -> presets.filter { showHidden || !it.isHidden }
+      StationSheetView.PICKER,
+      StationSheetView.EDITOR -> presets.filter {
+        !it.isHidden && (equipmentType == null || it.supportsEquipment(equipmentType))
+      }
+    }
+    val byCategory = filtered.groupBy { it.equipmentCategory }
+    return StationEquipmentCategory.entries.mapNotNull { category ->
+      val groupPresets = byCategory[category]
+        ?.sortedWith(compareBy<StationPreset> { it.name.lowercase() }.thenBy { it.id })
+        ?.map { mapPresetRow(it, selectedPresetId, unitSystem) }
+        ?: return@mapNotNull null
+      if (groupPresets.isEmpty()) null else StationEquipmentGroupUi(category, groupPresets)
+    }
+  }
+
+  fun mapPresetRow(
+    preset: StationPreset,
+    selectedId: String?,
+    unitSystem: UnitSystem,
+  ): StationPresetRowUi {
+    val primaryUnit = preferredInputUnit(preset, unitSystem)
+    val steps = preset.stepsFor(primaryUnit)
+    val badges = buildList {
+      if (preset.equipmentCategory == StationEquipmentCategory.CABLES ||
+        abs(preset.pulleyRatio - 1.0) > 0.001
+      ) {
+        val isOneToOne = abs(preset.pulleyRatio - 1.0) <= 0.001
+        val label = when {
+          isOneToOne -> "1:1"
+          abs(preset.pulleyRatio - 0.5) <= 0.001 -> "2:1"
+          else -> "${formatDecimal(preset.pulleyRatio)}×"
+        }
+        add(
+          StationHardwareBadgeUi(
+            kind = if (isOneToOne) StationBadgeKind.PULLEY_1X else StationBadgeKind.PULLEY_HALF,
+            label = label,
+          ),
+        )
+      }
+      val largeSuffix = steps.large?.let { "/${formatDecimal(it)}" }.orEmpty()
+      add(
+        StationHardwareBadgeUi(
+          kind = StationBadgeKind.STEP_INCREMENT,
+          label = "${formatDecimal(steps.fine)}$largeSuffix ${primaryUnit.name}",
+        ),
+      )
+      if (abs(preset.baseWeightSi) >= 0.001) {
+        val baseInUnit = SiConversions.siToInput(preset.baseWeightSi, primaryUnit)
+        add(
+          StationHardwareBadgeUi(
+            kind = StationBadgeKind.BASE_WEIGHT,
+            label = "${formatDecimal(baseInUnit)} ${primaryUnit.name}",
+          ),
         )
       }
     }
-    val raw = previewRawText.trim().toDoubleOrNull()
-    val base = baseWeightText.trim().toDoubleOrNull() ?: 0.0
-    if (raw == null || !raw.isFinite()) {
-      return PlateBreakdownUi(isSupported = true, message = "Enter a valid preview load.")
-    }
-    val totalTare = base + selectedBarWeight
-    val net = raw - totalTare
-    val unitSuffix = inputUnit.name.lowercase()
-    if (net < 0.0) {
-      return PlateBreakdownUi(
-        isSupported = true,
-        barWeightLabel = "${formatDecimal(selectedBarWeight)} $unitSuffix bar",
-        message = "Preview input is below bar/base tare (${formatDecimal(totalTare)} $unitSuffix).",
-      )
-    }
-    val perSide = net / 2.0
-    var remaining = perSide
-    val counts = ArrayList<Pair<String, Int>>()
-    for (plate in plates) {
-      val qty = floor((remaining + 1e-6) / plate).toInt()
-      if (qty > 0) {
-        counts.add(formatDecimal(plate) to qty)
-        remaining -= qty * plate
-      }
-    }
-    val remLabel = if (remaining > 0.01) "${formatDecimal(remaining)} $unitSuffix" else null
-    return PlateBreakdownUi(
-      isSupported = true,
-      perSidePlates = counts,
-      perSideTotalLabel = "${formatDecimal(perSide)} $unitSuffix / side",
-      barWeightLabel = if (selectedBarWeight > 0.0) "${formatDecimal(selectedBarWeight)} $unitSuffix bar" else "No bar tare",
-      remainderLabel = remLabel,
-    )
-  }
-
-  fun mapPresetRow(preset: StationPreset, selectedId: String?): StationPresetRowUi {
-    val primaryUnit = preset.stepsByUnit.keys.firstOrNull() ?: InputUnit.LB
-    val steps = preset.stepsFor(primaryUnit)
-    val implLabel = if (preset.implementCount > 1) "${preset.implementCount}× Pair" else "1× Single"
-    val ratioLabel = String.format(Locale.US, "%.2gx", preset.pulleyRatio)
-    val baseLabel = formatDecimal(SiConversions.siToInput(preset.baseWeightSi, primaryUnit))
-    val largeSuffix = steps.large?.let { "/${formatDecimal(it)}" }.orEmpty()
-    val stepLabel = "${formatDecimal(steps.fine)}$largeSuffix ${primaryUnit.name}"
     return StationPresetRowUi(
       id = preset.id,
       name = preset.name,
-      summaryLabel = "$implLabel · $ratioLabel · base $baseLabel · step $stepLabel",
+      equipmentCategory = preset.equipmentCategory,
+      badges = badges,
       isSelected = preset.id == selectedId,
+      isHidden = preset.isHidden,
     )
   }
+
+  fun equipmentTypesForCategory(category: StationEquipmentCategory): Set<EquipmentType> =
+    EquipmentType.entries.filterTo(LinkedHashSet()) { it.defaultStationCategory() == category }
 
   fun buildSnapshot(
     presetId: String?,

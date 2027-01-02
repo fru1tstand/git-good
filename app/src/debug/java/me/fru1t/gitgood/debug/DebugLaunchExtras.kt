@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.ExerciseSelectorMode
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SettingsSection
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
@@ -241,7 +242,9 @@ internal object DebugLaunchExtras {
         segmentId = pending?.segmentId ?: "debug_segment",
         mode = DebriefLaunchMode.LIVE,
       )
-      "brancheshub", "branches" -> NavRoute.BranchesHub
+      "library", "branches", "brancheshub", "rotations", "libraryrotations" -> NavRoute.Library(LibraryTab.ROTATIONS)
+      "workouts", "libraryworkouts" -> NavRoute.Library(LibraryTab.WORKOUTS)
+      "exercises", "exerciselibrary", "libraryexercises" -> NavRoute.Library(LibraryTab.EXERCISES)
       "manualtemplatebuilder", "templatebuilder" -> NavRoute.ManualTemplateBuilder()
       "manualbranchbuilder", "branchbuilder" -> NavRoute.ManualBranchBuilder()
       "competingplanner", "planner" -> NavRoute.CompetingPlanner()
@@ -262,9 +265,8 @@ internal object DebugLaunchExtras {
         callerView = SubRegionCallerView.TODAY_HUB,
       )
       "quarterlyrewind", "rewind" -> NavRoute.QuarterlyRewind()
-      "exerciselibrary", "library", "exercises" -> NavRoute.ExerciseLibrary
       "exerciseeditor" -> NavRoute.ExerciseEditor()
-      "stationpresetsheet", "stationsheet", "platecalc" -> NavRoute.StationPresetSheet(
+      "stationpresetsheet", "stationsheet" -> NavRoute.StationPresetSheet(
         mode = StationSheetMode.LIBRARY_MANAGE,
       )
       "exerciseselector" -> NavRoute.ExerciseSelector(

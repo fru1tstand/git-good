@@ -141,7 +141,8 @@ class TemplateBuilderScreenTest {
       }
     }
 
-    composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("Edit Workout")
+    composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("Edit Workout: Push Day")
+    composeRule.onNodeWithTag("template_builder_item_item_1_overflow_trigger").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_settings_drawer").assertIsDisplayed()
     composeRule.onNodeWithTag("template_builder_validation_summary").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_name_input").assertIsFocused()
@@ -305,6 +306,8 @@ class TemplateBuilderScreenTest {
       }
     }
 
+    composeRule.onNodeWithTag("template_builder_header_title").assertTextEquals("New Workout: Push Day")
+    composeRule.onNodeWithTag("template_builder_item_item_1_overflow_trigger").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_list")
       .performScrollToNode(hasTestTag("template_builder_range_error_item_1"))
     composeRule.onNodeWithTag("template_builder_hidden_badge_item_1").assertIsDisplayed()

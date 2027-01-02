@@ -12,7 +12,7 @@ internal data class TemplateTimeEstimate(
   val totalRestSeconds: Int,
 )
 
-/** Shared session-duration estimator accounting for timed cardio, cycles, and matched supersets. */
+/** Shared session-duration estimator accounting for timed cardio and cycles. */
 internal object TemplateDurationEstimator {
 
   private const val SECONDS_PER_REP_OR_DISTANCE_SET = 45.0
@@ -27,7 +27,6 @@ internal object TemplateDurationEstimator {
     val reactiveGoalMin: Int,
     val reactiveGoalMax: Int,
     val restSeconds: Int,
-    val supersetGroupId: String?,
   )
 
   fun estimateFromEditable(
@@ -63,7 +62,6 @@ internal object TemplateDurationEstimator {
         reactiveGoalMin = minGoal,
         reactiveGoalMax = maxGoal,
         restSeconds = max(0, restSec),
-        supersetGroupId = item.supersetGroupId,
       )
     }
     return estimateDetailsFromSpecs(specs)
@@ -93,7 +91,6 @@ internal object TemplateDurationEstimator {
         reactiveGoalMin = item.reactiveGoalMin,
         reactiveGoalMax = item.reactiveGoalMax,
         restSeconds = max(0, restSec),
-        supersetGroupId = item.supersetGroupId,
       )
     }
     return estimateDetailsFromSpecs(specs).totalMinutes
@@ -113,30 +110,13 @@ internal object TemplateDurationEstimator {
     if (specs.isEmpty()) return TemplateTimeEstimate(totalMinutes = 0, totalSeconds = 0, totalRestSeconds = 0)
     var totalSeconds = 0.0
     var totalRestSeconds = 0
-    val supersetBuckets = LinkedHashMap<String, MutableList<ItemSpec>>()
 
     for (spec in specs) {
-      val groupId = spec.supersetGroupId
-      if (groupId == null) {
-        val workSeconds = workingSecondsFor(spec)
-        val warmupSeconds = max(0, spec.warmupSetCount) * SECONDS_PER_WARMUP_SET
-        val restSec = max(0, spec.targetSetCount - 1) * spec.restSeconds
-        totalRestSeconds += restSec
-        totalSeconds += workSeconds + warmupSeconds + restSec + TRANSITION_SECONDS_PER_STATION
-      } else {
-        supersetBuckets.getOrPut(groupId) { mutableListOf() }.add(spec)
-      }
-    }
-
-    for (group in supersetBuckets.values) {
-      val workAndWarmup = group.sumOf { spec ->
-        workingSecondsFor(spec) + max(0, spec.warmupSetCount) * SECONDS_PER_WARMUP_SET
-      }
-      val maxSets = group.maxOfOrNull { max(0, it.targetSetCount) } ?: 0
-      val maxRest = group.maxOfOrNull { it.restSeconds } ?: 0
-      val roundRest = max(0, maxSets - 1) * maxRest
-      totalRestSeconds += roundRest
-      totalSeconds += workAndWarmup + roundRest + TRANSITION_SECONDS_PER_STATION
+      val workSeconds = workingSecondsFor(spec)
+      val warmupSeconds = max(0, spec.warmupSetCount) * SECONDS_PER_WARMUP_SET
+      val restSec = max(0, spec.targetSetCount - 1) * spec.restSeconds
+      totalRestSeconds += restSec
+      totalSeconds += workSeconds + warmupSeconds + restSec + TRANSITION_SECONDS_PER_STATION
     }
 
     val roundedTotal = totalSeconds.roundToInt()

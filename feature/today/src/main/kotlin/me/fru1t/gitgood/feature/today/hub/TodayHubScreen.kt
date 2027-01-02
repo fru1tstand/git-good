@@ -73,7 +73,7 @@ fun TodayHubRoute(
     viewModel.effects.collect { effect ->
       when (effect) {
         is TodayHubUiEffect.Navigate -> {
-          val wormholeKind = resolveTodayWormholeKind(effect.route)
+          val wormholeKind = effect.wormholeKind ?: resolveTodayWormholeKind(effect.route)
           if (wormholeKind != null && wormholeController != null) {
             wormholeController.trigger(wormholeKind) { onNavigate(effect.route) }
           } else {

@@ -16,20 +16,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.library.ExerciseDetail
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ManageExerciseUseCase
 import me.fru1t.gitgood.core.contracts.nav.NavResultKeys
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
-import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.model.ExerciseVersion
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
-import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.XpEconomyConfig
 import me.fru1t.gitgood.core.ui.UiLoadState
-import me.fru1t.gitgood.core.ui.displayLabel
 
 /** ViewModel for View 29: Exercise Editor & Gemini AI Creator. */
 @HiltViewModel
@@ -118,6 +114,9 @@ class ExerciseEditorViewModel @Inject constructor(
       is ExerciseEditorUiEvent.MovementVerbSelected -> actions.updateContent { it.copy(movementVerb = event.verb) }
       is ExerciseEditorUiEvent.EquipmentTypeSelected -> actions.updateContent { it.copy(equipmentType = event.equipment) }
       is ExerciseEditorUiEvent.LoadModeSelected -> actions.updateContent { it.copy(defaultLoadMode = event.loadMode) }
+      is ExerciseEditorUiEvent.DefaultImplementCountSelected -> actions.updateContent {
+        it.copy(defaultImplementCount = event.count.coerceIn(1, 2))
+      }
       is ExerciseEditorUiEvent.BodyweightFractionSelected -> actions.updateContent {
         it.copy(bodyweightFraction = event.fraction)
       }
@@ -139,10 +138,16 @@ class ExerciseEditorViewModel @Inject constructor(
       ExerciseEditorUiEvent.ClearRestOverrideClicked -> actions.updateContent { it.copy(defaultRestSeconds = null) }
 
       ExerciseEditorUiEvent.PickDefaultStationClicked -> _effects.tryEmit(
-        ExerciseEditorUiEffect.Navigate(NavRoute.StationPresetSheet(mode = StationSheetMode.DEFAULT_PICK)),
+        ExerciseEditorUiEffect.Navigate(
+          ExerciseEditorSupport.buildStationPickerRoute(actions.currentContent()),
+        ),
       )
       ExerciseEditorUiEvent.ClearDefaultStationClicked -> actions.updateContent {
-        it.copy(defaultStationPresetId = null, defaultStationLabel = null)
+        it.copy(
+          defaultStationPresetId = null,
+          defaultStationLabel = null,
+          needsStationDefaultPrompt = false,
+        )
       }
 
       is ExerciseEditorUiEvent.FamilySelected -> actions.updateContent {
@@ -279,14 +284,14 @@ class ExerciseEditorViewModel @Inject constructor(
         .getStateFlow<String?>(NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT, null)
         .collect { rawJson ->
           if (!rawJson.isNullOrBlank()) {
-            savedStateHandle.remove<String>(NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT)
-            val snapshot = runCatching {
-              Json.decodeFromString(StationSnapshot.serializer(), rawJson)
-            }.getOrNull() ?: return@collect
-            val label = snapshot.presetName?.takeIf { it.isNotBlank() }
-              ?: "${snapshot.loadMode.displayLabel()} · ${snapshot.pulleyRatio}x"
+            savedStateHandle[NavResultKeys.RESULT_SELECTED_STATION_SNAPSHOT] = null
+            val (presetId, label) = ExerciseEditorSupport.decodeStationResult(rawJson) ?: return@collect
             actions.updateContent {
-              it.copy(defaultStationPresetId = snapshot.presetId, defaultStationLabel = label)
+              it.copy(
+                defaultStationPresetId = presetId,
+                defaultStationLabel = label,
+                needsStationDefaultPrompt = false,
+              )
             }
           }
         }

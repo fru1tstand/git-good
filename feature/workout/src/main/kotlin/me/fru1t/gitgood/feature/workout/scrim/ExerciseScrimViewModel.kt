@@ -38,7 +38,7 @@ class ExerciseScrimViewModel @Inject constructor(
   private val observeExerciseScrimUseCase: ObserveExerciseScrimUseCase,
   private val mutateDraftUseCase: MutateDraftUseCase,
   completeSetUseCase: CompleteSetUseCase,
-  exerciseStore: ExerciseStore,
+  private val exerciseStore: ExerciseStore,
   private val preferencesStore: PreferencesStore,
   timerServiceController: TimerServiceController,
   savedStateHandle: SavedStateHandle,
@@ -123,7 +123,8 @@ class ExerciseScrimViewModel @Inject constructor(
       ExerciseScrimUiEvent.CommitRestInput -> builderActions.commitRestInput()
       is ExerciseScrimUiEvent.StepRestSeconds -> builderActions.stepRestSeconds(event.deltaSec)
       is ExerciseScrimUiEvent.ConfirmDraftRestOverride -> builderActions.confirmDraftRestOverride(event.restSeconds)
-      ExerciseScrimUiEvent.OpenStationSheet -> currentSuccess()?.draftExerciseId?.let {
+      ExerciseScrimUiEvent.OpenStationSheet,
+      ExerciseScrimUiEvent.OpenStationPickerClicked -> currentSuccess()?.draftExerciseId?.let {
         _effects.tryEmit(ExerciseScrimUiEffect.OpenStationPresetSheet(StationSheetMode.DRAFT_APPLY, it))
       }
 
@@ -220,6 +221,8 @@ class ExerciseScrimViewModel @Inject constructor(
           if (ctx == null) {
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Empty("Exercise not found in active draft."))
           } else {
+            val needsPrompt = exerciseStore.getExerciseWithVersions(ctx.exerciseId)
+              ?.exercise?.needsStationDefaultPrompt == true
             val mapped = ExerciseScrimUiMapper.mapToContent(
               context = ctx,
               unitSystem = unitSystem,
@@ -227,6 +230,7 @@ class ExerciseScrimViewModel @Inject constructor(
               ghostPreview = latestGhostPreview,
               activeOverlayTarget = activeOverlayTarget,
               pendingTargetPropagation = pendingTargetPropagation,
+              needsStationDefaultPrompt = needsPrompt,
             )
             _uiState.value = ExerciseScrimUiState(loadState = UiLoadState.Success(mapped))
           }

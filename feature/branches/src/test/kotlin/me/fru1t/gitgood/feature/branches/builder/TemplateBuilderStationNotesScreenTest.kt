@@ -48,6 +48,7 @@ class TemplateBuilderStationNotesScreenTest {
         exerciseId = "ex_1",
         targetSetCount = 3,
         stationPresetOverrideId = "st_2",
+        needsStationDefaultPrompt = true,
       ),
       EditableTemplateItem("i_slot", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 3),
     )
@@ -78,6 +79,12 @@ class TemplateBuilderStationNotesScreenTest {
     composeRule.onNodeWithTag("template_builder_station_i_ex").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemPickStationClicked("i_ex")))
 
+    events.clear()
+    composeRule.scrollBuilderNodeAboveFooter("template_builder_station_removed_i_ex")
+      .assertTextContains("Default station removed — Pick station", substring = true)
+      .performClick()
+    assertTrue(events.contains(TemplateBuilderUiEvent.ItemPickStationClicked("i_ex")))
+
     composeRule.scrollBuilderNodeAboveFooter("template_builder_station_reset_i_ex").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemClearStationOverride("i_ex")))
 
@@ -85,6 +92,7 @@ class TemplateBuilderStationNotesScreenTest {
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemSetupNotesChanged("i_ex", "Narrow grip")))
 
     composeRule.onNodeWithTag("template_builder_station_i_slot").assertDoesNotExist()
+    composeRule.onNodeWithTag("template_builder_station_removed_i_slot").assertDoesNotExist()
     composeRule.onNodeWithTag("template_builder_setup_notes_i_slot").assertDoesNotExist()
   }
 }

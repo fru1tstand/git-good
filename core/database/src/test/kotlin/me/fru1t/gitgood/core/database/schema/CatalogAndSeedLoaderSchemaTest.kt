@@ -44,6 +44,7 @@ import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.StarterRotationDto
 import me.fru1t.gitgood.core.model.StarterWorkoutDto
 import me.fru1t.gitgood.core.model.StarterWorkoutItemDto
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
@@ -94,9 +95,10 @@ class CatalogAndSeedLoaderSchemaTest {
           id = "preset_cable",
           name = "Dual Cable",
           pulleyRatio = 0.5,
-          implementCount = 1,
           baseWeightSi = 0.0,
           stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(2.5, 10.0)),
+          equipmentCategory = StationEquipmentCategory.CABLES,
+          supportedEquipmentTypes = setOf(EquipmentType.CABLE),
         ),
       ),
       measurementProfiles = listOf(MeasurementProfile.P01),
@@ -207,9 +209,10 @@ class CatalogAndSeedLoaderSchemaTest {
         id = "p_1",
         name = "Cable",
         pulleyRatio = 0.5,
-        implementCount = 1,
         baseWeightSi = 0.0,
         stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(2.5)),
+        equipmentCategory = StationEquipmentCategory.CABLES,
+        supportedEquipmentTypes = setOf(EquipmentType.CABLE),
       ),
     )
     catalogDao.upsertExercise(GitGoodDatabaseTestHelper.exercise(uuid = "ex_p", defaultPresetId = "p_1"))

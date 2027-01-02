@@ -8,13 +8,22 @@ import kotlinx.coroutines.test.runTest
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
 import me.fru1t.gitgood.core.model.CommitSet
 import me.fru1t.gitgood.core.model.EquipmentType
+import me.fru1t.gitgood.core.model.FrozenLoads
+import me.fru1t.gitgood.core.model.FrozenMuscleLoad
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.MajorMuscleGroup
+import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
+import me.fru1t.gitgood.core.model.PrFlags
+import me.fru1t.gitgood.core.model.PrType
+import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.SetAttributes
 import me.fru1t.gitgood.core.model.SpeedDisplayUnit
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 import me.fru1t.gitgood.core.model.UnitSystem
+import me.fru1t.gitgood.core.ui.components.MuscleSetCount
 import me.fru1t.gitgood.core.testing.common.FakeClockProvider
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
@@ -44,6 +53,7 @@ class CommitDetailSsoTTest {
       canonicalName = "Synthetic Dumbbell Curl",
       equipmentType = EquipmentType.DUMBBELL,
       defaultLoadMode = LoadMode.INDEPENDENT_PER_SIDE,
+      defaultImplementCount = 2,
     )
     val (ergEx, ergVer) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_erg_row",
@@ -54,7 +64,6 @@ class CommitDetailSsoTTest {
     val dbPreset = SyntheticFixtures.stationPreset(
       id = "preset_db_pair",
       name = "Dumbbell Pair",
-      implementCount = 2,
       stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(fine = 2.5, large = 5.0)),
     )
     val firstSecAgg = base.segments.first().sections.first()
@@ -199,5 +208,82 @@ class CommitDetailSsoTTest {
     assertEquals("65% BW", fractionalBw.anchorValueLabel)
     assertEquals("", fractionalBw.anchorUnitLabel)
     assertEquals("65% BW", fractionalBw.rawLabel)
+  }
+
+  @Test
+  fun commitDetailUiMapper_computesWorkingMuscleSetCountsPrAndPeakSets() {
+    val (chestEx, chestVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_chest",
+      canonicalName = "Bench",
+      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.CHEST to 1.0)),
+    )
+    val (backEx, backVer) = SyntheticFixtures.exerciseWithVersion(
+      id = "ex_back",
+      canonicalName = "Row",
+      ratios = MajorSubregionRatios(majorWeights = mapOf(MajorMuscleGroup.BACK to 1.0)),
+    )
+    val fam = SyntheticFixtures.exerciseFamily()
+    val base = SyntheticFixtures.commitAggregate(commitId = "c_muscles", workoutTemplateId = null, setCount = 2)
+    val sec0 = base.segments.first().sections.first()
+    val ex0 = sec0.exercises.first()
+    val warmupSet = ex0.sets.first().copy(
+      id = "cs_w",
+      exerciseVersionId = chestVer.id,
+      attributes = SetAttributes(warmup = true),
+    )
+    val workingChestSet = ex0.sets.last().copy(
+      id = "cs_c1",
+      exerciseVersionId = chestVer.id,
+      prFlags = PrFlags(setOf(PrType.ESTIMATED_MAX)),
+    )
+    val chestExAgg = ex0.copy(
+      exercise = ex0.exercise.copy(id = "ce_c", exerciseId = chestEx.uuid, exerciseVersionId = chestVer.id),
+      sets = listOf(warmupSet, workingChestSet),
+    )
+    val backExAgg = ex0.copy(
+      exercise = ex0.exercise.copy(id = "ce_b", exerciseId = backEx.uuid, exerciseVersionId = backVer.id),
+      sets = listOf(
+        ex0.sets.first().copy(id = "cs_b1", exerciseVersionId = backVer.id),
+        ex0.sets.last().copy(id = "cs_b2", exerciseVersionId = backVer.id),
+      ),
+    )
+    val aggregate = base.copy(
+      segments = listOf(
+        base.segments.first().copy(
+          segment = base.segments.first().segment.copy(
+            frozenLoads = FrozenLoads(
+              muscleLoads = listOf(
+                FrozenMuscleLoad(MajorMuscleGroup.CHEST, 20.0, 15.0, isCapacityHigh = true),
+                FrozenMuscleLoad(MajorMuscleGroup.BACK, 18.0, 22.0, isCapacityHigh = false),
+              ),
+            ),
+          ),
+          sections = listOf(sec0.copy(exercises = listOf(chestExAgg, backExAgg))),
+        ),
+      ),
+    )
+    val content = CommitDetailUiMapper.mapToReadContent(
+      aggregate = aggregate,
+      ledgerEntries = emptyList(),
+      branchNames = emptyMap(),
+      templateNames = emptyMap(),
+      unitSystem = UnitSystem.IMPERIAL,
+      currentSeasonId = SeasonId.fromLocalDate(aggregate.commit.localDate),
+      exercisesById = mapOf(
+        chestEx.uuid to ExerciseWithActiveVersion(chestEx, chestVer, fam),
+        backEx.uuid to ExerciseWithActiveVersion(backEx, backVer, fam),
+      ),
+    )
+
+    val seg = content.segments.single()
+    assertEquals(
+      listOf(
+        MuscleSetCount(MajorMuscleGroup.BACK, 2),
+        MuscleSetCount(MajorMuscleGroup.CHEST, 1),
+      ),
+      seg.muscleSetCounts,
+    )
+    assertEquals(setOf(MajorMuscleGroup.CHEST), seg.prMuscles)
+    assertEquals(setOf(MajorMuscleGroup.CHEST), seg.peakMuscles)
   }
 }

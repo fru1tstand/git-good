@@ -24,6 +24,7 @@ import me.fru1t.gitgood.core.contracts.datalab.ObserveDataLabUseCase
 import me.fru1t.gitgood.core.contracts.datalab.RunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.contracts.history.CommitStore
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
+import me.fru1t.gitgood.core.contracts.nav.LibraryTab
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.SubRegionCallerView
 import me.fru1t.gitgood.core.contracts.nav.BodyweightCallerContext
@@ -36,6 +37,8 @@ import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.EffortLevelSpec
 import me.fru1t.gitgood.core.model.SeasonId
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.ContributionDayUi
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 
 @HiltViewModel
 class TodayHubViewModel @Inject constructor(
@@ -85,7 +88,7 @@ class TodayHubViewModel @Inject constructor(
         emitNavigate(NavRoute.QuarterlyRewind(seasonId = seasonId.value))
       }
       is TodayHubUiEvent.DismissQuarterlyRollover -> dismissQuarterlyRollover(event.seasonId)
-      TodayHubUiEvent.ActiveBranchCardClicked -> emitNavigate(NavRoute.BranchesHub)
+      TodayHubUiEvent.ActiveBranchCardClicked -> emitNavigate(NavRoute.Library(LibraryTab.ROTATIONS))
       is TodayHubUiEvent.NextExpectedQuickLaunchClicked -> launchTemplateDirectly(event.templateId)
       TodayHubUiEvent.ManageRecoveryClicked -> emitNavigate(NavRoute.RecoveryWindowManager())
       is TodayHubUiEvent.InjuryCheckinClicked -> emitNavigate(NavRoute.RecoveryWindowManager(focusCheckinWindowId = event.windowId))
@@ -115,7 +118,6 @@ class TodayHubViewModel @Inject constructor(
       is TodayHubUiEvent.PinnedChartMoveUpClicked -> reorderChart(event.chartId, delta = -1)
       is TodayHubUiEvent.PinnedChartMoveDownClicked -> reorderChart(event.chartId, delta = 1)
       is TodayHubUiEvent.ContributionDayClicked -> handleContributionDayClick(event.day)
-      TodayHubUiEvent.PastQuarterlyRewindsClicked -> emitNavigate(NavRoute.QuarterlyRewind())
       is TodayHubUiEvent.SpokeClicked -> emitNavigate(event.route)
     }
   }
@@ -222,7 +224,7 @@ class TodayHubViewModel @Inject constructor(
       ) {
         is AppResult.Ok -> {
           isLaunchingDirect = false
-          emitNavigate(NavRoute.ActiveWorkout)
+          emitNavigate(NavRoute.ActiveWorkout, wormholeKind = WormholeTransitionKind.START_WORKOUT)
         }
         is AppResult.Err -> {
           isLaunchingDirect = false
@@ -286,7 +288,10 @@ class TodayHubViewModel @Inject constructor(
     else -> null
   }
 
-  private fun emitNavigate(route: NavRoute) {
-    _effects.tryEmit(TodayHubUiEffect.Navigate(route))
+  private fun emitNavigate(
+    route: NavRoute,
+    wormholeKind: WormholeTransitionKind? = null,
+  ) {
+    _effects.tryEmit(TodayHubUiEffect.Navigate(route = route, wormholeKind = wormholeKind))
   }
 }

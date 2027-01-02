@@ -16,6 +16,7 @@ import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.SpeedDisplayUnit
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
 
 @Entity(tableName = "station_presets")
@@ -27,12 +28,16 @@ data class StationPresetEntity(
   val name: String,
   @ColumnInfo(name = "pulley_ratio")
   val pulleyRatio: Double,
-  @ColumnInfo(name = "implement_count")
-  val implementCount: Int,
   @ColumnInfo(name = "base_weight_si")
   val baseWeightSi: Double,
   @ColumnInfo(name = "steps_by_unit_json")
   val stepsByUnit: Map<InputUnit, UnitIncrementSteps>,
+  @ColumnInfo(name = "equipment_category", defaultValue = "'OTHER'")
+  val equipmentCategory: StationEquipmentCategory = StationEquipmentCategory.OTHER,
+  @ColumnInfo(name = "supported_equipment_types_json", defaultValue = "'[]'")
+  val supportedEquipmentTypes: Set<EquipmentType> = emptySet(),
+  @ColumnInfo(name = "is_hidden", defaultValue = "0")
+  val isHidden: Boolean = false,
 )
 
 @Entity(
@@ -110,6 +115,10 @@ data class ExerciseEntity(
   val createdAtUtc: Long,
   @ColumnInfo(name = "preferred_speed_unit")
   val preferredSpeedUnit: SpeedDisplayUnit? = null,
+  @ColumnInfo(name = "default_implement_count", defaultValue = "1")
+  val defaultImplementCount: Int = 1,
+  @ColumnInfo(name = "needs_station_default_prompt", defaultValue = "0")
+  val needsStationDefaultPrompt: Boolean = false,
 )
 
 @Entity(

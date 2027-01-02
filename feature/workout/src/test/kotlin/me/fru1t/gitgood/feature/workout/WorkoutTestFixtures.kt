@@ -108,6 +108,7 @@ internal fun sampleActiveDraftExercise(
   preFatigueWarnings: List<SynergistPreFatigueWarning> = emptyList(),
   sets: List<ActiveDraftSetItem> = emptyList(),
   preferredSpeedUnit: SpeedDisplayUnit? = null,
+  needsStationDefaultPrompt: Boolean = false,
 ): ActiveDraftExerciseItem = ActiveDraftExerciseItem(
   draftExerciseId = draftExerciseId,
   exerciseId = exerciseId,
@@ -123,6 +124,7 @@ internal fun sampleActiveDraftExercise(
   preFatigueWarnings = preFatigueWarnings,
   sets = sets,
   preferredSpeedUnit = preferredSpeedUnit,
+  needsStationDefaultPrompt = needsStationDefaultPrompt,
 )
 
 internal fun sampleActiveDraftSection(

@@ -158,6 +158,7 @@ class TemplatePickerAndPlannerTest {
     val geminiPlan = (geminiRes as AppResult.Ok).value
     assertFalse(geminiPlan.isOfflineDeterministic)
     assertEquals(1, h.geminiGateway.recordedWorkoutPlanCalls.size)
+    assertTrue(geminiPlan.exercises.all { !it.isSupersetPartner && it.supersetGroupIndex == null })
 
     // Gemini branch proposal rejects < 2 templates
     h.geminiGateway.branchProposalResponse = AppResult.Ok(
@@ -198,6 +199,7 @@ class TemplatePickerAndPlannerTest {
     assertTrue(validBranchRes is AppResult.Ok)
     val proposal = (validBranchRes as AppResult.Ok).value
     assertEquals(2, proposal.templates.size)
+    assertTrue(proposal.templates.flatMap { it.items }.all { it.supersetGroupId == null })
 
     val savedBranchId = (h.manageBranchUseCase.saveBranchProposalAtomic(proposal, setActive = true) as AppResult.Ok).value
     assertEquals(savedBranchId, h.preferencesStore.getPreferences().activeBranchId)

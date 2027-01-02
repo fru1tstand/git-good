@@ -128,6 +128,45 @@ internal fun TemplateBuilderStationNotesSection(
       }
     }
 
+    if (item.needsStationDefaultPrompt) {
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Surface(
+          onClick = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            onEvent(TemplateBuilderUiEvent.ItemPickStationClicked(item.localId))
+          },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = colors.legendarySoftFill,
+          border = BorderStroke(1.dp, colors.legendarySoftBorder),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .testTag("template_builder_station_removed_${item.localId}"),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          ) {
+            GitGoodIcon(
+              icon = GitGoodIconType.WARNING,
+              contentDescription = null,
+              tint = colors.legendaryHi,
+              size = 15.dp,
+            )
+            Text(
+              text = "Default station removed — Pick station",
+              style = typography.labelSm.copy(fontWeight = FontWeight.SemiBold),
+              color = colors.legendaryHi,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+    }
+
     OutlinedTextField(
       value = item.setupNotesText,
       onValueChange = { onEvent(TemplateBuilderUiEvent.ItemSetupNotesChanged(item.localId, it)) },

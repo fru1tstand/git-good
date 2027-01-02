@@ -119,6 +119,8 @@ internal object ManageExerciseMutationSupport {
         defaultStationPresetId = draft.defaultStationPresetId,
         createdAtUtc = nowUtc,
         preferredSpeedUnit = draft.preferredSpeedUnit,
+        defaultImplementCount = draft.defaultImplementCount,
+        needsStationDefaultPrompt = false,
       )
       val version = ExerciseVersion(
         id = verId,
@@ -159,12 +161,14 @@ internal object ManageExerciseMutationSupport {
     val systemicChanged = abs(active.systemicCostFactor - draft.systemicCostFactor) > 1e-6
     val loadModeChanged = detail.exercise.defaultLoadMode != draft.defaultLoadMode
     val bwFractionChanged = abs(detail.exercise.bodyweightFraction - draft.bodyweightFraction) > 1e-6
+    val implementCountChanged = detail.exercise.defaultImplementCount != draft.defaultImplementCount
     val structuralChanged = ratiosChanged ||
       profileChanged ||
       familyChanged ||
       systemicChanged ||
       loadModeChanged ||
-      bwFractionChanged
+      bwFractionChanged ||
+      implementCountChanged
 
     if (!hasCommits || !structuralChanged) {
       val updatedVersion = if (!hasCommits && structuralChanged) {
@@ -191,6 +195,12 @@ internal object ManageExerciseMutationSupport {
         defaultRestSeconds = draft.defaultRestSeconds,
         defaultStationPresetId = draft.defaultStationPresetId,
         preferredSpeedUnit = draft.preferredSpeedUnit,
+        defaultImplementCount = draft.defaultImplementCount,
+        needsStationDefaultPrompt = if (draft.defaultStationPresetId != null) {
+          false
+        } else {
+          detail.exercise.needsStationDefaultPrompt
+        },
       )
       exerciseStore.upsertExerciseAndVersion(updatedExercise, updatedVersion)
       return AppResult.Ok(
@@ -232,16 +242,25 @@ internal object ManageExerciseMutationSupport {
       defaultRestSeconds = draft.defaultRestSeconds,
       defaultStationPresetId = draft.defaultStationPresetId,
       preferredSpeedUnit = draft.preferredSpeedUnit,
+      defaultImplementCount = draft.defaultImplementCount,
+      needsStationDefaultPrompt = if (draft.defaultStationPresetId != null) {
+        false
+      } else {
+        detail.exercise.needsStationDefaultPrompt
+      },
     )
     exerciseStore.upsertExerciseAndVersion(updatedExercise, newVersion)
 
     val anchorUnitClassChanged =
       active.measurementProfile.anchorUnitClass != draft.measurementProfile.anchorUnitClass
-    val divisorChanged =
-      abs(detail.exercise.defaultLoadMode.activeLimbDivisor - draft.defaultLoadMode.activeLimbDivisor) > 1e-6
+    val oldLoadScale =
+      detail.exercise.defaultImplementCount.toDouble() / detail.exercise.defaultLoadMode.activeLimbDivisor
+    val newLoadScale =
+      draft.defaultImplementCount.toDouble() / draft.defaultLoadMode.activeLimbDivisor
+    val loadScaleChanged = abs(oldLoadScale - newLoadScale) > 1e-6
     val calibrationCarriedOver = !anchorUnitClassChanged &&
       !familyChanged &&
-      !divisorChanged &&
+      !loadScaleChanged &&
       !bwFractionChanged
     if (!calibrationCarriedOver) {
       ManageExerciseReferenceHelper.resetExerciseCalibration(detail.exercise.uuid, calibrationStore, nowUtc)

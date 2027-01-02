@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,13 +19,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -35,8 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.fru1t.gitgood.core.model.TemplateItemType
-import me.fru1t.gitgood.core.ui.OverflowMenuAction
-import me.fru1t.gitgood.core.ui.RowOverflowFallbackMenu
 import me.fru1t.gitgood.core.ui.components.GitGoodIcon
 import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.components.ObsidianCard
@@ -47,7 +39,6 @@ import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 @Composable
 internal fun TemplateBuilderSectionBlock(
   item: TemplateBuilderItemUi,
-  supersetSlotIndex: Int,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
   cardInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -56,26 +47,11 @@ internal fun TemplateBuilderSectionBlock(
   val typography = GitGoodTheme.typography
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
-  val supersetAccent = colors.supersetColor(supersetSlotIndex)
   val displayTitle = item.customSectionTitle.takeIf { it.isNotBlank() } ?: item.title
-  val subtitleText = buildString {
-    append(item.subtitle)
-    if (item.isGroupedInSuperset) append(" · Superset")
-  }
-  val containerColor = if (item.isGroupedInSuperset) {
-    supersetAccent.copy(alpha = 0.06f).compositeOver(colors.card)
-  } else {
-    colors.card
-  }
-  val borderColor = if (item.isGroupedInSuperset) {
-    colors.softBorder(supersetAccent, 0.45f)
-  } else {
-    colors.border
-  }
 
   ObsidianCard(
-    containerColor = containerColor,
-    borderColor = borderColor,
+    containerColor = colors.card,
+    borderColor = colors.border,
     cornerRadius = GitGoodRadii.md,
     contentPadding = PaddingValues(0.dp),
     modifier = modifier
@@ -87,15 +63,6 @@ internal fun TemplateBuilderSectionBlock(
         .fillMaxWidth()
         .clip(RoundedCornerShape(GitGoodRadii.md))
         .indication(cardInteractionSource, ripple())
-        .drawBehind {
-          if (item.isGroupedInSuperset) {
-            drawRect(
-              color = supersetAccent,
-              topLeft = Offset.Zero,
-              size = Size(3.dp.toPx(), size.height),
-            )
-          }
-        }
         .padding(10.dp),
     ) {
       Column(
@@ -104,7 +71,7 @@ internal fun TemplateBuilderSectionBlock(
       ) {
         WorkoutSectionHeaderRow(
           title = displayTitle,
-          subtitle = subtitleText,
+          subtitle = item.subtitle,
           restSeconds = null,
           isSupersetGroup = false,
           titleStyle = typography.titleMd.copy(
@@ -119,58 +86,31 @@ internal fun TemplateBuilderSectionBlock(
             .testTag("template_builder_section_header_${item.localId}"),
           trailingContent = {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+              val isExactExercise = item.itemType == TemplateItemType.EXACT_EXERCISE
+              IconButton(
+                onClick = {
+                  focusManager.clearFocus()
+                  keyboardController?.hide()
+                  if (isExactExercise) {
+                    onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(item.localId))
+                  } else {
+                    onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId))
+                  }
+                },
+                modifier = Modifier
+                  .size(36.dp)
+                  .testTag("template_builder_remove_${item.localId}"),
               ) {
-                if (item.isGroupedInSuperset || item.canPairWithNext) {
-                  RowOverflowFallbackMenu(
-                    actions = listOf(
-                      OverflowMenuAction(
-                        id = "superset",
-                        label = if (item.isGroupedInSuperset) "Ungroup Superset" else "Pair Superset",
-                      ),
-                    ),
-                    onActionClick = {
-                      focusManager.clearFocus()
-                      keyboardController?.hide()
-                      if (item.isGroupedInSuperset) {
-                        onEvent(TemplateBuilderUiEvent.ItemUngroupSuperset(item.localId))
-                      } else {
-                        onEvent(TemplateBuilderUiEvent.ItemToggleSupersetWithNext(item.localId))
-                      }
-                    },
-                    tagPrefix = "template_builder_item_${item.localId}",
-                    triggerContentDescription = "More actions for $displayTitle",
-                    compact = true,
-                  )
-                }
-                val isExactExercise = item.itemType == TemplateItemType.EXACT_EXERCISE
-                IconButton(
-                  onClick = {
-                    focusManager.clearFocus()
-                    keyboardController?.hide()
-                    if (isExactExercise) {
-                      onEvent(TemplateBuilderUiEvent.ClearExerciseToSlot(item.localId))
-                    } else {
-                      onEvent(TemplateBuilderUiEvent.ItemRemoved(item.localId))
-                    }
+                GitGoodIcon(
+                  icon = GitGoodIconType.CLOSE,
+                  contentDescription = if (isExactExercise) {
+                    "Clear $displayTitle back to muscle slot"
+                  } else {
+                    "Remove $displayTitle"
                   },
-                  modifier = Modifier
-                    .size(36.dp)
-                    .testTag("template_builder_remove_${item.localId}"),
-                ) {
-                  GitGoodIcon(
-                    icon = GitGoodIconType.CLOSE,
-                    contentDescription = if (isExactExercise) {
-                      "Clear $displayTitle back to muscle slot"
-                    } else {
-                      "Remove $displayTitle"
-                    },
-                    tint = colors.inkMuted,
-                    size = 18.dp,
-                  )
-                }
+                  tint = colors.inkMuted,
+                  size = 18.dp,
+                )
               }
             }
           },

@@ -83,6 +83,7 @@ data class ActiveDraftExerciseItem(
   val preFatigueWarnings: List<SynergistPreFatigueWarning> = emptyList(),
   val sets: List<ActiveDraftSetItem>,
   val preferredSpeedUnit: SpeedDisplayUnit? = null,
+  val needsStationDefaultPrompt: Boolean = false,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

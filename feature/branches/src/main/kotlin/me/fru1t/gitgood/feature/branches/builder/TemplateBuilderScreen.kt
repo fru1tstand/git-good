@@ -166,18 +166,6 @@ fun TemplateBuilderScreenContent(
             .fillMaxWidth(),
           onRetry = { onEvent(TemplateBuilderUiEvent.RetryLoad) },
         ) { content ->
-          val supersetSlotByGroupId = remember(content.items) {
-            val map = LinkedHashMap<String, Int>()
-            var seq = 0
-            content.items.forEach { item ->
-              val gid = item.supersetGroupId
-              if (gid != null && !map.containsKey(gid)) {
-                map[gid] = seq++
-              }
-            }
-            map
-          }
-
           val dragController = rememberTemplateBuilderDragController()
 
           Box(
@@ -212,7 +200,6 @@ fun TemplateBuilderScreenContent(
                     item = item,
                     itemIndex = index,
                     items = content.items,
-                    supersetSlotIndex = item.supersetGroupId?.let { supersetSlotByGroupId[it] } ?: 0,
                     controller = dragController,
                     onEvent = onEvent,
                     modifier = templateBuilderAnimateItem(),
@@ -232,7 +219,6 @@ fun TemplateBuilderScreenContent(
 
             TemplateBuilderDragOverlayLayer(
               items = content.items,
-              supersetSlotByGroupId = supersetSlotByGroupId,
               controller = dragController,
             )
           }

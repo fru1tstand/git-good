@@ -68,6 +68,36 @@ enum class EquipmentType {
   OTHER,
 }
 
+/** Equipment grouping displayed in Station Picker and Station Manager (`Views 9`). */
+@Serializable
+enum class StationEquipmentCategory(val displayName: String) {
+  BARBELLS("Barbells"),
+  DUMBBELLS("Dumbbells"),
+  KETTLEBELLS("Kettlebells"),
+  CABLES("Cables"),
+  MACHINES("Machines"),
+  PNEUMATIC("Pneumatic (PSI)"),
+  BODYWEIGHT_BELT("Bodyweight & Belt"),
+  OTHER("Other"),
+}
+
+/** Maps an [EquipmentType] to its canonical [StationEquipmentCategory]. */
+fun EquipmentType.defaultStationCategory(): StationEquipmentCategory = when (this) {
+  EquipmentType.BARBELL, EquipmentType.EZ_BAR, EquipmentType.TRAP_BAR ->
+    StationEquipmentCategory.BARBELLS
+  EquipmentType.DUMBBELL -> StationEquipmentCategory.DUMBBELLS
+  EquipmentType.KETTLEBELL -> StationEquipmentCategory.KETTLEBELLS
+  EquipmentType.CABLE -> StationEquipmentCategory.CABLES
+  EquipmentType.PIN_STACK_MACHINE,
+  EquipmentType.PLATE_LOADED_MACHINE,
+  EquipmentType.SMITH_MACHINE,
+  EquipmentType.SLED -> StationEquipmentCategory.MACHINES
+  EquipmentType.PNEUMATIC_MACHINE -> StationEquipmentCategory.PNEUMATIC
+  EquipmentType.BODYWEIGHT, EquipmentType.PLATE, EquipmentType.SUSPENSION ->
+    StationEquipmentCategory.BODYWEIGHT_BELT
+  else -> StationEquipmentCategory.OTHER
+}
+
 /** Secondary non-resistance apparatus tags associated with an [Exercise]. */
 @Serializable
 enum class FixtureTag {

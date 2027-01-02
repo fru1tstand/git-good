@@ -18,6 +18,7 @@ import me.fru1t.gitgood.core.model.MajorSubregionRatios
 import me.fru1t.gitgood.core.model.MeasurementProfile
 import me.fru1t.gitgood.core.model.MovementVerb
 import me.fru1t.gitgood.core.model.ReactiveDimension
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.TemplateItem
 import me.fru1t.gitgood.core.model.TemplateItemType
 import me.fru1t.gitgood.core.model.UnitIncrementSteps
@@ -40,8 +41,9 @@ class DualLoadAndSwapSplitTest {
     val dbPairPreset = SyntheticFixtures.stationPreset(
       id = "preset_db_pair",
       name = "Dumbbell Pair",
-      implementCount = 2,
       stepsByUnit = mapOf(InputUnit.KG to UnitIncrementSteps(fine = 2.0, large = 10.0)),
+      equipmentCategory = StationEquipmentCategory.DUMBBELLS,
+      supportedEquipmentTypes = setOf(EquipmentType.DUMBBELL),
     )
     h.exerciseStore.upsertStationPreset(dbPairPreset)
     val (symDbEx, symDbVer) = SyntheticFixtures.exerciseWithVersion(
@@ -50,6 +52,7 @@ class DualLoadAndSwapSplitTest {
       familyId = "fam_press_1",
       equipmentType = EquipmentType.DUMBBELL,
       defaultLoadMode = LoadMode.SYMMETRIC_PER_SIDE,
+      defaultImplementCount = 2,
     )
     h.exerciseStore.upsertExerciseAndVersion(symDbEx.copy(defaultStationPresetId = dbPairPreset.id), symDbVer)
 
@@ -78,6 +81,15 @@ class DualLoadAndSwapSplitTest {
       .segments.single().sections.single().exercises.single().sets.single()
     assertEquals(40.0, commitSet.effectiveLoadSi, 1e-6)
     assertEquals(20.0, commitSet.perSideEffectiveLoadSi, 1e-6)
+
+    // Verify preset == null fallback still preserves exercise.defaultImplementCount = 2
+    val noPresetStation = WorkoutAnalyticsHelpers.resolveStationSnapshot(
+      exercise = symDbEx.copy(defaultStationPresetId = null),
+      activeVersion = symDbVer,
+      presetsById = emptyMap(),
+      unitSystem = UnitSystem.METRIC,
+    )
+    assertEquals(2, noPresetStation.implementCount)
   }
 
   @Test

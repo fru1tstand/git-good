@@ -69,6 +69,7 @@ data class TemplateItem(
   val targetZone: CardioZone? = null,
   val stationPresetOverrideId: String? = null,
   val setupNotesOverride: String? = null,
+  val needsStationDefaultPrompt: Boolean = false,
 )
 
 /** Lifecycle status of a [BranchCycle]. */

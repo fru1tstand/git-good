@@ -51,6 +51,7 @@ internal object ExerciseEditorStateBuilder {
         movementVerb = ex.movementVerb,
         equipmentType = ex.equipmentType,
         defaultLoadMode = ex.defaultLoadMode,
+        defaultImplementCount = ex.defaultImplementCount.coerceIn(1, 2),
         bodyweightFraction = ex.bodyweightFraction,
         fixtures = ex.fixtures.toSet(),
         isHidden = ex.isHidden,
@@ -61,6 +62,7 @@ internal object ExerciseEditorStateBuilder {
         defaultStationLabel = ex.defaultStationPresetId?.let { id ->
           presets.firstOrNull { it.id == id }?.name
         },
+        needsStationDefaultPrompt = ex.needsStationDefaultPrompt,
         familyId = ver.familyId,
         families = families,
         stationPresets = presets,

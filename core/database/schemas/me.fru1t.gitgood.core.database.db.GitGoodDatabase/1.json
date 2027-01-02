@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "bb2fcd8550cad024b34a0ed8917d27a8",
+    "identityHash": "a1b465c2607b976e35cef0945a5ac136",
     "entities": [
       {
         "tableName": "station_presets",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `pulley_ratio` REAL NOT NULL, `implement_count` INTEGER NOT NULL, `base_weight_si` REAL NOT NULL, `steps_by_unit_json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `pulley_ratio` REAL NOT NULL, `base_weight_si` REAL NOT NULL, `steps_by_unit_json` TEXT NOT NULL, `equipment_category` TEXT NOT NULL DEFAULT 'OTHER', `supported_equipment_types_json` TEXT NOT NULL DEFAULT '[]', `is_hidden` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -27,12 +27,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "implementCount",
-            "columnName": "implement_count",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
             "fieldPath": "baseWeightSi",
             "columnName": "base_weight_si",
             "affinity": "REAL",
@@ -43,6 +37,27 @@
             "columnName": "steps_by_unit_json",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "equipmentCategory",
+            "columnName": "equipment_category",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'OTHER'"
+          },
+          {
+            "fieldPath": "supportedEquipmentTypes",
+            "columnName": "supported_equipment_types_json",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'[]'"
+          },
+          {
+            "fieldPath": "isHidden",
+            "columnName": "is_hidden",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -107,7 +122,7 @@
       },
       {
         "tableName": "exercises",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `canonical_name` TEXT NOT NULL, `catalog_slug` TEXT, `synonyms_json` TEXT NOT NULL, `active_version_id` TEXT NOT NULL, `movement_verb` TEXT NOT NULL, `equipment_type` TEXT NOT NULL, `default_load_mode` TEXT NOT NULL, `bodyweight_fraction` REAL NOT NULL, `fixtures_json` TEXT NOT NULL, `is_hidden` INTEGER NOT NULL, `is_user_edited` INTEGER NOT NULL, `setup_notes` TEXT, `default_rest_seconds` INTEGER, `default_station_preset_id` TEXT, `created_at_utc` INTEGER NOT NULL, `preferred_speed_unit` TEXT, PRIMARY KEY(`uuid`), FOREIGN KEY(`default_station_preset_id`) REFERENCES `station_presets`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `canonical_name` TEXT NOT NULL, `catalog_slug` TEXT, `synonyms_json` TEXT NOT NULL, `active_version_id` TEXT NOT NULL, `movement_verb` TEXT NOT NULL, `equipment_type` TEXT NOT NULL, `default_load_mode` TEXT NOT NULL, `bodyweight_fraction` REAL NOT NULL, `fixtures_json` TEXT NOT NULL, `is_hidden` INTEGER NOT NULL, `is_user_edited` INTEGER NOT NULL, `setup_notes` TEXT, `default_rest_seconds` INTEGER, `default_station_preset_id` TEXT, `created_at_utc` INTEGER NOT NULL, `preferred_speed_unit` TEXT, `default_implement_count` INTEGER NOT NULL DEFAULT 1, `needs_station_default_prompt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`uuid`), FOREIGN KEY(`default_station_preset_id`) REFERENCES `station_presets`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "uuid",
@@ -205,6 +220,20 @@
             "fieldPath": "preferredSpeedUnit",
             "columnName": "preferred_speed_unit",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "defaultImplementCount",
+            "columnName": "default_implement_count",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "needsStationDefaultPrompt",
+            "columnName": "needs_station_default_prompt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -651,7 +680,7 @@
       },
       {
         "tableName": "template_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `template_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `item_type` TEXT NOT NULL, `exercise_id` TEXT, `slot_family_id` TEXT, `slot_major_muscle_id` TEXT, `slot_sub_region_id` TEXT, `slot_movement_verb` TEXT, `custom_section_title` TEXT, `target_set_count` INTEGER NOT NULL, `reactive_goal_min` INTEGER NOT NULL, `reactive_goal_max` INTEGER NOT NULL, `warmup_set_count` INTEGER NOT NULL, `warmup_flags_json` TEXT NOT NULL, `rest_seconds_override` INTEGER, `superset_group_id` TEXT, `target_zone` TEXT, `station_preset_override_id` TEXT, `setup_notes_override` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`template_id`) REFERENCES `workout_templates`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `template_id` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `item_type` TEXT NOT NULL, `exercise_id` TEXT, `slot_family_id` TEXT, `slot_major_muscle_id` TEXT, `slot_sub_region_id` TEXT, `slot_movement_verb` TEXT, `custom_section_title` TEXT, `target_set_count` INTEGER NOT NULL, `reactive_goal_min` INTEGER NOT NULL, `reactive_goal_max` INTEGER NOT NULL, `warmup_set_count` INTEGER NOT NULL, `warmup_flags_json` TEXT NOT NULL, `rest_seconds_override` INTEGER, `superset_group_id` TEXT, `target_zone` TEXT, `station_preset_override_id` TEXT, `setup_notes_override` TEXT, `needs_station_default_prompt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), FOREIGN KEY(`template_id`) REFERENCES `workout_templates`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -761,6 +790,13 @@
             "fieldPath": "setupNotesOverride",
             "columnName": "setup_notes_override",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "needsStationDefaultPrompt",
+            "columnName": "needs_station_default_prompt",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -3181,7 +3217,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bb2fcd8550cad024b34a0ed8917d27a8')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a1b465c2607b976e35cef0945a5ac136')"
     ]
   }
 }

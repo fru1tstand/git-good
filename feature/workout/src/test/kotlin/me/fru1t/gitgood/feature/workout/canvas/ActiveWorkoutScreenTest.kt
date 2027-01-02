@@ -91,6 +91,7 @@ class ActiveWorkoutScreenTest {
         SynergistPreFatigueWarning(MajorMuscleGroup.BACK, -0.7, 0.88, "BACK pre-fatigued", readinessPct = 39f),
       ),
       sets = allSets,
+      needsStationDefaultPrompt = tier0NoBaseline,
     )
     val total = allSets.size
     val draft = sampleActiveDraftState(
@@ -150,6 +151,11 @@ class ActiveWorkoutScreenTest {
     composeRule.onNodeWithTag("workout_canvas_list")
       .performScrollToNode(hasTestTag("workout_missing_bw_banner"))
     composeRule.onNodeWithTag("workout_missing_bw_banner").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("workout_canvas_list")
+      .performScrollToNode(hasTestTag("workout_station_prompt_dex_1"))
+    composeRule.onNodeWithTag("workout_station_prompt_dex_1_button").performClick()
+    assertTrue(events.contains(ActiveWorkoutUiEvent.OpenStationPickerClicked("dex_1")))
 
     // DONE! hidden while planned set remains
     composeRule.onNodeWithTag("workout_footer_done_button").assertDoesNotExist()

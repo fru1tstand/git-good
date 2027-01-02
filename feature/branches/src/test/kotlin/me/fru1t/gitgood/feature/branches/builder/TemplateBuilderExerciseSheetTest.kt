@@ -40,7 +40,7 @@ class TemplateBuilderExerciseSheetTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun inlineExerciseCardAt344dp_rendersFoldedSteppersDirectRemoveSupersetMenuAndLiveRest() {
+  fun inlineExerciseCardAt344dp_rendersFoldedSteppersDirectRemoveNoOverflowAndLiveRest() {
     val fam = SyntheticFixtures.exerciseFamily("fam_1", "Bench", MajorMuscleGroup.CHEST, ReactiveDimension.REPS)
     val (ex1, ver1) = SyntheticFixtures.exerciseWithVersion("ex_1", canonicalName = "Incline Barbell Bench Press", familyId = "fam_1")
     val (ex2, ver2) = SyntheticFixtures.exerciseWithVersion("ex_2", canonicalName = "Cable Fly", familyId = "fam_1")
@@ -80,11 +80,10 @@ class TemplateBuilderExerciseSheetTest {
 
     val cardBounds = composeRule.onNodeWithTag("template_builder_item_i1").fetchSemanticsNode().boundsInRoot
     val removeBounds = composeRule.onNodeWithTag("template_builder_remove_i1").fetchSemanticsNode().boundsInRoot
-    val overflowBounds = composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").fetchSemanticsNode().boundsInRoot
+    composeRule.onNodeWithTag("template_builder_item_i1_overflow_trigger").assertDoesNotExist()
     val setsPlusBounds = composeRule.onNodeWithTag("template_builder_sets_plus_i1").fetchSemanticsNode().boundsInRoot
     val minPlusBounds = composeRule.onNodeWithTag("template_builder_min_reps_plus_i1").fetchSemanticsNode().boundsInRoot
     val maxPlusBounds = composeRule.onNodeWithTag("template_builder_max_reps_plus_i1").fetchSemanticsNode().boundsInRoot
-    assertTrue(overflowBounds.right <= removeBounds.left)
     assertTrue(removeBounds.right <= cardBounds.right)
     assertTrue(setsPlusBounds.height >= 39.5f * composeRule.density.density)
     assertTrue(minPlusBounds.right <= cardBounds.right)
@@ -96,10 +95,6 @@ class TemplateBuilderExerciseSheetTest {
     composeRule.scrollBuilderNodeAboveFooter("template_builder_rest_i1_input").performTextReplacement("95")
     composeRule.waitForIdle()
     assertTrue(events.contains(TemplateBuilderUiEvent.ItemRestOverrideSet("i1", 95)))
-
-    composeRule.scrollBuilderNodeAboveFooter("template_builder_item_i1_overflow_trigger").performClick()
-    composeRule.onNodeWithTag("template_builder_item_i1_overflow_superset").performClick()
-    assertTrue(events.contains(TemplateBuilderUiEvent.ItemToggleSupersetWithNext("i1")))
 
     composeRule.scrollBuilderNodeAboveFooter("template_builder_remove_i1").performClick()
     assertTrue(events.contains(TemplateBuilderUiEvent.ClearExerciseToSlot("i1")))

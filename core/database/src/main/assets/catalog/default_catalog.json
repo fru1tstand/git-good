@@ -1,11 +1,10 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "stationPresets": [
     {
       "id": "preset_barbell_standard",
       "name": "Barbell Standard",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -16,13 +15,18 @@
           "fine": 2.5,
           "large": 20
         }
-      }
+      },
+      "equipmentCategory": "BARBELLS",
+      "supportedEquipmentTypes": [
+        "BARBELL",
+        "TRAP_BAR",
+        "OTHER"
+      ]
     },
     {
       "id": "preset_barbell_landmine",
       "name": "Barbell Landmine / Sleeve",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -33,13 +37,16 @@
           "fine": 1.25,
           "large": 10
         }
-      }
+      },
+      "equipmentCategory": "BARBELLS",
+      "supportedEquipmentTypes": [
+        "BARBELL"
+      ]
     },
     {
       "id": "preset_ez_bar_standard",
       "name": "EZ-Bar Standard",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -50,13 +57,16 @@
           "fine": 2.5,
           "large": 10
         }
-      }
+      },
+      "equipmentCategory": "BARBELLS",
+      "supportedEquipmentTypes": [
+        "EZ_BAR"
+      ]
     },
     {
-      "id": "preset_dumbbell_pair",
-      "name": "Dumbbell Pair (Enter 1 DB)",
+      "id": "preset_dumbbell",
+      "name": "Dumbbell",
       "pulleyRatio": 1,
-      "implementCount": 2,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -67,64 +77,35 @@
           "fine": 1,
           "large": 2
         }
-      }
+      },
+      "equipmentCategory": "DUMBBELLS",
+      "supportedEquipmentTypes": [
+        "DUMBBELL",
+        "OTHER"
+      ]
     },
     {
-      "id": "preset_dumbbell_single",
-      "name": "Single Dumbbell",
+      "id": "preset_kettlebell",
+      "name": "Kettlebell",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
-        "LB": {
-          "fine": 2.5,
-          "large": 5
-        },
         "KG": {
-          "fine": 1,
-          "large": 2
-        }
-      }
-    },
-    {
-      "id": "preset_dual_cable",
-      "name": "Dual Cable (2:1 Pulley, Enter 1 Stack)",
-      "pulleyRatio": 0.5,
-      "implementCount": 2,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
-        "LB": {
-          "fine": 2.5,
-          "large": 10
+          "fine": 4
         },
-        "KG": {
-          "fine": 1.25,
-          "large": 5
-        }
-      }
-    },
-    {
-      "id": "preset_single_cable",
-      "name": "Single Cable (2:1 Pulley)",
-      "pulleyRatio": 0.5,
-      "implementCount": 1,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
         "LB": {
-          "fine": 2.5,
-          "large": 10
-        },
-        "KG": {
-          "fine": 1.25,
-          "large": 5
+          "fine": 5
         }
-      }
+      },
+      "equipmentCategory": "KETTLEBELLS",
+      "supportedEquipmentTypes": [
+        "KETTLEBELL"
+      ]
     },
     {
       "id": "preset_cable_stack",
       "name": "Cable Stack (1:1 Pulley)",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -135,13 +116,36 @@
           "fine": 1.25,
           "large": 5
         }
-      }
+      },
+      "equipmentCategory": "CABLES",
+      "supportedEquipmentTypes": [
+        "CABLE"
+      ]
+    },
+    {
+      "id": "preset_cable_2to1",
+      "name": "Cable (2:1 Pulley)",
+      "pulleyRatio": 0.5,
+      "baseWeightSi": 0,
+      "stepsByUnit": {
+        "LB": {
+          "fine": 2.5,
+          "large": 10
+        },
+        "KG": {
+          "fine": 1.25,
+          "large": 5
+        }
+      },
+      "equipmentCategory": "CABLES",
+      "supportedEquipmentTypes": [
+        "CABLE"
+      ]
     },
     {
       "id": "preset_pin_stack_machine",
       "name": "Pin-Stack Machine",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -152,13 +156,16 @@
           "fine": 2.5,
           "large": 7.5
         }
-      }
+      },
+      "equipmentCategory": "MACHINES",
+      "supportedEquipmentTypes": [
+        "PIN_STACK_MACHINE"
+      ]
     },
     {
       "id": "preset_plate_loaded_machine",
       "name": "Plate-Loaded Machine / Sled",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -169,13 +176,37 @@
           "fine": 2.5,
           "large": 20
         }
-      }
+      },
+      "equipmentCategory": "MACHINES",
+      "supportedEquipmentTypes": [
+        "PLATE_LOADED_MACHINE",
+        "SLED"
+      ]
+    },
+    {
+      "id": "preset_smith_machine",
+      "name": "Smith Machine",
+      "pulleyRatio": 1,
+      "baseWeightSi": 0,
+      "stepsByUnit": {
+        "LB": {
+          "fine": 5,
+          "large": 50
+        },
+        "KG": {
+          "fine": 2.5,
+          "large": 20
+        }
+      },
+      "equipmentCategory": "MACHINES",
+      "supportedEquipmentTypes": [
+        "SMITH_MACHINE"
+      ]
     },
     {
       "id": "preset_plate_belt",
       "name": "Plate / Weight Belt (± Added Load)",
       "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "LB": {
@@ -186,80 +217,29 @@
           "fine": 1.25,
           "large": 10
         }
-      }
+      },
+      "equipmentCategory": "BODYWEIGHT_BELT",
+      "supportedEquipmentTypes": [
+        "BODYWEIGHT",
+        "PLATE",
+        "SUSPENSION"
+      ]
     },
     {
-      "id": "preset_smith_machine",
-      "name": "Smith Machine",
+      "id": "preset_pneumatic",
+      "name": "Pneumatic Machine (PSI)",
       "pulleyRatio": 1,
-      "implementCount": 1,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
-        "LB": {
-          "fine": 5,
-          "large": 50
-        },
-        "KG": {
-          "fine": 2.5,
-          "large": 20
-        }
-      }
-    },
-    {
-      "id": "preset_pneumatic_single",
-      "name": "Pneumatic Machine — Single Readout (PSI)",
-      "pulleyRatio": 1,
-      "implementCount": 1,
       "baseWeightSi": 0,
       "stepsByUnit": {
         "PSI": {
           "fine": 1,
           "large": 5
         }
-      }
-    },
-    {
-      "id": "preset_pneumatic_dual",
-      "name": "Pneumatic Machine — Dual Column (PSI)",
-      "pulleyRatio": 1,
-      "implementCount": 2,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
-        "PSI": {
-          "fine": 1,
-          "large": 5
-        }
-      }
-    },
-    {
-      "id": "preset_kettlebell_single",
-      "name": "Single Kettlebell",
-      "pulleyRatio": 1,
-      "implementCount": 1,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
-        "KG": {
-          "fine": 4
-        },
-        "LB": {
-          "fine": 5
-        }
-      }
-    },
-    {
-      "id": "preset_kettlebell_pair",
-      "name": "Kettlebell Pair (Enter 1 KB)",
-      "pulleyRatio": 1,
-      "implementCount": 2,
-      "baseWeightSi": 0,
-      "stepsByUnit": {
-        "KG": {
-          "fine": 4
-        },
-        "LB": {
-          "fine": 5
-        }
-      }
+      },
+      "equipmentCategory": "PNEUMATIC",
+      "supportedEquipmentTypes": [
+        "PNEUMATIC_MACHINE"
+      ]
     }
   ],
   "measurementProfiles": [
@@ -1005,7 +985,8 @@
         "Barbell Back Squat",
         "Back Squat",
         "Barbell Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_romanian_deadlift",
@@ -1033,7 +1014,8 @@
       "aliases": [
         "RDL",
         "Barbell Romanian Deadlift"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_leg_press",
@@ -1058,7 +1040,8 @@
       "aliases": [
         "Leg Press",
         "Seated Leg Press Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_bulgarian_split_squat",
@@ -1067,7 +1050,7 @@
       "familyId": "fam_squat",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -1086,7 +1069,8 @@
       "aliases": [
         "Rear-Foot-Elevated Split Squat",
         "Bulgarian Split Squat"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_machine_leg_extension",
@@ -1113,7 +1097,8 @@
         "Leg Extensions",
         "Quad Extension",
         "Leg Extension Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_leg_curl",
@@ -1139,7 +1124,8 @@
         "Leg Curl",
         "Seated Hamstring Curl",
         "Seated Leg Curl Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_calf_raise",
@@ -1164,7 +1150,8 @@
       "aliases": [
         "Machine Standing Calf Raise",
         "Standing Calf Raise Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_hip_thrust",
@@ -1192,7 +1179,8 @@
       "aliases": [
         "Hip Thrust",
         "BB Hip Thrust"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_front_squat",
@@ -1218,7 +1206,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Front Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_box_squat",
@@ -1246,7 +1235,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Box Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pause_back_squat",
@@ -1272,7 +1262,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Paused Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_goblet_squat",
@@ -1281,7 +1272,7 @@
       "familyId": "fam_squat",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -1297,7 +1288,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Goblet Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_kettlebell_goblet_squat",
@@ -1306,7 +1298,7 @@
       "familyId": "fam_squat",
       "measurementProfileId": "P01",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_single",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -1322,7 +1314,8 @@
       "enabledByDefault": true,
       "aliases": [
         "KB Goblet Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_loaded_hack_squat",
@@ -1348,7 +1341,8 @@
         "Hack Squat",
         "Hack Squat Machine",
         "Machine Hack Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_loaded_pendulum_squat",
@@ -1373,7 +1367,8 @@
       "aliases": [
         "Pendulum Squat",
         "Pendulum Squat Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_belt_squat",
@@ -1397,7 +1392,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Machine Belt Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_smith_machine_squat",
@@ -1421,7 +1417,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Smith Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_zercher_squat",
@@ -1448,7 +1445,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Zercher Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_safety_bar_squat",
@@ -1474,7 +1472,8 @@
       "enabledByDefault": false,
       "aliases": [
         "SSB Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_sumo_deadlift",
@@ -1501,7 +1500,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Barbell Sumo Deadlift"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hex_bar_deadlift",
@@ -1528,7 +1528,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Trap Bar Deadlift"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_stiff_legged_deadlift",
@@ -1556,7 +1557,8 @@
       "aliases": [
         "Stiff-Legged Barbell Deadlift",
         "SLDL"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_romanian_deadlift",
@@ -1565,7 +1567,7 @@
       "familyId": "fam_hinge_deadlift",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -1584,7 +1586,8 @@
       "aliases": [
         "Dumbbell RDL",
         "DB RDL"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_dumbbell_romanian_deadlift_1_leg",
@@ -1593,7 +1596,7 @@
       "familyId": "fam_hinge_deadlift",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -1611,7 +1614,8 @@
       "aliases": [
         "Single-Leg Dumbbell RDL",
         "Single Leg RDL"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_lying_leg_curl",
@@ -1636,7 +1640,8 @@
       "aliases": [
         "Prone Leg Curl",
         "Lying Leg Curl Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_nordic_hamstring_curl",
@@ -1660,7 +1665,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Nordic Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_pull_through",
@@ -1685,7 +1691,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Rope Pull Through"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_walking_dumbbell_lunge",
@@ -1694,7 +1701,7 @@
       "familyId": "fam_lunge_split_squat",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -1712,7 +1719,8 @@
         "Walking Lunge",
         "Lunges",
         "Dumbbell Walking Lunge"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_reverse_barbell_lunge",
@@ -1738,7 +1746,8 @@
       "aliases": [
         "Reverse Lunge",
         "Barbell Reverse Lunge"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_smith_machine_split_squat",
@@ -1762,7 +1771,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Smith Split Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_step_up",
@@ -1771,7 +1781,7 @@
       "familyId": "fam_lunge_split_squat",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -1788,7 +1798,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Step Up"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_seated_plate_loaded_calf_raise",
@@ -1814,7 +1825,8 @@
         "Seated Calf Raise",
         "Machine Seated Calf Raise",
         "Seated Calf Raise Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_donkey_machine_calf_raise",
@@ -1839,7 +1851,8 @@
       "aliases": [
         "Donkey Calf Raise",
         "Machine Donkey Calf Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_leg_press_calf_raise",
@@ -1864,7 +1877,8 @@
       "aliases": [
         "Leg Press Machine Calf Raise",
         "Calf Press on Leg Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hip_adduction_machine_squeeze",
@@ -1890,7 +1904,8 @@
         "Seated Hip Adduction",
         "Adductor Machine",
         "Hip Adduction Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hip_abduction_machine_stretch",
@@ -1916,7 +1931,8 @@
         "Seated Hip Abduction",
         "Abductor Machine",
         "Hip Abduction Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_lateral_walk",
@@ -1941,7 +1957,8 @@
       "aliases": [
         "Monster Walk",
         "Mini-Band Lateral Walk"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_sled_push",
@@ -1970,7 +1987,8 @@
         "Heavy Sled Push",
         "Sled Sprint",
         "Turf Sled Sprint"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_backward_sled_drag",
@@ -1996,7 +2014,8 @@
       "aliases": [
         "Reverse Sled Drag",
         "Sled Backward Drag"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pneumatic_squat",
@@ -2005,7 +2024,7 @@
       "familyId": "fam_squat",
       "measurementProfileId": "P04",
       "equipmentType": "PNEUMATIC_MACHINE",
-      "defaultStationPresetId": "preset_pneumatic_single",
+      "defaultStationPresetId": "preset_pneumatic",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2021,7 +2040,8 @@
       "aliases": [
         "Keiser Squat",
         "Keiser Pneumatic Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_wall_sit",
@@ -2045,7 +2065,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Isometric Wall Sit"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pistol_squat",
@@ -2070,7 +2091,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Single-Leg Squat"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_conventional_deadlift",
@@ -2098,7 +2120,8 @@
       "aliases": [
         "Deadlift",
         "Barbell Deadlift"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pull_up",
@@ -2131,7 +2154,8 @@
         "Weighted Pull-Up",
         "Weighted Pull Up",
         "Assisted Pull-Up Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_wide_grip_lat_pulldown",
@@ -2158,7 +2182,8 @@
       "aliases": [
         "Lat Pulldown",
         "Cable Lat Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_bent_over_barbell_row",
@@ -2187,7 +2212,8 @@
         "Bent Over Row",
         "Bent Over Barbell Row",
         "Barbell Bent-Over Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_cable_row",
@@ -2214,7 +2240,8 @@
       "aliases": [
         "Cable Row",
         "Seated Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_row_1_hand",
@@ -2223,7 +2250,7 @@
       "familyId": "fam_horizontal_row",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2242,7 +2269,8 @@
         "Dumbbell Row",
         "Single-Arm Dumbbell Row",
         "One Arm Dumbbell Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_face_pull",
@@ -2268,7 +2296,8 @@
       "aliases": [
         "Face Pull",
         "Rope Face Pull"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_shrug",
@@ -2294,7 +2323,8 @@
       "aliases": [
         "Shrugs",
         "Barbell Shrugs"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_chin_up",
@@ -2324,7 +2354,8 @@
         "Chin Up",
         "Chinups",
         "Neutral Chin Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_close_grip_lat_pulldown",
@@ -2350,7 +2381,8 @@
       "enabledByDefault": false,
       "aliases": [
         "V-Bar Lat Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_underhand_lat_pulldown",
@@ -2376,7 +2408,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Reverse-Grip Lat Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_lat_pulldown_1_hand",
@@ -2385,7 +2418,7 @@
       "familyId": "fam_vertical_pull",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2403,7 +2436,8 @@
       "aliases": [
         "Unilateral Lat Pulldown",
         "Single-Arm Cable Lat Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_straight_arm_cable_pulldown",
@@ -2430,7 +2464,8 @@
         "Cable Pullover",
         "Straight Arm Pulldown",
         "Straight-Arm Cable Pushdown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pendlay_row",
@@ -2456,7 +2491,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Pendlay Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_t_bar_row",
@@ -2482,7 +2518,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Landmine T-Bar Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_t_bar_row_1_hand",
@@ -2510,7 +2547,8 @@
         "Landmine Single-Arm Row",
         "Meadows Row",
         "Single-Arm T-Bar Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_inverted_row",
@@ -2537,7 +2575,8 @@
       "aliases": [
         "Bodyweight Row",
         "Australian Pull-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_machine_row",
@@ -2565,7 +2604,8 @@
         "Selectorized Row Machine",
         "Machine Seated Row",
         "Seated Row (Machine)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_pneumatic_row",
@@ -2574,7 +2614,7 @@
       "familyId": "fam_horizontal_row",
       "measurementProfileId": "P04",
       "equipmentType": "PNEUMATIC_MACHINE",
-      "defaultStationPresetId": "preset_pneumatic_single",
+      "defaultStationPresetId": "preset_pneumatic",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2592,7 +2632,8 @@
       "aliases": [
         "Keiser Row",
         "Keiser Pneumatic Seated Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pneumatic_lat_pulldown",
@@ -2601,7 +2642,7 @@
       "familyId": "fam_vertical_pull",
       "measurementProfileId": "P04",
       "equipmentType": "PNEUMATIC_MACHINE",
-      "defaultStationPresetId": "preset_pneumatic_single",
+      "defaultStationPresetId": "preset_pneumatic",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2619,7 +2660,8 @@
       "aliases": [
         "Keiser Pulldown",
         "Keiser Pneumatic Lat Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_shrug",
@@ -2628,7 +2670,7 @@
       "familyId": "fam_shrug",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2644,7 +2686,8 @@
       "enabledByDefault": true,
       "aliases": [
         "DB Shrugs"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_barbell_rack_pull",
@@ -2675,7 +2718,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Rack Pull"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_45_degree_back_extension",
@@ -2703,7 +2747,8 @@
       "aliases": [
         "Back Extension",
         "Hyperextension"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_good_morning",
@@ -2729,7 +2774,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Barbell Good Morning"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_pull_apart",
@@ -2754,7 +2800,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Band Pull Apart"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_pullover",
@@ -2763,7 +2810,7 @@
       "familyId": "fam_straight_arm_pulldown",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -2782,7 +2829,8 @@
       "enabledByDefault": false,
       "aliases": [
         "DB Pullover"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_bench_press",
@@ -2812,7 +2860,8 @@
         "Flat Barbell Bench Press",
         "Bench Press",
         "BB Bench"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_incline_dumbbell_bench_press",
@@ -2821,7 +2870,7 @@
       "familyId": "fam_incline_chest_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -2841,7 +2890,8 @@
       "aliases": [
         "Incline Dumbbell Press",
         "Incline DB Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_dumbbell_bench_press",
@@ -2850,7 +2900,7 @@
       "familyId": "fam_horizontal_chest_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -2870,7 +2920,8 @@
       "aliases": [
         "Flat Dumbbell Bench Press",
         "DB Bench Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_chest_dip",
@@ -2899,7 +2950,8 @@
       "aliases": [
         "Weighted Chest Dip",
         "Chest Dips"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_crossover_fly",
@@ -2908,7 +2960,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -2926,7 +2978,8 @@
         "Cable Fly",
         "Standing Cable Fly",
         "Cable Crossover"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_machine_chest_press",
@@ -2952,7 +3005,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Seated Chest Press Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_push_up",
@@ -2981,7 +3035,8 @@
         "Push Up",
         "Pushups",
         "Pushup"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_incline_barbell_bench_press",
@@ -3010,7 +3065,8 @@
       "aliases": [
         "Incline Bench Press",
         "Incline Barbell Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_decline_barbell_bench_press",
@@ -3038,7 +3094,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Decline Bench Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_decline_dumbbell_bench_press",
@@ -3047,7 +3104,7 @@
       "familyId": "fam_decline_chest_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -3066,7 +3123,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Decline DB Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_smith_machine_bench_press",
@@ -3094,7 +3152,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Smith Flat Bench Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_incline_smith_machine_bench_press",
@@ -3123,7 +3182,8 @@
       "aliases": [
         "Smith Incline Press",
         "Smith Machine Incline Bench Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_floor_press",
@@ -3149,7 +3209,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Floor Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_floor_press",
@@ -3158,7 +3219,7 @@
       "familyId": "fam_horizontal_chest_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3175,7 +3236,8 @@
       "enabledByDefault": false,
       "aliases": [
         "DB Floor Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_incline_machine_chest_press",
@@ -3201,7 +3263,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Incline Chest Press Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_pneumatic_cable_fly",
@@ -3210,7 +3273,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P04",
       "equipmentType": "PNEUMATIC_MACHINE",
-      "defaultStationPresetId": "preset_pneumatic_dual",
+      "defaultStationPresetId": "preset_pneumatic",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3228,7 +3291,8 @@
         "Keiser Cable Fly",
         "Keiser Pneumatic Cable Fly",
         "Cable Crossover (Keiser)"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_pec_deck_fly",
@@ -3256,7 +3320,8 @@
         "Machine Chest Fly",
         "Seated Pec Deck",
         "Seated Machine Fly"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_fly",
@@ -3265,7 +3330,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -3285,7 +3350,8 @@
         "Flat Dumbbell Fly",
         "Dumbbell Chest Fly",
         "DB Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_incline_dumbbell_fly",
@@ -3294,7 +3360,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -3315,7 +3381,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Incline DB Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_low_to_high_cable_fly",
@@ -3324,7 +3391,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3343,7 +3410,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Incline Cable Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_high_to_low_cable_fly",
@@ -3352,7 +3420,7 @@
       "familyId": "fam_chest_fly",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3371,7 +3439,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Decline Cable Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_deficit_push_up",
@@ -3398,7 +3467,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Elevated Push-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_shoulder_press",
@@ -3429,7 +3499,8 @@
         "Standing Barbell Shoulder Press",
         "Overhead Barbell Press",
         "Shoulder Press (Barbell)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_dumbbell_shoulder_press",
@@ -3438,7 +3509,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -3456,7 +3527,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Seated Dumbbell Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_dumbbell_lateral_raise",
@@ -3465,7 +3537,7 @@
       "familyId": "fam_lateral_raise",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3484,7 +3556,8 @@
         "DB Lateral Raise",
         "Dumbbell Lat Raise",
         "Lateral Dumbbell Raise"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_cable_lateral_raise_1_hand",
@@ -3493,7 +3566,7 @@
       "familyId": "fam_lateral_raise",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3510,7 +3583,8 @@
         "Single-Arm Cable Lateral Raise",
         "Cable Lateral Raise",
         "Cable Lat Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_rear_delt_fly",
@@ -3536,7 +3610,8 @@
       "aliases": [
         "Rear Delt Machine Fly",
         "Reverse Pec Deck"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_arnold_press",
@@ -3545,7 +3620,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -3564,7 +3639,8 @@
       "aliases": [
         "Dumbbell Arnold Press",
         "Arnold Dumbbell Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_bent_over_dumbbell_rear_delt_fly",
@@ -3573,7 +3649,7 @@
       "familyId": "fam_rear_delt_fly",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3594,7 +3670,8 @@
         "Rear Lateral Raise",
         "Rear Delt Dumbbell Raise",
         "Rear Lat Raise"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_seated_barbell_shoulder_press",
@@ -3622,7 +3699,8 @@
       "aliases": [
         "Seated Military Press",
         "Seated Barbell Overhead Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_push_press",
@@ -3649,7 +3727,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Push Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_landmine_press_1_hand",
@@ -3678,7 +3757,8 @@
         "Landmine Shoulder Press",
         "Landmine Single-Arm Press",
         "Single-Arm Landmine Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_smith_machine_shoulder_press",
@@ -3704,7 +3784,8 @@
       "aliases": [
         "Smith Shoulder Press",
         "Smith Machine Overhead Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_shoulder_press",
@@ -3730,7 +3811,8 @@
       "aliases": [
         "Selectorized Shoulder Press",
         "Shoulder Press (Machine)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_kettlebell_shoulder_press_1_hand",
@@ -3739,7 +3821,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_single",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3758,7 +3840,8 @@
         "Single-Arm KB Press",
         "Kettlebell Overhead Press",
         "Kettlebell Shoulder Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_shoulder_press",
@@ -3767,7 +3850,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3787,7 +3870,8 @@
         "Standing DB OHP",
         "DB Shoulder Press",
         "Shoulder Press (Dumbbell)"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_handstand_push_up",
@@ -3814,7 +3898,8 @@
       "aliases": [
         "HSPU",
         "Wall Handstand Push-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_lateral_raise",
@@ -3839,7 +3924,8 @@
       "aliases": [
         "Lateral Raise Machine",
         "Lateral Machine Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_leaning_dumbbell_lateral_raise_1_hand",
@@ -3848,7 +3934,7 @@
       "familyId": "fam_lateral_raise",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3864,7 +3950,8 @@
       "aliases": [
         "Single-Arm Leaning Lateral Raise",
         "Leaning Dumbbell Lateral Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_lateral_raise",
@@ -3888,7 +3975,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Band Lateral Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_front_raise",
@@ -3897,7 +3985,7 @@
       "familyId": "fam_front_raise",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3913,7 +4001,8 @@
       "aliases": [
         "DB Front Raise",
         "Front Dumbbell Raise"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_cable_front_raise",
@@ -3938,7 +4027,8 @@
       "aliases": [
         "Rope Front Raise",
         "Front Cable Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_front_raise",
@@ -3962,7 +4052,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Weight Plate Front Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_rear_delt_fly",
@@ -3971,7 +4062,7 @@
       "familyId": "fam_rear_delt_fly",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -3988,7 +4079,8 @@
       "aliases": [
         "Cable Reverse Fly",
         "Cross-Cable Rear Delt Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_upright_barbell_row",
@@ -4014,7 +4106,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Upright Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_upright_dumbbell_row",
@@ -4023,7 +4116,7 @@
       "familyId": "fam_upright_row",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -4040,7 +4133,8 @@
       "aliases": [
         "Dumbbell Upright Row",
         "DB Upright Row"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_lu_raise",
@@ -4049,7 +4143,7 @@
       "familyId": "fam_lateral_raise",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -4066,7 +4160,8 @@
       "aliases": [
         "Full-Range Lateral Raise",
         "Lu Raise (Dumbbell Lat Raise All The Way Up)"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_outdoor_run",
@@ -4093,7 +4188,8 @@
         "Running (Outdoor)",
         "Outdoor Running",
         "Jogging"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_treadmill",
@@ -4124,7 +4220,8 @@
         "Treadmill Walking",
         "Treadmill Sprint Intervals",
         "Treadmill Sprints"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_stationary_bike",
@@ -4153,7 +4250,8 @@
         "Recumbent Bike",
         "Spin Bike Intervals",
         "Cycling Intervals"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_rowing_machine_timed",
@@ -4182,7 +4280,8 @@
         "Rowing",
         "Rowing Machine",
         "Concept2 Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_stair_climber",
@@ -4208,7 +4307,8 @@
       "aliases": [
         "Stairmaster",
         "Stepmill"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_air_bike",
@@ -4239,7 +4339,8 @@
         "Assault Air Bike",
         "Echo Bike",
         "Fan Bike"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_jump_rope",
@@ -4265,7 +4366,8 @@
       "aliases": [
         "Skipping Rope",
         "Single Unders"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_outdoor_walk",
@@ -4291,7 +4393,8 @@
         "Walking",
         "Brisk Walk",
         "Outdoor Walking"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_outdoor_run_distance",
@@ -4316,7 +4419,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Distance Running"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_elliptical_trainer",
@@ -4341,7 +4445,8 @@
       "aliases": [
         "Elliptical",
         "Cross Trainer"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ski_machine",
@@ -4370,7 +4475,8 @@
         "SkiErg",
         "Concept2 SkiErg",
         "Ski Erg"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_rowing_machine_distance",
@@ -4396,7 +4502,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Erg Distance Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_outdoor_cycling",
@@ -4422,7 +4529,8 @@
       "aliases": [
         "Road Cycling",
         "Bike Ride"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_swimming",
@@ -4450,7 +4558,8 @@
         "Swimming (Lap Pool)",
         "Lap Swimming",
         "Freestyle Swim"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_rucking",
@@ -4479,7 +4588,8 @@
         "Sandbag Ruck",
         "Rucking (Weighted Walk)",
         "Weighted Walk"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_battle_ropes",
@@ -4505,7 +4615,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Battle Rope Waves"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_double_under_jump_rope",
@@ -4530,7 +4641,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Double Unders"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_burpee",
@@ -4557,7 +4669,8 @@
       "aliases": [
         "Bodyweight Burpees",
         "Burpees"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_box_jump",
@@ -4584,7 +4697,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Plyo Box Jump"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_thruster",
@@ -4610,7 +4724,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Thruster"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_power_clean",
@@ -4636,7 +4751,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Barbell Power Clean"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_kettlebell_swing",
@@ -4645,7 +4761,7 @@
       "familyId": "fam_full_body_explosive",
       "measurementProfileId": "P01",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_single",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -4663,7 +4779,8 @@
       "aliases": [
         "Russian Kettlebell Swing",
         "KB Swing"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_sandbag_shoulder_toss",
@@ -4690,7 +4807,8 @@
       "aliases": [
         "Sandbag Throw",
         "Sandbag Over-Shoulder"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hanging_leg_raise",
@@ -4717,7 +4835,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Hanging Straight Leg Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_crunch",
@@ -4742,7 +4861,8 @@
       "aliases": [
         "Kneeling Cable Crunch",
         "Rope Crunch"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ab_wheel_rollout",
@@ -4769,7 +4889,8 @@
         "Ab Roller",
         "Ab Wheel",
         "Ab-Wheel Rollout"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plank",
@@ -4794,7 +4915,8 @@
       "aliases": [
         "Forearm Plank",
         "Front Plank"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_russian_twist",
@@ -4818,7 +4940,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Weighted Russian Twist"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_pallof_press",
@@ -4827,7 +4950,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -4844,7 +4967,8 @@
         "Pallof Press",
         "Anti-Rotation Press",
         "Palloff Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hanging_knee_raise",
@@ -4871,7 +4995,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Hanging Knee Tucks"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_captain_s_chair_leg_raise",
@@ -4897,7 +5022,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Roman Chair Leg Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_decline_crunch",
@@ -4924,7 +5050,8 @@
       "aliases": [
         "Decline Weighted Sit-Up",
         "Decline Sit-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_crunch",
@@ -4950,7 +5077,8 @@
         "Bodyweight Crunch",
         "Floor Crunch",
         "Crunches"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_reverse_crunch",
@@ -4978,7 +5106,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Floor Reverse Crunch"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_bicycle_crunch",
@@ -5002,7 +5131,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Air Bike Crunch"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_crunch",
@@ -5028,7 +5158,8 @@
         "Seated Ab Crunch Machine",
         "Machine Ab Crunch",
         "Crunch Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_high_to_low_cable_twist",
@@ -5037,7 +5168,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5054,7 +5185,8 @@
         "Cable Woodchopper",
         "High-to-Low Woodchop",
         "Diagonal Cable Twist"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_side_bend",
@@ -5063,7 +5195,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5078,7 +5210,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Oblique Side Bend"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_side_plank",
@@ -5102,7 +5235,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Isometric Side Plank"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_hollow_body_hold",
@@ -5126,7 +5260,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Hollow Hold"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_l_sit_hold",
@@ -5153,7 +5288,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Parallel Bar L-Sit"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dragon_flag",
@@ -5179,7 +5315,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Bench Dragon Flag"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_toes_to_bar",
@@ -5207,7 +5344,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Hanging Toes to Bar"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_pallof_press",
@@ -5231,7 +5369,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Band Anti-Rotation Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_kettlebell_suitcase_carry",
@@ -5240,7 +5379,7 @@
       "familyId": "fam_core_carry",
       "measurementProfileId": "P03",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_single",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5256,7 +5395,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Suitcase Carry"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_bar_tricep_pushdown",
@@ -5282,7 +5422,8 @@
         "Cable Tricep Pushdown",
         "Tricep Pushdown",
         "Straight-Bar Tricep Pushdown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_overhead_cable_tricep_extension",
@@ -5307,7 +5448,8 @@
       "aliases": [
         "Overhead Rope Extension",
         "Cable Overhead Triceps Extension"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ez_bar_skull_crusher",
@@ -5336,7 +5478,8 @@
         "Lying Tricep Extension",
         "EZ-Bar Skullcrusher",
         "Lying Triceps Extension"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_close_grip_barbell_bench_press",
@@ -5366,7 +5509,8 @@
         "Close Grip Bench Press",
         "CGBP",
         "Close Grip Barbell Bench Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_overhead_dumbbell_tricep_extension",
@@ -5375,7 +5519,7 @@
       "familyId": "fam_tricep_overhead_ext",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5392,7 +5536,8 @@
         "Dumbbell Overhead Tricep Extension",
         "Two-Arm DB Overhead Extension",
         "Dumbbell Overhead Triceps Extension"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_bench_tricep_dip",
@@ -5421,7 +5566,8 @@
       "aliases": [
         "Bench Dip",
         "Tricep Bench Dip"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_rope_tricep_pushdown",
@@ -5446,7 +5592,8 @@
       "aliases": [
         "Cable Rope Pushdown",
         "Rope Push Down"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_v_bar_tricep_pushdown",
@@ -5471,7 +5618,8 @@
       "aliases": [
         "V-Bar Pushdown",
         "V-Bar Push Down"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_reverse_grip_cable_tricep_pushdown",
@@ -5496,7 +5644,8 @@
       "aliases": [
         "Reverse-Grip Cable Pushdown",
         "Underhand Tricep Pushdown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_tricep_pushdown_1_hand",
@@ -5505,7 +5654,7 @@
       "familyId": "fam_tricep_pushdown",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5521,7 +5670,8 @@
       "aliases": [
         "Unilateral Tricep Pushdown",
         "Single-Arm Cable Tricep Pushdown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_skull_crusher",
@@ -5530,7 +5680,7 @@
       "familyId": "fam_tricep_overhead_ext",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -5547,7 +5697,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Lying DB Tricep Extension"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_barbell_skull_crusher",
@@ -5573,7 +5724,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Straight Bar Skull Crusher"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_overhead_dumbbell_tricep_extension_1_hand",
@@ -5582,7 +5734,7 @@
       "familyId": "fam_tricep_overhead_ext",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5598,7 +5750,8 @@
       "aliases": [
         "Single-Arm Dumbbell Overhead Extension",
         "One-Arm DB Tricep Extension"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_tricep_kickback_1_hand",
@@ -5607,7 +5760,7 @@
       "familyId": "fam_tricep_pushdown",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5623,7 +5776,8 @@
       "aliases": [
         "Single-Arm Cable Kickback",
         "Cable Tricep Kickback"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_tricep_kickback_1_hand",
@@ -5632,7 +5786,7 @@
       "familyId": "fam_tricep_pushdown",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5648,7 +5802,8 @@
       "aliases": [
         "DB Kickback",
         "Dumbbell Tricep Kickback"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_tricep_extension",
@@ -5672,7 +5827,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Seated Tricep Extension Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_tricep_dip",
@@ -5698,7 +5854,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Seated Dip Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_diamond_push_up",
@@ -5725,7 +5882,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Close-Grip Push-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_tricep_pushdown",
@@ -5749,7 +5907,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Band Tricep Pushdown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_suspension_tricep_extension",
@@ -5774,7 +5933,8 @@
       "enabledByDefault": false,
       "aliases": [
         "TRX Skull Crusher"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_bicep_curl",
@@ -5800,7 +5960,8 @@
       "aliases": [
         "Barbell Curl",
         "Standing Barbell Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_bicep_curl",
@@ -5809,7 +5970,7 @@
       "familyId": "fam_bicep_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5826,7 +5987,8 @@
       "aliases": [
         "Dumbbell Curl",
         "Alternating Dumbbell Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_incline_dumbbell_curl",
@@ -5835,7 +5997,7 @@
       "familyId": "fam_incline_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -5854,7 +6016,8 @@
       "aliases": [
         "Incline DB Curl",
         "Seated Incline Dumbbell Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_dumbbell_hammer_curl",
@@ -5863,7 +6026,7 @@
       "familyId": "fam_hammer_brachialis_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5880,7 +6043,8 @@
       "aliases": [
         "Hammer Curl",
         "Hammer Curls"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_ez_bar_preacher_curl",
@@ -5908,7 +6072,8 @@
       "aliases": [
         "Preacher Curl",
         "EZ Bar Preacher Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_bicep_curl",
@@ -5935,7 +6100,8 @@
         "Standing Cable Curl",
         "Cable Curl",
         "Cable Curl (Two Handed)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ez_bar_bicep_curl",
@@ -5960,7 +6126,8 @@
       "enabledByDefault": true,
       "aliases": [
         "EZ-Bar Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_concentration_curl_1_hand",
@@ -5969,7 +6136,7 @@
       "familyId": "fam_preacher_incline_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -5986,7 +6153,8 @@
       "aliases": [
         "Concentration Curl",
         "Dumbbell Concentration Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_spider_curl",
@@ -5995,7 +6163,7 @@
       "familyId": "fam_preacher_incline_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -6013,7 +6181,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Spider Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_ez_bar_spider_curl",
@@ -6040,7 +6209,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Spider Curl EZ-Bar"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_machine_preacher_curl",
@@ -6068,7 +6238,8 @@
         "Seated Machine Bicep Curl",
         "Machine Bicep Curl",
         "Seated Machine Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_preacher_curl_1_hand",
@@ -6077,7 +6248,7 @@
       "familyId": "fam_preacher_incline_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -6096,7 +6267,8 @@
       "aliases": [
         "Single-Arm DB Preacher Curl",
         "Dumbbell Preacher Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_hammer_curl",
@@ -6122,7 +6294,8 @@
       "aliases": [
         "Rope Hammer Curl",
         "Cable Rope Hammer Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cross_body_dumbbell_hammer_curl",
@@ -6131,7 +6304,7 @@
       "familyId": "fam_hammer_brachialis_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6148,7 +6321,8 @@
       "aliases": [
         "Pinwheel Curl",
         "Cross-Body Hammer Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_bayesian_cable_curl_1_hand",
@@ -6157,7 +6331,7 @@
       "familyId": "fam_incline_curl",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6174,7 +6348,8 @@
       "aliases": [
         "Behind-the-Back Cable Curl",
         "Bayesian Cable Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_high_cable_bicep_curl",
@@ -6183,7 +6358,7 @@
       "familyId": "fam_bicep_curl",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6199,7 +6374,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Crucifix Cable Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_zottman_curl",
@@ -6208,7 +6384,7 @@
       "familyId": "fam_hammer_brachialis_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6224,7 +6400,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Dumbbell Zottman Curl"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_barbell_drag_curl",
@@ -6249,7 +6426,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Drag Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_banded_bicep_curl",
@@ -6274,7 +6452,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Band Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_suspension_bicep_curl",
@@ -6300,7 +6479,8 @@
       "enabledByDefault": false,
       "aliases": [
         "TRX Bicep Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_waiter_curl",
@@ -6309,7 +6489,7 @@
       "familyId": "fam_bicep_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "COMBINED_BILATERAL",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6325,7 +6505,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Waiter Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_wrist_curl",
@@ -6351,7 +6532,8 @@
         "Wrist Curl",
         "Seated Barbell Wrist Curl",
         "Barbell Palm Up Wrist Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_reverse_barbell_curl",
@@ -6376,7 +6558,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Reverse Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_farmer_s_carry",
@@ -6385,7 +6568,7 @@
       "familyId": "fam_loaded_carry_distance",
       "measurementProfileId": "P03",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6406,7 +6589,8 @@
         "Dumbbell Farmer's Walk",
         "Farmers Walk",
         "Farmer Walk"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_reverse_barbell_wrist_curl",
@@ -6431,7 +6615,8 @@
       "aliases": [
         "Reverse Wrist Curl",
         "Palm Down Wrist Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dead_hang",
@@ -6458,7 +6643,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Bar Dead Hang"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_wrist_curl_1_hand",
@@ -6467,7 +6653,7 @@
       "familyId": "fam_forearm_flexion",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6484,7 +6670,8 @@
         "Single-Arm DB Wrist Curl",
         "Dumbbell Wrist Curl",
         "Palm Up (Dumbbell)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_behind_the_back_barbell_wrist_curl",
@@ -6508,7 +6695,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Standing Behind-Back Wrist Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_wrist_curl",
@@ -6532,7 +6720,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Low Pulley Wrist Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_reverse_ez_bar_curl",
@@ -6557,7 +6746,8 @@
       "enabledByDefault": false,
       "aliases": [
         "EZ-Bar Reverse Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_reverse_dumbbell_wrist_curl_1_hand",
@@ -6566,7 +6756,7 @@
       "familyId": "fam_forearm_extension",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6583,7 +6773,8 @@
         "DB Reverse Wrist Curl",
         "Reverse Dumbbell Wrist Curl",
         "Palm Down (Dumbbell)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_trap_bar_farmer_s_carry",
@@ -6610,7 +6801,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Trap Bar Walk"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_pinch_hold",
@@ -6634,7 +6826,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Weight Plate Pinch"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_wrist_roller",
@@ -6658,7 +6851,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Forearm Wrist Roller"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_incline_plate_loaded_chest_press",
@@ -6684,7 +6878,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Incline Hammer Strength Chest Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_decline_plate_loaded_chest_press",
@@ -6710,7 +6905,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Decline Hammer Strength Chest Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_shoulder_press_1_hand",
@@ -6719,7 +6915,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6737,7 +6933,8 @@
       "aliases": [
         "One-Arm Standing Dumbbell Press",
         "Single-Arm Dumbbell Shoulder Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_log_press",
@@ -6764,7 +6961,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Strongman Log Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_loaded_shoulder_press",
@@ -6789,7 +6987,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Hammer Strength Shoulder Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_shoulder_press",
@@ -6798,7 +6997,7 @@
       "familyId": "fam_vertical_press",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6815,7 +7014,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Shoulder Press (Cable)"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_cable_rear_delt_fly_1_hand",
@@ -6824,7 +7024,7 @@
       "familyId": "fam_rear_delt_fly",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -6841,7 +7041,8 @@
       "aliases": [
         "Rear Delt Cable Fly",
         "Single-Arm Cable Reverse Fly"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_chest_supported_dumbbell_rear_delt_fly",
@@ -6850,7 +7051,7 @@
       "familyId": "fam_rear_delt_fly",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -6869,7 +7070,8 @@
       "aliases": [
         "Rear Delt Fly (Chest Support)",
         "Incline Bench Reverse Fly"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_seated_dumbbell_external_rotation_1_hand",
@@ -6878,7 +7080,7 @@
       "familyId": "fam_rotator_cuff",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -6897,7 +7099,8 @@
         "Seated Dumbbell External Rotation",
         "Dumbbell External Rotation",
         "Rotator Cuff External Rotation"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_gyroid",
@@ -6906,7 +7109,7 @@
       "familyId": "fam_rotator_cuff",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -6926,7 +7129,8 @@
       "aliases": [
         "Incline Prone Cuban Press",
         "Chest-Supported Cuban Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_machine_lat_pulldown",
@@ -6952,7 +7156,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Lat Pulldown (Machine)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_negative_pull_up",
@@ -6981,7 +7186,8 @@
       "aliases": [
         "Pull Up (Negative)",
         "Eccentric Pull-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_loaded_row",
@@ -7008,7 +7214,8 @@
       "aliases": [
         "Hammer Strength Row",
         "Iso-Lateral Row"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_straight_arm_cable_pulldown_1_hand",
@@ -7017,7 +7224,7 @@
       "familyId": "fam_straight_arm_pulldown",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7035,7 +7242,8 @@
       "aliases": [
         "Straight Arm Cable Pushdown (1-arm)",
         "Unilateral Straight-Arm Pulldown"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_shrug",
@@ -7060,7 +7268,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Standing Cable Shrug"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_plate_loaded_shrug",
@@ -7086,7 +7295,8 @@
       "aliases": [
         "Machine Shrug",
         "Standing Shrug Machine"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_45_degree_plate_loaded_leg_press",
@@ -7111,7 +7321,8 @@
       "aliases": [
         "45-Degree Leg Press",
         "45 Degree Leg Press"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_lunge",
@@ -7120,7 +7331,7 @@
       "familyId": "fam_lunge_split_squat",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7137,7 +7348,8 @@
       "aliases": [
         "Static Dumbbell Lunge",
         "Alternating Dumbbell Lunge"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_barbell_glute_bridge",
@@ -7163,7 +7375,8 @@
       "aliases": [
         "Glute Bridge",
         "Floor Glute Bridge"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_glute_ham_raise",
@@ -7191,7 +7404,8 @@
       "aliases": [
         "GHR",
         "Glute Ham Developer Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_barbell_calf_raise",
@@ -7215,7 +7429,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Standing Barbell Calf Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_seated_dumbbell_calf_raise",
@@ -7224,7 +7439,7 @@
       "familyId": "fam_calf_raise",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [
@@ -7241,7 +7456,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Dumbbell Seated Calf Raise"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_standing_calf_raise",
@@ -7267,7 +7483,8 @@
         "Calf Raise",
         "Bodyweight Standing Calf Raise",
         "Tip Toe (2 Leg)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_standing_calf_raise_1_leg",
@@ -7293,7 +7510,8 @@
         "Single-Leg Calf Raise",
         "Tip Toe (Single Leg)",
         "Single-Leg Heel Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_step_up_calf_raise_2_leg",
@@ -7320,7 +7538,8 @@
       "aliases": [
         "Elevated Calf Raise",
         "Step-Up Calf Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_step_up_calf_raise_1_leg",
@@ -7347,7 +7566,8 @@
       "aliases": [
         "Step Up Tip Toe",
         "Single-Leg Step-Up Calf Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_standing_calf_hold",
@@ -7374,7 +7594,8 @@
       "aliases": [
         "Heel Raise",
         "Isometric Calf Hold"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_toe_raise",
@@ -7399,7 +7620,8 @@
       "aliases": [
         "Tibialis Toe Raise",
         "Tibialis Raise"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ankle_flex_wall_lunge",
@@ -7425,7 +7647,8 @@
         "Ankle Dorsiflexion Lunge",
         "Forward Lung Ankle Back",
         "Knee-to-Wall Ankle Mobilization"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_parallel_bar_tricep_dip",
@@ -7455,7 +7678,8 @@
         "Parallel Bar Triceps Dip",
         "Parallel Bar Dip",
         "Upright Tricep Dip"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_ring_dip",
@@ -7482,7 +7706,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Gymnastic Ring Dip"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_bicep_curl_1_hand",
@@ -7491,7 +7716,7 @@
       "familyId": "fam_bicep_curl",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7509,7 +7734,8 @@
         "Cable Curl (Single Handed)",
         "Single-Arm Cable Bicep Curl",
         "One-Arm Cable Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_negative_cable_bicep_curl",
@@ -7535,7 +7761,8 @@
       "aliases": [
         "Cable Curl (Negative)",
         "Eccentric Cable Curl"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_dumbbell_hammer_curl_to_press",
@@ -7544,7 +7771,7 @@
       "familyId": "fam_hammer_brachialis_curl",
       "measurementProfileId": "P01",
       "equipmentType": "DUMBBELL",
-      "defaultStationPresetId": "preset_dumbbell_pair",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7562,7 +7789,8 @@
       "aliases": [
         "Hammer Curl To Press",
         "Dumbbell Curl and Press"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_hand_gripper_crush_1_hand",
@@ -7571,7 +7799,7 @@
       "familyId": "fam_grip",
       "measurementProfileId": "P01",
       "equipmentType": "OTHER",
-      "defaultStationPresetId": "preset_dumbbell_single",
+      "defaultStationPresetId": "preset_dumbbell",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7589,7 +7817,8 @@
         "Hand Gripper Crush",
         "Captains of Crush",
         "Hand Gripper"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_deadlift_hold",
@@ -7616,7 +7845,8 @@
       "aliases": [
         "Barbell Deadlift Hold",
         "Barbell Static Hold"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_kettlebell_grip_hold",
@@ -7625,7 +7855,7 @@
       "familyId": "fam_isometric_grip_hang",
       "measurementProfileId": "P02",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_pair",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7640,7 +7870,8 @@
       "enabledByDefault": false,
       "aliases": [
         "Static Kettlebell Hold"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_kettlebell_farmer_s_carry",
@@ -7649,7 +7880,7 @@
       "familyId": "fam_loaded_carry_distance",
       "measurementProfileId": "P03",
       "equipmentType": "KETTLEBELL",
-      "defaultStationPresetId": "preset_kettlebell_pair",
+      "defaultStationPresetId": "preset_kettlebell",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7668,7 +7899,8 @@
       "aliases": [
         "Kettlebell Farmer's Walk",
         "KB Farmer Walk"
-      ]
+      ],
+      "defaultImplementCount": 2
     },
     {
       "id": "ex_ghd_sit_up",
@@ -7696,7 +7928,8 @@
       "aliases": [
         "Sit-up (GHD)",
         "Glute-Ham Developer Sit-Up"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_twist",
@@ -7705,7 +7938,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7721,7 +7954,8 @@
       "aliases": [
         "Cable Torso Twist",
         "Horizontal Cable Rotation"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_low_to_high_cable_twist",
@@ -7730,7 +7964,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7747,7 +7981,8 @@
       "aliases": [
         "Low-to-High Woodchop",
         "Reverse Cable Woodchopper"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_twisting_crunch",
@@ -7772,7 +8007,8 @@
       "aliases": [
         "Oblique Crunch",
         "Cross-Body Crunch"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_forehand_drive_table_tennis",
@@ -7781,7 +8017,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7798,7 +8034,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Ping Pong FH (Cable)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_backhand_drive_table_tennis",
@@ -7807,7 +8044,7 @@
       "familyId": "fam_core_rotation",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_single_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "INDEPENDENT_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7824,7 +8061,8 @@
       "enabledByDefault": true,
       "aliases": [
         "Ping Pong BH (Cable)"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_rock_climber",
@@ -7850,7 +8088,8 @@
       "aliases": [
         "Mountain Climbers (Timed)",
         "Mountain Climber"
-      ]
+      ],
+      "defaultImplementCount": 1
     },
     {
       "id": "ex_cable_chest_press",
@@ -7859,7 +8098,7 @@
       "familyId": "fam_horizontal_chest_press",
       "measurementProfileId": "P01",
       "equipmentType": "CABLE",
-      "defaultStationPresetId": "preset_dual_cable",
+      "defaultStationPresetId": "preset_cable_2to1",
       "defaultLoadMode": "SYMMETRIC_PER_SIDE",
       "bodyweightFraction": 0,
       "fixtures": [],
@@ -7878,7 +8117,8 @@
         "Standing Cable Chest Press",
         "Seated Cable Chest Press",
         "Chest Press (Cable)"
-      ]
+      ],
+      "defaultImplementCount": 2
     }
   ]
 }

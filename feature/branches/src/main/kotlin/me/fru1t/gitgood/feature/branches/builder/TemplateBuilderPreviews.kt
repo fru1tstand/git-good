@@ -210,8 +210,8 @@ private fun populatedWorkoutState(
     "st_incline" to StationPreset(id = "st_incline", name = "Low Incline Bench"),
   )
   val items = listOf(
-    EditableTemplateItem("i1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_1", targetSetCount = 3, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false), supersetGroupId = "ss_1"),
-    EditableTemplateItem("i2", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_2", targetSetCount = 3, supersetGroupId = "ss_1", stationPresetOverrideId = "st_incline", setupNotesOverride = "15 deg bench, pinkies on ring"),
+    EditableTemplateItem("i1", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_1", targetSetCount = 3, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false)),
+    EditableTemplateItem("i2", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_2", targetSetCount = 3, stationPresetOverrideId = "st_incline", setupNotesOverride = "15 deg bench, pinkies on ring"),
     EditableTemplateItem("i3", itemType = TemplateItemType.EXACT_EXERCISE, exerciseId = "ex_3", targetSetCount = 3, reactiveGoalMinText = "00:45", reactiveGoalMaxText = "01:00"),
     EditableTemplateItem("i4", itemType = TemplateItemType.MUSCLE_SLOT, slotMajorMuscle = MajorMuscleGroup.BACK, targetSetCount = 4, warmupSetCount = 1, warmupFlags = listOf(true, false, false, false, false)),
   )

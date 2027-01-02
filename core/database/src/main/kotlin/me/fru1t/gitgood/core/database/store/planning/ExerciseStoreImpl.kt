@@ -16,6 +16,9 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseDetail
 import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
 import me.fru1t.gitgood.core.contracts.library.ExerciseWithActiveVersion
+import me.fru1t.gitgood.core.contracts.library.StationPresetUsage
+import me.fru1t.gitgood.core.contracts.library.StationTemplateRef
+import me.fru1t.gitgood.core.database.converter.RoomJsonCodec
 import me.fru1t.gitgood.core.database.dao.CatalogDao
 import me.fru1t.gitgood.core.database.entity.SoftConsolidationDismissalEntity
 import me.fru1t.gitgood.core.model.Exercise
@@ -25,6 +28,7 @@ import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.MuscleSubRegion
 import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.StationPreset
+import me.fru1t.gitgood.core.model.StationSnapshot
 
 /** Room-backed [ExerciseStore] implementation for catalog, family, dismissal, and station preset persistence. */
 @Singleton
@@ -223,9 +227,61 @@ class ExerciseStoreImpl @Inject constructor(
       .map { list -> list.map { it.toDomain() }.sortedBy { it.name.lowercase() } }
       .flowOn(dispatcherProvider.default)
 
+  override suspend fun getAllStationPresets(): List<StationPreset> =
+    withContext(dispatcherProvider.io) {
+      catalogDao.getAllStationPresets().map { it.toDomain() }.sortedBy { it.name.lowercase() }
+    }
+
+  override suspend fun getStationPresetUsage(presetId: String): StationPresetUsage =
+    withContext(dispatcherProvider.io) {
+      val loggedSetCount = catalogDao.getCommitSetStationSnapshotsLike(presetId).count { raw ->
+        runCatching { RoomJsonCodec.json.decodeFromString<StationSnapshot>(raw).presetId == presetId }
+          .getOrDefault(false)
+      }
+      val exercises = catalogDao.getExercisesUsingDefaultStation(presetId)
+      val templateRefs = catalogDao.getTemplatesUsingStationOverride(presetId).map {
+        StationTemplateRef(templateId = it.templateId, templateName = it.templateName)
+      }
+      StationPresetUsage(
+        presetId = presetId,
+        loggedSetCount = loggedSetCount,
+        defaultExerciseIds = exercises.map { it.uuid },
+        defaultExerciseNames = exercises.map { it.canonicalName },
+        templateOverrideRefs = templateRefs,
+      )
+    }
+
   override suspend fun upsertStationPreset(preset: StationPreset) {
     withContext(dispatcherProvider.io) {
       catalogDao.upsertStationPreset(preset.toEntity())
+    }
+  }
+
+  override suspend fun hideStationPresetAndClearDefaults(presetId: String) {
+    withContext(dispatcherProvider.io) {
+      catalogDao.hideStationPresetAndClearDefaults(presetId)
+    }
+  }
+
+  override suspend fun unhideStationPreset(presetId: String) {
+    withContext(dispatcherProvider.io) {
+      catalogDao.setStationPresetHidden(presetId, hidden = false)
+    }
+  }
+
+  override suspend fun deleteStationPresetAndClearDefaults(presetId: String) {
+    withContext(dispatcherProvider.io) {
+      catalogDao.deleteStationPresetAndClearDefaults(presetId)
+    }
+  }
+
+  override suspend fun updateExerciseDefaultStation(
+    exerciseId: String,
+    presetId: String?,
+    clearPrompt: Boolean,
+  ) {
+    withContext(dispatcherProvider.io) {
+      catalogDao.updateExerciseDefaultStation(exerciseId, presetId, clearPrompt)
     }
   }
 

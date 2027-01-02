@@ -23,6 +23,7 @@ import me.fru1t.gitgood.core.model.WorkoutTemplate
 import me.fru1t.gitgood.core.testing.common.FakeDispatcherProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -211,5 +212,44 @@ class BranchTemplateStoreImplTest {
 
     store.deleteTemplate("tpl_1")
     assertTrue(store.getTemplateMuscleBaselines("tpl_1").isEmpty())
+  }
+
+  @Test
+  fun deleteCycleDoesNotIncrementCompletedCountAndClearPromptUpdatesItem() = runBlocking {
+    val tpl1 = WorkoutTemplateWithItems(
+      template = WorkoutTemplate("tpl_1", "Day 1", 100L, 100L),
+      items = listOf(
+        TemplateItem(
+          id = "ti_1",
+          templateId = "tpl_1",
+          sortOrder = 0,
+          itemType = TemplateItemType.EXACT_EXERCISE,
+          exerciseId = "ex_1",
+          targetSetCount = 3,
+          reactiveGoalMin = 8,
+          reactiveGoalMax = 10,
+          stationPresetOverrideId = null,
+          needsStationDefaultPrompt = true,
+        ),
+      ),
+    )
+    store.upsertTemplate(tpl1)
+    store.upsertBranch(Branch("br_del", "Split", emptyMap(), 100L, 100L), listOf("tpl_1"))
+
+    val openCycle = BranchCycleWithStates(
+      cycle = BranchCycle("cyc_open", "br_del", CycleStatus.OPEN, LocalDate.of(2026, 4, 1)),
+      templateStates = listOf(CycleTemplateState("cyc_open", "tpl_1", CycleTemplateStatus.COMPLETE, "seg_1")),
+    )
+    store.upsertCycle(openCycle)
+
+    store.deleteCycle("cyc_open")
+    assertNull(store.getOpenCycle("br_del"))
+    assertNull(store.observeOpenCycle("br_del").first())
+    assertEquals(0, store.getBranch("br_del")!!.completedCyclesCount)
+
+    store.clearTemplateItemStationPrompt("ti_1", "preset_barbell_standard")
+    val updatedItem = store.getTemplate("tpl_1")!!.items.single()
+    assertEquals("preset_barbell_standard", updatedItem.stationPresetOverrideId)
+    assertFalse(updatedItem.needsStationDefaultPrompt)
   }
 }

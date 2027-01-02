@@ -1,6 +1,7 @@
 package me.fru1t.gitgood.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
@@ -41,19 +44,54 @@ fun GitGoodTopHeader(
   titleTestTag: String? = null,
   subtitle: String? = null,
   subtitleTestTag: String? = null,
+  titleStyle: TextStyle = GitGoodTheme.typography.titleLg,
+  enableTitleMarquee: Boolean = false,
   showDivider: Boolean = true,
   onTitleClick: (() -> Unit)? = null,
+  leadingTitleContent: (@Composable () -> Unit)? = null,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   val colors = GitGoodTheme.colors
   val typography = GitGoodTheme.typography
+  val useMarquee = enableTitleMarquee && !LocalInspectionMode.current
+  val titleClickableModifier = if (onTitleClick != null) {
+    Modifier
+      .clip(RoundedCornerShape(GitGoodRadii.xs))
+      .clickable(role = Role.Button, onClick = onTitleClick)
+  } else {
+    Modifier
+  }
+  val titleMarqueeModifier = if (useMarquee) {
+    Modifier.basicMarquee(
+      iterations = Int.MAX_VALUE,
+      initialDelayMillis = 3_000,
+      repeatDelayMillis = 3_000,
+      velocity = 30.dp,
+    )
+  } else {
+    Modifier
+  }
+  val titleTagModifier = if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier
+  val renderTitleText: @Composable (Modifier) -> Unit = { layoutModifier ->
+    Text(
+      text = title,
+      style = titleStyle,
+      color = colors.inkPrimary,
+      maxLines = 1,
+      overflow = if (useMarquee) TextOverflow.Clip else TextOverflow.Ellipsis,
+      modifier = layoutModifier
+        .then(titleTagModifier)
+        .then(titleClickableModifier)
+        .then(titleMarqueeModifier),
+    )
+  }
 
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = GitGoodSpacing.screenHorizontal, vertical = 10.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(
@@ -85,24 +123,17 @@ fun GitGoodTopHeader(
           verticalArrangement = Arrangement.spacedBy(2.dp),
           modifier = Modifier.weight(1f, fill = false),
         ) {
-          Text(
-            text = title,
-            style = typography.titleLg,
-            color = colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-              .then(
-                if (onTitleClick != null) {
-                  Modifier
-                    .clip(RoundedCornerShape(GitGoodRadii.xs))
-                    .clickable(role = Role.Button, onClick = onTitleClick)
-                } else {
-                  Modifier
-                },
-              )
-              .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
-          )
+          if (leadingTitleContent != null) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              leadingTitleContent()
+              renderTitleText(Modifier.weight(1f, fill = false))
+            }
+          } else {
+            renderTitleText(Modifier)
+          }
           if (subtitle != null) {
             Text(
               text = subtitle,

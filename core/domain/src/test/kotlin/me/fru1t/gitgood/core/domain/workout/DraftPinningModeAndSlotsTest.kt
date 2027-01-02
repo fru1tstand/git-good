@@ -264,7 +264,7 @@ class DraftPinningModeAndSlotsTest {
   @Test
   fun unilateralLoadModeDefaultsIsUnilateralSplitAcrossDraftLifecycle() = runTest {
     val harness = WorkoutUseCaseTestHarness(testScheduler)
-    val uniPreset = SyntheticFixtures.stationPreset(id = "station_uni_db", name = "Unilateral DB", implementCount = 1)
+    val uniPreset = SyntheticFixtures.stationPreset(id = "station_uni_db", name = "Unilateral DB")
     harness.exerciseStore.upsertStationPreset(uniPreset)
     val (uniEx, uniVer) = SyntheticFixtures.exerciseWithVersion(
       id = "ex_uni_curl",

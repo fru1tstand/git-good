@@ -182,16 +182,23 @@ fun ActiveWorkoutSetList(
                 modifier = workoutAnimateItem(),
               )
             }
+            if (!isAnyCanvasItemDragging) {
+              section.exercises.filter { it.needsStationDefaultPrompt }.forEach { ex ->
+                item(key = "station_prompt_${section.sectionId}_${ex.draftExerciseId}") {
+                  StationDefaultRemovedBanner(
+                    onPickStation = { onEvent(ActiveWorkoutUiEvent.OpenStationPickerClicked(ex.draftExerciseId)) },
+                    tag = "workout_station_prompt_${ex.draftExerciseId}",
+                    modifier = workoutAnimateItem(),
+                  )
+                }
+              }
+            }
             if (!isAnyCanvasItemDragging && section.plannedSets.isNotEmpty()) {
               if (content.missingBodyweightForRelativeExercise && section.exercises.any { it.isBodyweightRelative }) {
                 item(key = "missing_bw_${section.sectionId}") {
                   MissingBodyweightBanner(
                     onLogBodyweight = { onEvent(ActiveWorkoutUiEvent.LogBodyweightClicked) },
-                    tag = if (section.sectionId == firstBwSectionId) {
-                      "workout_missing_bw_banner"
-                    } else {
-                      "workout_missing_bw_banner_${section.sectionId}"
-                    },
+                    tag = if (section.sectionId == firstBwSectionId) "workout_missing_bw_banner" else "workout_missing_bw_banner_${section.sectionId}",
                     modifier = workoutAnimateItem(),
                   )
                 }
@@ -253,13 +260,8 @@ fun ActiveWorkoutSetList(
             val prevIsSection = canvasItems.getOrNull(canvasIndex - 1) is CanvasListItem.SectionItem
             val nextIsSection = canvasItems.getOrNull(canvasIndex + 1) is CanvasListItem.SectionItem
             val slotSpacingModifier = if (!isAnyCanvasItemDragging && (prevIsSection || nextIsSection)) {
-              Modifier.padding(
-                top = if (prevIsSection) 8.dp else 0.dp,
-                bottom = if (nextIsSection) 8.dp else 0.dp,
-              )
-            } else {
-              Modifier
-            }
+              Modifier.padding(top = if (prevIsSection) 8.dp else 0.dp, bottom = if (nextIsSection) 8.dp else 0.dp)
+            } else Modifier
             item(key = "mslot_${slot.slotId}") {
               CanvasSlotDragListItem(
                 slot = slot,

@@ -126,12 +126,13 @@ class BranchBuilderScreenTest {
     composeRule.setContent {
       GitGoodTheme {
         BranchBuilderScreenContent(
-          state = BranchBuilderUiState(loadState = UiLoadState.Success(content)),
+          state = BranchBuilderUiState(isEditMode = true, loadState = UiLoadState.Success(content)),
           onEvent = { events += it },
         )
       }
     }
 
+    composeRule.onNodeWithTag("branch_builder_header_title").assertTextEquals("Edit Rotation: 7 Day Split")
     composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("7/7")
     composeRule.onNodeWithTag("branch_builder_workout_count_hint")
       .assertTextEquals("7 workouts max per rotation")
@@ -206,6 +207,7 @@ class BranchBuilderScreenTest {
       }
     }
 
+    composeRule.onNodeWithTag("branch_builder_header_title").assertTextEquals("New Rotation: Upper / Lower")
     composeRule.onNodeWithTag("branch_builder_workout_counter").assertTextEquals("2/7")
     composeRule.onNodeWithTag("branch_builder_workout_count_hint")
       .assertTextEquals("7 workouts max per rotation")

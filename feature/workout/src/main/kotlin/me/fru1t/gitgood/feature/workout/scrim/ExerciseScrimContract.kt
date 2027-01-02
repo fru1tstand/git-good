@@ -39,6 +39,7 @@ data class ExerciseScrimContent(
   val restInputDirty: Boolean = false,
   val stationLabel: String,
   val stationSnapshot: StationSnapshot,
+  val needsStationDefaultPrompt: Boolean = false,
   val targetZone: CardioZone? = null,
   val setupNotesInput: String,
   val setupNotesDirty: Boolean = false,
@@ -236,6 +237,7 @@ sealed interface ExerciseScrimUiEvent {
   data class StepRestSeconds(val deltaSec: Int) : ExerciseScrimUiEvent
   data class ConfirmDraftRestOverride(val restSeconds: Int) : ExerciseScrimUiEvent
   data object OpenStationSheet : ExerciseScrimUiEvent
+  data object OpenStationPickerClicked : ExerciseScrimUiEvent
   data class SetupNotesChanged(val text: String) : ExerciseScrimUiEvent
   data object SaveSetupNotes : ExerciseScrimUiEvent
   data object ToggleCutShort : ExerciseScrimUiEvent

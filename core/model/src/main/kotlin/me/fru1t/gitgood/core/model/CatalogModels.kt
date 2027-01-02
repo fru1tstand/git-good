@@ -142,15 +142,24 @@ data class StationPreset(
   val id: String,
   val name: String,
   val pulleyRatio: Double = 1.0,
-  val implementCount: Int = 1,
   val baseWeightSi: Double = 0.0,
   val stepsByUnit: Map<InputUnit, UnitIncrementSteps> = mapOf(
     InputUnit.LB to UnitIncrementSteps(fine = 2.5, large = 10.0),
     InputUnit.KG to UnitIncrementSteps(fine = 1.25, large = 5.0),
   ),
+  val equipmentCategory: StationEquipmentCategory = StationEquipmentCategory.OTHER,
+  val supportedEquipmentTypes: Set<EquipmentType> = emptySet(),
+  val isHidden: Boolean = false,
 ) {
   fun stepsFor(unit: InputUnit): UnitIncrementSteps =
     stepsByUnit[unit] ?: stepsByUnit.values.firstOrNull() ?: UnitIncrementSteps(fine = 2.5)
+
+  fun supportsEquipment(equipmentType: EquipmentType): Boolean =
+    if (supportedEquipmentTypes.isNotEmpty()) {
+      equipmentType in supportedEquipmentTypes
+    } else {
+      equipmentType.defaultStationCategory() == equipmentCategory
+    }
 }
 
 /** Immutable station + exercise load configuration frozen onto draft and commit sets. */
@@ -202,6 +211,8 @@ data class Exercise(
   val defaultStationPresetId: String? = null,
   val createdAtUtc: Long,
   val preferredSpeedUnit: SpeedDisplayUnit? = null,
+  val defaultImplementCount: Int = 1,
+  val needsStationDefaultPrompt: Boolean = false,
 ) {
   val isBodyweightRelative: Boolean get() = bodyweightFraction > 0.0
 }

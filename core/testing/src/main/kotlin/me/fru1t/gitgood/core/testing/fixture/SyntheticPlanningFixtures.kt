@@ -9,8 +9,10 @@ import me.fru1t.gitgood.core.model.BranchCycle
 import me.fru1t.gitgood.core.model.CycleStatus
 import me.fru1t.gitgood.core.model.CycleTemplateState
 import me.fru1t.gitgood.core.model.CycleTemplateStatus
+import me.fru1t.gitgood.core.model.EquipmentType
 import me.fru1t.gitgood.core.model.InputUnit
 import me.fru1t.gitgood.core.model.LoadMode
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItem
@@ -21,16 +23,20 @@ internal fun buildStationPreset(
   id: String,
   name: String,
   pulleyRatio: Double,
-  implementCount: Int,
   baseWeightSi: Double,
   stepsByUnit: Map<InputUnit, UnitIncrementSteps>,
+  equipmentCategory: StationEquipmentCategory,
+  supportedEquipmentTypes: Set<EquipmentType>,
+  isHidden: Boolean,
 ): StationPreset = StationPreset(
   id = id,
   name = name,
   pulleyRatio = pulleyRatio,
-  implementCount = implementCount,
   baseWeightSi = baseWeightSi,
   stepsByUnit = stepsByUnit,
+  equipmentCategory = equipmentCategory,
+  supportedEquipmentTypes = supportedEquipmentTypes,
+  isHidden = isHidden,
 )
 
 internal fun buildStationSnapshot(

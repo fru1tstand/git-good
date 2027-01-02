@@ -34,7 +34,7 @@ internal object HistoryStationSnapshotHelper {
         presetId = defaultPreset.id,
         presetName = defaultPreset.name,
         pulleyRatio = defaultPreset.pulleyRatio,
-        implementCount = defaultPreset.implementCount,
+        implementCount = exercise.defaultImplementCount,
         loadMode = exercise.defaultLoadMode,
         bodyweightFraction = exercise.bodyweightFraction,
         baseWeightSi = defaultPreset.baseWeightSi,
@@ -51,7 +51,7 @@ internal object HistoryStationSnapshotHelper {
     }
     return StationSnapshot(
       pulleyRatio = 1.0,
-      implementCount = 1,
+      implementCount = exercise.defaultImplementCount,
       loadMode = exercise.defaultLoadMode,
       bodyweightFraction = exercise.bodyweightFraction,
       baseWeightSi = 0.0,

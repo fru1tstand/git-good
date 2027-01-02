@@ -90,6 +90,12 @@ internal object ManageExerciseHelpers {
     if (draft.defaultRestSeconds?.let { it < 0 } == true) {
       return AppError.ValidationError("defaultRestSeconds", "Rest seconds must be >= 0.")
     }
+    if (draft.defaultImplementCount !in 1..2) {
+      return AppError.ValidationError(
+        "defaultImplementCount",
+        "Default implement count must be 1 or 2 (got ${draft.defaultImplementCount}).",
+      )
+    }
     if (hasDuplicateAnchorReactive(draft.measurementProfile)) {
       return AppError.ValidationError(
         "measurementProfile",
@@ -188,6 +194,7 @@ internal object ManageExerciseHelpers {
       measurementProfile = dto.measurementProfile,
       systemicCostFactor = dto.systemicCostFactor,
       preferredSpeedUnit = seedFields.preferredSpeedUnit,
+      defaultImplementCount = seedFields.defaultImplementCount,
     )
   }
 

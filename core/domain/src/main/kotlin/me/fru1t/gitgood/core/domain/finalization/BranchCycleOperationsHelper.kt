@@ -129,10 +129,68 @@ internal object BranchCycleOperationsHelper {
       newOpenCycleId = newId("cycle", nowUtc),
     )
     transactionRunner.inTransaction {
-      branchTemplateStore.upsertCycle(reset.closedCycle)
+      branchTemplateStore.deleteCycle(reset.deletedCycleId)
       branchTemplateStore.upsertCycle(reset.newOpenCycle)
     }
     return AppResult.Ok(reset.newOpenCycle.cycle.id)
+  }
+
+  suspend fun replaceActiveBranchOpenCycle(
+    branchTemplateStore: BranchTemplateStore,
+    previousBranchId: String?,
+    newBranchId: String?,
+    orderedTemplateIds: List<String>,
+    today: LocalDate,
+    nowUtc: Long,
+  ) {
+    if (previousBranchId != null) {
+      branchTemplateStore.getOpenCycle(previousBranchId)?.let {
+        branchTemplateStore.deleteCycle(it.cycle.id)
+      }
+    }
+    if (newBranchId != null) {
+      branchTemplateStore.getOpenCycle(newBranchId)?.let {
+        branchTemplateStore.deleteCycle(it.cycle.id)
+      }
+      branchTemplateStore.upsertCycle(
+        BranchCycleStateMachine.createFreshOpenCycle(
+          cycleId = newId("cycle", nowUtc),
+          branchId = newBranchId,
+          orderedTemplateIds = orderedTemplateIds,
+          startedLocalDate = today,
+        ),
+      )
+    }
+  }
+
+  suspend fun syncOrCreateOpenCycle(
+    branchTemplateStore: BranchTemplateStore,
+    branchId: String,
+    orderedTemplateIds: List<String>,
+    today: LocalDate,
+    nowUtc: Long,
+  ) {
+    val openCycle = branchTemplateStore.getOpenCycle(branchId)
+    if (openCycle == null) {
+      branchTemplateStore.upsertCycle(
+        BranchCycleStateMachine.createFreshOpenCycle(
+          cycleId = newId("cycle", nowUtc),
+          branchId = branchId,
+          orderedTemplateIds = orderedTemplateIds,
+          startedLocalDate = today,
+        ),
+      )
+      return
+    }
+    val sync = BranchCycleStateMachine.syncMidCycleTemplates(
+      openCycle = openCycle,
+      orderedTemplateIds = orderedTemplateIds,
+      today = today,
+      newOpenCycleId = newId("cycle", nowUtc),
+    )
+    sync.updatedOpenCycle?.let { branchTemplateStore.upsertCycle(it) }
+    sync.closedCycle?.let { branchTemplateStore.upsertCycle(it) }
+    sync.newOpenCycle?.let { branchTemplateStore.upsertCycle(it) }
   }
 
   private suspend fun findOpenCycleById(

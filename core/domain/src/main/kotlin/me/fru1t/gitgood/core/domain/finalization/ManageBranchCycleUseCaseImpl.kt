@@ -93,6 +93,7 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
 
     val nowUtc = clockProvider.nowUtcMillis()
     val today = clockProvider.currentLocalDate()
+    val previousBranchId = if (setActive) preferencesStore.getPreferences().activeBranchId else null
     val branchId = transactionRunner.inTransaction {
       val id = draft.branchId ?: newId("branch")
       val existing = draft.branchId?.let { branchTemplateStore.getBranch(it) }
@@ -105,31 +106,28 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
       )
       branchTemplateStore.upsertBranch(branch, draft.orderedTemplateIds)
 
-      val openCycle = branchTemplateStore.getOpenCycle(id)
-      if (openCycle == null) {
-        branchTemplateStore.upsertCycle(
-          BranchCycleStateMachine.createFreshOpenCycle(
-            cycleId = newId("cycle"),
-            branchId = id,
-            orderedTemplateIds = draft.orderedTemplateIds,
-            startedLocalDate = today,
-          ),
-        )
-      } else {
-        val sync = BranchCycleStateMachine.syncMidCycleTemplates(
-          openCycle = openCycle,
+      if (setActive && previousBranchId != id) {
+        BranchCycleOperationsHelper.replaceActiveBranchOpenCycle(
+          branchTemplateStore = branchTemplateStore,
+          previousBranchId = previousBranchId,
+          newBranchId = id,
           orderedTemplateIds = draft.orderedTemplateIds,
           today = today,
-          newOpenCycleId = newId("cycle"),
+          nowUtc = nowUtc,
         )
-        sync.updatedOpenCycle?.let { branchTemplateStore.upsertCycle(it) }
-        sync.closedCycle?.let { branchTemplateStore.upsertCycle(it) }
-        sync.newOpenCycle?.let { branchTemplateStore.upsertCycle(it) }
+      } else {
+        BranchCycleOperationsHelper.syncOrCreateOpenCycle(
+          branchTemplateStore = branchTemplateStore,
+          branchId = id,
+          orderedTemplateIds = draft.orderedTemplateIds,
+          today = today,
+          nowUtc = nowUtc,
+        )
       }
       id
     }
 
-    if (setActive) {
+    if (setActive && previousBranchId != branchId) {
       preferencesStore.updatePreferences { it.copy(activeBranchId = branchId) }
     }
     return AppResult.Ok(branchId)
@@ -156,6 +154,7 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
 
     val nowUtc = clockProvider.nowUtcMillis()
     val today = clockProvider.currentLocalDate()
+    val previousBranchId = if (setActive) preferencesStore.getPreferences().activeBranchId else null
     val branchId = transactionRunner.inTransaction {
       val orderedTemplateIds = BranchTemplatePersistenceHelper.persistProposalExercisesAndTemplates(
         proposal = proposal,
@@ -172,13 +171,13 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
         updatedAtUtc = nowUtc,
       )
       branchTemplateStore.upsertBranch(branch, orderedTemplateIds)
-      branchTemplateStore.upsertCycle(
-        BranchCycleStateMachine.createFreshOpenCycle(
-          cycleId = newId("cycle"),
-          branchId = branchId,
-          orderedTemplateIds = orderedTemplateIds,
-          startedLocalDate = today,
-        ),
+      BranchCycleOperationsHelper.replaceActiveBranchOpenCycle(
+        branchTemplateStore = branchTemplateStore,
+        previousBranchId = previousBranchId,
+        newBranchId = branchId,
+        orderedTemplateIds = orderedTemplateIds,
+        today = today,
+        nowUtc = nowUtc,
       )
       branchId
     }
@@ -229,21 +228,30 @@ class ManageBranchCycleUseCaseImpl @Inject constructor(
     return AppResult.Ok(Unit)
   }
 
-  /** UI switch NEVER breaks `sequenceIntact` on any Branch Cycle. */
+  /** Switches/deactivates active rotation, deleting abandoned open cycles so re-activation starts `0/N`. */
   override suspend fun setActiveBranch(branchId: String?): AppResult<Unit> {
-    if (branchId != null) {
-      val branch = branchTemplateStore.getBranch(branchId)
+    val targetBranch = if (branchId != null) {
+      branchTemplateStore.getBranch(branchId)
         ?: return AppResult.Err(AppError.NotFound("Branch", branchId))
-      if (branchTemplateStore.getOpenCycle(branchId) == null) {
-        branchTemplateStore.upsertCycle(
-          BranchCycleStateMachine.createFreshOpenCycle(
-            cycleId = newId("cycle"),
-            branchId = branchId,
-            orderedTemplateIds = branch.templates.map { it.template.id },
-            startedLocalDate = clockProvider.currentLocalDate(),
-          ),
-        )
-      }
+    } else {
+      null
+    }
+    val previousBranchId = preferencesStore.getPreferences().activeBranchId
+    if (previousBranchId == branchId) {
+      return AppResult.Ok(Unit)
+    }
+
+    val today = clockProvider.currentLocalDate()
+    val nowUtc = clockProvider.nowUtcMillis()
+    transactionRunner.inTransaction {
+      BranchCycleOperationsHelper.replaceActiveBranchOpenCycle(
+        branchTemplateStore = branchTemplateStore,
+        previousBranchId = previousBranchId,
+        newBranchId = targetBranch?.branch?.id,
+        orderedTemplateIds = targetBranch?.templates?.map { it.template.id }.orEmpty(),
+        today = today,
+        nowUtc = nowUtc,
+      )
     }
     preferencesStore.updatePreferences { it.copy(activeBranchId = branchId) }
     return AppResult.Ok(Unit)

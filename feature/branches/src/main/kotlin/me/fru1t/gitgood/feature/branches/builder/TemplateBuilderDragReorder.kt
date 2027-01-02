@@ -155,7 +155,6 @@ internal fun TemplateBuilderDraggableItem(
   item: TemplateBuilderItemUi,
   itemIndex: Int,
   items: List<TemplateBuilderItemUi>,
-  supersetSlotIndex: Int,
   controller: TemplateBuilderDragController,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
   modifier: Modifier = Modifier,
@@ -192,7 +191,6 @@ internal fun TemplateBuilderDraggableItem(
       CollapsedTemplateItemDragCard(
         item = item,
         isDragged = false,
-        supersetSlotIndex = supersetSlotIndex,
         modifier = Modifier.graphicsLayer { alpha = if (isDragged) 0f else 1f; translationY = shiftY },
       )
     } else if (item.itemType == TemplateItemType.MUSCLE_SLOT) {
@@ -212,7 +210,6 @@ internal fun TemplateBuilderDraggableItem(
     } else {
       TemplateBuilderSectionBlock(
         item = item,
-        supersetSlotIndex = supersetSlotIndex,
         onEvent = onEvent,
         cardInteractionSource = cardInteractionSource,
         modifier = Modifier.semantics { customActions = actions },

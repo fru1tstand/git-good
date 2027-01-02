@@ -81,6 +81,7 @@ class ExerciseScrimScreenTest {
       restLabel = "01:30",
       stationLabel = "Standard · Total · 1x · LB",
       stationSnapshot = station,
+      needsStationDefaultPrompt = tier0,
       setupNotesInput = "Full ROM",
       isCutShort = false,
       isBodyweightRelative = missingBw,
@@ -172,6 +173,9 @@ class ExerciseScrimScreenTest {
     assertTrue(events.contains(ExerciseScrimUiEvent.StepRestSeconds(5)))
 
     composeRule.onNodeWithTag("scrim_missing_bw_banner").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_station_prompt_banner").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("scrim_station_prompt_button").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseScrimUiEvent.OpenStationPickerClicked))
     composeRule.onNodeWithTag("scrim_log_bodyweight_button").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseScrimUiEvent.OpenQuickBodyweight))
 

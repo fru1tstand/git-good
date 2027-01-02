@@ -99,7 +99,6 @@ internal object TemplateBuilderItemMutator {
         warmupSetCount = existing.warmupSetCount,
         warmupFlags = existing.warmupFlags,
         restSecondsOverride = existing.restSecondsOverride,
-        supersetGroupId = existing.supersetGroupId,
         targetZone = existing.targetZone,
         originSlotMajorMuscle = originMuscle,
       )
@@ -111,7 +110,6 @@ internal object TemplateBuilderItemMutator {
         warmupSetCount = existing.warmupSetCount,
         warmupFlags = existing.warmupFlags,
         restSecondsOverride = existing.restSecondsOverride,
-        supersetGroupId = existing.supersetGroupId,
         originSlotMajorMuscle = originMuscle,
       )
     }
@@ -134,8 +132,7 @@ internal object TemplateBuilderItemMutator {
       ?: MajorMuscleGroup.CHEST
     val reverted = newMuscleSlotItem(existing.localId, SelectedMuscleSlotResult(muscle))
       .copy(persistedId = existing.persistedId)
-    val mutable = items.toMutableList().apply { set(idx, reverted) }
-    return normalizeSupersetGroups(mutable, existing.supersetGroupId)
+    return items.toMutableList().apply { set(idx, reverted) }
   }
 
   private fun defaultGoalsFor(reactive: ReactiveDimension, isSteadyCardio: Boolean): Triple<Int, String, String> =
@@ -209,55 +206,5 @@ internal object TemplateBuilderItemMutator {
   fun removeItem(
     items: List<EditableTemplateItem>,
     localId: String,
-  ): List<EditableTemplateItem> {
-    val removedGroup = items.firstOrNull { it.localId == localId }?.supersetGroupId
-    return normalizeSupersetGroups(
-      items = items.filterNot { it.localId == localId },
-      affectedGroupId = removedGroup,
-    )
-  }
-
-  fun toggleSupersetWithNext(
-    items: List<EditableTemplateItem>,
-    localId: String,
-    allocateGroupId: () -> String,
-  ): List<EditableTemplateItem> {
-    val idx = items.indexOfFirst { it.localId == localId }
-    if (idx < 0 || idx >= items.lastIndex) return items
-    val current = items[idx]
-    val next = items[idx + 1]
-    val mutable = items.toMutableList()
-    return if (current.supersetGroupId != null && current.supersetGroupId == next.supersetGroupId) {
-      val groupId = current.supersetGroupId
-      mutable[idx] = current.copy(supersetGroupId = null)
-      normalizeSupersetGroups(mutable, groupId)
-    } else {
-      val groupId = current.supersetGroupId ?: next.supersetGroupId ?: allocateGroupId()
-      mutable[idx] = current.copy(supersetGroupId = groupId)
-      mutable[idx + 1] = next.copy(supersetGroupId = groupId)
-      mutable
-    }
-  }
-
-  fun ungroupSuperset(
-    items: List<EditableTemplateItem>,
-    localId: String,
-  ): List<EditableTemplateItem> {
-    val groupId = items.firstOrNull { it.localId == localId }?.supersetGroupId ?: return items
-    val updated = items.map {
-      if (it.localId == localId) it.copy(supersetGroupId = null) else it
-    }
-    return normalizeSupersetGroups(updated, groupId)
-  }
-
-  private fun normalizeSupersetGroups(
-    items: List<EditableTemplateItem>,
-    affectedGroupId: String?,
-  ): List<EditableTemplateItem> {
-    if (affectedGroupId == null) return items
-    if (items.count { it.supersetGroupId == affectedGroupId } >= 2) return items
-    return items.map {
-      if (it.supersetGroupId == affectedGroupId) it.copy(supersetGroupId = null) else it
-    }
-  }
+  ): List<EditableTemplateItem> = items.filterNot { it.localId == localId }
 }

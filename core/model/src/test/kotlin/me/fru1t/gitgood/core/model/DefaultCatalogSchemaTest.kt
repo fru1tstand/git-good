@@ -31,14 +31,15 @@ class DefaultCatalogSchemaTest {
   fun defaultCatalogParserDecodesSyntheticCatalogAndStarterPlans() {
     val catalogJson = """
       {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "stationPresets": [
           {
             "id": "preset_barbell_standard",
             "name": "Barbell Standard",
             "pulleyRatio": 1.0,
-            "implementCount": 1,
             "baseWeightSi": 0.0,
+            "equipmentCategory": "BARBELLS",
+            "supportedEquipmentTypes": ["BARBELL", "TRAP_BAR"],
             "stepsByUnit": {
               "LB": { "fine": 5.0, "large": 50.0 },
               "KG": { "fine": 2.5, "large": 20.0 }
@@ -87,17 +88,21 @@ class DefaultCatalogSchemaTest {
             "defaultRestSeconds": 120,
             "systemicCostFactor": 1.4,
             "enabledByDefault": true,
-            "aliases": ["Flat Bench Press"]
+            "aliases": ["Flat Bench Press"],
+            "defaultImplementCount": 1
           }
         ]
       }
     """.trimIndent()
 
     val catalog = DefaultCatalogParser.parseCatalog(catalogJson)
-    assertEquals(2, catalog.schemaVersion)
+    assertEquals(3, catalog.schemaVersion)
     val preset = catalog.stationPresets.single().toDomain()
     assertEquals(5.0, preset.stepsFor(InputUnit.LB).fine, 1e-9)
     assertEquals(50.0, preset.stepsFor(InputUnit.LB).large!!, 1e-9)
+    assertEquals(StationEquipmentCategory.BARBELLS, preset.equipmentCategory)
+    assertTrue(preset.supportsEquipment(EquipmentType.BARBELL))
+    assertFalse(preset.supportsEquipment(EquipmentType.DUMBBELL))
     val family = catalog.exerciseFamilies.single().toDomain()
     val (ex, ver) = catalog.exercises.single().toExerciseAndVersion(
       family = family,
@@ -106,6 +111,7 @@ class DefaultCatalogSchemaTest {
     )
     assertEquals("ex_barbell_bench_press", ex.catalogSlug)
     assertEquals(listOf(FixtureTag.FLAT_BENCH), ex.fixtures)
+    assertEquals(1, ex.defaultImplementCount)
     assertTrue(ver.majorSubregionRatios.isValid())
 
     val plansJson = """

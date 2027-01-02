@@ -170,10 +170,11 @@ internal object TemplateBuilderRotationHelper {
           item.warmupFlags.getOrElse(idx) { idx < item.warmupSetCount }
         },
         restSecondsOverride = item.restSecondsOverride,
-        supersetGroupId = item.supersetGroupId,
+        supersetGroupId = null,
         targetZone = item.targetZone,
         stationPresetOverrideId = item.stationPresetOverrideId,
         setupNotesOverride = item.setupNotesOverride?.trim()?.takeIf { it.isNotEmpty() },
+        needsStationDefaultPrompt = item.needsStationDefaultPrompt,
       )
     }
     return TemplateDraft(

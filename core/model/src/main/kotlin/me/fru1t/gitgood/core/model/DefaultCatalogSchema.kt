@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Pure-JVM `@Serializable` DTOs and parser for `default_catalog.json` (`schemaVersion: 2`)
+ * Pure-JVM `@Serializable` DTOs and parser for `default_catalog.json` (`schemaVersion: 3`)
  * and `default_starter_plans.json` (`schemaVersion: 1`), shared across `:core:database`,
  * `:tools:sim`, and catalog validation tests.
  */
@@ -22,17 +22,19 @@ data class CatalogStationPresetDto(
   val id: String,
   val name: String,
   val pulleyRatio: Double = 1.0,
-  val implementCount: Int = 1,
   val baseWeightSi: Double = 0.0,
   val stepsByUnit: Map<InputUnit, UnitIncrementSteps>,
+  val equipmentCategory: StationEquipmentCategory = StationEquipmentCategory.OTHER,
+  val supportedEquipmentTypes: Set<EquipmentType> = emptySet(),
 ) {
   fun toDomain(): StationPreset = StationPreset(
     id = id,
     name = name,
     pulleyRatio = pulleyRatio,
-    implementCount = implementCount,
     baseWeightSi = baseWeightSi,
     stepsByUnit = stepsByUnit,
+    equipmentCategory = equipmentCategory,
+    supportedEquipmentTypes = supportedEquipmentTypes,
   )
 }
 
@@ -74,6 +76,7 @@ data class CatalogExerciseDto(
   val enabledByDefault: Boolean = true,
   val aliases: List<String> = emptyList(),
   val preferredSpeedUnit: SpeedDisplayUnit? = null,
+  val defaultImplementCount: Int = 1,
 ) {
   fun toExerciseAndVersion(
     family: ExerciseFamily,
@@ -99,6 +102,7 @@ data class CatalogExerciseDto(
       defaultStationPresetId = defaultStationPresetId,
       createdAtUtc = createdAtUtc,
       preferredSpeedUnit = preferredSpeedUnit,
+      defaultImplementCount = defaultImplementCount,
     )
     val subShares = mapOf(
       family.primaryMuscle to (subRegionOverrides ?: family.defaultSubRegionShares),

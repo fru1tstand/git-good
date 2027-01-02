@@ -78,7 +78,6 @@ class TemplateBuilderViewModel @Inject constructor(
   private var pendingReplaceSlotLocalId: String? = null
   private var pendingStationItemLocalId: String? = null
   private var nextLocalIdSeq: Int = 1
-  private var nextSupersetSeq: Int = 1
 
   init {
     loadInitial()
@@ -97,7 +96,7 @@ class TemplateBuilderViewModel @Inject constructor(
   }
 
   fun onEvent(event: TemplateBuilderUiEvent) {
-    TemplateBuilderLoadHelper.applyItemMutation(event, currentItems, exercisesById) { "ss_${nextSupersetSeq++}" }
+    TemplateBuilderLoadHelper.applyItemMutation(event, currentItems, exercisesById)
       ?.let { (items, recompute) ->
         applyMutatedItems(items, recompute, closeSheet = event is TemplateBuilderUiEvent.MuscleSlotMuscleChanged)
         return
@@ -123,7 +122,21 @@ class TemplateBuilderViewModel @Inject constructor(
       is TemplateBuilderUiEvent.FamilySlotPicked -> { pendingReplaceSlotLocalId = null; appendFamilySlotItem(event.familyId) }
       is TemplateBuilderUiEvent.ItemPickStationClicked -> {
         pendingStationItemLocalId = event.localId
-        _effects.tryEmit(TemplateBuilderUiEffect.Navigate(NavRoute.StationPresetSheet(mode = StationSheetMode.DEFAULT_PICK)))
+        val item = currentItems.firstOrNull { it.localId == event.localId }
+        val ex = item?.exerciseId?.let { exercisesById[it]?.exercise }
+        _effects.tryEmit(
+          TemplateBuilderUiEffect.Navigate(
+            NavRoute.StationPresetSheet(
+              mode = StationSheetMode.DEFAULT_PICK,
+              exerciseId = item?.exerciseId,
+              equipmentType = ex?.equipmentType,
+              initialPresetId = item?.stationPresetOverrideId ?: ex?.defaultStationPresetId,
+              exerciseName = ex?.canonicalName,
+              loadMode = ex?.defaultLoadMode,
+              implementCount = ex?.defaultImplementCount,
+            ),
+          ),
+        )
       }
       is TemplateBuilderUiEvent.ItemStationSnapshotPicked -> { pendingStationItemLocalId = null; handleStationSnapshotPicked(event.localId, event.snapshotJson) }
       TemplateBuilderUiEvent.SaveClicked -> saveTemplate()

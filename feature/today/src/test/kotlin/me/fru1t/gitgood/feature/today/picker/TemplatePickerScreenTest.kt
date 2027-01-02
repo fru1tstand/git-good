@@ -131,20 +131,31 @@ class TemplatePickerScreenTest {
       }
     }
 
-    // 1-step launcher: zero pre-launch effort slider; header badges & Copy Past visible
+    // 1-step launcher: zero pre-launch effort slider; close button, green launch cue & Copy Past visible
     composeRule.onNodeWithTag("picker_effort_slider").assertDoesNotExist()
+    composeRule.onNodeWithTag("picker_close_button").assertIsDisplayed()
+    composeRule.onNodeWithContentDescription("Close", useUnmergedTree = true).assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_launch_header_cue", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_deload_badge").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_guard_badge").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_copy_commit_button").assertIsDisplayed()
 
-    // Rotations tab: root tag, active rotation + edit buttons + expandable inactive rotation
+    // Rotations tab: root tag, active rotation + edit buttons + green launch cue + expandable inactive rotation
     composeRule.onNodeWithTag("picker_rotations_tab").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rotation_card").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rotation_edit").performClick()
     assertTrue(events.contains(TemplatePickerUiEvent.EditRotationClicked("b_active")))
     composeRule.onNodeWithTag("picker_next_expected").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_next_expected_launch_cue", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_next_expected_edit").performClick()
     assertTrue(events.contains(TemplatePickerUiEvent.EditTemplateClicked("tpl_1")))
+    // Active rotation card toggles collapse/expand on header tap
+    composeRule.onNodeWithTag("picker_active_rotation_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("picker_next_expected").assertDoesNotExist()
+    composeRule.onNodeWithTag("picker_active_rotation_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("picker_next_expected").assertIsDisplayed()
     composeRule.onNodeWithTag("picker_active_rot_muscle_overflow", useUnmergedTree = true).assertDoesNotExist()
     composeRule.onNodeWithTag("picker_list").performScrollToNode(hasTestTag("picker_inactive_rotation_b_ppl"))
     composeRule.onNodeWithTag("picker_inactive_rotation_edit_b_ppl").performClick()
@@ -160,6 +171,7 @@ class TemplatePickerScreenTest {
     composeRule.onNodeWithTag("picker_list").performScrollToNode(hasTestTag("picker_mode_deck"))
     composeRule.onNodeWithTag("picker_tab_workouts").performClick()
     composeRule.onNodeWithTag("picker_workouts_search").assertIsDisplayed()
+    composeRule.onNodeWithTag("picker_template_tpl_1_launch_cue", useUnmergedTree = true).assertIsDisplayed()
     composeRule.onNodeWithTag("picker_template_tpl_1_edit").performClick()
     assertFalse(events.contains(TemplatePickerUiEvent.TemplateSelected("tpl_1", isBranchTemplate = false)))
     composeRule.onNodeWithTag("picker_filter_muscle_ALL").assertIsDisplayed()

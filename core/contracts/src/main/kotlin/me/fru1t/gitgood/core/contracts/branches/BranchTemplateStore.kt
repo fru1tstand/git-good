@@ -58,6 +58,13 @@ interface BranchTemplateStore {
 
   suspend fun upsertCycle(cycle: BranchCycleWithStates)
 
+  suspend fun deleteCycle(cycleId: String)
+
+  suspend fun clearTemplateItemStationPrompt(
+    templateItemId: String,
+    newStationPresetOverrideId: String?,
+  )
+
   suspend fun getTemplateMuscleBaselines(templateId: String): List<TemplateMuscleBaseline>
 
   suspend fun upsertTemplateMuscleBaselines(

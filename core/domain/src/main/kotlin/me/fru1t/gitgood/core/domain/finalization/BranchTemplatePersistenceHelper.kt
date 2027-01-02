@@ -87,10 +87,11 @@ internal object BranchTemplatePersistenceHelper {
       warmupSetCount = item.warmupSetCount,
       warmupFlags = item.warmupFlags,
       restSecondsOverride = item.restSecondsOverride,
-      supersetGroupId = item.supersetGroupId,
+      supersetGroupId = null,
       targetZone = item.targetZone,
       stationPresetOverrideId = item.stationPresetOverrideId,
       setupNotesOverride = item.setupNotesOverride,
+      needsStationDefaultPrompt = item.needsStationDefaultPrompt,
     )
   }
 

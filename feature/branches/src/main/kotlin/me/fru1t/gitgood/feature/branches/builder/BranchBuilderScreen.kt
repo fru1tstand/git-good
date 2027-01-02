@@ -107,8 +107,15 @@ fun BranchBuilderScreenContent(
       }
       .testTag("branch_builder_root"),
   ) {
+    val trimmedTitle = successContent?.name?.trim().orEmpty()
+    val headerTitle = if (state.isEditMode) {
+      if (trimmedTitle.isNotEmpty()) "Edit Rotation: $trimmedTitle" else "Edit Rotation"
+    } else {
+      if (trimmedTitle.isNotEmpty()) "New Rotation: $trimmedTitle" else "New Rotation"
+    }
     GitGoodTopHeader(
-      title = if (state.isEditMode) "Edit Rotation" else "New Rotation",
+      title = headerTitle,
+      enableTitleMarquee = true,
       onBackClick = { onEvent(BranchBuilderUiEvent.BackClicked) },
       backButtonTestTag = "branch_builder_back_button",
       titleTestTag = "branch_builder_header_title",

@@ -133,6 +133,8 @@ data class TemplateItemEntity(
   val stationPresetOverrideId: String? = null,
   @ColumnInfo(name = "setup_notes_override")
   val setupNotesOverride: String? = null,
+  @ColumnInfo(name = "needs_station_default_prompt", defaultValue = "0")
+  val needsStationDefaultPrompt: Boolean = false,
 )
 
 @Entity(

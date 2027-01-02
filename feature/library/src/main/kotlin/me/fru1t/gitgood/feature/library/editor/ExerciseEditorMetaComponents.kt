@@ -1,31 +1,41 @@
 package me.fru1t.gitgood.feature.library.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import me.fru1t.gitgood.core.model.BODYWEIGHT_FRACTION_TIERS
 import me.fru1t.gitgood.core.model.FixtureTag
 import me.fru1t.gitgood.core.model.LoadMode
 import me.fru1t.gitgood.core.ui.UnitFormatters
+import me.fru1t.gitgood.core.ui.components.GitGoodIcon
+import me.fru1t.gitgood.core.ui.components.GitGoodIconType
 import me.fru1t.gitgood.core.ui.displayLabel
+import me.fru1t.gitgood.core.ui.theme.GitGoodRadii
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -33,8 +43,23 @@ internal fun ExerciseEditorMetaSection(
   content: ExerciseEditorContent,
   onEvent: (ExerciseEditorUiEvent) -> Unit,
 ) {
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Text(text = "Default Load Mode")
+    FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(
+        text = "Default Load Mode",
+        modifier = Modifier.align(Alignment.CenterVertically),
+      )
+      ImplementCountToggle(
+        selectedCount = content.defaultImplementCount,
+        onSelect = { onEvent(ExerciseEditorUiEvent.DefaultImplementCountSelected(it)) },
+      )
+    }
     FlowRow(
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -119,12 +144,45 @@ internal fun ExerciseEditorMetaSection(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        text = "Default Station: ${content.defaultStationLabel ?: "None"}",
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
+      Column(
         modifier = Modifier.weight(1f).padding(end = 8.dp),
-      )
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = "Default Station: ${content.defaultStationLabel ?: "None"}",
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (content.needsStationDefaultPrompt) {
+          CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(
+              onClick = { onEvent(ExerciseEditorUiEvent.PickDefaultStationClicked) },
+              shape = RoundedCornerShape(GitGoodRadii.xs),
+              color = colors.legendarySoftFill,
+              border = BorderStroke(1.dp, colors.legendarySoftBorder),
+              modifier = Modifier.testTag("editor_station_removed_prompt"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                GitGoodIcon(
+                  icon = GitGoodIconType.WARNING,
+                  contentDescription = null,
+                  tint = colors.legendaryHi,
+                  size = 12.dp,
+                )
+                Text(
+                  text = "Default station removed — Pick station",
+                  style = typography.monoLabelSm,
+                  color = colors.legendaryHi,
+                )
+              }
+            }
+          }
+        }
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (content.defaultStationPresetId != null || content.defaultStationLabel != null) {
           TextButton(
@@ -166,35 +224,48 @@ internal fun ExerciseEditorMetaSection(
 }
 
 @Composable
-internal fun VersionHistorySection(
-  content: ExerciseEditorContent,
-  onEvent: (ExerciseEditorUiEvent) -> Unit,
+private fun ImplementCountToggle(
+  selectedCount: Int,
+  onSelect: (Int) -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    OutlinedButton(
-      onClick = { onEvent(ExerciseEditorUiEvent.ToggleVersionHistory) },
-      modifier = Modifier.fillMaxWidth().testTag("editor_version_history_toggle"),
-    ) {
-      Text(
-        text = if (content.isVersionHistoryExpanded) {
-          "Hide Version History (${content.versionHistory.size})"
-        } else {
-          "Show Version History (${content.versionHistory.size})"
-        },
-      )
-    }
-    if (content.isVersionHistoryExpanded) {
-      Column(
-        modifier = Modifier.testTag("editor_version_history_list"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        content.versionHistory.forEach { ver ->
-          OutlinedCard(modifier = Modifier.fillMaxWidth().testTag("editor_version_row_${ver.versionNum}")) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(text = "v${ver.versionNum} · ${ver.commitsCount} commits · Family: ${ver.familyName}")
-              Text(text = "${ver.profileSummary} · Cost: ${ver.systemicCostFactor}")
-              Text(text = ver.musclesSummary)
-            }
+  val colors = GitGoodTheme.colors
+  val typography = GitGoodTheme.typography
+  val options = listOf(
+    1 to ("1× Single" to GitGoodIconType.HAND_SINGLE),
+    2 to ("2× Pair" to GitGoodIconType.HAND_PAIR),
+  )
+  CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      options.forEach { (count, labelAndIcon) ->
+        val (label, icon) = labelAndIcon
+        val selected = selectedCount == count
+        Surface(
+          onClick = { onSelect(count) },
+          shape = RoundedCornerShape(GitGoodRadii.sm),
+          color = if (selected) colors.xpSoftFill else colors.card,
+          border = BorderStroke(1.dp, if (selected) colors.xpSoftBorder else colors.borderStrong),
+          modifier = Modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .testTag("editor_implement_count_$count"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GitGoodIcon(
+              icon = icon,
+              contentDescription = null,
+              tint = if (selected) colors.xpHi else colors.inkSecondary,
+              size = 14.dp,
+            )
+            Text(
+              text = label,
+              style = typography.labelSm,
+              color = if (selected) colors.xpHi else colors.inkSecondary,
+              maxLines = 1,
+              softWrap = false,
+            )
           }
         }
       }

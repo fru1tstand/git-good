@@ -30,6 +30,7 @@ data class TemplateItemDraft(
   val targetZone: CardioZone? = null,
   val stationPresetOverrideId: String? = null,
   val setupNotesOverride: String? = null,
+  val needsStationDefaultPrompt: Boolean = false,
 )
 
 /** Editable template form payload (`View 14`). */

@@ -94,7 +94,7 @@ internal object SimConfigDiffHelpers {
         presetId = preset?.id,
         presetName = preset?.name,
         pulleyRatio = preset?.pulleyRatio ?: 1.0,
-        implementCount = preset?.implementCount ?: 1,
+        implementCount = cat.exercise.defaultImplementCount,
         loadMode = cat.exercise.defaultLoadMode,
         bodyweightFraction = cat.exercise.bodyweightFraction,
         baseWeightSi = preset?.baseWeightSi ?: 0.0,

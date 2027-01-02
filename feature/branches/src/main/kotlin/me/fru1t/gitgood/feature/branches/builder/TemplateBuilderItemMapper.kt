@@ -17,7 +17,6 @@ internal object TemplateBuilderItemMapper {
 
   fun mapItem(
     item: EditableTemplateItem,
-    hasNext: Boolean,
     exercisesById: Map<String, ExerciseWithActiveVersion>,
     familiesById: Map<String, ExerciseFamily>,
     defaultRestSeconds: Int,
@@ -64,6 +63,8 @@ internal object TemplateBuilderItemMapper {
     val canonicalEx = exerciseWithVersion?.exercise
     val isStationOverridden = item.itemType == TemplateItemType.EXACT_EXERCISE &&
       item.stationPresetOverrideId != null
+    val needsStationDefaultPrompt = item.itemType == TemplateItemType.EXACT_EXERCISE &&
+      (item.needsStationDefaultPrompt || (item.stationPresetOverrideId == null && canonicalEx?.needsStationDefaultPrompt == true))
     val stationLabel = if (item.itemType == TemplateItemType.EXACT_EXERCISE) {
       resolveStationLabel(
         overrideId = item.stationPresetOverrideId,
@@ -128,9 +129,7 @@ internal object TemplateBuilderItemMapper {
       plannedSetRows = plannedRows,
       restSecondsOverride = item.restSecondsOverride,
       effectiveRestSeconds = effectiveRest,
-      supersetGroupId = item.supersetGroupId,
-      canPairWithNext = hasNext,
-      isGroupedInSuperset = item.supersetGroupId != null,
+      needsStationDefaultPrompt = needsStationDefaultPrompt,
     )
   }
 

@@ -56,7 +56,14 @@ internal object TemplateBuilderLoadHelper {
     localId: String,
     snapshot: StationSnapshot,
   ): List<EditableTemplateItem> = items.map { item ->
-    if (item.localId == localId) item.copy(stationPresetOverrideId = snapshot.presetId) else item
+    if (item.localId == localId) {
+      item.copy(
+        stationPresetOverrideId = snapshot.presetId,
+        needsStationDefaultPrompt = false,
+      )
+    } else {
+      item
+    }
   }
 
   suspend fun fetchExerciseEntry(
@@ -72,7 +79,6 @@ internal object TemplateBuilderLoadHelper {
     event: TemplateBuilderUiEvent,
     items: List<EditableTemplateItem>,
     exercisesById: Map<String, ExerciseWithActiveVersion> = emptyMap(),
-    allocateSupersetId: () -> String,
   ): Pair<List<EditableTemplateItem>, Boolean>? {
     fun updateOne(localId: String, transform: (EditableTemplateItem) -> EditableTemplateItem) =
       items.map { if (it.localId == localId) transform(it) else it }
@@ -99,17 +105,15 @@ internal object TemplateBuilderLoadHelper {
       is TemplateBuilderUiEvent.ItemTargetZoneChanged ->
         updateOne(event.localId) { it.copy(targetZone = event.zone) } to true
       is TemplateBuilderUiEvent.ItemClearStationOverride ->
-        updateOne(event.localId) { it.copy(stationPresetOverrideId = null) } to false
+        updateOne(event.localId) {
+          it.copy(stationPresetOverrideId = null, needsStationDefaultPrompt = false)
+        } to false
       is TemplateBuilderUiEvent.ItemSetupNotesChanged ->
         updateOne(event.localId) { it.copy(setupNotesOverride = event.text.ifEmpty { null }) } to false
       is TemplateBuilderUiEvent.ItemRestOverrideSet ->
         updateOne(event.localId) { it.copy(restSecondsOverride = event.seconds.coerceIn(0, 3600)) } to false
       is TemplateBuilderUiEvent.ItemRestOverrideCleared ->
         updateOne(event.localId) { it.copy(restSecondsOverride = null) } to false
-      is TemplateBuilderUiEvent.ItemToggleSupersetWithNext ->
-        TemplateBuilderItemMutator.toggleSupersetWithNext(items, event.localId, allocateSupersetId) to false
-      is TemplateBuilderUiEvent.ItemUngroupSuperset ->
-        TemplateBuilderItemMutator.ungroupSuperset(items, event.localId) to false
       is TemplateBuilderUiEvent.ItemMoveUp ->
         TemplateBuilderItemMutator.moveItem(items, event.localId, -1) to false
       is TemplateBuilderUiEvent.ItemMoveDown ->

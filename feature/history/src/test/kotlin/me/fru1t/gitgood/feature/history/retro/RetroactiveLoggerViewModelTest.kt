@@ -207,7 +207,6 @@ class RetroactiveLoggerViewModelTest {
     val dbPreset = SyntheticFixtures.stationPreset(
       id = "preset_db_single",
       name = "Single Dumbbell",
-      implementCount = 1,
       stepsByUnit = mapOf(InputUnit.LB to UnitIncrementSteps(fine = 2.5, large = 5.0)),
     )
     val tplWithFamilySlot = SyntheticFixtures.workoutTemplate(

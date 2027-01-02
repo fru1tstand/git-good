@@ -30,8 +30,8 @@ class CuratedCatalogValidationTest {
   @Test
   fun defaultCatalogSatisfiesSchemaAndDomainInvariants() {
     val catalog = loadCatalog()
-    assertEquals(2, catalog.schemaVersion)
-    assertEquals(16, catalog.stationPresets.size)
+    assertEquals(3, catalog.schemaVersion)
+    assertEquals(12, catalog.stationPresets.size)
     assertEquals(12, catalog.measurementProfiles.size)
     assertEquals(58, catalog.exerciseFamilies.size)
     assertEquals(260, catalog.exercises.size)
@@ -43,15 +43,16 @@ class CuratedCatalogValidationTest {
     assertEquals("Cable Chest Press", cableChestPress!!.canonicalName)
     assertEquals("fam_horizontal_chest_press", cableChestPress.familyId)
     assertEquals(EquipmentType.CABLE, cableChestPress.equipmentType)
-    assertEquals("preset_dual_cable", cableChestPress.defaultStationPresetId)
+    assertEquals("preset_cable_2to1", cableChestPress.defaultStationPresetId)
+    assertEquals(2, cableChestPress.defaultImplementCount)
     assertEquals(LoadMode.SYMMETRIC_PER_SIDE, cableChestPress.defaultLoadMode)
     assertFalse(cableChestPress.enabledByDefault)
 
-    val presetIds = catalog.stationPresets.map { it.id }.toSet()
-    assertEquals("Station preset IDs must be unique", catalog.stationPresets.size, presetIds.size)
+    val presetsById = catalog.stationPresets.associateBy { it.id }
+    assertEquals("Station preset IDs must be unique", catalog.stationPresets.size, presetsById.size)
     catalog.stationPresets.forEach { preset ->
       assertTrue("Preset ${preset.id} pulleyRatio > 0", preset.pulleyRatio > 0.0)
-      assertTrue("Preset ${preset.id} implementCount in 1..2", preset.implementCount in 1..2)
+      assertTrue("Preset ${preset.id} supportedEquipmentTypes non-empty", preset.supportedEquipmentTypes.isNotEmpty())
       assertTrue("Preset ${preset.id} stepsByUnit non-empty", preset.stepsByUnit.isNotEmpty())
       preset.stepsByUnit.forEach { (unit, steps) ->
         assertTrue("Preset ${preset.id} $unit fine > 0", steps.fine > 0.0)
@@ -73,7 +74,7 @@ class CuratedCatalogValidationTest {
       assertEquals("Family ${fam.id} shares sum to 1.0", 1.0, shares.values.sum(), 1e-6)
     }
 
-    validateExercises(catalog, familiesById, profilesById, presetIds)
+    validateExercises(catalog, familiesById, profilesById, presetsById.mapValues { it.value.toDomain() })
     validateCoverageAndDefaults(catalog, familiesById, profilesById)
   }
 
@@ -86,6 +87,11 @@ class CuratedCatalogValidationTest {
     assertEquals(8, plans.workouts.size)
     assertEquals(2, plans.rotations.size)
     assertTrue(plans.rotations.all { it.enabledByDefault })
+    assertEquals(
+      "Starter plans must contain 0 supersetGroupIds",
+      0,
+      plans.workouts.sumOf { w -> w.items.count { it.supersetGroupId != null } },
+    )
 
     val exercisesBySlug = catalog.exercises.associateBy { it.id }
     val profilesById = catalog.measurementProfiles.associateBy { it.id }
@@ -136,7 +142,7 @@ class CuratedCatalogValidationTest {
     catalog: DefaultCatalogPayload,
     familiesById: Map<String, ExerciseFamily>,
     profilesById: Map<String, MeasurementProfile>,
-    presetIds: Set<String>,
+    presetsById: Map<String, me.fru1t.gitgood.core.model.StationPreset>,
   ) {
     val slugs = HashSet<String>(catalog.exercises.size)
     val uuids = HashSet<String>(catalog.exercises.size)
@@ -166,8 +172,14 @@ class CuratedCatalogValidationTest {
         profile!!.reactiveDimension,
       )
 
+      assertTrue("defaultImplementCount in 1..2 on ${ex.id}", ex.defaultImplementCount in 1..2)
       ex.defaultStationPresetId?.let { presetId ->
-        assertTrue("Unknown presetId $presetId on ${ex.id}", presetId in presetIds)
+        val preset = presetsById[presetId]
+        assertNotNull("Unknown presetId $presetId on ${ex.id}", preset)
+        assertTrue(
+          "Preset $presetId must support ${ex.equipmentType} on ${ex.id}",
+          preset!!.supportsEquipment(ex.equipmentType),
+        )
       }
       assertTrue(
         "Invalid bodyweightFraction ${ex.bodyweightFraction} on ${ex.id}",
@@ -255,6 +267,15 @@ class CuratedCatalogValidationTest {
       "Expected pinned-tuple exercises",
       catalog.exercises.any { profilesById.getValue(it.measurementProfileId).pinnedTrackedDimensions.isNotEmpty() },
     )
+
+    assertEquals(
+      "Expected 42 dual-implement exercises in default_catalog.json",
+      42,
+      catalog.exercises.count { it.defaultImplementCount == 2 },
+    )
+    val bulgarianSplitSquat = catalog.exercises.firstOrNull { it.id == "ex_dumbbell_bulgarian_split_squat" }
+    assertNotNull("Expected ex_dumbbell_bulgarian_split_squat", bulgarianSplitSquat)
+    assertEquals(2, bulgarianSplitSquat!!.defaultImplementCount)
 
     MajorMuscleGroup.entries.forEach { muscle ->
       val enabledCount = enabledPrimaryCounts.getValue(muscle)

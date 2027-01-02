@@ -5,6 +5,8 @@ import me.fru1t.gitgood.core.contracts.branches.AnonymizedTrainingState
 import me.fru1t.gitgood.core.contracts.branches.BranchOutputMode
 import me.fru1t.gitgood.core.contracts.branches.BranchPrompt
 import me.fru1t.gitgood.core.contracts.branches.ExerciseSeedFields
+import me.fru1t.gitgood.core.contracts.workout.CatalogScope
+import me.fru1t.gitgood.core.contracts.workout.PlannerConstraints
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +43,16 @@ class GeminiPromptBuilderTest {
     assertTrue(branchSystem.contains("FAMILY_SLOT"))
     assertTrue(branchSystem.contains("slotFamilyId"))
     assertTrue(branchSystem.contains("targetZone"))
+    assertFalse(branchSystem.contains("supersetGroupIndex"))
+
+    val workoutPayload = GeminiPayloadAnonymizer.buildWorkoutPlanPayload(
+      constraints = PlannerConstraints(targetDurationMinutes = 45),
+      anonymizedState = AnonymizedTrainingState(emptyMap(), emptyMap()),
+      scope = CatalogScope.ENABLED_ONLY,
+      refinement = null,
+    )
+    val workoutReq = GeminiPromptBuilder.buildWorkoutPlanRequest(workoutPayload, json)
+    val workoutSystem = workoutReq.systemInstruction?.parts?.single()?.text.orEmpty()
+    assertFalse(workoutSystem.contains("supersetGroupIndex"))
   }
 }

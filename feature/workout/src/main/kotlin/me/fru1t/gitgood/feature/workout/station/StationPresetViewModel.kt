@@ -22,6 +22,7 @@ import me.fru1t.gitgood.core.contracts.character.BodyweightStore
 import me.fru1t.gitgood.core.contracts.common.ClockProvider
 import me.fru1t.gitgood.core.contracts.common.DispatcherProvider
 import me.fru1t.gitgood.core.contracts.library.ExerciseStore
+import me.fru1t.gitgood.core.contracts.library.ManageStationPresetUseCase
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
 import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.settings.PreferencesStore
@@ -41,6 +42,7 @@ class StationPresetViewModel @Inject constructor(
   private val bodyweightStore: BodyweightStore,
   private val preferencesStore: PreferencesStore,
   mutateDraftUseCase: MutateDraftUseCase,
+  manageStationPresetUseCase: ManageStationPresetUseCase,
   private val clockProvider: ClockProvider,
   savedStateHandle: SavedStateHandle,
   private val dispatchers: DispatcherProvider,
@@ -74,8 +76,11 @@ class StationPresetViewModel @Inject constructor(
     exerciseStore = exerciseStore,
     draftStore = draftStore,
     mutateDraftUseCase = mutateDraftUseCase,
+    manageStationPresetUseCase = manageStationPresetUseCase,
     dispatchers = dispatchers,
     scope = viewModelScope,
+    latestPresets = { latestPresets },
+    latestUnitSystem = { latestUnitSystem },
     currentContent = ::currentContent,
     updateContent = ::updateContent,
     emitEffect = { _effects.tryEmit(it) },
@@ -89,18 +94,78 @@ class StationPresetViewModel @Inject constructor(
     when (event) {
       StationPresetUiEvent.RetryLoad -> { initializedForm = false; loadInitial() }
       StationPresetUiEvent.DismissClicked -> _effects.tryEmit(StationPresetUiEffect.Dismissed)
+      StationPresetUiEvent.OpenManageClicked -> updateContent {
+        StationPresetStateHelpers.refreshGroups(
+          it.copy(activeView = StationSheetView.MANAGE, submitError = null),
+          latestPresets,
+          latestUnitSystem,
+        )
+      }
+      StationPresetUiEvent.BackToPickerClicked -> updateContent {
+        if (!it.canReturnToPicker) it else StationPresetStateHelpers.refreshGroups(
+          it.copy(activeView = StationSheetView.PICKER, submitError = null),
+          latestPresets,
+          latestUnitSystem,
+        )
+      }
+      StationPresetUiEvent.NewStationClicked -> updateAndRecompute {
+        StationPresetStateHelpers.withNewStationEditor(it, latestUnitSystem)
+      }
+      StationPresetUiEvent.CancelEditorClicked -> updateContent {
+        StationPresetStateHelpers.refreshGroups(
+          it.copy(activeView = it.editorReturnView, editingPresetId = null, submitError = null),
+          latestPresets,
+          latestUnitSystem,
+        )
+      }
+      StationPresetUiEvent.ToggleShowHiddenClicked -> updateContent {
+        StationPresetStateHelpers.refreshGroups(
+          it.copy(showHidden = !it.showHidden),
+          latestPresets,
+          latestUnitSystem,
+        )
+      }
+      is StationPresetUiEvent.SelectPresetClicked -> updateContent {
+        val next = it.copy(selectedPresetId = event.presetId, submitError = null)
+        StationPresetStateHelpers.refreshGroups(next, latestPresets, latestUnitSystem)
+      }
+      is StationPresetUiEvent.EditPresetClicked -> latestPresets.firstOrNull { it.id == event.presetId }?.let { preset ->
+        updateAndRecompute {
+          StationPresetStateHelpers.withEditPresetEditor(it, preset, latestUnitSystem)
+        }
+      }
+      is StationPresetUiEvent.RequestHidePresetClicked -> actions.requestUsageConfirm(event.presetId, requestedDelete = false)
+      is StationPresetUiEvent.RequestDeletePresetClicked -> actions.requestUsageConfirm(event.presetId, requestedDelete = true)
+      is StationPresetUiEvent.UnhidePresetClicked -> actions.unhidePreset(event.presetId)
+      StationPresetUiEvent.ConfirmUsageActionClicked -> actions.confirmUsageAction()
+      StationPresetUiEvent.DismissUsageConfirmClicked -> updateContent { it.copy(pendingUsageConfirm = null) }
       is StationPresetUiEvent.PresetNameChanged -> updateContent {
         it.copy(presetNameInput = event.text, presetNameError = null, submitError = null)
       }
-      is StationPresetUiEvent.ImplementCountSelected -> updateAndRecompute {
-        it.copy(implementCount = event.implementCount.coerceIn(1, 2))
+      is StationPresetUiEvent.CategorySelected -> updateContent { cur ->
+        val oldDefaults = StationPresetUiMapper.equipmentTypesForCategory(cur.editorCategory)
+        val newTypes = if (cur.editingPresetId == null && cur.exerciseEquipmentType == null &&
+          (cur.editorSupportedTypes.isEmpty() || cur.editorSupportedTypes == oldDefaults)
+        ) {
+          StationPresetUiMapper.equipmentTypesForCategory(event.category)
+        } else {
+          cur.editorSupportedTypes
+        }
+        cur.copy(editorCategory = event.category, editorSupportedTypes = newTypes, supportedTypesError = null)
+      }
+      is StationPresetUiEvent.ToggleSupportedEquipmentType -> updateContent { cur ->
+        val next = if (event.equipmentType in cur.editorSupportedTypes) {
+          cur.editorSupportedTypes - event.equipmentType
+        } else {
+          cur.editorSupportedTypes + event.equipmentType
+        }
+        cur.copy(editorSupportedTypes = next, supportedTypesError = null)
+      }
+      StationPresetUiEvent.ToggleShowAllEquipmentTypes -> updateContent {
+        it.copy(editorShowAllEquipmentTypes = !it.editorShowAllEquipmentTypes)
       }
       is StationPresetUiEvent.PulleyRatioChanged -> updateAndRecompute { it.copy(pulleyRatioInput = event.text) }
-      is StationPresetUiEvent.BaseWeightChanged -> updateAndRecompute {
-        val baseVal = event.text.trim().toDoubleOrNull() ?: 0.0
-        val nextBar = if (baseVal > 0.0) 0.0 else it.selectedBarWeight
-        it.copy(baseWeightInput = event.text, selectedBarWeight = nextBar)
-      }
+      is StationPresetUiEvent.BaseWeightChanged -> updateAndRecompute { it.copy(baseWeightInput = event.text) }
       is StationPresetUiEvent.IncrementStepChanged -> updateAndRecompute {
         val existing = it.stepsByUnit[it.inputUnit] ?: UnitStepInputs()
         it.copy(
@@ -130,33 +195,13 @@ class StationPresetViewModel @Inject constructor(
           inputUnit = event.inputUnit,
           incrementStepInput = fine,
           largeIncrementStepInput = steps?.largeInput ?: "",
-          selectedBarWeight = StationPresetUiMapper.defaultBarWeight(event.inputUnit),
         )
       }
       is StationPresetUiEvent.PreviewRawInputChanged -> updateAndRecompute { it.copy(previewRawInput = event.text) }
       is StationPresetUiEvent.BodyweightRelativePreviewToggled -> updateAndRecompute {
         it.copy(isBodyweightRelative = event.enabled, exerciseBodyweightFraction = if (event.enabled) 1.0 else 0.0)
       }
-      is StationPresetUiEvent.BarWeightSelected -> updateAndRecompute {
-        it.copy(selectedBarWeight = event.barWeight.coerceAtLeast(0.0))
-      }
-      StationPresetUiEvent.ApplyStandardDefaultClicked -> updateAndRecompute {
-        StationPresetStateHelpers.withStandardDefault(it, latestUnitSystem, latestPresets)
-      }
-      is StationPresetUiEvent.SelectPresetClicked -> latestPresets.firstOrNull { it.id == event.presetId }?.let { preset ->
-        updateAndRecompute { StationPresetStateHelpers.withAppliedPreset(it, preset, forEdit = false, latestPresets) }
-      }
-      is StationPresetUiEvent.EditPresetClicked -> latestPresets.firstOrNull { it.id == event.presetId }?.let { preset ->
-        updateAndRecompute { StationPresetStateHelpers.withAppliedPreset(it, preset, forEdit = true, latestPresets) }
-      }
-      is StationPresetUiEvent.DeletePresetClicked -> actions.deletePreset(event.presetId)
-      StationPresetUiEvent.ClearPresetSelectionClicked -> updateAndRecompute {
-        it.copy(editingPresetId = null, selectedPresetId = null, presetNameInput = "", presetNameError = null)
-      }
       StationPresetUiEvent.SavePresetClicked -> actions.savePreset()
-      StationPresetUiEvent.TogglePlateCalculator -> updateContent {
-        it.copy(plateBreakdownExpanded = !it.plateBreakdownExpanded)
-      }
       StationPresetUiEvent.ApplyOrDoneClicked -> actions.submitApplyOrDone()
     }
   }
@@ -165,7 +210,7 @@ class StationPresetViewModel @Inject constructor(
     loadJob?.cancel()
     _uiState.value = StationPresetUiState(loadState = UiLoadState.Loading)
     loadJob = viewModelScope.launch(dispatchers.io) {
-      val draftInfo = actions.loadDraftExerciseContext(draftExerciseId)
+      val exerciseContext = actions.loadExerciseContext(draftExerciseId, navArgs)
       val bwPage = bodyweightStore.getBodyweightPage(cursor = null, limit = 50)
       val bwEffKg = BodyweightEff.compute(clockProvider.currentLocalDate(), bwPage.items)?.bwEffKg
 
@@ -185,13 +230,19 @@ class StationPresetViewModel @Inject constructor(
           val baseContent = if (!initializedForm || existing == null) {
             initializedForm = true
             StationPresetStateHelpers.buildInitialContent(
-              mode, draftExerciseId, draftInfo, bwEffKg, bwLabel, unitSystem, presets,
+              mode = mode,
+              draftExerciseId = draftExerciseId,
+              context = exerciseContext,
+              bwEffKg = bwEffKg,
+              bwLabel = bwLabel,
+              unitSystem = unitSystem,
+              presets = presets,
             )
           } else {
-            existing.copy(
-              bwEffKg = bwEffKg,
-              bwEffLabel = bwLabel,
-              presets = presets.map { StationPresetUiMapper.mapPresetRow(it, existing.selectedPresetId) },
+            StationPresetStateHelpers.refreshGroups(
+              existing.copy(bwEffKg = bwEffKg, bwEffLabel = bwLabel),
+              presets,
+              unitSystem,
             )
           }
           _uiState.value = StationPresetUiState(

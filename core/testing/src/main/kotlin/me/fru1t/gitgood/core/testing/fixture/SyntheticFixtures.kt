@@ -31,6 +31,7 @@ import me.fru1t.gitgood.core.model.ReactiveDimension
 import me.fru1t.gitgood.core.model.RecoveryWindow
 import me.fru1t.gitgood.core.model.RecoveryWindowType
 import me.fru1t.gitgood.core.model.SeasonId
+import me.fru1t.gitgood.core.model.StationEquipmentCategory
 import me.fru1t.gitgood.core.model.StationPreset
 import me.fru1t.gitgood.core.model.StationSnapshot
 import me.fru1t.gitgood.core.model.TemplateItem
@@ -75,6 +76,7 @@ object SyntheticFixtures {
     profile: MeasurementProfile = defaultLoadRepsProfile(),
     systemicCostFactor: Double = 1.0,
     createdAtUtc: Long = DEFAULT_UTC_MILLIS,
+    defaultImplementCount: Int = 1,
   ): Pair<Exercise, ExerciseVersion> = buildExerciseWithVersion(
     id = id,
     canonicalName = canonicalName,
@@ -92,20 +94,30 @@ object SyntheticFixtures {
     profile = profile,
     systemicCostFactor = systemicCostFactor,
     createdAtUtc = createdAtUtc,
+    defaultImplementCount = defaultImplementCount,
   )
 
   fun stationPreset(
     id: String = "station_barbell_1",
     name: String = "Synthetic Standard Barbell",
     pulleyRatio: Double = 1.0,
-    implementCount: Int = 1,
     baseWeightSi: Double = 0.0,
     stepsByUnit: Map<InputUnit, UnitIncrementSteps> = mapOf(
       InputUnit.LB to UnitIncrementSteps(fine = 5.0, large = 50.0),
       InputUnit.KG to UnitIncrementSteps(fine = 2.5, large = 20.0),
     ),
+    equipmentCategory: StationEquipmentCategory = StationEquipmentCategory.BARBELLS,
+    supportedEquipmentTypes: Set<EquipmentType> = setOf(EquipmentType.BARBELL),
+    isHidden: Boolean = false,
   ): StationPreset = buildStationPreset(
-    id, name, pulleyRatio, implementCount, baseWeightSi, stepsByUnit,
+    id,
+    name,
+    pulleyRatio,
+    baseWeightSi,
+    stepsByUnit,
+    equipmentCategory,
+    supportedEquipmentTypes,
+    isHidden,
   )
 
   fun stationSnapshot(

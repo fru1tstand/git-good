@@ -13,6 +13,7 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.nav.DebriefLaunchMode
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.nav.StationSheetMode
 import me.fru1t.gitgood.core.contracts.workout.ActiveDraftState
 import me.fru1t.gitgood.core.contracts.workout.ObserveActiveDraftUseCase
 import me.fru1t.gitgood.core.contracts.workout.SetCompletionReceipt
@@ -213,6 +214,13 @@ class ActiveWorkoutViewModelTest {
         ActiveWorkoutUiEffect.NavigateTo(NavRoute.Debrief("commit_1", "commit_1_seg_0", DebriefLaunchMode.LIVE)),
         awaitItem(),
       )
+
+      vm.onEvent(ActiveWorkoutUiEvent.OpenStationPickerClicked("dex_1"))
+      val navEffect = awaitItem() as ActiveWorkoutUiEffect.NavigateTo
+      val stationRoute = navEffect.route as NavRoute.StationPresetSheet
+      assertEquals(StationSheetMode.DRAFT_APPLY, stationRoute.mode)
+      assertEquals("dex_1", stationRoute.draftExerciseId)
+      assertEquals("ex_1", stationRoute.exerciseId)
       cancelAndIgnoreRemainingEvents()
     }
   }

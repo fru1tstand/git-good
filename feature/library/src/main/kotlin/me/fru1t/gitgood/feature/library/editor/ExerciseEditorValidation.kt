@@ -187,6 +187,7 @@ internal object ExerciseEditorValidation {
       measurementProfile = profile,
       preferredSpeedUnit = if (profile.anchorDimension == AnchorDimension.SPEED) content.preferredSpeedUnit else null,
       systemicCostFactor = systemic!!,
+      defaultImplementCount = content.defaultImplementCount.coerceIn(1, 2),
     )
     return draft to errors
   }
@@ -213,14 +214,25 @@ internal object ExerciseEditorValidation {
     val systemicChanged = currentSystemic != null && abs(orig.systemicCostFactor - currentSystemic) > 1e-6
     val loadModeChanged = origEx != null && origEx.defaultLoadMode != content.defaultLoadMode
     val bwChanged = origEx != null && abs(origEx.bodyweightFraction - content.bodyweightFraction) > 1e-6
+    val implementCountChanged = origEx != null && origEx.defaultImplementCount != content.defaultImplementCount
 
-    if (!ratiosChanged && !profileChanged && !familyChanged && !systemicChanged && !loadModeChanged && !bwChanged) {
+    if (!ratiosChanged &&
+      !profileChanged &&
+      !familyChanged &&
+      !systemicChanged &&
+      !loadModeChanged &&
+      !bwChanged &&
+      !implementCountChanged
+    ) {
       return null
     }
 
     val nextNum = (versions.maxOfOrNull { it.versionNum } ?: orig.versionNum) + 1
-    val limbDivisorChanged = origEx != null &&
-      abs(origEx.defaultLoadMode.activeLimbDivisor - content.defaultLoadMode.activeLimbDivisor) > 1e-6
+    val oldLoadScale = origEx?.let {
+      it.defaultImplementCount.toDouble() / it.defaultLoadMode.activeLimbDivisor
+    }
+    val newLoadScale = content.defaultImplementCount.toDouble() / content.defaultLoadMode.activeLimbDivisor
+    val limbDivisorChanged = oldLoadScale != null && abs(oldLoadScale - newLoadScale) > 1e-6
     val resets = orig.measurementProfile.anchorUnitClass != content.anchorUnitClass ||
       familyChanged ||
       limbDivisorChanged ||

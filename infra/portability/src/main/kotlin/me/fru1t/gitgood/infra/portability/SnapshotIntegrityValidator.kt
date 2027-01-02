@@ -67,6 +67,9 @@ internal object SnapshotIntegrityValidator {
       if (!exercise.bodyweightFraction.isFinite() || exercise.bodyweightFraction < 0.0) {
         return "Exercise '${exercise.uuid}' has invalid bodyweightFraction ${exercise.bodyweightFraction}."
       }
+      if (exercise.defaultImplementCount !in 1..2) {
+        return "Exercise '${exercise.uuid}' has invalid defaultImplementCount ${exercise.defaultImplementCount}."
+      }
       val activeVersion = versionById[exercise.activeVersionId]
         ?: return "Exercise '${exercise.uuid}' references missing activeVersionId '${exercise.activeVersionId}'."
       if (activeVersion.exerciseId != exercise.uuid) {

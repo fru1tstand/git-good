@@ -115,7 +115,6 @@ internal object GeminiPromptBuilder {
       |      "reactiveGoalMin": int (>= 1),
       |      "reactiveGoalMax": int (>= reactiveGoalMin),
       |      "restSeconds": int (>= 0),
-      |      "supersetGroupIndex": int | null,
       |      "rationale": string | null
       |    }
       |  ],
@@ -166,7 +165,6 @@ internal object GeminiPromptBuilder {
       |          "reactiveGoalMax": int (>= reactiveGoalMin),
       |          "warmupSetCount": int (>= 0),
       |          "restSecondsOverride": int | null,
-      |          "supersetGroupIndex": int | null,
       |          "targetZone": CardioZone | null
       |        }
       |      ],

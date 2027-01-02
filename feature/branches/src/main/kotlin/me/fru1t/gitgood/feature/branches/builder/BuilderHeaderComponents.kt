@@ -213,8 +213,15 @@ internal fun TemplateBuilderTopBar(
   onClearFocus: () -> Unit,
   onEvent: (TemplateBuilderUiEvent) -> Unit,
 ) {
+  val trimmedTitle = successContent?.name?.trim().orEmpty()
+  val headerTitle = if (isEditMode) {
+    if (trimmedTitle.isNotEmpty()) "Edit Workout: $trimmedTitle" else "Edit Workout"
+  } else {
+    if (trimmedTitle.isNotEmpty()) "New Workout: $trimmedTitle" else "New Workout"
+  }
   GitGoodTopHeader(
-    title = if (isEditMode) "Edit Workout" else "New Workout",
+    title = headerTitle,
+    enableTitleMarquee = true,
     onBackClick = { onEvent(TemplateBuilderUiEvent.BackClicked) },
     backButtonTestTag = "template_builder_back_button",
     titleTestTag = "template_builder_header_title",

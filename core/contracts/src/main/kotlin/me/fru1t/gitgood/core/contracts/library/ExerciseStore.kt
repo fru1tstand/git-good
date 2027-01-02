@@ -53,6 +53,23 @@ data class ExerciseDetail(
   val referencedByTemplateIds: List<String> = emptyList(),
 )
 
+/** Reference to a workout template whose item overrides a station preset. */
+@Serializable
+data class StationTemplateRef(
+  val templateId: String,
+  val templateName: String,
+)
+
+/** Usage breakdown of a [StationPreset] across logged sets, exercises, and template overrides. */
+@Serializable
+data class StationPresetUsage(
+  val presetId: String,
+  val loggedSetCount: Int,
+  val defaultExerciseIds: List<String>,
+  val defaultExerciseNames: List<String>,
+  val templateOverrideRefs: List<StationTemplateRef>,
+)
+
 /** Persistence port for exercises, versions, families, consolidation dismissals, and station presets. */
 interface ExerciseStore {
   fun observeCatalog(filter: CatalogFilter = CatalogFilter()): Flow<List<ExerciseListItem>>
@@ -103,7 +120,23 @@ interface ExerciseStore {
 
   fun observeStationPresets(): Flow<List<StationPreset>>
 
+  suspend fun getAllStationPresets(): List<StationPreset>
+
+  suspend fun getStationPresetUsage(presetId: String): StationPresetUsage
+
   suspend fun upsertStationPreset(preset: StationPreset)
+
+  suspend fun hideStationPresetAndClearDefaults(presetId: String)
+
+  suspend fun unhideStationPreset(presetId: String)
+
+  suspend fun deleteStationPresetAndClearDefaults(presetId: String)
+
+  suspend fun updateExerciseDefaultStation(
+    exerciseId: String,
+    presetId: String?,
+    clearPrompt: Boolean = true,
+  )
 
   suspend fun deleteStationPreset(presetId: String)
 }

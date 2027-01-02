@@ -46,7 +46,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 75,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -57,7 +57,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -118,7 +118,7 @@
           "reactiveGoalMax": 10,
           "warmupSetCount": 0,
           "restSecondsOverride": 120,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -129,7 +129,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 90,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -140,7 +140,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -151,7 +151,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -212,7 +212,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 1,
           "restSecondsOverride": 90,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -223,7 +223,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 90,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -234,7 +234,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -245,7 +245,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -256,7 +256,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS3",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -267,7 +267,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS3",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -317,7 +317,7 @@
           "reactiveGoalMax": 10,
           "warmupSetCount": 0,
           "restSecondsOverride": 90,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -328,7 +328,7 @@
           "reactiveGoalMax": 10,
           "warmupSetCount": 0,
           "restSecondsOverride": 120,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -350,7 +350,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -361,7 +361,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         }
       ]
@@ -411,7 +411,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 75,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -422,7 +422,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -494,7 +494,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -505,7 +505,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -516,7 +516,7 @@
           "reactiveGoalMax": 12,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -527,7 +527,7 @@
           "reactiveGoalMax": 60,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS2",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -588,7 +588,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -599,7 +599,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -682,7 +682,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 75,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {
@@ -693,7 +693,7 @@
           "reactiveGoalMax": 15,
           "warmupSetCount": 0,
           "restSecondsOverride": 60,
-          "supersetGroupId": "SS1",
+          "supersetGroupId": null,
           "targetZone": null
         },
         {

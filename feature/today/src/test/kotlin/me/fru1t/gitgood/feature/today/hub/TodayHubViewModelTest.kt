@@ -11,10 +11,13 @@ import me.fru1t.gitgood.core.contracts.common.AppError
 import me.fru1t.gitgood.core.contracts.common.AppResult
 import me.fru1t.gitgood.core.contracts.datalab.CatchUpSummary
 import me.fru1t.gitgood.core.contracts.nav.NavRoute
+import me.fru1t.gitgood.core.contracts.workout.ActiveBranchSummary
+import me.fru1t.gitgood.core.contracts.workout.BranchCycleTemplateItem
 import me.fru1t.gitgood.core.contracts.workout.DraftSummary
 import me.fru1t.gitgood.core.contracts.workout.MuscleHubSummary
 import me.fru1t.gitgood.core.contracts.workout.ObserveTodayHubUseCase
 import me.fru1t.gitgood.core.contracts.workout.TodayHubSnapshot
+import me.fru1t.gitgood.core.model.CycleTemplateStatus
 import me.fru1t.gitgood.core.model.DerivedDraftState
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.model.NeglectState
@@ -30,6 +33,7 @@ import me.fru1t.gitgood.core.testing.usecase.FakeObserveTodayHubUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeRunLazyCatchUpUseCase
 import me.fru1t.gitgood.core.testing.usecase.FakeStartDraftUseCase
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.components.WormholeTransitionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -242,5 +246,56 @@ class TodayHubViewModelTest {
     assertEquals(600, arms.seasonalXpToNext)
     assertEquals(NeglectState.WARNING, arms.neglectState)
     assertEquals(70f, arms.freshnessPct)
+  }
+
+  @Test
+  fun quickLaunch_emitsStartWorkoutWormholeWhileActivePrimaryActionKeepsResumeDefault() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val base = FakeObserveTodayHubUseCase.defaultSnapshot()
+    val hub = FakeObserveTodayHubUseCase(
+      base.copy(
+        activeBranchSummary = ActiveBranchSummary(
+          branchId = "br_1",
+          name = "PPL",
+          cycleId = "cy_1",
+          sequenceIntact = true,
+          templates = listOf(BranchCycleTemplateItem("tpl_1", "Push", CycleTemplateStatus.PENDING)),
+          nextExpected = BranchCycleTemplateItem("tpl_1", "Push", CycleTemplateStatus.PENDING),
+        ),
+      ),
+    )
+    val startDraft = FakeStartDraftUseCase()
+    val vm = createViewModel(
+      observeTodayHub = hub,
+      startDraft = startDraft,
+      dispatcherProvider = FakeDispatcherProvider(dispatcher),
+    )
+
+    vm.effects.test {
+      advanceUntilIdle()
+      vm.onEvent(TodayHubUiEvent.NextExpectedQuickLaunchClicked("tpl_1"))
+      advanceUntilIdle()
+      assertEquals(
+        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout, wormholeKind = WormholeTransitionKind.START_WORKOUT),
+        awaitItem(),
+      )
+
+      hub.snapshotFlow.value = hub.snapshotFlow.value.copy(
+        draftSummary = DraftSummary(
+          draftId = "d_active",
+          derivedState = DerivedDraftState.ACTIVE,
+          templateName = "Push",
+          originLocalDate = SyntheticFixtures.DEFAULT_DATE,
+          completedSets = 1,
+          totalSets = 4,
+        ),
+      )
+      advanceUntilIdle()
+      vm.onEvent(TodayHubUiEvent.PrimaryWorkoutActionClicked)
+      assertEquals(
+        TodayHubUiEffect.Navigate(NavRoute.ActiveWorkout, wormholeKind = null),
+        awaitItem(),
+      )
+    }
   }
 }

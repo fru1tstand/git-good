@@ -14,6 +14,7 @@ import me.fru1t.gitgood.core.contracts.library.ExerciseListItem
 import me.fru1t.gitgood.core.model.MajorMuscleGroup
 import me.fru1t.gitgood.core.testing.fixture.SyntheticFixtures
 import me.fru1t.gitgood.core.ui.UiLoadState
+import me.fru1t.gitgood.core.ui.theme.GitGoodTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +42,7 @@ class ExerciseEditorScreenTest {
       isMidWorkout = true,
       totalCommitsCount = 3,
       canonicalName = "Synthetic Cable Press",
+      needsStationDefaultPrompt = true,
       muscleWeights = mapOf(MajorMuscleGroup.CHEST to 1.0),
       geminiError = "Offline — Gemini AI unavailable. Manual entry remains ready.",
       localDuplicates = listOf(
@@ -73,12 +75,15 @@ class ExerciseEditorScreenTest {
     )
 
     composeRule.setContent {
-      ExerciseEditorScreenContent(
-        state = ExerciseEditorUiState(UiLoadState.Success(content)),
-        onEvent = { events += it },
-      )
+      GitGoodTheme {
+        ExerciseEditorScreenContent(
+          state = ExerciseEditorUiState(UiLoadState.Success(content)),
+          onEvent = { events += it },
+        )
+      }
     }
 
+    composeRule.onNodeWithTag("editor_title").assertTextContains("Edit Exercise: Synthetic Cable Press")
     composeRule.onNodeWithTag("editor_mid_workout_banner").assertIsDisplayed()
     composeRule.onNodeWithTag("editor_version_impact_banner")
       .assertIsDisplayed()
@@ -105,6 +110,10 @@ class ExerciseEditorScreenTest {
       .assertTextContains("Stabilizer - 0.25x")
 
     composeRule.onNodeWithTag("editor_profile_chip_P01").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithTag("editor_implement_count_2").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseEditorUiEvent.DefaultImplementCountSelected(2)))
+    composeRule.onNodeWithTag("editor_station_removed_prompt").performScrollTo().performClick()
+    assertTrue(events.contains(ExerciseEditorUiEvent.PickDefaultStationClicked))
     composeRule.onNodeWithTag("editor_bw_fraction_chip_65").performScrollTo().performClick()
     assertTrue(events.contains(ExerciseEditorUiEvent.BodyweightFractionSelected(0.65)))
 
