@@ -149,6 +149,7 @@ internal class FinalizationTestHarness(
     branchTemplateStore = branchTemplateStore,
     exerciseStore = exerciseStore,
     preferencesStore = preferencesStore,
+    draftStore = draftStore,
     dispatchers = dispatchers,
   )
 

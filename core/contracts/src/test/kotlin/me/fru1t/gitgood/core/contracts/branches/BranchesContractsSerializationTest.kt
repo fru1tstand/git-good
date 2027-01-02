@@ -67,6 +67,30 @@ class BranchesContractsSerializationTest {
       json.decodeFromString<WorkoutTemplateWithItems>(json.encodeToString(withItems)),
     )
 
+    val inactiveWorkout = LibraryWorkoutSummary(
+      templateId = "tpl-2",
+      name = "Lower A",
+      targetedMuscleIds = listOf(MajorMuscleGroup.LEGS),
+      exerciseCount = 4,
+      estimatedDurationMinutes = 45,
+      hasMuscleSlots = false,
+      muscleSetCounts = mapOf(MajorMuscleGroup.LEGS to 12),
+      branchId = "br-2",
+      branchName = "PPL Synthetic",
+      isActiveBranch = false,
+    )
+    val activeWorkout = LibraryWorkoutSummary(
+      templateId = "tpl-1",
+      name = "Upper A",
+      targetedMuscleIds = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.BACK),
+      exerciseCount = 5,
+      estimatedDurationMinutes = 50,
+      hasMuscleSlots = true,
+      muscleSetCounts = mapOf(MajorMuscleGroup.CHEST to 6, MajorMuscleGroup.BACK to 6),
+      branchId = "br-1",
+      branchName = branch.name,
+      isActiveBranch = true,
+    )
     val hubState = BranchesHubState(
       activeBranch = ActiveBranchHubDetail(
         branch = branch,
@@ -85,18 +109,23 @@ class BranchesContractsSerializationTest {
             targetedMuscleIds = listOf(MajorMuscleGroup.CHEST, MajorMuscleGroup.BACK),
             exerciseCount = 5,
             estimatedDurationMinutes = 50,
+            hasMuscleSlots = true,
+            muscleSetCounts = mapOf(MajorMuscleGroup.CHEST to 6, MajorMuscleGroup.BACK to 6),
           ),
         ),
         nextExpectedTemplateId = "tpl-1",
       ),
       inactiveBranches = listOf(
         InactiveBranchSummary(
-          branch = branch,
+          branch = branch.copy(id = "br-2", name = "PPL Synthetic"),
           templateCount = 4,
           completedCyclesCount = 2,
-          templateNames = listOf("Upper A", "Lower A", "Upper B", "Lower B"),
+          templateNames = listOf("Lower A"),
+          templates = listOf(inactiveWorkout),
         ),
       ),
+      allWorkouts = listOf(activeWorkout, inactiveWorkout),
+      hasActiveDraft = true,
     )
     assertEquals(hubState, json.decodeFromString<BranchesHubState>(json.encodeToString(hubState)))
   }
